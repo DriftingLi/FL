@@ -25,11 +25,6 @@
              隐藏的（`!isReply` 闸门），浮层里作者更需要知道还剩多少 ⇒ 两面都显示。 -->
         <text class="counter-text">{{ counterText }}</text>
 
-        <!-- 格式工具条（常驻四键 + 更多面板）拆成独立件：它只渲染并 emit 动作，
-             怎么落地由本组件按 editorCtx 决定（#2658 拆分，行数预算 ADR-0023）。 -->
-        <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" :toolbar-variant="toolbarVariant"
-            @action="onActionTap" @press="onToolbarPress" @toggle="onToolbarToggle" />
-
         <!-- 图片区两态（#2689 决策 3）拆成独立展示件：本组件只把列表与计数递下去，动作原样 emit 回宿主。 -->
         <ForumWysiwygImageArea v-if="showImages" :preview-images="previewImages" :image-count="imageCount"
             :max-images="maxImages" :variant="variant" :uploading="uploading"
@@ -50,7 +45,6 @@
     import { serializeDelta } from '../utils/forumDeltaMarkdown'
     import { useWysiwygToolState } from '../composables/useWysiwygToolState'
     import { FORUM_MARKDOWN_BOUNDARY_NOTICE, FORUM_REGION_NOTICE } from '../utils/forumDisplay'
-    import ForumWysiwygToolbar from './forum-wysiwyg-toolbar.uvue'
     import ForumWysiwygImageArea from './forum-wysiwyg-image-area.uvue'
     import {
         PASTE_HINT_AFTER_DROP,
@@ -106,9 +100,6 @@
         maxImages: number
         /** 'topic'（发帖表单）/ 'reply'（底部回复栏）—— 两处形态差异只在这个 prop 上 */
         variant?: string
-        /** 工具条形态（#2967 决策⑤）：'full' 常驻四键 + ⋯（发帖页）/ 'entry' 单「格式」入口（回复浮层）。
-            由调用方**显式**给：同一个输入区组件在两面各取一种，缺省不隐含形态。 */
-        toolbarVariant?: string
         maxlength?: number
         placeholder?: string
         showImages?: boolean
@@ -120,7 +111,6 @@
         previewImages: () => [] as string[],
         imageCount: 0,
         variant: 'topic',
-        toolbarVariant: 'full',
         maxlength: 10000,
         placeholder: '',
         showImages: true,
@@ -129,10 +119,7 @@
         uploading: false
     })
 
-    /**
-     * 对外只吐两样：序列化后的 markdown 与保真检查结果（票面判据）。
-     * 编辑态（delta / 选区 / 点亮）**不出组件** —— 那是输入法的内部状态，不是内容格式。
-     */
+    /** 内容侧只吐 markdown 与保真结果；#2963 另加两条只读投影（工具态开合 / 点亮集合），供宿主受控渲染工具条。 */
     const emit = defineEmits<{
         (e: 'update:markdown', value: string): void
         (e: 'update:issues', value: string[]): void
@@ -141,6 +128,9 @@
         (e: 'preview-image', index: number): void
         /** 键盘高度（px）。宿主据此重定位（回复浮层的面板 bottom）；组件自身不加偏移，避免双重位移。 */
         (e: 'keyboard-height', height: number): void
+        /** #2963：工具态开合（值变化才上抛）/ 点亮集合（事实源仍是 refreshFromEditor 的 delta 推导） */
+        (e: 'update:toolOpen', open: boolean): void
+        (e: 'update:activeIds', ids: string[]): void
     }>()
 
     const showEditor = ref<boolean>(true)
@@ -209,6 +199,7 @@
                 markdownLength.value = result.markdown.length
                 issues.value = result.issues
                 activeIds.value = richActiveFromDelta(deltaJson)
+                emit('update:activeIds', activeIds.value)
                 emit('update:markdown', result.markdown)
                 emit('update:issues', result.issues)
             }
@@ -405,13 +396,18 @@
         toolbarPressAt = Date.now()
     }
 
-    /** 模板接线（实现在 composable）：面板开合、点编辑区回输入态、工具条动作分发 */
+    /** 工具态开合（#2962 实现在 composable；#2963 起由宿主经 expose 触发）：事实源仍是 tool.toolOpen，只在值实际变化时上抛 */
     function onToolbarToggle(open : boolean) : void {
+        const wasOpen : boolean = toolOpen.value
         tool.onToggle(open)
+        if (wasOpen != toolOpen.value) emit('update:toolOpen', toolOpen.value)
     }
 
+    /** 点编辑区退出工具态（#2962）：同样只在值实际变化时上抛 */
     function onEditorTouchStart() : void {
+        const wasOpen : boolean = toolOpen.value
         tool.onEditorTouchStart()
+        if (wasOpen != toolOpen.value) emit('update:toolOpen', toolOpen.value)
     }
 
     function onEditorInput(_event : UniEditorInputEvent) : void {
@@ -509,6 +505,7 @@
                 const noActive : string[] = []
                 issues.value = noIssues
                 activeIds.value = noActive
+                emit('update:activeIds', noActive)
                 pasteNotice.value = ''
                 pasteNoticeAt.value = 0
                 pasteHint.value = ''
@@ -518,7 +515,13 @@
         })
     }
 
-    defineExpose({ insertMention, clear })
+    /** 宿主转发面（#2963）：工具条搬到宿主后新增的四条，全部只转给上面的已有内部函数 —— 编辑器上下文只在这里 */
+    function applyAction(id : string) : void { onActionTap(id) }
+    function pasteFromClipboard() : void { onPasteTap() }
+    function notifyToolbarPress() : void { onToolbarPress() }
+    function setToolOpen(open : boolean) : void { onToolbarToggle(open) }
+
+    defineExpose({ insertMention, clear, applyAction, pasteFromClipboard, notifyToolbarPress, setToolOpen })
 
     /**
      * 键盘弹起：只**上报**高度，不在组件内加偏移 —— 回复浮层的面板 bottom 由宿主按同一个值驱动

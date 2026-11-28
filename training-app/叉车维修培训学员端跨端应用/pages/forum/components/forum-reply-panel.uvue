@@ -40,11 +40,17 @@
                 </view>
                 <!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->
                 <ForumWysiwygInput v-if="useWysiwyg" ref="wysiwygRef" :preview-images="previewImages"
-                    :image-count="images.length" variant="reply" toolbar-variant="entry" :max-images="maxImages"
+                    :image-count="images.length" variant="reply" :max-images="maxImages"
                     :maxlength="10000" placeholder="写下你的回复..." :uploading="uploading"
                     @update:markdown="onContentChange"
+                    @update:active-ids="onActiveIdsChange" @update:tool-open="onToolOpenChange"
                     @add-image="onAddImage" @remove-image="onRemoveImage"
                     @preview-image="onPreviewImage" @keyboard-height="onKeyboardHeight" />
+                <!-- 工具条（#2963）：从输入区里搬出来，宿主受控渲染 —— 形态是工具条的事（entry），
+                      开合与点亮由输入区经 update: 投影上来；动作一律转发回输入区 expose，编辑器上下文只在那边。 -->
+                <ForumWysiwygToolbar v-if="useWysiwyg" :active-ids="activeIds" :open="toolOpen"
+                    toolbar-variant="entry"
+                    @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
                 <!-- #endif -->
                 <ForumMarkdownInput v-if="!useWysiwyg" :content="content" :preview-images="previewImages"
                     :image-count="images.length" variant="reply" :max-images="maxImages"
@@ -77,12 +83,18 @@
     import { panelBodyMaxHeightPx } from '../../../utils/replyPanelLayout'
     // #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
     import ForumWysiwygInput from '../../../components/forum-wysiwyg-input.uvue'
+    import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
     // #endif
 
-    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文 */
+    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文；
+        #2963 工具条搬出后，动作与开合一律经这里的四条转回输入区（编辑器上下文只在输入组件里） */
     type ReplyInputInstance = {
         insertMention : (name : string) => void,
         clear : () => void,
+        applyAction : (id : string) => void,
+        pasteFromClipboard : () => void,
+        notifyToolbarPress : () => void,
+        setToolOpen : (open : boolean) => void,
     }
 
     const props = withDefaults(defineProps<{
@@ -156,6 +168,33 @@
     const bodyHeight = computed<number>(() : number => panelBodyMaxHeightPx(props.panelMaxHeight))
 
     const wysiwygRef = ref<ReplyInputInstance | null>(null)
+    /** 工具条受控面（#2963）：形态/开合/点亮都是输入区的投影，本件只做镜像（事实源仍在输入组件） */
+    const activeIds = ref<string[]>([])
+    const toolOpen = ref<boolean>(false)
+
+    function onActiveIdsChange(ids : string[]) : void {
+        activeIds.value = ids
+    }
+
+    function onToolOpenChange(open : boolean) : void {
+        toolOpen.value = open
+    }
+
+    /** 工具条动作 → 输入区 expose（编辑器上下文只在输入组件里，本层不解释 id） */
+    function onToolAction(id : string) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.applyAction(id)
+    }
+
+    function onToolPress() : void {
+        const w = wysiwygRef.value
+        if (w != null) w.notifyToolbarPress()
+    }
+
+    function onToolToggle(open : boolean) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.setToolOpen(open)
+    }
 
     function onCollapse() : void {
         emit('collapse')
