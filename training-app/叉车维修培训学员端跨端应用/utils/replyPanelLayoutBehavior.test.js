@@ -126,6 +126,19 @@ describe('工具区下限与 peek 箭头状态机（#2963 第二段）', () => {
   });
 });
 
+describe('两态高度分工的数值推演（#2963 第三段）', () => {
+  it('667 视口：工具态面板定高 500，头尾 160 + 工具区下限 96 ⇒ 主体预算上界 244', () => {
+    const { panelMaxHeightPx, panelBodyMaxHeightPx, REPLY_PANEL_CHROME_PX, REPLY_TOOLS_MIN_PX } = layout();
+    const panel = panelMaxHeightPx(667);
+    expect(panel).toBe(500);
+    // 工具态：面板 height = 上限（确定高度，flex 列才有 free space 可分配给工具区）
+    expect(panel - REPLY_PANEL_CHROME_PX - REPLY_TOOLS_MIN_PX).toBe(244);
+    // 输入态：面板只有 maxHeight，主体仍按「上限 − 头尾」定高（第一段口径原样保留）
+    expect(panelBodyMaxHeightPx(panel)).toBe(panel - REPLY_PANEL_CHROME_PX);
+    expect(panelBodyMaxHeightPx(panel)).toBe(340);
+  });
+});
+
 describe('成对取证：peek 判据有牙（坏实现必红）', () => {
   it('把 lower 也返回 down 的坏 reducer ⇒ 上面 lower→up 那条断言抓得到', () => {
     // 坏实现：滚到底仍显示「还有更多」（up 永远出不来）

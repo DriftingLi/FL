@@ -11,7 +11,11 @@
          「不挡页面点击」，文字 / 图片 / @ 态都留在本件内。 -->
     <view v-if="mounted" class="reply-panel-mask"
         :class="{ 'reply-panel-mask-hidden': !expanded }" @click="onCollapse">
-        <view class="reply-panel" :style="{ marginBottom: panelBottom + 'px', maxHeight: panelMaxHeight + 'px' }"
+        <!-- #2963 第三段：两态高度分工。工具态给**确定高度** —— 面板 auto 高度时 flex 列的 free space
+             恒为 0，主体 flex:1 + height:0 会收缩到 0（编辑区整块不可见）；输入态保持原行为：
+             只有 maxHeight，面板按内容高，主体由 :style 定高可滚。 -->
+        <view class="reply-panel"
+            :style="toolOpen ? { marginBottom: panelBottom + 'px', height: panelMaxHeight + 'px' } : { marginBottom: panelBottom + 'px', maxHeight: panelMaxHeight + 'px' }"
             @click.stop>
             <!-- 头部（#2691）：有 @ 时「回复 @昵称」，右上 X 关闭 -->
             <view class="reply-panel-header">
@@ -24,10 +28,11 @@
                  没有引文时整块不渲染 —— 直接回复帖子也能有（取帖子正文），弱端同形。
                  放在滚动区**里面**：面板高度由 flex 列分配，引文若常驻在外面会把主体挤到溢出
                  （又变回「发送键被截断」）；写长回复时它随正文一起滚走正合适。 -->
-            <!-- 主体（输入区 + 提示带）**自己滚**：面板是 flex 列（#2963 第二段方案 B），
-                 本块拿剩余高度（flex:1 + height:0 才收口，先例 pages/courses/courses.uvue），
-                 不再由 utils/replyPanelLayout 的定高函数下发（那个函数保留给 #2964，本件停止调用）。 -->
-            <scroll-view class="reply-panel-body" scroll-y="true">
+            <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：
+                 工具态 —— 面板已定高，本块不定高、CSS flex: 0 1 auto 按内容高可缩（编辑区先拿高度，
+                 被压时由 scroll-view 收口滚动）；输入态 —— 恢复第一段的 :style 定高（bodyHeight），
+                 面板只有 maxHeight、按内容高，与第一段之后完全一致。 -->
+            <scroll-view class="reply-panel-body" scroll-y="true" :style="bodyStyle">
                 <view v-if="quoteText.length > 0" class="reply-quote">
                     <text class="reply-quote-label">{{ quoteLabel }}</text>
                     <text class="reply-quote-text">{{ quoteText }}</text>
@@ -80,7 +85,7 @@
     import { ref, computed } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
     import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
-    import { REPLY_TOOLS_MIN_PX } from '../../../utils/replyPanelLayout'
+    import { panelBodyMaxHeightPx, REPLY_TOOLS_MIN_PX } from '../../../utils/replyPanelLayout'
     // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
     // 平台分叉块里；条件编译棘轮对模板/import 各 2 行只减不增）
     import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
@@ -178,6 +183,21 @@
         return 'flex:1;min-height:' + REPLY_TOOLS_MIN_PX.toString() + 'px'
     })
 
+    /**
+     * 主体定高（输入态，#2963 第三段回接第一段口径）：面板上限减去头部与底部操作区。
+     * 工具态不用它 —— 面板已定高，flex 列把余量分给工具区，主体按内容高可缩。
+     */
+    const bodyHeight = computed<number>(() : number => panelBodyMaxHeightPx(props.panelMaxHeight))
+
+    /**
+     * 输入态（工具收起）：恢复第一段的 :style 定高可滚（面板 auto 高度下 scroll-view 不定高不滚）；
+     * 工具态（工具展开）：空串 ⇒ 不定高，由 CSS flex: 0 1 auto 按内容高收缩。
+     */
+    const bodyStyle = computed<string>(() : string => {
+        if (toolOpen.value) return ''
+        return 'height:' + bodyHeight.value.toString() + 'px'
+    })
+
     function onActiveIdsChange(ids : string[]) : void {
         activeIds.value = ids
     }
@@ -267,7 +287,8 @@
        键盘上沿 —— 照 practice-do .answer-card-sheet 的可用形态。旧写法把面板也做成 fixed，会被
        fixed 遮罩在 z 序上盖住 ⇒ 点输入先命中遮罩而收起（①a 真机抓获）。 */
     /* #2963 第二段（方案 B）：面板是 flex 列 —— 头部 / 主体 / 工具区 / 操作区自上而下分配高度。
-       panelMaxHeight 仍由 :style 给上限，超出时由主体与工具区各自收口并滚动，发送键留在面板内。 */
+       #2963 第三段补上确定高度：工具态 :style 给 height、输入态只给 maxHeight；超出时由主体与
+       工具区各自收口并滚动，发送键留在面板内（flex-shrink:0 的安全阀）。 */
     .reply-panel {
         display: flex;
         flex-direction: column;
@@ -346,11 +367,13 @@
         color: $primary-color;
     }
 
-    /* 主体滚动区（#2963 第二段）：flex:1 + height:0 才会收口（uvue 的 scroll-view 在 auto 高度下
-       不滚，先例 pages/courses/courses.uvue）；父容器是 flex 列，故它吃头部/工具区/操作区之外的高度。 */
+    /* 主体滚动区（#2963 第三段两态分工）：flex: 0 1 auto —— 基准取内容高、允许被工具区压缩；
+       工具态不定高（面板已定高，余量归工具区），输入态由 :style 的 bodyHeight 给确定高度。
+       不写 flex:1 + height:0：那要求父容器有确定高度，输入态面板是 auto 高度会把它压成 0。 */
     .reply-panel-body {
-        flex: 1;
-        height: 0;
+        flex-grow: 0;
+        flex-shrink: 1;
+        flex-basis: auto;
         flex-direction: column;
     }
 
