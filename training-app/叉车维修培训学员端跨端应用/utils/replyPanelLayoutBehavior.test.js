@@ -96,3 +96,54 @@ describe('成对取证：去抖判据有牙（坏实现必红）', () => {
     expect(driven).toEqual([280, 280, 280]);
   });
 });
+
+describe('工具区下限与 peek 箭头状态机（#2963 第二段）', () => {
+  it('工具区下限不小于一行工具键：常驻入口 44 + 一行面板键 ≈ 88，96 仍在编辑区之上', () => {
+    const { REPLY_TOOLBAR_HEAD_PX, REPLY_TOOLS_MIN_PX } = layout();
+    expect(REPLY_TOOLBAR_HEAD_PX).toBe(44);
+    // 判据：工具区下限必须大于一行工具键（88rpx ≈ 44px 的两倍），否则展开面板会把编辑区压没
+    expect(REPLY_TOOLS_MIN_PX).toBeGreaterThan(88);
+    expect(REPLY_TOOLS_MIN_PX).toBeGreaterThan(REPLY_TOOLBAR_HEAD_PX * 2);
+  });
+
+  it('reducer 全转移表：open→down、lower→up、upper→down、close→none、未知事件保持', () => {
+    const { nextPeekDirection } = layout();
+    expect(nextPeekDirection('none', 'open')).toBe('down');
+    expect(nextPeekDirection('down', 'lower')).toBe('up');
+    expect(nextPeekDirection('up', 'upper')).toBe('down');
+    expect(nextPeekDirection('down', 'close')).toBe('none');
+    // 未识别事件保持当前（初始化 / 事件名拼错都不该改方向）
+    expect(nextPeekDirection('down', 'noop')).toBe('down');
+    expect(nextPeekDirection('none', 'bogus')).toBe('none');
+    // 真实序列：展开 → 滚到底 → 回到顶 → 收起
+    let dir = 'none';
+    for (const event of ['open', 'lower', 'upper', 'close']) dir = nextPeekDirection(dir, event);
+    expect(dir).toBe('none');
+    // 中间态也要对（不是只看终点）
+    const afterOpen = nextPeekDirection('none', 'open');
+    const afterLower = nextPeekDirection(afterOpen, 'lower');
+    expect([afterOpen, afterLower]).toEqual(['down', 'up']);
+  });
+});
+
+describe('成对取证：peek 判据有牙（坏实现必红）', () => {
+  it('把 lower 也返回 down 的坏 reducer ⇒ 上面 lower→up 那条断言抓得到', () => {
+    // 坏实现：滚到底仍显示「还有更多」（up 永远出不来）
+    const brokenReducer = (current, event) => {
+      if (event === 'close') return 'none';
+      if (event === 'open') return 'down';
+      if (event === 'upper') return 'down';
+      if (event === 'lower') return 'down';
+      return current;
+    };
+    expect(brokenReducer('down', 'lower')).toBe('down');
+    // 真判据要求 lower ⇒ up；坏实现给出 down ⇒ 证明判据能区分好坏
+    const { nextPeekDirection } = layout();
+    expect(nextPeekDirection('down', 'lower')).toBe('up');
+    expect(brokenReducer('down', 'lower')).not.toBe(nextPeekDirection('down', 'lower'));
+    // 完整序列里坏实现停在 down，真实现到底后是 up
+    let brokenDir = 'none';
+    for (const event of ['open', 'lower']) brokenDir = brokenReducer(brokenDir, event);
+    expect(brokenDir).toBe('down');
+  });
+});

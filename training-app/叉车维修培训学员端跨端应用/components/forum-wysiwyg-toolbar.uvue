@@ -11,7 +11,7 @@
     <!-- 面板开合是**受控**的（#2962）：open 由输入区持有，工具条只 emit('toggle')。
          原因：面板展开 = 进入「工具态」，它要同时驱动只读保活、收键盘、选区快照三件事，
          那些都只能在持有 editorCtx 的输入区里做 —— 面板状态留在这里就会变成第二个事实源。 -->
-    <view class="wysiwyg-toolbar" @touchstart="onPress">
+    <view class="wysiwyg-toolbar" :class="{ 'wysiwyg-toolbar-scroll': panelScroll }" @touchstart="onPress">
         <!-- entry：整行 88rpx 的「格式 ›」入口（#2967）。为什么不沿用 ⋯ 方键：
              88rpx 方键放不下「格式」两字 + 箭头；120rpx 又会让面板头另起一行、开合时几何跳变。
              箭头上/下用 CSS 旋转表达（素材朝左）：收起 -90° = 朝下（点开），展开 +90° = 朝上（点收）。 -->
@@ -35,26 +35,41 @@
 
         <!-- 二级面板：组与项**全部**来自数据层（#2967 把「操作/粘贴」组也从模板移进数据层）。
              entry = 字重 / 结构 / 记号 / 操作（4 组 11 项）；full = 结构 / 记号 / 操作（3 组）。
-             记号四件走 insertText 逃生舱（editor 的 link 属性丢 URL、code 属性 no-op）。 -->
-        <view v-if="open" class="panel">
-            <view v-for="(group, gi) in panelGroups" :key="group.id" class="panel-group"
-                :class="{ 'mt-16': gi > 0 }">
-                <text class="panel-group-title">{{ group.label }}</text>
-                <view class="panel-row">
-                    <view v-for="act in group.actions" :key="act.id" class="panel-btn"
-                        :class="{ active: isActive(act.id) }" @click="onAction(act.id)">
-                        <text class="panel-btn-icon">{{ act.icon }}</text>
-                        <text class="panel-btn-text" :class="{ active: isActive(act.id) }">{{ act.label }}</text>
+             记号四件走 insertText 逃生舱（editor 的 link 属性丢 URL、code 属性 no-op）。
+             #2963 第二段：只有一份面板标记 —— 回复浮层（panelScroll）时外层 .panel-wrap 吃剩余高度、
+             面板本身是 flex:1 + height:0 的滚动容器；full 形态（发帖页）scroll-y=false，视觉不动。 -->
+        <view v-if="open" class="panel-wrap" :class="{ 'panel-wrap-scroll': panelScroll }">
+            <scroll-view class="panel" :class="{ 'panel-scroll': panelScroll }" scroll-y="true"
+                @scrolltolower="onPanelScrollToLower" @scrolltoupper="onPanelScrollToUpper">
+                <view v-for="(group, gi) in panelGroups" :key="group.id" class="panel-group"
+                    :class="{ 'mt-16': gi > 0 }">
+                    <text class="panel-group-title">{{ group.label }}</text>
+                    <view class="panel-row">
+                        <view v-for="act in group.actions" :key="act.id" class="panel-btn"
+                            :class="{ active: isActive(act.id) }" @click="onAction(act.id)">
+                            <text class="panel-btn-icon">{{ act.icon }}</text>
+                            <text class="panel-btn-text" :class="{ active: isActive(act.id) }">{{ act.label }}</text>
+                        </view>
                     </view>
                 </view>
+            </scroll-view>
+            <!-- peek 箭头（#2963 第二段）：贴面板底沿的绝对定位浮层，只在 panelScroll + 展开 + 有方向时渲染。
+                 纯 reducer 决定方向（收起 / 到底 / 回顶），不做任何尺寸测量（票面裁定走退化路径）。 -->
+            <view v-if="panelScroll && open && peek != 'none'" class="panel-peek">
+                <!-- 方向用既定切片图旋转表达（#1071：<text> 里禁方向字符），文案只留汉字 -->
+                <image class="panel-peek-arrow" :class="{ 'panel-peek-arrow-up': peek == 'up' }"
+                    src="/static/icons/ai-chat/chevron-model.png" mode="aspectFit" />
+                <text class="panel-peek-text">{{ peek == 'down' ? '还有更多' : '上面还有' }}</text>
             </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
+    import { ref, watch } from 'vue'
     import { RICH_VARIANT_ENTRY, richPanelGroups, richPrimaryActions } from '../utils/forumWysiwygInput'
     import type { RichAction, RichPanelGroup } from '../utils/forumWysiwygInput'
+    import { nextPeekDirection } from '../utils/replyPanelLayout'
 
     const props = withDefaults(defineProps<{
         /** 点亮集合（**一律由输入区从 getContents 的 delta 推导**后传进来；工具条不自己判事实） */
@@ -63,10 +78,13 @@
         open?: boolean
         /** 形态（#2967 决策⑤）：'full' 发帖页常驻四键 + ⋯；'entry' 回复浮层单「格式」入口。由调用方显式给。 */
         toolbarVariant?: string
+        /** #2963 第二段：回复浮层模式 —— 工具区吃剩余高度、面板自己滚并露 peek 箭头（发帖页缺省 false，视觉不动） */
+        panelScroll?: boolean
     }>(), {
         activeIds: () => [] as string[],
         open: false,
         toolbarVariant: 'full',
+        panelScroll: false,
     })
 
     /**
@@ -102,6 +120,25 @@
     function onTogglePanel() : void {
         // 不自己翻状态：面板开合要连带「只读保活 / 收键盘 / 选区快照」，只有输入区能做（#2962）
         emit('toggle', !props.open)
+    }
+
+    /**
+     * peek 箭头方向（#2963 第二段）：纯 reducer 的当前态。
+     * 组件里只有这一个 ref 与三处接线（open 变化 / 滚到底 / 回到顶），不做任何尺寸测量 ——
+     * 内容不足一屏时 scrolltolower 不触发、箭头会一直停在 down，这是票面允许的退化代价。
+     */
+    const peek = ref<string>('none')
+
+    watch(() : boolean => props.open, (open : boolean) : void => {
+        peek.value = nextPeekDirection(peek.value, open ? 'open' : 'close')
+    })
+
+    function onPanelScrollToLower() : void {
+        peek.value = nextPeekDirection(peek.value, 'lower')
+    }
+
+    function onPanelScrollToUpper() : void {
+        peek.value = nextPeekDirection(peek.value, 'upper')
     }
 </script>
 
@@ -218,6 +255,60 @@
         border-radius: 12rpx;
         background-color: $bg-color;
         border: 1rpx solid #e4e7ed;
+    }
+
+    /* ===== panelScroll：回复浮层里工具区吃剩余高度、面板独立滚（#2963 第二段） ===== */
+    /* 工具区在列方向父容器里吃剩余高度；min-height:0 才允许它被面板上限压扁 */
+    .wysiwyg-toolbar-scroll {
+        flex: 1;
+        min-height: 0;
+    }
+
+    /* 面板外层：给 peek 箭头一个定位锚，并让面板拿剩余高度 */
+    .panel-wrap {
+        position: relative;
+        flex-direction: column;
+    }
+
+    .panel-wrap-scroll {
+        flex: 1;
+        min-height: 0;
+    }
+
+    /* uvue 的 scroll-view 要 flex:1 + height:0 才收口（先例 pages/courses/courses.uvue） */
+    .panel-scroll {
+        flex: 1;
+        height: 0;
+    }
+
+    /* peek 浮层：贴面板底沿，不占文档流；高度 24px 只够一行提示，不挡按钮 */
+    .panel-peek {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        flex-direction: row;
+        height: 24px;
+        align-items: center;
+        justify-content: center;
+        background-color: $bg-color;
+    }
+
+    /* 素材朝左：-90° 朝下（还有更多）、+90° 朝上（上面还有），与 entry-arrow 同款 */
+    .panel-peek-arrow {
+        width: 20rpx;
+        height: 20rpx;
+        margin-right: 6rpx;
+        transform: rotate(-90deg);
+    }
+
+    .panel-peek-arrow-up {
+        transform: rotate(90deg);
+    }
+
+    .panel-peek-text {
+        font-size: 22rpx;
+        color: #999999;
     }
 
     .panel-group {

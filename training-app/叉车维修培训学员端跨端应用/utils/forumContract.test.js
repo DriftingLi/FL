@@ -511,16 +511,26 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(detailPage).toContain('.clear()');
   });
 
-  it('回复浮层主体可滚、发送键常驻、原讨论内容引文（P0 截断修复的接线守护）', () => {
-    // 主体（输入区 + 工具条 + 提示带）自己滚：上限由纯函数给（数值判据见 replyPanelLayoutBehavior）
+  it('回复浮层主体可滚、工具区独立滚、发送键常驻、原讨论内容引文（P0 截断修复的接线守护）', () => {
+    // 主体（输入区 + 提示带）自己滚（#2963 第二段方案 B）：面板是 flex 列，主体 flex:1 + height:0 收口；
+    // 定高下发（bodyHeight / panelBodyMaxHeightPx）已退役 —— 纯函数保留给 #2964，本件停止调用
     expect(replyPanel).toContain('class="reply-panel-body"');
-    expect(replyPanel).toContain(':style="{ height: bodyHeight + \'px\' }"');
-    expect(replyPanel).toContain('panelBodyMaxHeightPx(props.panelMaxHeight)');
-    // 底部操作区在滚动区之外 ⇒ 主体滚到哪，发送键都在面板内可见
+    expect(replyPanel).not.toContain('bodyHeight');
+    expect(replyPanel).not.toContain('panelBodyMaxHeightPx');
+    expect(replyPanel).toMatch(/\.reply-panel-body\s*\{[^}]*flex:\s*1\s*;[^}]*height:\s*0/);
+    // 工具区（#2963 第二段）：在滚动区之外、底部操作区之前，展开态吃剩余高度且下限走 utils 常量
+    expect(replyPanel).toContain('class="reply-tool-zone"');
+    expect(replyPanel).toContain('panel-scroll');
+    expect(replyPanel).toContain('REPLY_TOOLS_MIN_PX');
+    // 底部操作区在滚动区之外 ⇒ 主体 / 工具区滚到哪，发送键都在面板内可见
     const bodyAt = replyPanel.indexOf('class="reply-panel-body"');
+    const bodyCloseAt = replyPanel.indexOf('</scroll-view>', bodyAt);
+    const zoneAt = replyPanel.indexOf('class="reply-tool-zone"');
     const actionsAt = replyPanel.indexOf('class="reply-actions"');
     expect(bodyAt).toBeGreaterThan(-1);
-    expect(actionsAt).toBeGreaterThan(bodyAt);
+    expect(bodyCloseAt).toBeGreaterThan(bodyAt);
+    expect(zoneAt).toBeGreaterThan(bodyCloseAt);
+    expect(actionsAt).toBeGreaterThan(zoneAt);
     // 引文：回复谁就展示谁的正文摘录（摘录口径见 utils/forumReplyQuoteBehavior.test.js）
     expect(replyPanel).toContain('v-if="quoteText.length > 0"');
     expect(replyPanel).toContain('{{ quoteText }}');

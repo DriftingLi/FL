@@ -76,3 +76,39 @@ export function panelBodyMaxHeightPx(panelMaxHeightPx : number) : number {
 	if (body < REPLY_PANEL_MIN_BODY_PX) return REPLY_PANEL_MIN_BODY_PX
 	return body
 }
+
+/**
+ * 常驻入口行高度（px，约 88rpx）：
+ * entry 形态的「格式 ›」入口行 —— 工具区最小高度的计算基线。
+ */
+export const REPLY_TOOLBAR_HEAD_PX : number = 44
+
+/**
+ * 工具区最小高度（px）：不小于「常驻入口行 + 一行面板键」≈ 44 + 44，再留 8px 余量取 96。
+ *
+ * 为什么有下限：面板展开时工具区吃剩余高度并自己滚；键盘弹起、面板被压扁时它最多退到这里，
+ * 不再继续抢编辑区的高度（编辑区由 .reply-panel-body 的 flex:1 + height:0 自己收口）。
+ */
+export const REPLY_TOOLS_MIN_PX : number = 96
+
+/**
+ * peek 箭头方向纯 reducer（#2963 第二段）：当前方向（none / down / up）× 事件（open / close / lower / upper）。
+ *
+ * 为什么是状态机而不是测量：票面已裁定不引入 createSelectorQuery / boundingClientRect 去判断
+ * 「面板还有没有更多」—— 内容不足一屏时 scrolltolower 不触发，箭头会一直停在 down（还有更多），
+ * 这是允许的退化代价（写进 PR），不是缺陷。
+ *
+ * 语义：
+ *  - open   刚展开面板 ⇒ 还有更多（down）
+ *  - close  收起面板 ⇒ 不显示（none）
+ *  - lower  滚到底 ⇒ 上面还有（up）
+ *  - upper  回到顶 ⇒ 还有更多（down）
+ *  - 其余事件保持当前方向（状态机不猜）
+ */
+export function nextPeekDirection(current : string, event : string) : string {
+	if (event == 'close') return 'none'
+	if (event == 'open') return 'down'
+	if (event == 'lower') return 'up'
+	if (event == 'upper') return 'down'
+	return current
+}
