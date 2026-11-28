@@ -98,12 +98,15 @@ describe('成对取证：去抖判据有牙（坏实现必红）', () => {
 });
 
 describe('工具区下限与 peek 箭头状态机（#2963 第二段）', () => {
-  it('工具区下限不小于一行工具键：常驻入口 44 + 一行面板键 ≈ 88，96 仍在编辑区之上', () => {
+  it('工具区下限 200：入口行 44 + 视口约 155，扣 peek 24 仍装得下一整组工具（实测每组 73.22）', () => {
     const { REPLY_TOOLBAR_HEAD_PX, REPLY_TOOLS_MIN_PX } = layout();
     expect(REPLY_TOOLBAR_HEAD_PX).toBe(44);
-    // 判据：工具区下限必须大于一行工具键（88rpx ≈ 44px 的两倍），否则展开面板会把编辑区压没
-    expect(REPLY_TOOLS_MIN_PX).toBeGreaterThan(88);
-    expect(REPLY_TOOLS_MIN_PX).toBeGreaterThan(REPLY_TOOLBAR_HEAD_PX * 2);
+    // #2963 第四段：96 在 667 档只剩 35.02px 视口，末项中心落到视口外 ⇒ 提到 200
+    expect(REPLY_TOOLS_MIN_PX).toBeGreaterThanOrEqual(200);
+    // 视口 = 下限 − 入口行 44，须先超过一行工具键（88rpx ≈ 44px 的两倍）
+    expect(REPLY_TOOLS_MIN_PX - REPLY_TOOLBAR_HEAD_PX).toBeGreaterThan(88);
+    // 判据要能保证「末项可点」：视口扣掉 peek 24px 后仍容得下一整组工具（实测 667 档每组 73.22）
+    expect(REPLY_TOOLS_MIN_PX - REPLY_TOOLBAR_HEAD_PX - 24).toBeGreaterThanOrEqual(73.22);
   });
 
   it('reducer 全转移表：open→down、lower→up、upper→down、close→none、未知事件保持', () => {
@@ -127,12 +130,17 @@ describe('工具区下限与 peek 箭头状态机（#2963 第二段）', () => {
 });
 
 describe('两态高度分工的数值推演（#2963 第三段）', () => {
-  it('667 视口：工具态面板定高 500，头尾 160 + 工具区下限 96 ⇒ 主体预算上界 244', () => {
+  it('667 视口：工具态面板定高 500，头尾 160 + 工具区下限 200 ⇒ 主体预算上界 140（实测收口后约 211）', () => {
     const { panelMaxHeightPx, panelBodyMaxHeightPx, REPLY_PANEL_CHROME_PX, REPLY_TOOLS_MIN_PX } = layout();
     const panel = panelMaxHeightPx(667);
     expect(panel).toBe(500);
     // 工具态：面板 height = 上限（确定高度，flex 列才有 free space 可分配给工具区）
-    expect(panel - REPLY_PANEL_CHROME_PX - REPLY_TOOLS_MIN_PX).toBe(244);
+    expect(panel - REPLY_PANEL_CHROME_PX - REPLY_TOOLS_MIN_PX).toBe(140);
+    // 代价口径：预算 140 < 主体下限 240 ⇒ 667 展开态主体必然被压到下限之外，
+    // 「引文 99.83 + 编辑区 207.99 = 307.82」装不下，只能靠主体自身滚动（#2963 第四段取舍）
+    expect(panel - REPLY_PANEL_CHROME_PX - REPLY_TOOLS_MIN_PX).toBeLessThan(240);
+    // 工具区拿到可用视口后，扣掉 peek 24 仍容得下一整组工具（实测每组 73.22）⇒ 末项可滚进视口
+    expect(REPLY_TOOLS_MIN_PX - 44 - 24).toBeGreaterThanOrEqual(73.22);
     // 输入态：面板只有 maxHeight，主体仍按「上限 − 头尾」定高（第一段口径原样保留）
     expect(panelBodyMaxHeightPx(panel)).toBe(panel - REPLY_PANEL_CHROME_PX);
     expect(panelBodyMaxHeightPx(panel)).toBe(340);
