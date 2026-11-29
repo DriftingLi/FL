@@ -68,7 +68,8 @@ jobs:
               - 'collector/**'
               - 'backend/migrations/**'
               - '.github/workflows/**'
-            # #2975：docx 正文块解析器是纯函数（仅标准库），契约测试不跑 LibreOffice、不连网。
+            # #2975 / #2976：docx 正文块解析器是纯函数（仅标准库）；sidecar 端点测试 import app.py
+            # 但不跑 LibreOffice、不连网（soffice 调用被 mock）。
             sidecar:
               - 'libreoffice-sidecar/**'
               - '.github/workflows/**'
@@ -888,7 +889,12 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: docx 正文块契约测试（固定样本 HTML → 块序列）
+      # 解析器契约测试只用标准库；/convert-docx 端点测试要 import app.py（flask + Pillow），
+      # 不装依赖时那条用例会以 ImportError 整片判红（2026-11-29 #2976 实测）。
+      - name: 安装 sidecar 依赖（端点测试需要 flask / Pillow）
+        run: python3 -m pip install --disable-pip-version-check -r libreoffice-sidecar/requirements.txt
+
+      - name: docx 正文块与 /convert-docx 端点测试
         run: python3 -m unittest discover -s libreoffice-sidecar/tests -p 'test_*.py' -v
 
   # ============================================================

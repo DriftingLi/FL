@@ -30,6 +30,19 @@
           <UiTag :tone="rowMeta(row).tone" size="small">{{ rowMeta(row).label }}</UiTag>
         </template>
       </el-table-column>
+      <!-- Word 转换状态（#2976）：只有 docx 行有状态；失败原因走悬停提示，不另占一列 -->
+      <el-table-column label="转换状态" width="120" align="center">
+        <template #default="{ row }">
+          <UiTooltip
+            v-if="docxMeta(row)"
+            :content="docxError(row) || '正文块与原文分开处理，转换不影响原文下载'"
+            placement="top"
+          >
+            <UiTag :tone="docxMeta(row)!.tone" size="small">{{ docxMeta(row)!.label }}</UiTag>
+          </UiTooltip>
+          <span v-else class="empty-text">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="发布时间" width="180" align="center">
         <template #default="{ row }">
           <span v-if="rowTime(row)">
@@ -74,12 +87,15 @@ import { adminFeaturedApi, featuredCategoryOptions, categoryLabel, type Featured
 import { useConfirm } from '@/composables/useConfirm'
 // #1748：三态徽标与时间列的判据是纯函数（单测见 __tests__/FeaturedSchedule.spec.ts）
 import { FEATURED_STATE_META, featuredRowState, featuredRowTime } from './featuredSchedule'
+// #2976：Word 转换状态的三档文案与「哪一行才有状态」也是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
+import { docxConvertError, docxConvertMeta } from './featuredDocxConversion'
 import { useAdminTable } from '@/composables/useAdminTable'
 import { formatDateTime } from '@/utils/format'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPagination from '@/components/ui/UiPagination.vue'
 import UiFilterBar from '@/components/ui/UiFilterBar.vue'
 import UiTag from '@/components/ui/UiTag.vue'
+import UiTooltip from '@/components/ui/UiTooltip.vue'
 import UiMoreMenu, { type UiMoreMenuItem } from '@/components/ui/UiMoreMenu.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
@@ -88,9 +104,11 @@ const router = useRouter()
 const filterCategory = ref('')
 const filterState = ref<string>('')
 
-// 模板里直接用纯函数（三态徽标 / 时间列）——判据只有一份，页面不重写规则
+// 模板里直接用纯函数（三态徽标 / 时间列 / Word 转换状态）——判据只有一份，页面不重写规则
 const rowState = featuredRowState
 const rowTime = featuredRowTime
+const docxMeta = docxConvertMeta
+const docxError = docxConvertError
 const rowMeta = (row: { status: number; scheduled_at?: string | null }) => FEATURED_STATE_META[featuredRowState(row)]
 // 筛选选项也由 descriptor 派生：状态文案在全站只此一份（ui-conventions「状态词表」）
 const stateOptions = Object.entries(FEATURED_STATE_META).map(([value, meta]) => ({ value, label: meta.label }))

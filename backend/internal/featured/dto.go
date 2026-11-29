@@ -4,6 +4,8 @@
 package featured
 
 import (
+	"bytes"
+	"encoding/json"
 	"time"
 
 	"forklift-training/internal/model"
@@ -27,51 +29,91 @@ type FeaturedContentDTO struct {
 	ViewCount     int     `json:"view_count"`
 }
 
+// DocxBlockArray 正文块数组的原始 JSON。
+//
+// 包一层只为一件事：swag 解析不了 json.RawMessage，而 swaggertype 需要字段上有具体类型
+// （同 backend/internal/resume/service.go 的 JSONArray 手法）。解析保持「原样透传」——
+// 契约要求消费端跳过不认识的块类型，服务端就不该按已知形状重排它。
+type DocxBlockArray []byte
+
+// MarshalJSON 原样输出块数组；空值输出 null（与「没有正文块」同义）。
+func (a DocxBlockArray) MarshalJSON() ([]byte, error) {
+	if len(a) == 0 {
+		return []byte("null"), nil
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, a); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// UnmarshalJSON 保存原始字节，不做结构解析。
+func (a *DocxBlockArray) UnmarshalJSON(data []byte) error {
+	if a == nil {
+		return nil
+	}
+	*a = append((*a)[:0], data...)
+	return nil
+}
+
+// DocxBlocks 转换产物正文块（契约见 docs/design/2975-docx正文块契约.md）。
+type DocxBlocks struct {
+	Version int            `json:"version"`
+	Blocks  DocxBlockArray `json:"blocks" swaggertype:"array,object" nullability:"nonnil"`
+}
+
 // FeaturedContentDetailDTO 公开详情（列表项 + 正文 + 相关资讯 + 上/下一篇）。
 // content_type / docx_url（2026-11）：docx 文章的正文不在 content 里，读者端凭这两个键
 // 换成「下载原始 .docx 并用 docx-preview 渲染」。
 type FeaturedContentDetailDTO struct {
-	Category      string               `json:"category"`
-	CategoryLabel string               `json:"category_label"`
-	Content       string               `json:"content"`
-	ContentID     int                  `json:"content_id"`
-	ContentType   string               `json:"content_type"`
-	CoverImage    string               `json:"cover_image"`
-	CreatedAt     string               `json:"created_at"`
-	DocxURL       string               `json:"docx_url"`
-	Next          *FeaturedNavDTO      `json:"next"`
-	Prev          *FeaturedNavDTO      `json:"prev"`
-	PublishedAt   *string              `json:"published_at" extensions:"x-nullable"`
-	Related       []FeaturedContentDTO `json:"related" nullability:"nonnil"`
-	SortOrder     int                  `json:"sort_order"`
-	Source        string               `json:"source"`
-	Status        int16                `json:"status"`
-	Summary       string               `json:"summary"`
-	Title         string               `json:"title"`
-	UpdatedAt     string               `json:"updated_at"`
-	ViewCount     int                  `json:"view_count"`
+	Category          string               `json:"category"`
+	CategoryLabel     string               `json:"category_label"`
+	Content           string               `json:"content"`
+	ContentID         int                  `json:"content_id"`
+	ContentType       string               `json:"content_type"`
+	CoverImage        string               `json:"cover_image"`
+	CreatedAt         string               `json:"created_at"`
+	DocxBlocks        *DocxBlocks          `json:"docx_blocks" extensions:"x-nullable"`
+	DocxConvertStatus string               `json:"docx_convert_status"`
+	DocxURL           string               `json:"docx_url"`
+	Next              *FeaturedNavDTO      `json:"next"`
+	Prev              *FeaturedNavDTO      `json:"prev"`
+	PublishedAt       *string              `json:"published_at" extensions:"x-nullable"`
+	Related           []FeaturedContentDTO `json:"related" nullability:"nonnil"`
+	SortOrder         int                  `json:"sort_order"`
+	Source            string               `json:"source"`
+	Status            int16                `json:"status"`
+	Summary           string               `json:"summary"`
+	Title             string               `json:"title"`
+	UpdatedAt         string               `json:"updated_at"`
+	ViewCount         int                  `json:"view_count"`
 }
 
 // FeaturedContentAdminDetailDTO 管理端详情（列表项 + 正文，无相关资讯与导航）。
 // scheduled_at（#1748）：排期时间，仅「定时中」非空；编辑器靠它区分「定时」与「草稿」。
 type FeaturedContentAdminDetailDTO struct {
-	Category      string  `json:"category"`
-	CategoryLabel string  `json:"category_label"`
-	Content       string  `json:"content"`
-	ContentID     int     `json:"content_id"`
-	ContentType   string  `json:"content_type"`
-	CoverImage    string  `json:"cover_image"`
-	CreatedAt     string  `json:"created_at"`
-	DocxURL       string  `json:"docx_url"`
-	PublishedAt   *string `json:"published_at" extensions:"x-nullable"`
-	ScheduledAt   *string `json:"scheduled_at" extensions:"x-nullable"`
-	SortOrder     int     `json:"sort_order"`
-	Source        string  `json:"source"`
-	Status        int16   `json:"status"`
-	Summary       string  `json:"summary"`
-	Title         string  `json:"title"`
-	UpdatedAt     string  `json:"updated_at"`
-	ViewCount     int     `json:"view_count"`
+	Category               string      `json:"category"`
+	CategoryLabel          string      `json:"category_label"`
+	Content                string      `json:"content"`
+	ContentID              int         `json:"content_id"`
+	ContentType            string      `json:"content_type"`
+	CoverImage             string      `json:"cover_image"`
+	CreatedAt              string      `json:"created_at"`
+	DocxBlocks             *DocxBlocks `json:"docx_blocks" extensions:"x-nullable"`
+	DocxConvertAttemptedAt *string     `json:"docx_convert_attempted_at" extensions:"x-nullable"`
+	DocxConvertError       string      `json:"docx_convert_error"`
+	DocxConvertStatus      string      `json:"docx_convert_status"`
+	DocxURL                string      `json:"docx_url"`
+	PublishedAt            *string     `json:"published_at" extensions:"x-nullable"`
+	ScheduledAt            *string     `json:"scheduled_at" extensions:"x-nullable"`
+	SortOrder              int         `json:"sort_order"`
+	Source                 string      `json:"source"`
+	Status                 int16       `json:"status"`
+	Summary                string      `json:"summary"`
+	Title                  string      `json:"title"`
+	UpdatedAt              string      `json:"updated_at"`
+	ViewCount              int         `json:"view_count"`
 }
 
 // FeaturedContentAdminListDTO 管理端列表项（#1748）。
@@ -80,21 +122,24 @@ type FeaturedContentAdminDetailDTO struct {
 // scheduled_at 在那里恒为 null —— 那是「公开接口零变更」这条承诺上的一个多余键。
 // 管理端要它（三态徽标、排期时间列、state 过滤的结果自证），公开面不要它。
 type FeaturedContentAdminListDTO struct {
-	Category      string  `json:"category"`
-	CategoryLabel string  `json:"category_label"`
-	ContentID     int     `json:"content_id"`
-	ContentType   string  `json:"content_type"`
-	CoverImage    string  `json:"cover_image"`
-	CreatedAt     string  `json:"created_at"`
-	PublishedAt   *string `json:"published_at" extensions:"x-nullable"`
-	ScheduledAt   *string `json:"scheduled_at" extensions:"x-nullable"`
-	SortOrder     int     `json:"sort_order"`
-	Source        string  `json:"source"`
-	Status        int16   `json:"status"`
-	Summary       string  `json:"summary"`
-	Title         string  `json:"title"`
-	UpdatedAt     string  `json:"updated_at"`
-	ViewCount     int     `json:"view_count"`
+	Category               string  `json:"category"`
+	CategoryLabel          string  `json:"category_label"`
+	ContentID              int     `json:"content_id"`
+	ContentType            string  `json:"content_type"`
+	CoverImage             string  `json:"cover_image"`
+	CreatedAt              string  `json:"created_at"`
+	DocxConvertAttemptedAt *string `json:"docx_convert_attempted_at" extensions:"x-nullable"`
+	DocxConvertError       string  `json:"docx_convert_error"`
+	DocxConvertStatus      string  `json:"docx_convert_status"`
+	PublishedAt            *string `json:"published_at" extensions:"x-nullable"`
+	ScheduledAt            *string `json:"scheduled_at" extensions:"x-nullable"`
+	SortOrder              int     `json:"sort_order"`
+	Source                 string  `json:"source"`
+	Status                 int16   `json:"status"`
+	Summary                string  `json:"summary"`
+	Title                  string  `json:"title"`
+	UpdatedAt              string  `json:"updated_at"`
+	ViewCount              int     `json:"view_count"`
 }
 
 // FeaturedContentAdminPageResult 管理端列表分页结果（行形状见 FeaturedContentAdminListDTO）。
@@ -159,14 +204,39 @@ type FeaturedContentUpdateInput struct {
 // 不复用 Vditor 信封：那个信封是给编辑器内嵌图用的（code/msg/errFiles/succMap），
 // 文档上传的消费者是本仓自己的类型切换表单，不是第三方编辑器。
 type FeaturedDocxUploadResult struct {
-	DocxURL  string `json:"docx_url"`
-	FileName string `json:"file_name"`
-	FileSize int64  `json:"file_size"`
+	DocxConvertError  string `json:"docx_convert_error"`
+	DocxConvertStatus string `json:"docx_convert_status"`
+	DocxURL           string `json:"docx_url"`
+	FileName          string `json:"file_name"`
+	FileSize          int64  `json:"file_size"`
 }
 
 // FeaturedDeleteResult 删除结果。
 type FeaturedDeleteResult struct {
 	ContentID int `json:"content_id"`
+}
+
+// featuredDocxBlocks 把库里存的正文块 JSON 摊成响应形状；没有块时返回 nil。
+func featuredDocxBlocks(raw model.JSONB) *DocxBlocks {
+	if len(raw) == 0 {
+		return nil
+	}
+	var stored struct {
+		Version int             `json:"version"`
+		Blocks  json.RawMessage `json:"blocks"`
+	}
+	if err := json.Unmarshal(raw, &stored); err != nil || len(stored.Blocks) == 0 {
+		return nil
+	}
+	return &DocxBlocks{Version: stored.Version, Blocks: DocxBlockArray(stored.Blocks)}
+}
+
+func featuredDocxAttemptedAt(attemptedAt *time.Time) *string {
+	if attemptedAt == nil {
+		return nil
+	}
+	v := timefmt.FormatISO(*attemptedAt)
+	return &v
 }
 
 func featuredPublishedAt(publishedAt *time.Time) *string {

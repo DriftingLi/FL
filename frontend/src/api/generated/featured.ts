@@ -16,7 +16,7 @@
 //   POST /admin/featured-content/upload-image
 //   POST /admin/featured-content/upload-docx
 //
-// 覆盖的 Go 类型：FeaturedContentAdminDetailDTO / FeaturedContentAdminListDTO / FeaturedContentAdminPageResult / FeaturedContentDTO / FeaturedContentDetailDTO / FeaturedContentPageResult / FeaturedDeleteResult / FeaturedDocxUploadResult / FeaturedNavDTO
+// 覆盖的 Go 类型：DocxBlocks / FeaturedContentAdminDetailDTO / FeaturedContentAdminListDTO / FeaturedContentAdminPageResult / FeaturedContentDTO / FeaturedContentDetailDTO / FeaturedContentPageResult / FeaturedDeleteResult / FeaturedDocxUploadResult / FeaturedNavDTO
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -28,6 +28,11 @@
 //   - 不生成 query / body 的入参类型（只生成响应形状）。
 // 需要更精确的形状时先在注解层补齐（先例见 spec #940 片五②的差集清单）。
 
+export interface DocxBlocks {
+  blocks: Record<string, unknown>[]
+  version: number
+}
+
 export interface FeaturedContentAdminDetailDTO {
   category: string
   category_label: string
@@ -36,6 +41,10 @@ export interface FeaturedContentAdminDetailDTO {
   content_type: string
   cover_image: string
   created_at: string
+  docx_blocks: DocxBlocks | null
+  docx_convert_attempted_at: string | null
+  docx_convert_error: string
+  docx_convert_status: string
   docx_url: string
   published_at: string | null
   scheduled_at: string | null
@@ -55,6 +64,9 @@ export interface FeaturedContentAdminListDTO {
   content_type: string
   cover_image: string
   created_at: string
+  docx_convert_attempted_at: string | null
+  docx_convert_error: string
+  docx_convert_status: string
   published_at: string | null
   scheduled_at: string | null
   sort_order: number
@@ -97,6 +109,8 @@ export interface FeaturedContentDetailDTO {
   content_type: string
   cover_image: string
   created_at: string
+  docx_blocks: DocxBlocks | null
+  docx_convert_status: string
   docx_url: string
   next: FeaturedNavDTO
   prev: FeaturedNavDTO
@@ -123,6 +137,8 @@ export interface FeaturedDeleteResult {
 }
 
 export interface FeaturedDocxUploadResult {
+  docx_convert_error: string
+  docx_convert_status: string
   docx_url: string
   file_name: string
   file_size: number

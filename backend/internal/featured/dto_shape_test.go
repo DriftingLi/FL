@@ -54,7 +54,8 @@ func TestFeaturedDTOShapes(t *testing.T) {
 
 	detailWant := []string{
 		"category", "category_label", "content", "content_id", "content_type", "cover_image",
-		"created_at", "docx_url", "next", "prev", "published_at", "related", "sort_order",
+		"created_at", "docx_blocks", "docx_convert_status", "docx_url", "next", "prev",
+		"published_at", "related", "sort_order",
 		"source", "status", "summary", "title", "updated_at", "view_count",
 	}
 	assertKeys(t, jsonTopLevelKeys(t, FeaturedContentDetailDTO{
@@ -66,7 +67,8 @@ func TestFeaturedDTOShapes(t *testing.T) {
 
 	adminWant := []string{
 		"category", "category_label", "content", "content_id", "content_type", "cover_image",
-		"created_at", "docx_url", "published_at", "scheduled_at", "sort_order", "source",
+		"created_at", "docx_blocks", "docx_convert_attempted_at", "docx_convert_error",
+		"docx_convert_status", "docx_url", "published_at", "scheduled_at", "sort_order", "source",
 		"status", "summary", "title", "updated_at", "view_count",
 	}
 	assertKeys(t, jsonTopLevelKeys(t, FeaturedContentAdminDetailDTO{
@@ -79,6 +81,7 @@ func TestFeaturedDTOShapes(t *testing.T) {
 	// 管理端列表项（#1748 新增）：公开列表项 + scheduled_at —— 公开那份不加（公开接口零变更）。
 	adminListWant := []string{
 		"category", "category_label", "content_id", "content_type", "cover_image", "created_at",
+		"docx_convert_attempted_at", "docx_convert_error", "docx_convert_status",
 		"published_at", "scheduled_at", "sort_order", "source", "status", "summary", "title",
 		"updated_at", "view_count",
 	}

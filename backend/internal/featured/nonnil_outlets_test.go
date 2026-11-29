@@ -6,6 +6,7 @@
 package featured
 
 import (
+	"encoding/json"
 	"testing"
 
 	"forklift-training/internal/testutil"
@@ -15,6 +16,7 @@ import (
 // 前缀 nonnilOutlets 是约定的证据表名：apitypes 的表态锁按它扫目录收键（见
 // internal/apitypes/nullability_lock_test.go 的 nonNilEvidenceSources）。
 var nonnilOutletsFeatured = map[string]func(t *testing.T) any{
+	"featured.DocxBlocks.blocks":                    outletFeaturedDocxBlocksEmpty,
 	"featured.FeaturedContentPageResult.items":      outletFeaturedPageEmpty,
 	"featured.FeaturedContentDetailDTO.related":     outletFeaturedDetailNoRelated,
 	"featured.FeaturedContentAdminPageResult.items": outletFeaturedAdminPageEmpty,
@@ -45,6 +47,34 @@ func outletFeaturedAdminPageEmpty(t *testing.T) any {
 		t.Fatalf("精选管理端列表失败: %v", err)
 	}
 	return res
+}
+
+// outletFeaturedDocxBlocksEmpty 正文块数组的「空文档」出口：空文档转换成功但一节块都没有时，
+// 服务端补成 []（见 docx_conversion.go 的 RunDocxConversion），读者端拿到的仍是数组而不是 null ——
+// 渲染件按「有块就渲染」判断，null 会让它掉回 docx 卡。
+func outletFeaturedDocxBlocksEmpty(t *testing.T) any {
+	t.Helper()
+	svc, _, stub := newDocxConversionSvc(t)
+	stub.blocks = json.RawMessage("[]")
+	res, err := svc.UploadDocx([]byte("PK\x03\x04 empty docx"), "空正文.docx")
+	if err != nil {
+		t.Fatalf("上传 docx 失败: %v", err)
+	}
+	created, err := svc.Create(FeaturedContentInput{
+		Title: "空正文", Category: "industry",
+		ContentType: FeaturedContentTypeDocx, DocxURL: res.DocxURL, Status: publishedStatus(),
+	})
+	if err != nil {
+		t.Fatalf("创建 docx 文章失败: %v", err)
+	}
+	detail, err := svc.GetPublicDetail(created.ContentID, false)
+	if err != nil {
+		t.Fatalf("精选公开详情失败: %v", err)
+	}
+	if detail.DocxBlocks == nil {
+		t.Fatal("已就绪文章的公开详情没有 docx_blocks")
+	}
+	return detail.DocxBlocks
 }
 
 // outletFeaturedDetailNoRelated related 的初值是 []FeaturedContentDTO{}，随后被

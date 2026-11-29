@@ -2109,6 +2109,15 @@ definitions:
       tag_name:
         type: string
     type: object
+  featured.DocxBlocks:
+    properties:
+      blocks:
+        items:
+          type: object
+        type: array
+      version:
+        type: integer
+    type: object
   featured.FeaturedContentAdminDetailDTO:
     properties:
       category:
@@ -2124,6 +2133,17 @@ definitions:
       cover_image:
         type: string
       created_at:
+        type: string
+      docx_blocks:
+        allOf:
+        - $ref: '#/definitions/featured.DocxBlocks'
+        x-nullable: true
+      docx_convert_attempted_at:
+        type: string
+        x-nullable: true
+      docx_convert_error:
+        type: string
+      docx_convert_status:
         type: string
       docx_url:
         type: string
@@ -2161,6 +2181,13 @@ definitions:
       cover_image:
         type: string
       created_at:
+        type: string
+      docx_convert_attempted_at:
+        type: string
+        x-nullable: true
+      docx_convert_error:
+        type: string
+      docx_convert_status:
         type: string
       published_at:
         type: string
@@ -2242,6 +2269,12 @@ definitions:
         type: string
       created_at:
         type: string
+      docx_blocks:
+        allOf:
+        - $ref: '#/definitions/featured.DocxBlocks'
+        x-nullable: true
+      docx_convert_status:
+        type: string
       docx_url:
         type: string
       next:
@@ -2290,6 +2323,10 @@ definitions:
     type: object
   featured.FeaturedDocxUploadResult:
     properties:
+      docx_convert_error:
+        type: string
+      docx_convert_status:
+        type: string
       docx_url:
         type: string
       file_name:

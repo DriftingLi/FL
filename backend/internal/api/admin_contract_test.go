@@ -43,8 +43,15 @@ import (
 // newAdminContractDeps 构建装配根（含 JWT + 能力位的真实路由依赖），返回 admin token。
 func newAdminContractDeps(t *testing.T) (*Deps, *gorm.DB, string) {
 	t.Helper()
+	return newAdminContractDepsOn(t, testutil.NewMemoryDB(t))
+}
+
+// newAdminContractDepsOn 与 newAdminContractDeps 相同，但由调用方提供库连接：
+// 会拉起后台 goroutine 写库的端点（如 docx 上传即转）必须用 testutil.NewFileDB，
+// 因为 :memory: 每条连接一个独立库，goroutine 拿到的连接上看不到建好的表。
+func newAdminContractDepsOn(t *testing.T, db *gorm.DB) (*Deps, *gorm.DB, string) {
+	t.Helper()
 	testutil.SetTestGinMode()
-	db := testutil.NewMemoryDB(t)
 
 	adminPwd, _ := core.HashPassword("admin123")
 	admin := testutil.SeedAdmin(t, db, "admin1", adminPwd)
@@ -74,6 +81,13 @@ func newAdminContractDeps(t *testing.T) (*Deps, *gorm.DB, string) {
 func newAdminContractEnv(t *testing.T) (*gin.Engine, *gorm.DB, string) {
 	t.Helper()
 	deps, db, token := newAdminContractDeps(t)
+	return NewRouter(deps), db, token
+}
+
+// newAdminContractEnvOn 同 newAdminContractEnv，库连接由调用方给出（并发写场景传文件库）。
+func newAdminContractEnvOn(t *testing.T, db *gorm.DB) (*gin.Engine, *gorm.DB, string) {
+	t.Helper()
+	deps, db, token := newAdminContractDepsOn(t, db)
 	return NewRouter(deps), db, token
 }
 
@@ -712,15 +726,17 @@ func TestFeaturedContract_AdminEndpoints(t *testing.T) {
 	created := adminObject(t, rec, http.StatusCreated)
 	// FeaturedContentAdminDetailDTO 全字段必填（published_at / scheduled_at 可空但键在）
 	assertKeysExact(t, created, "category", "category_label", "content", "content_id", "content_type",
-		"cover_image", "created_at", "docx_url", "published_at", "scheduled_at", "sort_order",
+		"cover_image", "created_at", "docx_blocks", "docx_convert_attempted_at", "docx_convert_error",
+		"docx_convert_status", "docx_url", "published_at", "scheduled_at", "sort_order",
 		"source", "status", "summary", "title", "updated_at", "view_count")
 	contentID := jsonInt(t, created["content_id"])
 
 	rec = doWithToken(t, r, token, http.MethodGet, fmt.Sprintf("/api/admin/featured-content/%d", contentID), nil)
 	assertKeysExact(t, adminObject(t, rec, http.StatusOK), "category", "category_label", "content",
-		"content_id", "content_type", "cover_image", "created_at", "docx_url", "published_at",
-		"scheduled_at", "sort_order", "source", "status", "summary", "title", "updated_at",
-		"view_count")
+		"content_id", "content_type", "cover_image", "created_at", "docx_blocks",
+		"docx_convert_attempted_at", "docx_convert_error", "docx_convert_status", "docx_url",
+		"published_at", "scheduled_at", "sort_order", "source", "status", "summary", "title",
+		"updated_at", "view_count")
 
 	rec = doWithToken(t, r, token, http.MethodPut, fmt.Sprintf("/api/admin/featured-content/%d", contentID),
 		map[string]any{"title": "精选一改"})

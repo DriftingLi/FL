@@ -358,15 +358,8 @@ func (h *handler) UploadDocx(c *gin.Context) {
 			if err != nil {
 				return nil, httpx.BadRequest("读取文件失败")
 			}
-			url, err := h.svc.SaveDocx(content, file.Filename)
-			if err != nil {
-				return nil, err
-			}
-			return &FeaturedDocxUploadResult{
-				DocxURL:  url,
-				FileName: file.Filename,
-				FileSize: file.Size,
-			}, nil
+			// 上传即转（ADR-0114 决定 2）：落原文的同时把转换排出去，响应带回此刻的状态。
+			return h.svc.UploadDocx(content, file.Filename)
 		},
 	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
 		WithSentinel(ErrFeaturedDocxURLInvalid, http.StatusBadRequest).
