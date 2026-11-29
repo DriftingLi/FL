@@ -17,6 +17,16 @@ master 有仓库 ruleset「protect master」保护（直接 push 会被拒，`pu
 7. **收尾**：`git fetch --prune` → `git checkout master && git pull --ff-only` → 删除本地 feat 分支（若 gh 已自动删）→ **一条命令收完**：`pwsh scripts/dev-close.ps1 -Task <票号>`（**仓库根**；默认 dry-run，确认后加 `-Yes`），它串起四件事：陈旧索引锁检查 → `git fetch --prune` 对账 → `decide()`（PR 未合并即阻止拆树）→ 拆树 + 分支残留核对，最后 `judgeVerdict()` 汇总出一行 `DEV_CLOSE_RESULT`。读数判据：只有 `verdict=ok` 算**工程收尾**完成（树拆了、分支清干净），**不代表业务验收通过**；`verdict=noop`（本次无待执行动作）与 `verdict=planned`（dry-run）**都不是已收尾**；`verdict=blocked reason=pr-not-merged` = 还没合并，本就不该拆。**认树看目录名 `wt-<票号>`、身份看该条目登记的分支**（可以是 `fix/…` / `docs/…`，由 `new-worktree.ps1 -Branch` 决定，别按 `feat/<票号>` 猜）——裁定、血账与回退腿退役判据见 [`docs/adr/ADR-0092-树身份-目录为入口与登记分支为身份.md`](../adr/ADR-0092-树身份-目录为入口与登记分支为身份.md)。
    **拆工作树只走闸门**：`pwsh training-app/叉车维修培训学员端跨端应用/scripts/remove-worktree.ps1 -Task <票号>`（默认 dry-run 报预检与持有者，确认后加 `-Execute`；顺序 = 摘 `node_modules` junction → `git worktree remove` → 目录兜底删除 → 当场校验目录/注册/分支）。手工那两步（`git worktree remove` + `git branch -D`）**不看磁盘** ⇒ `git worktree list` 显示干净而目录还在（2026-10-28 实测留下 3 个孤儿目录）。→ **机检分支真的从远端消失**：`pwsh training-app/叉车维修培训学员端跨端应用/scripts/check-branch-residue.ps1`（按关联 PR 状态判定，带 `-Execute` 可删 MERGED 残留）。**别用 `git branch -r` 的 ahead 数或 `merge-base --is-ancestor` 当判据**：squash-only 仓库里多提交分支的 patch-id 与任一原提交都不同，会把「已落地」读成「未合并」（本次 12/13 的 squash 提交其实已是 master 祖先）。仓库级兜底须为 `delete_branch_on_merge=true`（Settings → Automatically delete head branches）—— 它属**仓库设置**、需 admin 权限，agent token 通常没有（本仓实测 PATCH 返回 404），要由人点。
 
+**收尾的三个状态分开查（2026-11-29 立，#2990）**：收尾不是一件事，抽查的对象不同、权威判据也不同——别用一个退出码推断全部。
+
+| 检查对象 | 权威判据 |
+| --- | --- |
+| GitHub PR 是否合并 | `gh pr view <PR号> --json state,mergeCommit` |
+| 本地分支 / worktree 是否清理 | `git branch` / `git worktree list` |
+| 工程收尾是否完成 | `pwsh scripts/dev-close.ps1 -Task <票号> -Yes` 的 `verdict=ok` |
+
+**原则：复合命令失败时，先核实各个副作用分别完成到了哪一步，再决定重试什么。** 典型形态：`gh pr merge --delete-branch` 返回非零时，不代表服务端合并一定失败。例如主树占用 `master` 时，服务端可能已经合并成功，而本地分支删除失败。应先通过 `gh pr view <PR号> --json state,mergeCommit` 核实远端状态；确认已合并后，**不要重跑合并**，只处理尚未完成的本地清理。这与 #2876 同源：不能只看退出码推断整个操作的真实状态（实例 #2985 / #2987 / #2989 三次均为此形态）。
+
 **合并前一行披露（2026-09-16 立）**：**授权不变** —— 证据齐、无例外通道时 **agent 可直接合并**（口径见下方「验收门」段）。**UI 可见面 PR 例外**：能否合并看正文 `## 验收证据` 段的**人工验收四态**——`人工验收：通过` 才可 agent 合并；`待确认` / `退回` 不得合并；`无 UI 可见面` 按普通合并条件判断。`## 交付状态` 只记生命周期快照、**不参与合并授权**。加的是**可见性**：合并前必须在 PR 上留**一行**说明「**本次合并将触发 `cd.yml` 的 production 部署**」（贴 PR 评论或正文均可，先例 #1063）—— 让维护者知道这一步会动生产，而不必自己推断「这个 PR 改的是文档，为什么也会上生产」。走**例外通道**（「已接受未验证风险」）的 PR 仍**必须由人**执行合并，且不得把「风险已接受」改写为「人工验收：通过」。
 
 **开 PR 的时机：一件事「做完并验完」之后才开 PR（2026-09-15 裁定）**。上面七步讲的是**机制**（机制允许你随时 push / 开 PR），不是节奏 —— 节奏由本条管。
