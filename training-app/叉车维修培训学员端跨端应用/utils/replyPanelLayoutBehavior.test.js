@@ -168,3 +168,50 @@ describe('成对取证：peek 判据有牙（坏实现必红）', () => {
     expect(brokenDir).toBe('down');
   });
 });
+
+describe('展开态上限与工具区可视高（#2964 几何口径）', () => {
+  it('展开态上限 = 窗口高 − 顶部安全区 − 48（两条屏档：844/667，安全区 24）', () => {
+    const { expandedPanelMaxHeightPx, REPLY_PANEL_TOP_GAP_PX, panelMaxHeightPx } = layout();
+    expect(REPLY_PANEL_TOP_GAP_PX).toBe(48);
+    expect(expandedPanelMaxHeightPx(844, 24)).toBe(772);
+    expect(expandedPanelMaxHeightPx(667, 24)).toBe(595);
+    // 展开态上限必须高于收起态 75%，否则「展开」反而更矮
+    expect(expandedPanelMaxHeightPx(844, 24)).toBeGreaterThan(panelMaxHeightPx(844));
+    expect(expandedPanelMaxHeightPx(667, 24)).toBeGreaterThan(panelMaxHeightPx(667));
+    // 安全区越大上限越小；窗口过小时不产出负数
+    expect(expandedPanelMaxHeightPx(844, 47)).toBe(749);
+    expect(expandedPanelMaxHeightPx(40, 24)).toBe(0);
+  });
+
+  it('工具区可视高 = 面板上限 − 422，两档都装不下 403 的内容高', () => {
+    const { expandedPanelMaxHeightPx, replyToolZoneVisiblePx, REPLY_PANEL_TOOL_RESERVED_PX } = layout();
+    expect(REPLY_PANEL_TOOL_RESERVED_PX).toBe(422);
+    const cap844 = expandedPanelMaxHeightPx(844, 24);
+    const cap667 = expandedPanelMaxHeightPx(667, 24);
+    expect(replyToolZoneVisiblePx(cap844)).toBe(350);
+    expect(replyToolZoneVisiblePx(cap667)).toBe(173);
+    // 原型 CSS 模型内容高 403：两档都需滚，844 约 53、667 约 230
+    expect(403 - replyToolZoneVisiblePx(cap844)).toBe(53);
+    expect(403 - replyToolZoneVisiblePx(cap667)).toBe(230);
+    // 负预算收口到 0，不产出负数高度
+    expect(replyToolZoneVisiblePx(0)).toBe(0);
+  });
+
+  it('工具区 min-height：可视高够时保持 200，667 档退到 173 不越过面板上限', () => {
+    const { expandedPanelMaxHeightPx, replyToolZoneMinHeightPx } = layout();
+    expect(replyToolZoneMinHeightPx(expandedPanelMaxHeightPx(844, 24))).toBe(200);
+    expect(replyToolZoneMinHeightPx(expandedPanelMaxHeightPx(667, 24))).toBe(173);
+    // 173 仍容得下一整组工具（实测 73.22）+ peek 24
+    expect(replyToolZoneMinHeightPx(expandedPanelMaxHeightPx(667, 24)) - 24).toBeGreaterThanOrEqual(73.22);
+  });
+});
+
+describe('成对取证：展开态上限判据有牙（坏实现必红）', () => {
+  it('沿用 75% 当展开态上限的坏实现 ⇒ 844 档只有 633（低于真值 772）', () => {
+    const { expandedPanelMaxHeightPx, panelMaxHeightPx } = layout();
+    const broken = (windowHeight) => panelMaxHeightPx(windowHeight);
+    expect(broken(844)).toBe(633);
+    expect(expandedPanelMaxHeightPx(844, 24)).toBe(772);
+    expect(broken(844)).not.toBe(expandedPanelMaxHeightPx(844, 24));
+  });
+});
