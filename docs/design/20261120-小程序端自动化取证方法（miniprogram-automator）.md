@@ -147,18 +147,39 @@ mock 只在同一 session 内有效；`reLaunch` / 重连后失效，重跑前�
 
 第二行是**必要的对照组**：只验「抑制生效」不够，还要验「检测没被整体关掉」，否则修法退化成删功能也照样绿。
 
+## 作用域内查询的四种返回形态（#2963 实测，2026-11-29）
+
+前提：当前产物（`wt-2964` build，`app.json` mtime `2026-11-29 19:22:50`）+ `miniprogram-automator` 0.13.0 + 基础库 3.18.0 + iPhone 12/13 Pro（390×844）+ **就绪会话**；同一会话、同一 `$scope`（收起前后实例不变、`mounted` 恒 `true`）。
+
+`wx.createSelectorQuery().in($scope).select(...).boundingClientRect()` 的 `.exec(cb)` **每次都进入**，返回形态只有下面几种：
+
+| 目标状态 | `cb` 收到的 `arr` | 含义 |
+| --- | --- | --- |
+| 可见 | `[{top:211.3, height:633}]` | 命中且有尺寸 |
+| 存在但 `display:none`（浮层收起） | `[{top:0, height:0}]` | **命中但零尺寸，不是 `null`** |
+| 作用域内不存在 | `[null]` | 未命中 |
+| `selectAll` 无匹配 | `[[]]` | 空数组（外层仍 1 项） |
+
+两条判据：
+
+- **「回调不进入」是另一种故障，要按顺序排查**：本次实测未出现回调不进入。若出现，**首先**检查会话就绪状态（陷阱 8 的 ~30s、陷阱 7 的端口被旧进程消费）、`evaluate` 桥是否还活（先跑一条与选择器无关的查询，如 `selectViewport().scrollOffset()`）、以及查询执行链路本身；**不得**直接归因于 `$scope` 作用域问题。
+- **`if (rect) …` 会把隐藏元素当可见**：`{top:0, height:0}` 是真值，判「元素可见」要判 `rect.height > 0`。
+
+边界：本组读数只说明「当前产物 / 当前工具版本 / 就绪会话下没有复现回归」，**不等于**已排除历史构建产物差异 —— 当时那次失败的会话未被还原，老/新两产物差分也没有真正做过（旧产物已随工作树清理删除，重建只能得同源重建产物）。
+
 ## 陷阱清单
 
 1. **窗口最小化** ⇒ connect 成功但所有调用超时。先 `Get-Process` / 手动还原窗口再连。
 2. **短名随构建变** ⇒ 永远先 dump `Object.keys($scope.data)`，再对 `bind*` 名找映射。
 3. **不传参派发** ⇒ wrapper 读 `e.type` 抛错，界面表现为「点了没反应」，与真 bug 同形。第一次跑先拿一个必然变化的东西（计数器、`wx.getClipboardData` 读回）当阳性对照。
 4. **`$$('view')` 只到页面级** ⇒ 别用「数节点」证明渲染正常，要读组件 `$scope.data`。
-5. **截图不是证据** ⇒ A1 之后 PR 正文只留门读数行；截图放会话或仓外临时目录，别进仓库。
+5. **截图不是证据** ⇒ A1 之后 PR 正文只留门读数行；截图放会话或仓外临时目录，别进仓库。另：截图文件大小受页面内容、遮罩与布局影响，**不能单独**用于判断自动化会话或截图链路是否健康。
 6. **仓外装依赖** ⇒ automator 不写进 `package.json`，否则会被当成生产依赖并过依赖门。
 7. **一个会话只被一个进程消费**（#2771 实测）⇒ `mp.disconnect()` 之后该自动化端口即失效，再 `connect` 报 `check if target project window is opened with automation enabled`。**探活与取证必须写在同一个脚本里**；「先跑 ping 脚本探活、再跑取证脚本」必然失败。
 8. **`√ auto` 之后 AppService 还要 ~30s 才响应**（#2771 实测）⇒ 立刻 connect 会一路 timeout。启动会话后先等 30s 以上再连；等待放在取证脚本的同一进程里，别用第二个脚本探活（见上一条）。
 9. **别抢用户前台**（#2771 用户纠正）⇒ 还原窗口用 `ShowWindow(h, SW_RESTORE)` 就够，**不要** `SetForegroundWindow`/最小化宿主窗口；要看窗口状态是否正常，用 `PrintWindow` 后台抓图（`pwsh` + `user32!PrintWindow`），不切前台也能拍。另：`cli.bat auto` 常把项目窗口留在最小化，`ShowWindow` 还原后 App.* 才恢复响应。
 10. **`--auto-port` 未必生效**（#2771 实测）⇒ 连不上时先 `netstat -ano | findstr LISTENING` 看真实监听端口（当时反复指定 9421/9422/…，实际只有 `:9420` 在听）。
+11. **收起 ≠ 卸载，但会让矩形变零**（#2963 实测）⇒ `v-if="mounted"` + `display:none` 掩藏时，同一 `$scope`、同一选择器仍 `entered`，结果却是 `[{top:0, height:0}]`，与「未命中」的 `[null]` 是两回事 —— 判「可见」必须判 `height > 0`。另外，页面级选择器**进不到组件内部**（`page.$('forum-reply-panel')` / `page.$('.reply-panel-close')` 均返回 `null`），要触达组件内元素只能从 `$children` 里按 `$options.name` 取实例再调其方法；本次用来收起的 `$children` + `$options.name` + `$emit('collapse')` 依赖组件内部结构，**仅用于本次取证控制，不作为通用自动化交互入口**。
 
 ## 与验收门的关系
 
