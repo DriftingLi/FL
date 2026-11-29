@@ -43,8 +43,25 @@ try {
     $probe = (& node $cli --json --body-file $BodyFile --base "origin/$Base" 2>$null) | Out-String
     try { $probeJson = $probe | ConvertFrom-Json } catch { throw "预检没吐出 JSON：$probe" }
     $ciRun = $probeJson.ciRun
-    if (-not $ciRun) { throw "commit $($head.Substring(0,7)) 上还没有 ci-summary（先把分支推到 origin，等 CI 跑完再来）" }
-    if ($ciRun.conclusion -ne 'success') { throw "ci-summary 当前是 $($ciRun.conclusion)：先让两腿跑绿再来开 PR" }
+    # 红项要给下一步（#2996）：能确定该 commit 的 CI run 就打印可复制的 watch 命令；
+    # 取不到就只说明该等什么 —— 不许编一个编号（编出来的命令比没有更糟）。
+    function Get-CiRunId([string]$sha) {
+        try {
+            $runs = (& gh run list --commit $sha --limit 10 --json databaseId,headSha 2>$null | Out-String)
+            if ($LASTEXITCODE -ne 0 -or -not $runs.Trim()) { return $null }
+            $hit = ($runs | ConvertFrom-Json) | Where-Object { $_.headSha -eq $sha } | Select-Object -First 1
+            if ($hit) { return $hit.databaseId }
+        } catch { }
+        return $null
+    }
+    $runId = Get-CiRunId $head
+    $nextStep = if ($runId) {
+        "下一步：gh run watch $runId --exit-status（等它跑完再重跑本脚本）"
+    } else {
+        '下一步：到 Actions 页找到该 commit 的 CI run，等 ci-summary 出来（取不到 run-id，别猜编号）'
+    }
+    if (-not $ciRun) { throw "commit $($head.Substring(0,7)) 上还没有 ci-summary（先把分支推到 origin，等 CI 跑完再来）。$nextStep" }
+    if ($ciRun.conclusion -ne 'success') { throw "ci-summary 当前是 $($ciRun.conclusion)：先让两腿跑绿再来开 PR。$nextStep" }
 
     # 第二遍：正文补完后再判一次，绿了才建 PR（这一步与 CI 同一份判据）。
     & node $cli --body-file $BodyFile --base "origin/$Base"
