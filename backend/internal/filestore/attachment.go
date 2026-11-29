@@ -12,19 +12,22 @@ import (
 
 // 附件目录前缀登记（单一事实源）：各域声明自己的前缀，新增上传子目录在此登记。
 const (
-	ForumImageDirPrefix         = "images/forum"        // 论坛图片：上传 + 写面门禁 + 悬空回收
-	AIAssistantImageDirPrefix   = "images/ai-assistant" // AI 助手对话图片
-	FeaturedImageDirPrefix      = "featured"            // 内容精选封面与正文内嵌图
-	FeaturedDocxDirPrefix       = "featured/docx"       // 内容精选导入的原始 Word（2026-11）
-	ContributionFileDirPrefix   = "contributions"       // 投稿附件文件
-	AvatarImageDirPrefix        = "avatars"             // 头像（走审核队列）
-	ResumeFileDirPrefix         = "resumes"             // 简历 PDF
-	ResumeImageDirPrefix        = "resumes/images"      // 简历工作照与证书原图
-	QuestionImageDirPrefix      = "images/questions"    // 题库题目图片
-	ChapterImageDirPrefix       = "images/chapters"     // 章节图文图片（可按章节分目录 images/chapters/<id>）
-	ChapterFileDirPrefix        = "chapters"            // 章节课件附件
-	TutorFileDirPrefix          = "tutor-files"         // 讲师文件库（分片上传，#2494）
-	localStaticUploadsURLPrefix = "/static/uploads/"    // local 存储 URL 前缀（storage.LocalStorage.Save 的返回形态）
+	ForumImageDirPrefix       = "images/forum"        // 论坛图片：上传 + 写面门禁 + 悬空回收
+	AIAssistantImageDirPrefix = "images/ai-assistant" // AI 助手对话图片
+	FeaturedImageDirPrefix    = "featured"            // 内容精选封面与正文内嵌图
+	FeaturedDocxDirPrefix     = "featured/docx"       // 内容精选导入的原始 Word（2026-11）
+	// FeaturedDocxMediaDirPrefix 内容精选 docx 正文块里的文档内图片（#2976，ADR-0114）。
+	// 独立子目录：块里只存 URL，图片不进原文档目录，清理与重转按前缀收窄。
+	FeaturedDocxMediaDirPrefix  = "featured/docx-media"
+	ContributionFileDirPrefix   = "contributions"    // 投稿附件文件
+	AvatarImageDirPrefix        = "avatars"          // 头像（走审核队列）
+	ResumeFileDirPrefix         = "resumes"          // 简历 PDF
+	ResumeImageDirPrefix        = "resumes/images"   // 简历工作照与证书原图
+	QuestionImageDirPrefix      = "images/questions" // 题库题目图片
+	ChapterImageDirPrefix       = "images/chapters"  // 章节图文图片（可按章节分目录 images/chapters/<id>）
+	ChapterFileDirPrefix        = "chapters"         // 章节课件附件
+	TutorFileDirPrefix          = "tutor-files"      // 讲师文件库（分片上传，#2494）
+	localStaticUploadsURLPrefix = "/static/uploads/" // local 存储 URL 前缀（storage.LocalStorage.Save 的返回形态）
 )
 
 // AttachmentDirPrefixes 全部附件目录前缀（顺序即登记顺序）。
@@ -37,6 +40,7 @@ var AttachmentDirPrefixes = []string{
 	AIAssistantImageDirPrefix,
 	FeaturedImageDirPrefix,
 	FeaturedDocxDirPrefix,
+	FeaturedDocxMediaDirPrefix,
 	ContributionFileDirPrefix,
 	AvatarImageDirPrefix,
 	ResumeFileDirPrefix,

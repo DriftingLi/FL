@@ -70,6 +70,14 @@
                   <span class="docx-name">{{ docxFileName }}</span>
                   <UiButton variant="danger" link @click="clearDocx">移除</UiButton>
                 </div>
+                <!--
+                  Word 转换状态（#2976）：上传是「落原文 + 起转换」两件事，状态必须当场可见 ——
+                  否则作者会以为正文没转出来就是上传失败，而原文其实已经能下载。
+                -->
+                <div v-if="docxConvertBadge" class="docx-convert">
+                  <UiTag :tone="docxConvertBadge.tone" size="small">{{ docxConvertBadge.label }}</UiTag>
+                  <span v-if="docxConvertBadgeError" class="docx-convert-error">{{ docxConvertBadgeError }}</span>
+                </div>
                 <div class="docx-hint">
                   上传后读者端按 Word 原样排版渲染（不经 Markdown）。改内容请改 Word 后重新上传；
                   单文件不超过 50MB，仅支持 .docx。
@@ -177,11 +185,14 @@ import { detectOutsideSubset, outsideSubsetNotice } from '@/utils/publishMarkdow
 import { adminFeaturedApi, featuredCategoryOptions } from '@/api/featured'
 // #1748：发布时间的三条规则（行 → 状态、表单 → 请求体、提示文案）都是纯函数，单测在 __tests__/FeaturedSchedule.spec.ts
 import { buildFeaturedPayload, describePublishTime, editorStatusOf } from './featuredSchedule'
+// #2976：转换状态的三档文案与上传提示是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
+import { describeDocxUploadResult, docxConvertMeta } from './featuredDocxConversion'
 import { resolveFileUrl } from '@/utils/fileUrl'
 import { useAsyncPage } from '@/composables/useAsyncPage'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiUpload from '@/components/ui/UiUpload.vue'
 import UiRadioGroup from '@/components/ui/UiRadioGroup.vue'
+import UiTag from '@/components/ui/UiTag.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
@@ -257,6 +268,18 @@ const docxFileName = computed(() => {
 
 const docxUploading = ref(false)
 
+// 上传返回的转换状态（不是 form 字段：它描述「这一次上传的转换」，不随文章保存提交）
+const docxConvertStatus = ref('')
+const docxConvertErrorText = ref('')
+
+/** 面板上的状态徽标：只有上传过、有状态时才出现 */
+const docxConvertBadge = computed(() =>
+  docxConvertStatus.value
+    ? docxConvertMeta({ content_type: 'docx', docx_convert_status: docxConvertStatus.value })
+    : null
+)
+const docxConvertBadgeError = computed(() => (docxConvertStatus.value === 'failed' ? docxConvertErrorText.value : ''))
+
 /** 上传 .docx：成功后落 docx_url 并切到 docx 形态（免得作者传完了还停在 Markdown 页签） */
 async function handleDocxUpload(option: any) {
   const file = option.file as File
@@ -270,7 +293,12 @@ async function handleDocxUpload(option: any) {
     const res = await adminFeaturedApi.uploadDocx(file)
     form.docx_url = res?.docx_url || ''
     form.content_type = 'docx'
-    ElMessage.success('文档上传成功')
+    docxConvertStatus.value = res?.docx_convert_status || ''
+    docxConvertErrorText.value = res?.docx_convert_error || ''
+    // 上传落盘成功 ≠ 正文转换成功：转换中/失败用不同措辞，别把「正文还没好」说成「上传失败」
+    const hint = describeDocxUploadResult(res)
+    if (hint.type === 'warning') ElMessage.warning(hint.message)
+    else ElMessage.success(hint.message)
   } catch (e: any) {
     // 错误已由全局拦截器提示（400 会带后端文案，如「文档超过 50MB」）
   } finally {
@@ -280,6 +308,8 @@ async function handleDocxUpload(option: any) {
 
 function clearDocx() {
   form.docx_url = ''
+  docxConvertStatus.value = ''
+  docxConvertErrorText.value = ''
 }
 
 /** 提示文案（规则单点在 describePublishTime，与提交面的语义矩阵同源） */
@@ -524,6 +554,19 @@ onMounted(() => {
 }
 
 .docx-name {
+  word-break: break-all;
+}
+
+.docx-convert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+}
+
+.docx-convert-error {
+  color: var(--color-danger);
   word-break: break-all;
 }
 

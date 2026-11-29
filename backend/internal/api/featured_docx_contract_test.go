@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	"forklift-training/internal/testutil"
 )
 
 // TestFeaturedContract_DocxUpload docx 导入的 HTTP 面（2026-11）：
@@ -19,13 +21,16 @@ import (
 // 这里锁**路由 + 信封 + 存储落点**——三条都只有跑真实路由才算验过。
 func TestFeaturedContract_DocxUpload(t *testing.T) {
 	t.Parallel()
-	r, _, token := newAdminContractEnv(t)
+	// 上传即转会拉起后台 goroutine 写库（ADR-0114 决定 2）：:memory: 每连接独立库，
+	// goroutine 与主请求各自拿到不同库 ⇒ 必须用文件库。
+	r, _, token := newAdminContractEnvOn(t, testutil.NewFileDB(t))
 
 	// 合法上传：.docx 字节（内容不解析，只验落点与信封形状）
 	rec := doMultipart(t, r, token, "/api/admin/featured-content/upload-docx", "方案.docx",
 		[]byte("PK\x03\x04 fake docx bytes"))
 	got := adminObject(t, rec, http.StatusOK)
-	assertKeysExact(t, got, "docx_url", "file_name", "file_size")
+	assertKeysExact(t, got, "docx_convert_error", "docx_convert_status", "docx_url",
+		"file_name", "file_size")
 
 	var docxURL string
 	if err := json.Unmarshal(got["docx_url"], &docxURL); err != nil {

@@ -1,8 +1,9 @@
 """
 LibreOffice Sidecar HTTP 服务
-提供两类 HTTP API（均通过 multipart 收发，不依赖共享 volume）：
+提供三类 HTTP API（均通过 multipart 收发，不依赖共享 volume）：
   1. PPT → PDF → WebP 转换（/convert）
   2. 任意图片 → WebP 压缩（/convert-image）
+  3. docx → 正文块 + 文档内图片（/convert-docx）
 
 API:
   POST /convert
@@ -20,6 +21,15 @@ API:
     或    {"success": false, "error": "错误信息"}
     说明：将任意常见图片转为 WebP（质量 85）；若转换后体积反而变大则返回原始数据
 
+  POST /convert-docx
+    multipart/form-data:
+      file: Word 文档二进制内容（.docx）
+    response: {"success": true, "version": 1, "blocks": [...],
+               "media": [{"src": "docx-media/<sha1>.<ext>", "contentType": "...", "base64": "..."}]}
+    或    {"success": false, "error": "错误信息"}
+    说明：soffice 转 HTML（XHTML + UTF-8）→ docx_blocks.html_to_blocks 解析成结构化正文块；
+         图片不回填公开地址，块里只留相对键，由调用方落盘后替换（契约见 docs/design/2975-docx正文块契约.md）
+
   GET /health
     response: {"status": "ok"}
 """
@@ -34,6 +44,8 @@ import threading
 import time
 from flask import Flask, request, jsonify
 from PIL import Image
+
+import docx_blocks
 
 app = Flask(__name__)
 
@@ -273,6 +285,95 @@ def convert_image():
         "status": status,
         "data": base64.b64encode(webp_data).decode("ascii"),
     })
+
+
+# docx → HTML 的 LibreOffice filter。裸 "html" 在这版 LibreOffice 上以退出码 81 结束，
+# 必须点名 XHTML 变体与 UTF-8 编码（#2975 实测，见 docs/design/2975-docx正文块契约.md）。
+DOCX_HTML_FILTER = "html:XHTML Writer File:UTF8"
+
+# 专用 LibreOffice 用户配置目录：全新 profile 首次启动时 soffice 会自重启并以 81 退出。
+# 固定目录让这次预热只在容器生命周期里发生一次，而不是每次转换都付一遍。
+DOCX_LO_PROFILE = "/tmp/lo-profile-docx"
+
+
+def docx_to_html(input_path: str, output_dir: str) -> tuple:
+    """docx → HTML，返回 (html 路径, 失败原因)；成功时原因为空串"""
+    os.makedirs(output_dir, exist_ok=True)
+    cmd = [
+        "soffice", "--headless",
+        f"-env:UserInstallation=file://{DOCX_LO_PROFILE}",
+        "--convert-to", DOCX_HTML_FILTER,
+        "--outdir", output_dir,
+        input_path,
+    ]
+    with LO_LOCK:
+        for attempt in (1, 2):
+            try:
+                result = subprocess.run(cmd, capture_output=True, timeout=120)
+            except subprocess.TimeoutExpired:
+                return None, "docx 转 HTML 超时(120s)"
+            except Exception as e:
+                return None, f"docx 转 HTML 异常: {e}"
+            if result.returncode == 0:
+                break
+            stderr = result.stderr.decode(errors="replace").strip()
+            # 81 = 全新 profile 首次启动自重启，同一 profile 重跑即成功
+            if result.returncode == 81 and attempt == 1:
+                continue
+            return None, f"LibreOffice 转换 docx 失败(rc={result.returncode}): {stderr[-500:]}"
+
+    base_name = os.path.splitext(os.path.basename(input_path))[0]
+    html_path = os.path.join(output_dir, base_name + ".html")
+    if not os.path.exists(html_path):
+        for f in os.listdir(output_dir):
+            if f.lower().endswith(".html"):
+                html_path = os.path.join(output_dir, f)
+                break
+    if not os.path.exists(html_path):
+        return None, "LibreOffice 未产出 HTML"
+    return html_path, ""
+
+
+@app.route("/convert-docx", methods=["POST"])
+def convert_docx():
+    """docx → 结构化正文块 + 文档内图片（ADR-0114 / #2975 契约）"""
+    if "file" not in request.files:
+        return jsonify({"success": False, "error": "缺少 file 字段"}), 400
+    file = request.files["file"]
+    if not file or not file.filename:
+        return jsonify({"success": False, "error": "file 不能为空"}), 400
+    if not file.filename.lower().endswith(".docx"):
+        return jsonify({"success": False, "error": "仅支持 .docx 文件"}), 400
+
+    timestamp = int(time.time() * 1000)
+    work_dir = f"/tmp/docx_{timestamp}"
+    src_path = os.path.join(work_dir, f"source_{timestamp}.docx")
+
+    try:
+        os.makedirs(work_dir, exist_ok=True)
+        file.save(src_path)
+        if not os.path.exists(src_path):
+            return jsonify({"success": False, "error": "保存上传文件失败"}), 500
+
+        html_path, reason = docx_to_html(src_path, work_dir)
+        if not html_path:
+            return jsonify({"success": False, "error": reason or "docx 转 HTML 失败"}), 500
+
+        with open(html_path, "r", encoding="utf-8", errors="replace") as f:
+            payload = docx_blocks.html_to_blocks(f.read())
+
+        return jsonify({
+            "success": True,
+            "version": payload.get("version", docx_blocks.BLOCKS_VERSION),
+            "blocks": payload.get("blocks", []),
+            "media": payload.get("media", []),
+        })
+
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

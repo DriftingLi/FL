@@ -84,6 +84,13 @@ var defaultTargets = []target{
 		{Name: "docx_url", Kind: kindText},
 		{Name: "summary", Kind: kindText},
 	}},
+	// docx 正文块（#2976）：转换行以原文 URL 为主键，且正文块内的图片与 media 清单都是
+	// featured/docx-media/ 的公开地址——换存储域名时主键与块内链接必须一起改，否则按 URL 找不到转换行。
+	{Table: "featured_docx_conversion", Columns: []column{
+		{Name: "blocks", Kind: kindJSONB},
+		{Name: "docx_url", Kind: kindText},
+		{Name: "media", Kind: kindJSONB},
+	}},
 	{Table: "course", Columns: []column{
 		{Name: "cover_image", Kind: kindText},
 	}},

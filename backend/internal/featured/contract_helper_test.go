@@ -25,7 +25,7 @@ func newFeaturedContractEnv(t *testing.T, db *gorm.DB) *gin.Engine {
 	logger := zap.NewNop()
 	sess := security.SessionFromConfigWithBlacklist(cfg, testutil.NewValueBlacklist())
 	fileSvc := filestore.NewFileStore(cfg.LibreOfficeSidecarURL, nil, logger)
-	svc := NewService(db, fileSvc, logger)
+	svc := NewService(db, fileSvc, logger, withStubDocxConversion())
 
 	r := gin.New()
 	// 上传适配器传替身：这两个用例只打 GET 详情 / POST view，从不走上传路由。

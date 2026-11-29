@@ -108,6 +108,8 @@ var ModelBlocks = []ModelBlock{
 			&AIGenerationLog{},
 			&AsyncTask{},
 			&FeaturedContent{},
+			// 转换状态挂在 docx URL 上（#2976）：上传即转，早于 featured_content 建行。
+			&FeaturedDocxConversion{},
 			&SearchFact{},
 			&SystemSetting{},
 			// 带 TTL 的临时 KV（#2109：验证码 / 图形码 / JWT 黑名单）。无外键，

@@ -32263,6 +32263,20 @@ const docTemplate = `{
                 }
             }
         },
+        "featured.DocxBlocks": {
+            "type": "object",
+            "properties": {
+                "blocks": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "featured.FeaturedContentAdminDetailDTO": {
             "type": "object",
             "properties": {
@@ -32285,6 +32299,24 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_at": {
+                    "type": "string"
+                },
+                "docx_blocks": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/featured.DocxBlocks"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "docx_convert_attempted_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "docx_convert_error": {
+                    "type": "string"
+                },
+                "docx_convert_status": {
                     "type": "string"
                 },
                 "docx_url": {
@@ -32340,6 +32372,16 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "created_at": {
+                    "type": "string"
+                },
+                "docx_convert_attempted_at": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "docx_convert_error": {
+                    "type": "string"
+                },
+                "docx_convert_status": {
                     "type": "string"
                 },
                 "published_at": {
@@ -32462,6 +32504,17 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "docx_blocks": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/featured.DocxBlocks"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "docx_convert_status": {
+                    "type": "string"
+                },
                 "docx_url": {
                     "type": "string"
                 },
@@ -32535,6 +32588,12 @@ const docTemplate = `{
         "featured.FeaturedDocxUploadResult": {
             "type": "object",
             "properties": {
+                "docx_convert_error": {
+                    "type": "string"
+                },
+                "docx_convert_status": {
+                    "type": "string"
+                },
                 "docx_url": {
                     "type": "string"
                 },

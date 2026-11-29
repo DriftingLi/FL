@@ -250,6 +250,8 @@
 - **内容精选（featured content）**：官网内容板块，管理端维护、门户只读公开 API。六类：公司动态/行业新闻/产品资讯/政策法规/考情/公告；报名与成绩入口由正文 Markdown 链接承载，source 只表来源名称。正文由管理端以 Markdown 撰写（ADR-0046），可插入内嵌 HTML 排版，门户与 Web 渲染、移动端退回纯文本。另有 `content_type=docx` 形态：导入原始 Word、读者端直接渲染，不经 Markdown，移动端只显示摘要。发布时间由编辑者指定（ADR-0076）：过去时刻为补录、未来时刻为定时发布，留空立即发布；`published_at` 是排序与上下篇的唯一时间轴，定时中只是草稿加 scheduled_at，不成为第三态。
   _Avoid_: 「精选内容」「精选」；把定时中当第三状态；说到点会推送（只是公开可读）。
 - **内容精选归档页（news archive）**：`/news`（全部）+ `/news/[category]`（按现行类别字典枚举）分页列表页，是每条已发布内容的可发现入口（首页轮播只展示前 6 条）；支持排序：最新资讯（按 `published_at`）/ 热点资讯（按 `view_count`）。
+- **docx 正文块（docx blocks）**：`content_type=docx` 的文章除原文（`docx_url`）之外多出的一份服务端转换产物——由 `libreoffice-sidecar` 从 `soffice --convert-to html` 的产物解析成 `{version, blocks[], media[]}`（heading / paragraph / list / image / table，行内保留粗斜体与链接，表格带 `colspan/rowspan`；块契约见 [`docs/design/2975-docx正文块契约.md`](docs/design/2975-docx正文块契约.md)，决策见 [ADR-0114](docs/adr/ADR-0114-移动端docx正文改走正文块.md)）。转换**在接收 Word 时一次完成**（`POST /api/admin/featured-content/upload-docx` 落原文即起转换），读者请求路径上永不触发；状态是行级一等字段 `pending`（转换中）/ `ready`（已就绪）/ `failed`（失败 + 原因），键是原文 URL（`featured_docx_conversion.docx_url`，上传生成不可变新 URL ⇒ 重传=新行、只改标题不重转、按 URL 重转幂等）。文档内图片落 `featured/docx-media/` 前缀、块里只存 URL；公开详情一次带出正文块与状态。读者端：Web 与门户仍 `docx-preview` 渲染原文；移动端渲染块（#2977），未就绪时退回 #2707 的 docx 卡。
+  _Avoid_: 说「转成 Markdown / HTML 快照」「正文页图」；在读者请求里补转；把正文块当成 Markdown 正文的渲染分支（两者是互斥的正文形态）。
 
 ## 图标与动效
 
