@@ -49,6 +49,20 @@ check() {
 check "$newf" "$NEW_LIMIT" "新增文件"
 check "$modf" "$MOD_LIMIT" "改动文件"
 
+# 常驻层预算闸（#2992）：移动端 AGENTS.md 进暂存区才跑，其它提交零成本。
+# 判据与 CI 的 L1 同源（utils/agentsResidentBudget.js），本钩子不再存一份上限。
+# 本机没有 node 时只提示、不拦提交——那条路上 CI 仍是兜底。
+RESIDENT_FILE='training-app/叉车维修培训学员端跨端应用/AGENTS.md'
+if grep -Fqx "$RESIDENT_FILE" "$newf" "$modf" 2>/dev/null; then
+  if command -v node >/dev/null 2>&1; then
+    if ! node scripts/check-resident-budget.cjs; then
+      fail=1
+    fi
+  else
+    echo "⚠ 跳过常驻层预算检查：本机没有 node（CI 的 L1 仍是兜底）" >&2
+  fi
+fi
+
 rm -f "$newf" "$modf"
 
 if [ "$fail" -ne 0 ]; then

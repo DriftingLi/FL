@@ -56,12 +56,12 @@ const ROOT = path.join(__dirname, '..');
 const SELF = path.join(__dirname, 'agentsLayeringContract.test.js');
 
 /**
- * L1 预算：2026-10-03 实测常驻 30,795 字符（#1509 砍到 ≤16,000）；2026-10-28 #2082 把「验收门」
- * 段的复述收成指针后实测 14,892 ⇒ 预算同步下调（棘轮只许往下调，涨回去即红）。
- * 2026-10-29 #2116 把常驻层收编成一页八步执行单（ADR-0048）后实测 ≈5,000 ⇒ 预算随正文一起
- * 降到 8,000：**这一对必须同 PR 才有判据**（只改预算不砍正文 = 把棘轮放水）。
+ * L1 预算：上限与计数口径统一在 `utils/agentsResidentBudget.js`（#2992 起——本地提交闸
+ * `scripts/check-resident-budget.cjs` 与本守护用同一份定义，别再就地写字面量）。
+ * 来历（只降不升）：2026-10-03 实测 30,795（#1509 砍到 ≤16,000）；#2082 收指针后 14,892；
+ * #2116 一页化（ADR-0048）后 ≈5,000 ⇒ 降到 8,000，且**这一对必须同 PR**。
  */
-const RESIDENT_MAX = 8000;
+const { RESIDENT_MAX, residentChars } = require('./agentsResidentBudget');
 
 /** L2 只认「长行」——短行（表头分隔线、列表符号）逐字相同不构成抄写。 */
 const DUP_MIN_LEN = 20;
@@ -152,8 +152,8 @@ function scan(s) {
   const allowed = s.dupAllowed || DUP_ALLOWED;
 
   // ---- L1 常驻预算
-  if (s.agents.length > s.residentMax) {
-    v.push(`L1: 常驻超限 ${s.agents.length} > 预算 ${s.residentMax}（把参考表与同源副本挪去按需读的那一层）`);
+  if (residentChars(s.agents) > s.residentMax) {
+    v.push(`L1: 常驻超限 ${residentChars(s.agents)} > 预算 ${s.residentMax}（把参考表与同源副本挪去按需读的那一层）`);
   }
 
   // ---- L2 不抄写
