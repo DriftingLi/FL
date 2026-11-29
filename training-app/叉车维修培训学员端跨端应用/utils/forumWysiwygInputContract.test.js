@@ -45,6 +45,14 @@ const imageArea = read(IMAGE_AREA_REL);
 const model = read(MODEL_REL);
 const delta = read(DELTA_REL);
 const toolState = read(TOOL_STATE_REL);
+/** #2963：工具条从输入区搬进两处宿主（表单页 full / 回复浮层 entry），接线判据落在这两个文件上。 */
+const REPLY_PANEL_REL = 'pages/forum/components/forum-reply-panel.uvue';
+const CREATE_PAGE_REL = 'pages/forum/forum-create.uvue';
+const replyPanel = read(REPLY_PANEL_REL);
+const createPage = read(CREATE_PAGE_REL);
+/** 发帖页壳层零自持状态（composable 执法）：它的转发处理器落在表单域 composable 里，不在页面。 */
+const CREATE_FORM_REL = 'pages/forum/composables/useForumCreateForm.uts';
+const createForm = read(CREATE_FORM_REL);
 
 /** 取某个函数/方法的函数体（从签名到下一个同缩进的 `}`），用于「这个函数里不许出现 X」类判据。 */
 function bodyOf(src, signature) {
@@ -77,21 +85,29 @@ describe('常驻四键由数据驱动（按钮集是单点，不是模板硬编�
         // 拆分的接缝：工具条只 emit，输入区持有 editorCtx 才决定怎么落地
         expect(toolbar).toContain("(e: 'action', id: string): void");
         expect(toolbar).toContain("emit('action', id)");
-        expect(input).toContain('<ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" :toolbar-variant="toolbarVariant"');
+        // #2963：工具条整块搬到宿主 —— 输入区不再渲染它，只经 update: 投影开合与点亮
+        expect(input).not.toContain('<ForumWysiwygToolbar');
+        expect(replyPanel).toContain('<ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen"');
+        expect(createPage).toContain('<ForumWysiwygToolbar v-if="useRichEditor" :active-ids="wysiwygActiveIds"');
         // #2967：粘贴与格式动作同一条 action 通道，单独的 paste 事件已退役
         expect(input).not.toContain('@paste="onPasteTap"');
         expect(toolbar).not.toContain("emit('paste')");
         // #2709：工具条按下要单独上报（touchstart 早于 blur），失焦检测才分得清「点键」与「粘贴被丢弃」
-        expect(input).toContain('@press="onToolbarPress"');
+        // #2963：按下仍要上报，只是入口改由宿主经 expose 转发（实现留在输入区）
+        expect(input).toContain('function onToolbarPress() : void {');
+        expect(input).toContain('function notifyToolbarPress() : void { onToolbarPress() }');
+        expect(replyPanel).toContain('@press="onToolPress"');
+        expect(replyPanel).toContain('w.notifyToolbarPress()');
     });
 
     it('#2967 两处调用点显式给形态：回复浮层 entry、发帖页 full（缺省不隐含形态）', () => {
-        expect(read('pages/forum/components/forum-reply-panel.uvue')).toContain('variant="reply" toolbar-variant="entry"');
-        expect(read('pages/forum/forum-create.uvue')).toContain('toolbar-variant="full"');
-        expect(input).toContain('toolbarVariant?: string');
-        expect(input).toContain(':toolbar-variant="toolbarVariant"');
-        // 组件侧只有中性缺省，形态由调用方定
-        expect(input).toContain("toolbarVariant: 'full'");
+        // #2963：形态从输入区挪到工具条本身 —— 仍是两处调用点各给一次，缺省不隐含
+        expect(replyPanel).toContain('variant="reply"');
+        expect(replyPanel).toContain('toolbar-variant="entry"');
+        expect(createPage).toContain('toolbar-variant="full"');
+        // 输入区彻底不管形态（比「给中性缺省」更强：prop 连同缺省一起退场）
+        expect(input).not.toContain('toolbarVariant');
+        expect(input).not.toContain('toolbar-variant');
     });
 
     it('full 形态：常驻行恰好 5 个触摸目标 —— 4 枚数据动作 + 「更多」开关（#2689 决策 2）', () => {
@@ -234,15 +250,19 @@ describe('编辑器侧无图片插入入口：正文不产出 ![alt](url)（R3�
         expect(imageArea).toMatch(/\.image-band\s*\{[^}]*border-top:/);
     });
 
-    it('字数在正文右下（#2689 决策 5）：紧贴编辑区（工具条之前）、图片之前', () => {
-        const toolbarAt = input.indexOf('<ForumWysiwygToolbar');
+    it('字数在正文右下（#2689 决策 5）：紧贴编辑区、图片之前；工具条在宿主里紧跟输入区', () => {
         const counterAt = input.indexOf('class="counter-text"');
         const imageAt = input.indexOf('<ForumWysiwygImageArea');
-        expect(toolbarAt).toBeGreaterThan(-1);
         expect(counterAt).toBeGreaterThan(-1);
-        expect(counterAt).toBeLessThan(toolbarAt);
-        expect(imageAt).toBeGreaterThan(toolbarAt);
+        expect(imageAt).toBeGreaterThan(counterAt);
         expect(input).toContain("markdownLength.value.toString() + '/' + props.maxlength.toString()");
+        // #2963：DOM 顺序与搬家前一致 —— 工具条仍紧接输入区之后（同一个 scroll-view 内），只是换了渲染宿主
+        for (const [name, host] of [['reply-panel', replyPanel], ['forum-create', createPage]]) {
+            const inputAt = host.indexOf('<ForumWysiwygInput');
+            const toolbarAt = host.indexOf('<ForumWysiwygToolbar');
+            expect([name, inputAt > -1]).toEqual([name, true]);
+            expect([name, toolbarAt > inputAt]).toEqual([name, true]);
+        }
     });
 
     it('丢弃提示并进提示带：**持续可见**的一行，不是 toast（#2689 决策 4）', () => {
@@ -470,7 +490,9 @@ describe('键盘弹起：上报高度给宿主，组件不自加偏移（避免�
 
 describe('对外契约：只 emit 序列化后的 markdown 与保真检查结果', () => {
     it('emit 声明齐全', () => {
-        for (const e of ['update:markdown', 'update:issues', 'add-image', 'remove-image', 'preview-image', 'keyboard-height']) {
+        for (const e of ['update:markdown', 'update:issues', 'add-image', 'remove-image', 'preview-image', 'keyboard-height',
+            // #2963：工具条搬出后多两条只读投影（工具态开合 / 点亮集合）
+            'update:toolOpen', 'update:activeIds']) {
             expect([e, input.includes("(e: '" + e + "'")]).toEqual([e, true]);
         }
     });
@@ -492,7 +514,18 @@ describe('对外契约：只 emit 序列化后的 markdown 与保真检查结果
 
 describe('宿主写入通道（#2642 @某人）：组件暴露 insertMention，一次点击一次写入', () => {
     it('defineExpose 暴露 insertMention；写入走 insertText 逃生舱并回流保真检查', () => {
-        expect(input).toContain('defineExpose({ insertMention, clear })');
+        // #2963：expose 扩到六条 —— 四条工具条转发面全是已有内部函数的薄壳（编辑器上下文不出组件）
+        expect(input).toContain('defineExpose({ insertMention, clear, applyAction, pasteFromClipboard, notifyToolbarPress, setToolOpen })');
+        expect(input).toContain('function applyAction(id : string) : void { onActionTap(id) }');
+        expect(input).toContain('function pasteFromClipboard() : void { onPasteTap() }');
+        // 宿主的四条接线：动作/按下/开合都经 expose 回到输入区
+        expect(replyPanel).toContain('w.applyAction(id)');
+        expect(replyPanel).toContain('w.setToolOpen(open)');
+        // 发帖页壳层零自持状态：处理器在表单域 composable，页面只把事件名接上
+        expect(createPage).toContain('@action="onWysiwygAction"');
+        expect(createPage).toContain('@toggle="onWysiwygToggle"');
+        expect(createForm).toContain('w.applyAction(id)');
+        expect(createForm).toContain('w.setToolOpen(open)');
         expect(input).toContain('function insertMention(');
         // 写入路径与记号同源：insertText + refreshFromEditor（不是另起一套 setContent）
         expect(input).toContain('ctx.insertText({');
@@ -530,7 +563,9 @@ describe('工具态接线（#2962）：面板开合受控 + 工具态内只读�
         expect(toolbar).toContain("(e: 'toggle', open: boolean): void");
         expect(toolbar).toContain("emit('toggle', !props.open)");
         // 面板渲染读 prop，不读内部 ref —— 否则面板状态会有第二个事实源
-        expect(toolbar).toContain('<view v-if="open" class="panel">');
+        // #2963 第二段：面板 = .panel-wrap 外壳 + scroll-view.panel（只有一份面板标记，靠 :class 切滚动态）
+        expect(toolbar).toContain('<view v-if="open" class="panel-wrap"');
+        expect(toolbar).toContain('class="panel" :class="{ \'panel-scroll\': panelScroll }"');
         expect(toolbar).not.toContain('panelOpen');
     });
 
@@ -539,9 +574,19 @@ describe('工具态接线（#2962）：面板开合受控 + 工具态内只读�
         expect(input).toContain('const tool = useWysiwygToolState({');
         expect(input).toContain('const toolOpen = tool.toolOpen');
         expect(input).not.toContain('const toolOpen = ref<boolean>(false)');
-        expect(input).toContain('@toggle="onToolbarToggle"');
+        // #2963：toggle 的接缝搬到宿主（@toggle → expose.setToolOpen → onToolbarToggle），
+        // 开合事实源仍是 tool.toolOpen，且只在值实际变化时上抛给宿主
         expect(input).toContain('function onToolbarToggle(open : boolean) : void {');
         expect(input).toContain('tool.onToggle(open)');
+        expect(input).toContain('function setToolOpen(open : boolean) : void { onToolbarToggle(open) }');
+        expect(replyPanel).toContain('@toggle="onToolToggle"');
+        expect(replyPanel).toContain('w.setToolOpen(open)');
+        const toggleBody = bodyOf(input, 'function onToolbarToggle(open : boolean) : void {');
+        expect(toggleBody).toContain('const wasOpen : boolean = toolOpen.value');
+        expect(toggleBody).toContain("if (wasOpen != toolOpen.value) emit('update:toolOpen', toolOpen.value)");
+        // 点亮集合同样只投影
+        const refreshBody = bodyOf(input, 'function refreshFromEditor() : void {');
+        expect(refreshBody).toContain("emit('update:activeIds', activeIds.value)");
         expect(toolState).toContain('const toolOpen = ref<boolean>(false)');
         expect(toolState).toContain('function enterToolState() : void {');
         expect(toolState).toContain('function leaveToolState() : void {');
@@ -585,5 +630,48 @@ describe('工具态接线（#2962）：面板开合受控 + 工具态内只读�
         expect(block).toContain('deps.setReadOnly(false)');
         expect(block).toContain('if (toolOpen.value) {');
         expect(block).toContain('deps.setReadOnly(true)');
+    });
+});
+
+// ===== 工具区独立滚动与 peek 箭头（#2963 第二段）：panelScroll 开关 + 纯 reducer 三处接线 =====
+
+describe('工具区独立滚动与 peek 箭头（#2963 第二段）：panelScroll 是新增开关，缺省 false', () => {
+    it('panelScroll 新增 prop 缺省 false：发帖页 full 形态视觉不动', () => {
+        expect(toolbar).toContain('panelScroll?: boolean');
+        expect(toolbar).toContain('panelScroll: false');
+        // 根容器按开关切类名（不用第二套模板）
+        expect(toolbar).toContain(":class=\"{ 'wysiwyg-toolbar-scroll': panelScroll }\"");
+        expect(toolbar).toContain('.wysiwyg-toolbar-scroll {');
+        // 面板形态只有一份标记：滚动态与普通态共用同一条 v-for
+        expect(toolbar.match(/v-for="\(group, gi\) in panelGroups"/g).length).toBe(1);
+        expect(toolbar).toContain("class=\"panel\" :class=\"{ 'panel-scroll': panelScroll }\"");
+        // scroll-y 保持静态 true（全仓零动态先例；uvue 动态绑定它会报 Boolean/Function 类型错），
+        // 高度只有 panelScroll 时才由 .panel-scroll 收口 —— full 形态无定高，行为与 <view> 相同
+        expect(toolbar).toContain('scroll-y="true"');
+        expect(toolbar).toContain('@scrolltolower="onPanelScrollToLower"');
+        expect(toolbar).toContain('@scrolltoupper="onPanelScrollToUpper"');
+        // 收起面板时 peek 与滚动壳都不该凭空留白（v-if 条件钉住）
+        expect(toolbar).toContain("v-if=\"panelScroll && open && peek != 'none'\"");
+        expect(toolbar).toContain('.panel-scroll {');
+        expect(toolbar).toMatch(/\.panel-scroll \{[^}]*flex:\s*1;[^}]*height:\s*0/);
+    });
+
+    it('peek 箭头是纯 reducer 的三处接线：不做尺寸测量（票面裁定走退化路径）', () => {
+        expect(toolbar).toContain("const peek = ref<string>('none')");
+        // watch(props.open) → open / close
+        expect(toolbar).toContain("nextPeekDirection(peek.value, open ? 'open' : 'close')");
+        // @scrolltolower → lower、@scrolltoupper → upper
+        expect(toolbar).toContain("nextPeekDirection(peek.value, 'lower')");
+        expect(toolbar).toContain("nextPeekDirection(peek.value, 'upper')");
+        // 箭头浮层与两条文案（还有更多 / 上面还有）；方向字符由切片图旋转给，
+        // <text> 里不留方向字符（#1071 全仓契约），故断言图槽 + 汉字文案
+        expect(toolbar).toContain('class="panel-peek"');
+        expect(toolbar).toContain('class="panel-peek-arrow"');
+        expect(toolbar).toContain('src="/static/icons/ai-chat/chevron-model.png"');
+        expect(toolbar).toContain("'还有更多'");
+        expect(toolbar).toContain("'上面还有'");
+        // 零测量：不引入 createSelectorQuery / boundingClientRect（全仓零业务先例）
+        expect(toolbar).not.toContain('createSelectorQuery');
+        expect(toolbar).not.toContain('boundingClientRect');
     });
 });

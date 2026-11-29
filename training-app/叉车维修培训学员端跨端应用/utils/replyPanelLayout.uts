@@ -76,3 +76,50 @@ export function panelBodyMaxHeightPx(panelMaxHeightPx : number) : number {
 	if (body < REPLY_PANEL_MIN_BODY_PX) return REPLY_PANEL_MIN_BODY_PX
 	return body
 }
+
+/**
+ * 常驻入口行高度（px，约 88rpx）：
+ * entry 形态的「格式 ›」入口行 —— 工具区最小高度的计算基线。
+ */
+export const REPLY_TOOLBAR_HEAD_PX : number = 44
+
+/**
+ * 工具区最小高度（px）：常驻入口行 44 + 面板视口约 155（≈ 两组工具键），取 200。
+ *
+ * 为什么有下限：面板展开时工具区吃剩余高度并自己滚；键盘弹起、面板被压扁时它最多退到这里，
+ * 不再继续抢编辑区的高度（编辑区由 .reply-panel-body 的 flex:1 + height:0 自己收口）。
+ *
+ * #2963 第四段：96 在小屏档位不成立 —— 667 档面板 500，扣掉头部 44.99 + 主体 325.06 + 底部操作区
+ * 44.99 之后工具区正好落在这个下限 96 上，再扣掉常驻入口行 44.99，`.panel` 视口只剩 35.02px；
+ * peek 浮层（24px）盖掉其中 68.5%，滚到底「操作」组末项 top 721.53 / bottom 766.53 相对视口
+ * 748.26..783.28，中心落在视口外 ⇒「能点到操作组末尾」这条主验收在小屏直接不成立（实测见票 #2963）。
+ * 200 = 44.99 入口行 + 155.01 视口：扣掉 peek 24px 仍余约 131px，装得下一整组工具（实测每组 73.22），
+ * 末项可完整滚进视口并点中。
+ *
+ * 代价（实测数值支撑的取舍）：667 档展开态主体会被压到约 211px，而「引文 99.83 + 编辑区 207.99」
+ * 共 307.82px 装不下，主体 scroll-view 收口后要滚动才能看全编辑区。500px 的面板里「编辑区全显」
+ * 与「工具区可用」物理上不能同时成立，这里取后者（工具区不可用 = 功能不可达）。
+ */
+export const REPLY_TOOLS_MIN_PX : number = 200
+
+/**
+ * peek 箭头方向纯 reducer（#2963 第二段）：当前方向（none / down / up）× 事件（open / close / lower / upper）。
+ *
+ * 为什么是状态机而不是测量：票面已裁定不引入 createSelectorQuery / boundingClientRect 去判断
+ * 「面板还有没有更多」—— 内容不足一屏时 scrolltolower 不触发，箭头会一直停在 down（还有更多），
+ * 这是允许的退化代价（写进 PR），不是缺陷。
+ *
+ * 语义：
+ *  - open   刚展开面板 ⇒ 还有更多（down）
+ *  - close  收起面板 ⇒ 不显示（none）
+ *  - lower  滚到底 ⇒ 上面还有（up）
+ *  - upper  回到顶 ⇒ 还有更多（down）
+ *  - 其余事件保持当前方向（状态机不猜）
+ */
+export function nextPeekDirection(current : string, event : string) : string {
+	if (event == 'close') return 'none'
+	if (event == 'open') return 'down'
+	if (event == 'lower') return 'up'
+	if (event == 'upper') return 'down'
+	return current
+}

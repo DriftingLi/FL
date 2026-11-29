@@ -11,7 +11,11 @@
          「不挡页面点击」，文字 / 图片 / @ 态都留在本件内。 -->
     <view v-if="mounted" class="reply-panel-mask"
         :class="{ 'reply-panel-mask-hidden': !expanded }" @click="onCollapse">
-        <view class="reply-panel" :style="{ marginBottom: panelBottom + 'px', maxHeight: panelMaxHeight + 'px' }"
+        <!-- #2963 第三段：两态高度分工。工具态给**确定高度** —— 面板 auto 高度时 flex 列的 free space
+             恒为 0，主体 flex:1 + height:0 会收缩到 0（编辑区整块不可见）；输入态保持原行为：
+             只有 maxHeight，面板按内容高，主体由 :style 定高可滚。 -->
+        <view class="reply-panel"
+            :style="toolOpen ? { marginBottom: panelBottom + 'px', height: panelMaxHeight + 'px' } : { marginBottom: panelBottom + 'px', maxHeight: panelMaxHeight + 'px' }"
             @click.stop>
             <!-- 头部（#2691）：有 @ 时「回复 @昵称」，右上 X 关闭 -->
             <view class="reply-panel-header">
@@ -22,15 +26,13 @@
             </view>
             <!-- 原讨论内容引文：回复哪条就把那条压成一行放这儿（摘录与截断在 utils/forumReplyQuote）。
                  没有引文时整块不渲染 —— 直接回复帖子也能有（取帖子正文），弱端同形。
-                 放在滚动区**里面**：面板高度 = 主体定高 + 头部 + 底部操作区，引文若常驻在外面会把
-                 主体挤到溢出（又变回「发送键被截断」）；写长回复时它随正文一起滚走正合适。 -->
-            <!-- 主体（输入区 + 工具条 + 提示带）**自己滚**：展开「更多工具」后内容会超过面板上限，
-                 旧写法让面板整体被 maxHeight 截断 ⇒ 面板最下面一组按钮（操作/粘贴）看不到（P0 截断）。
-                 高度由 utils/replyPanelLayout.panelBodyMaxHeightPx 给出（面板上限 − 非滚动部分），
-                 且必须给**确定高度**而不是 maxHeight：uvue 的 scroll-view 在高度为 auto 时不收口、
-                 也就不会滚（先例 pages/courses/courses.uvue 的 flex:1 + height:0 注释）。 -->
-            <scroll-view class="reply-panel-body" scroll-y="true"
-                :style="{ height: bodyHeight + 'px' }">
+                 放在滚动区**里面**：面板高度由 flex 列分配，引文若常驻在外面会把主体挤到溢出
+                 （又变回「发送键被截断」）；写长回复时它随正文一起滚走正合适。 -->
+            <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：
+                 工具态 —— 面板已定高，本块不定高、CSS flex: 0 1 auto 按内容高可缩（编辑区先拿高度，
+                 被压时由 scroll-view 收口滚动）；输入态 —— 恢复第一段的 :style 定高（bodyHeight），
+                 面板只有 maxHeight、按内容高，与第一段之后完全一致。 -->
+            <scroll-view class="reply-panel-body" scroll-y="true" :style="bodyStyle">
                 <view v-if="quoteText.length > 0" class="reply-quote">
                     <text class="reply-quote-label">{{ quoteLabel }}</text>
                     <text class="reply-quote-text">{{ quoteText }}</text>
@@ -40,9 +42,10 @@
                 </view>
                 <!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->
                 <ForumWysiwygInput v-if="useWysiwyg" ref="wysiwygRef" :preview-images="previewImages"
-                    :image-count="images.length" variant="reply" toolbar-variant="entry" :max-images="maxImages"
+                    :image-count="images.length" variant="reply" :max-images="maxImages"
                     :maxlength="10000" placeholder="写下你的回复..." :uploading="uploading"
                     @update:markdown="onContentChange"
+                    @update:active-ids="onActiveIdsChange" @update:tool-open="onToolOpenChange"
                     @add-image="onAddImage" @remove-image="onRemoveImage"
                     @preview-image="onPreviewImage" @keyboard-height="onKeyboardHeight" />
                 <!-- #endif -->
@@ -53,6 +56,14 @@
                     @add-image="onAddImage" @remove-image="onRemoveImage"
                     @preview-image="onPreviewImage" />
             </scroll-view>
+            <!-- 工具区（#2963 第二段）：工具条从输入区里搬出来后**改由宿主常驻在滚动区之外** ——
+                 面板展开时它吃面板剩余高度并自己滚（panel-scroll），收起时只剩常驻入口行，
+                 不凭空撑出空白；底部操作区仍是 flex-shrink:0，发送键永远在面板内（安全阀）。
+                 开合与点亮由输入区经 update: 投影上来；动作一律转发回输入区 expose，编辑器上下文只在那边。 -->
+            <view v-if="useWysiwyg" class="reply-tool-zone" :style="toolZoneStyle">
+                <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" toolbar-variant="entry" panel-scroll
+                    @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
+            </view>
             <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
@@ -74,15 +85,23 @@
     import { ref, computed } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
     import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
-    import { panelBodyMaxHeightPx } from '../../../utils/replyPanelLayout'
+    import { panelBodyMaxHeightPx, REPLY_TOOLS_MIN_PX } from '../../../utils/replyPanelLayout'
+    // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
+    // 平台分叉块里；条件编译棘轮对模板/import 各 2 行只减不增）
+    import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
     // #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
     import ForumWysiwygInput from '../../../components/forum-wysiwyg-input.uvue'
     // #endif
 
-    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文 */
+    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文；
+        #2963 工具条搬出后，动作与开合一律经这里的四条转回输入区（编辑器上下文只在输入组件里） */
     type ReplyInputInstance = {
         insertMention : (name : string) => void,
         clear : () => void,
+        applyAction : (id : string) => void,
+        pasteFromClipboard : () => void,
+        notifyToolbarPress : () => void,
+        setToolOpen : (open : boolean) => void,
     }
 
     const props = withDefaults(defineProps<{
@@ -149,13 +168,59 @@
     const quoteLabel : string = REPLY_QUOTE_LABEL
     const viewOriginalLabel : string = REPLY_VIEW_ORIGINAL
 
+    const wysiwygRef = ref<ReplyInputInstance | null>(null)
+    /** 工具条受控面（#2963）：形态/开合/点亮都是输入区的投影，本件只做镜像（事实源仍在输入组件） */
+    const activeIds = ref<string[]>([])
+    const toolOpen = ref<boolean>(false)
+
     /**
-     * 主体高度（px，定高可滚）：面板上限减去头部与底部操作区，见 utils/replyPanelLayout.panelBodyMaxHeightPx。
-     * 定高而非 maxHeight —— scroll-view 在 auto 高度下不滚（见模板注释）。
+     * 工具区展开态的 flex 撑高（#2963 第二段方案 B）：面板内多出一块独立滚动区。
+     * 下限取 utils 常量（不小于常驻入口行 + 一行面板键），避免把编辑区压没；收起态给空串，
+     * 不让它凭空撑出空白（高度由 .reply-tool-zone 的 flex-shrink:0 + 常驻入口行自然给出）。
+     */
+    const toolZoneStyle = computed<string>(() : string => {
+        if (!toolOpen.value) return ''
+        return 'flex:1;min-height:' + REPLY_TOOLS_MIN_PX.toString() + 'px'
+    })
+
+    /**
+     * 主体定高（输入态，#2963 第三段回接第一段口径）：面板上限减去头部与底部操作区。
+     * 工具态不用它 —— 面板已定高，flex 列把余量分给工具区，主体按内容高可缩。
      */
     const bodyHeight = computed<number>(() : number => panelBodyMaxHeightPx(props.panelMaxHeight))
 
-    const wysiwygRef = ref<ReplyInputInstance | null>(null)
+    /**
+     * 输入态（工具收起）：恢复第一段的 :style 定高可滚（面板 auto 高度下 scroll-view 不定高不滚）；
+     * 工具态（工具展开）：空串 ⇒ 不定高，由 CSS flex: 0 1 auto 按内容高收缩。
+     */
+    const bodyStyle = computed<string>(() : string => {
+        if (toolOpen.value) return ''
+        return 'height:' + bodyHeight.value.toString() + 'px'
+    })
+
+    function onActiveIdsChange(ids : string[]) : void {
+        activeIds.value = ids
+    }
+
+    function onToolOpenChange(open : boolean) : void {
+        toolOpen.value = open
+    }
+
+    /** 工具条动作 → 输入区 expose（编辑器上下文只在输入组件里，本层不解释 id） */
+    function onToolAction(id : string) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.applyAction(id)
+    }
+
+    function onToolPress() : void {
+        const w = wysiwygRef.value
+        if (w != null) w.notifyToolbarPress()
+    }
+
+    function onToolToggle(open : boolean) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.setToolOpen(open)
+    }
 
     function onCollapse() : void {
         emit('collapse')
@@ -221,11 +286,15 @@
     /* 面板是遮罩的普通 flex 子（**不做 fixed**），靠 mask 的 flex-end 落到底、用 margin-bottom 抬到
        键盘上沿 —— 照 practice-do .answer-card-sheet 的可用形态。旧写法把面板也做成 fixed，会被
        fixed 遮罩在 z 序上盖住 ⇒ 点输入先命中遮罩而收起（①a 真机抓获）。 */
+    /* #2963 第二段（方案 B）：面板是 flex 列 —— 头部 / 主体 / 工具区 / 操作区自上而下分配高度。
+       #2963 第三段补上确定高度：工具态 :style 给 height、输入态只给 maxHeight；超出时由主体与
+       工具区各自收口并滚动，发送键留在面板内（flex-shrink:0 的安全阀）。 */
     .reply-panel {
+        display: flex;
+        flex-direction: column;
         background-color: $card-bg;
         border-radius: 20rpx 20rpx 0 0;
         padding: 24rpx;
-        flex-direction: column;
     }
 
     /* 收起态（#2691）：常驻挂载但整块 display:none —— 同时满足「不响应编辑器事件」与
@@ -236,6 +305,7 @@
 
     /* 浮层头部（#2691）：左标题（有 @ 时「回复 @昵称」）、右关闭 X */
     .reply-panel-header {
+        flex-shrink: 0;
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
@@ -297,13 +367,25 @@
         color: $primary-color;
     }
 
-    /* 主体滚动区：高度由 :style 下发（定高才滚，见模板注释）；
-       父容器 flex-direction: column，故它自然占中间、底部操作区跟在其后常驻。 */
+    /* 主体滚动区（#2963 第三段两态分工）：flex: 0 1 auto —— 基准取内容高、允许被工具区压缩；
+       工具态不定高（面板已定高，余量归工具区），输入态由 :style 的 bodyHeight 给确定高度。
+       不写 flex:1 + height:0：那要求父容器有确定高度，输入态面板是 auto 高度会把它压成 0。 */
     .reply-panel-body {
+        flex-grow: 0;
+        flex-shrink: 1;
+        flex-basis: auto;
+        flex-direction: column;
+    }
+
+    /* 工具区（#2963 第二段）：收起时只剩常驻入口行（flex-shrink:0 不撑空白）；
+       展开态的高度由 :style 下发 flex:1 + min-height 常量，内部面板自己滚。 */
+    .reply-tool-zone {
+        flex-shrink: 0;
         flex-direction: column;
     }
 
     .reply-actions {
+        flex-shrink: 0;
         flex-direction: row;
         justify-content: space-between;
         align-items: center;
