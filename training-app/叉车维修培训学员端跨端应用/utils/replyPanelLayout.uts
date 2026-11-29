@@ -123,3 +123,71 @@ export function nextPeekDirection(current : string, event : string) : string {
 	if (event == 'upper') return 'down'
 	return current
 }
+/**
+ * 展开态顶部留给背景的固定留白（px）：约 5% 屏高，让浮层仍有视觉锚点（#2964 拍板 48）。
+ * 代价是工具区少 32px 可用高 —— 落在 #2963 已接受「工具区可滚」的容量里。
+ */
+export const REPLY_PANEL_TOP_GAP_PX : number = 48
+
+/**
+ * 展开态（工具态）面板上限（px）：窗口高 − 顶部安全区 − 48（#2964）。
+ *
+ * 为什么不用 75%：75% 是「收起态不遮阅读」的量；展开态要尽量多给工具区，按窗口绝对口径取高。
+ * 面板同时用 max-height，内容短时只长到需要的尺寸，不撑满。
+ *
+ * @param windowHeightPx 窗口可用高（uni.getSystemInfoSync().windowHeight）
+ * @param safeAreaTopPx 顶部安全区（状态栏高度，来自 useSafeArea）
+ */
+export function expandedPanelMaxHeightPx(windowHeightPx : number, safeAreaTopPx : number) : number {
+	const cap = windowHeightPx - safeAreaTopPx - REPLY_PANEL_TOP_GAP_PX
+	return cap > 0 ? Math.floor(cap) : 0
+}
+
+/** 展开态引文一行的高度（px，约 80rpx）：收起态完整引文块折叠成「回复 @昵称 · 查看原帖」。 */
+export const REPLY_PANEL_QUOTE_ROW_PX : number = 40
+
+/** 编辑区实测高度（px）：微信端富文本编辑器恒为 200，压不动（#2959/#2961 实测）。 */
+export const REPLY_PANEL_EDITOR_PX : number = 200
+
+/** 字数行高度（px，约 44rpx）：编辑区下方那一行，必须从工具区可视高里扣掉。 */
+export const REPLY_PANEL_COUNT_ROW_PX : number = 22
+
+/**
+ * 外壳之外、工具区之上的固定项（px）：引文一行 40 + 编辑区 200 + 字数行 22 = 262（#2964 合成口径）。
+ *
+ * 与 REPLY_PANEL_CHROME_PX（160）合起来才是「面板上限 → 工具区可视高」的完整扣减：
+ *   工具区可视高 = 面板上限 − 160 − 262 = 面板上限 − 422
+ *
+ * 作废两笔旧账（#2964 票面，2026-11-28 Q21=a）：
+ *  - 356（原型 prototypes/reply-format-entry-q6.prototype.html 的 44+40+200+56+16）少减了字数行 22
+ *    与外壳余量 44，比实际乐观 66px；
+ *  - 644（200+44+240+160）记的是「面板总高需求」，与「工具区可视高」不是同一个量，不能相互替代。
+ */
+export const REPLY_PANEL_FIXED_OUTSIDE_SHELL_PX : number = 262
+
+/** 面板上限之外、工具区之上的全部固定扣减（px）：外壳 160 + 引文/编辑区/字数行 262 = 422。 */
+export const REPLY_PANEL_TOOL_RESERVED_PX : number =
+	REPLY_PANEL_CHROME_PX + REPLY_PANEL_FIXED_OUTSIDE_SHELL_PX
+
+/**
+ * 工具区可视高（px）= 面板上限 − 422（不小于 0）。
+ *
+ * #2964 推论：844 档上限 772 ⇒ 可视 350，仍装不下 403 的内容高（需滚约 53）；
+ * 667 档上限 595 ⇒ 可视 173（需滚约 230）。两档都依赖 #2963 的独立滚 + 箭头，「844 不滚」作废。
+ */
+export function replyToolZoneVisiblePx(panelMaxHeightPx : number) : number {
+	const visible = panelMaxHeightPx - REPLY_PANEL_TOOL_RESERVED_PX
+	return visible > 0 ? visible : 0
+}
+
+/**
+ * 工具区 min-height（px）：优先 200，但不得超过当前档位的可视高。
+ *
+ * #2964 的两档算术把 667 档工具区压到 173 < 200 —— 若继续把 200 写死成 min-height，
+ * flex 会把主体再压 27px、编辑器要多滚一截，与票面「可视 173」的读数对不上。
+ * 可视高够时保持 #2963 的 200（一整组工具 + peek 余量），不够时退到可视高，不越出面板上限。
+ */
+export function replyToolZoneMinHeightPx(panelMaxHeightPx : number) : number {
+	const visible = replyToolZoneVisiblePx(panelMaxHeightPx)
+	return visible < REPLY_TOOLS_MIN_PX ? visible : REPLY_TOOLS_MIN_PX
+}

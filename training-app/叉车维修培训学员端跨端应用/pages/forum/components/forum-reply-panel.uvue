@@ -11,11 +11,11 @@
          「不挡页面点击」，文字 / 图片 / @ 态都留在本件内。 -->
     <view v-if="mounted" class="reply-panel-mask"
         :class="{ 'reply-panel-mask-hidden': !expanded }" @click="onCollapse">
-        <!-- #2963 第三段：两态高度分工。工具态给**确定高度** —— 面板 auto 高度时 flex 列的 free space
-             恒为 0，主体 flex:1 + height:0 会收缩到 0（编辑区整块不可见）；输入态保持原行为：
-             只有 maxHeight，面板按内容高，主体由 :style 定高可滚。 -->
+        <!-- 两态都用 max-height（#2964）：面板只封顶、不撑满，内容短时自然收短。
+             工具态上限 = 窗口高 − 顶部安全区 − 48（expandedPanelMaxHeight），收起态仍是视口 75%；
+             主体在收起态由 :style 定高可滚，工具态不定高、余量归工具区（#2963 第三段）。 -->
         <view class="reply-panel"
-            :style="toolOpen ? { marginBottom: panelBottom + 'px', height: panelMaxHeight + 'px' } : { marginBottom: panelBottom + 'px', maxHeight: panelMaxHeight + 'px' }"
+            :style="{ marginBottom: panelBottom + 'px', maxHeight: (toolOpen ? expandedMaxHeight : panelMaxHeight) + 'px' }"
             @click.stop>
             <!-- 头部（#2691）：有 @ 时「回复 @昵称」，右上 X 关闭 -->
             <view class="reply-panel-header">
@@ -26,14 +26,21 @@
             </view>
             <!-- 原讨论内容引文：回复哪条就把那条压成一行放这儿（摘录与截断在 utils/forumReplyQuote）。
                  没有引文时整块不渲染 —— 直接回复帖子也能有（取帖子正文），弱端同形。
-                 放在滚动区**里面**：面板高度由 flex 列分配，引文若常驻在外面会把主体挤到溢出
-                 （又变回「发送键被截断」）；写长回复时它随正文一起滚走正合适。 -->
+                 #2964 两态分工：工具态折成一行「回复 @昵称 · 查看原帖」常驻在滚动区**外**（不得随内容
+                 上滚消失，高度按 40px 记账）；收起态保持完整引文块、仍放在滚动区里随正文滚。 -->
+            <view v-if="quoteText.length > 0 && toolOpen" class="reply-quote-compact">
+                <text class="reply-quote-compact-label">{{ headerText }}</text>
+                <text class="reply-quote-compact-sep">·</text>
+                <view class="reply-quote-link reply-quote-compact-link" @click="onViewOriginal">
+                    <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                </view>
+            </view>
             <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：
                  工具态 —— 面板已定高，本块不定高、CSS flex: 0 1 auto 按内容高可缩（编辑区先拿高度，
                  被压时由 scroll-view 收口滚动）；输入态 —— 恢复第一段的 :style 定高（bodyHeight），
                  面板只有 maxHeight、按内容高，与第一段之后完全一致。 -->
             <scroll-view class="reply-panel-body" scroll-y="true" :style="bodyStyle">
-                <view v-if="quoteText.length > 0" class="reply-quote">
+                <view v-if="quoteText.length > 0 && !toolOpen" class="reply-quote">
                     <text class="reply-quote-label">{{ quoteLabel }}</text>
                     <text class="reply-quote-text">{{ quoteText }}</text>
                     <view class="reply-quote-link" @click="onViewOriginal">
@@ -85,7 +92,8 @@
     import { ref, computed } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
     import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
-    import { panelBodyMaxHeightPx, REPLY_TOOLS_MIN_PX } from '../../../utils/replyPanelLayout'
+    import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
+    import { useSafeArea } from '../../../utils/system'
     // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
     // 平台分叉块里；条件编译棘轮对模板/import 各 2 行只减不增）
     import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
@@ -111,7 +119,7 @@
         expanded?: boolean,
         /** 面板 bottom（px）：贴键盘上沿，由宿主按平台算好 */
         panelBottom?: number,
-        /** 面板高度上限（px）：视口 60%，超出走面板内滚动 */
+        /** 收起态面板高度上限（px）：视口 75%，超出走面板内滚动 */
         panelMaxHeight?: number,
         /** 头部标题：有 @ 时「回复 @昵称」，否则「回复」 */
         headerText?: string,
@@ -174,13 +182,25 @@
     const toolOpen = ref<boolean>(false)
 
     /**
-     * 工具区展开态的 flex 撑高（#2963 第二段方案 B）：面板内多出一块独立滚动区。
-     * 下限取 utils 常量（不小于常驻入口行 + 一行面板键），避免把编辑区压没；收起态给空串，
-     * 不让它凭空撑出空白（高度由 .reply-tool-zone 的 flex-shrink:0 + 常驻入口行自然给出）。
+     * 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。
+     * 视口与宿主同源（都是 getSystemInfoSync 一次性取值、非响应式）——为一行上限再加一个 prop
+     * 会把 forum-detail 顶出 600 行预算；窗口过小时退回收起态上限，不把面板压成 0 高。
+     */
+    const safeArea = useSafeArea()
+    const viewportHeight = uni.getSystemInfoSync().windowHeight
+    const expandedMaxHeight = computed<number>(() : number => {
+        const cap = expandedPanelMaxHeightPx(viewportHeight, safeArea.value.statusBarHeight)
+        return cap > 0 ? cap : props.panelMaxHeight
+    })
+
+    /**
+     * 工具区展开态的 flex 撑高（#2963 第二段方案 B + #2964）：面板内多出一块独立滚动区。
+     * 下限取「200 与当前可视高的较小者」—— 667 档可视只有 173，写死 200 会反过来把主体多压 27px。
+     * 收起态给空串，不让它凭空撑出空白。
      */
     const toolZoneStyle = computed<string>(() : string => {
         if (!toolOpen.value) return ''
-        return 'flex:1;min-height:' + REPLY_TOOLS_MIN_PX.toString() + 'px'
+        return 'flex:1;min-height:' + replyToolZoneMinHeightPx(expandedMaxHeight.value).toString() + 'px'
     })
 
     /**
@@ -365,6 +385,36 @@
     .reply-quote-link-text {
         font-size: 26rpx;
         color: $primary-color;
+    }
+
+    /* 展开态常驻引文一行（#2964）：高度按 80rpx（40px）记账 —— 折叠后不再吃掉滚动区高度，
+       且始终在滚动区外可见。文字与「查看原帖」同一行，不做 gap（原生端不支持）。 */
+    .reply-quote-compact {
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        height: 80rpx;
+        margin-bottom: 16rpx;
+    }
+
+    /* 文本只有「回复 @昵称」这么长（headerText 有界），不写 white-space: nowrap ——
+       原生端它只支持 <text> / <button> 且要进 LEGAL_CARRIER_SITES 登记（#1113），这里不需要。 */
+    .reply-quote-compact-label {
+        flex-shrink: 1;
+        font-size: 26rpx;
+        color: $text-color-secondary;
+    }
+
+    .reply-quote-compact-sep {
+        flex-shrink: 0;
+        font-size: 26rpx;
+        color: $text-color-placeholder;
+        margin: 0 8rpx;
+    }
+
+    .reply-quote-compact-link {
+        flex-shrink: 0;
+        min-height: 80rpx;
     }
 
     /* 主体滚动区（#2963 第三段两态分工）：flex: 0 1 auto —— 基准取内容高、允许被工具区压缩；

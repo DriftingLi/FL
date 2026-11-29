@@ -483,9 +483,13 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(replyPanel).toMatch(/class="reply-panel-mask"/);
     expect(replyPanel).toMatch(/@click="onCollapse"/);
     expect(detailPage).toMatch(/@collapse="onCollapseReply"/);
-    // #2963 第三段：两态高度 —— 工具态给确定高度（auto 高度下 flex 列 free space 恒为 0，
-    // 主体 flex:1/height:0 会被压成 0），输入态沿用「只给 maxHeight」的原行为
-    expect(replyPanel).toMatch(/:style="toolOpen \? \{ marginBottom: panelBottom \+ 'px', height: panelMaxHeight \+ 'px' \} : \{ marginBottom: panelBottom \+ 'px', maxHeight: panelMaxHeight \+ 'px' \}"/);
+    // #2964：两态都用 max-height（内容短时自然收短，不撑满）；展开态用「窗口高 − 安全区 − 48」的
+    // 独立上限（expandedPanelMaxHeight），收起态仍是 75%（panelMaxHeight）
+    expect(replyPanel).toMatch(/:style="\{ marginBottom: panelBottom \+ 'px', maxHeight: \(toolOpen \? expandedMaxHeight : panelMaxHeight\) \+ 'px' \}"/);
+    // 展开态引文折一行常驻在滚动区外：compact 块在 scroll-view 之前，完整引文块只在 !toolOpen 时渲染
+    expect(replyPanel).toContain('class="reply-quote-compact"');
+    expect(replyPanel).toContain('quoteText.length > 0 && toolOpen');
+    expect(replyPanel).toContain('quoteText.length > 0 && !toolOpen');
     expect(replyPanel).toMatch(/@click\.stop/);
     // ⑪-3：#1300 的下滑收起整条删除（onContentScroll 函数与 @scroll 绑定都不再存在；注释里提及不算）
     expect(detailPage).not.toMatch(/function onContentScroll/);
@@ -524,12 +528,13 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(replyPanel).toContain(':style="bodyStyle"');
     expect(replyPanel).toMatch(/if \(toolOpen\.value\) return ''/);
     expect(replyPanel).toContain("height:' + bodyHeight.value.toString() + 'px'");
-    // 工具区两态：展开态吃剩余高度（flex:1）且下限走 utils 常量；收起态不撑空白（空串）
-    expect(replyPanel).toMatch(/return 'flex:1;min-height:' \+ REPLY_TOOLS_MIN_PX\.toString\(\) \+ 'px'/);
-    // 工具区（#2963 第二段）：在滚动区之外、底部操作区之前，展开态吃剩余高度且下限走 utils 常量
+    // 工具区两态：展开态吃剩余高度（flex:1）且下限走 utils 函数；收起态不撑空白（空串）
+    // #2964：下限不是常量 200，而是 min(200, 当前档位可视高) —— 667 档可视只有 173
+    expect(replyPanel).toMatch(/return 'flex:1;min-height:' \+ replyToolZoneMinHeightPx\(expandedMaxHeight\.value\)\.toString\(\) \+ 'px'/);
+    // 工具区（#2963 第二段）：在滚动区之外、底部操作区之前，展开态吃剩余高度且下限走 utils
     expect(replyPanel).toContain('class="reply-tool-zone"');
     expect(replyPanel).toContain('panel-scroll');
-    expect(replyPanel).toContain('REPLY_TOOLS_MIN_PX');
+    expect(replyPanel).toContain('replyToolZoneMinHeightPx');
     // 底部操作区在滚动区之外 ⇒ 主体 / 工具区滚到哪，发送键都在面板内可见
     const bodyAt = replyPanel.indexOf('class="reply-panel-body"');
     const bodyCloseAt = replyPanel.indexOf('</scroll-view>', bodyAt);
@@ -540,7 +545,8 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(zoneAt).toBeGreaterThan(bodyCloseAt);
     expect(actionsAt).toBeGreaterThan(zoneAt);
     // 引文：回复谁就展示谁的正文摘录（摘录口径见 utils/forumReplyQuoteBehavior.test.js）
-    expect(replyPanel).toContain('v-if="quoteText.length > 0"');
+    // #2964 起引文有两态：收起态完整块，展开态折一行常驻（v-if 条件都带 quoteText.length > 0）
+    expect(replyPanel).toContain('quoteText.length > 0');
     expect(replyPanel).toContain('{{ quoteText }}');
     expect(replyPanel).toContain('@click="onViewOriginal"');
     expect(detailPage).toContain(':quote-text="replyQuoteText"');
