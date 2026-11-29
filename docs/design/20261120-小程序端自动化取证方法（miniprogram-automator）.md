@@ -52,6 +52,31 @@ await mp2.reLaunch('/pages/forum/forum-create'); // 落在已登录页面
 
 `auth_token` 这个键名是硬编码常量 `STORAGE_KEY_TOKEN`（`constants/app.uts:6`），不是猜的。取证完记得 `reLaunch('/pages/dashboard/dashboard')` 把旧项目复原。
 
+### 搬来的 token 已失效怎么办（2026-11-29 实测）
+
+`auth_token` 过期、`auth_refresh_token` 被吊销时，`POST /api/auth/refresh` 直接 **401**（实测），storage 搬过去仍会被踢回登录页 —— 这时别去怀疑选择器，直接走真链路一次拿齐：
+
+```js
+// 1) 取 code（wx.login 是回调式，包成 Promise）
+const code = await mp.evaluate(() => new Promise(r => wx.login({ success: res => r(res.code) })));
+// 2) HTTP 换 token：在落地的 node/pwsh 里发，不必塞进 mp.evaluate
+//    POST https://api.gdyidao.cn/api/auth/wx-login   {"code":"<code>"}
+//    → {"token":"<access>","refresh_token":"<rt>","user_id":20,"username":"…","role":"student"}
+// 3) 写回 storage
+await mp.evaluate(function (p) {
+  var o = JSON.parse(p);
+  wx.setStorageSync('auth_token', o.token);
+  wx.setStorageSync('auth_refresh_token', o.refresh_token);
+  wx.setStorageSync('auth_user', JSON.stringify({ id: o.user_id, nickname: o.username, role: o.role }));
+  wx.setStorageSync('auth_login_provider', 'wechat');
+  wx.setStorageSync('auth_active_role', 'student');
+}, JSON.stringify(resp));
+```
+
+判据：响应绑到**既有账号**（同一 `user_id`，不是给你新建一个空号）就算登进去了。键名与 `auth_user` 的字段形态以 [`stores/auth.uts:43`](../../training-app/叉车维修培训学员端跨端应用/stores/auth.uts) 的 `setAuthData` 为准 —— 它是写这五个键的唯一入口。
+
+**搬之前先测一条**：在旧项目上 `reLaunch` 一次首页，若被弹回登录页就说明 token 已死，直接走上面这条，别在「搬了还是登录页」上排查。
+
 ## 可达性三层（决定性）
 
 | 层 | 写法 | 能否进自定义组件 |
@@ -119,6 +144,38 @@ await mp.evaluate(function (action) {
 | `a` | 编辑器是否挂载 |
 
 **别跨构建照抄这些短名**：旧 build 的计数在 `data.o`、默认提示串在 `data.w`，照 `f/g/h…` 猜键会调到别的函数，表现成「点了没反应」—— 与真 bug 同形，极易误判。先 dump，再调。
+
+## 量几何：先 `.in($scope)` 拿 rect，拿不到再退截图逐像素
+
+**rect 是有的**，别被「API 不可用」骗了 —— 见本文后半「作用域内查询的四种返回形态」一节：`wx.createSelectorQuery().in($scope).select(...).boundingClientRect().exec()` 每次都会进回调，判「可见」要判 `rect.height > 0`（`display:none` 会回 `{top:0,height:0}` 这个**真值**）。
+
+2026-11-29（#2964）真正踩的坑是**没带 `.in($scope)`**：直接 `wx.createSelectorQuery().exec()` 是页面作用域，进不到自定义组件，读数一路是空/不回调 —— 当时据此下了「没有 rect API」的结论，绕去截图像素扫描，多花了小半程。**下次先按那一节的排查顺序走一遍，再决定要不要退。**
+
+真正不通的两条（造状态用，不是量尺寸用）：
+
+| 尝试 | 读数 | 为什么不通 |
+| --- | --- | --- |
+| `$scope.setData({ ... })` + `$forceUpdate()` | data 改了，**界面不动** | `$scope` 是 WeChat Component，不是 uni-app x 的响应式实例（没有 `$vm` 那套） |
+| `$scope.$.proxy` | **不存在**，报 `Cannot read properties of undefined (reading 'proxy')` | 同上，这个字段只在 WeChat 原生组件实例上有 |
+
+**备选（rect 也拿不到时，或要独立交叉验证）**：读 `$scope.data` 里的纯计算值（面板上限这类由 props / computed 得来的字符串）＋ `mp.screenshot()` 出全屏 PNG 后逐行扫像素。
+
+```powershell
+Add-Type -AssemblyName System.Drawing
+$img = [System.Drawing.Bitmap]::FromFile($png)
+for ($y = 0; $y -lt $img.Height; $y++) {
+  $c = $img.GetPixel(230, $y)                      # 取中轴一行，够判断「这条是不是背景白」
+  if ($c.R -ne 255 -or $c.G -ne 255 -or $c.B -ne 255) { "y=$y rgb=$($c.R),$($c.G),$($c.B)" }
+}
+```
+
+要点：
+
+- **先把产物尺寸换算回逻辑 px**：PNG 是设备逻辑尺寸的缩放产物，iPhone 12/13 Pro（390×844）实测 **461×997**，比值 **461/390 ≈ 1.1813**。判据一律换算后再和票面数字比，别拿 PNG 像素直接对 48。
+- **基准边靠已知量锚定，别猜**：状态栏 47 + 导航栏 44 = 91 逻辑，#2964 里在图上找到蓝色导航条下沿 `y_img=107`（= 90.6 逻辑）作基准，再量面板顶边 `y_img=114`（= 95.6 逻辑）⇒ 差 48.6，与「自安全区顶 +48」的公式对上。锚不住基准的量测没有意义。
+- **组件状态 agent 造不出来**：`setData` 那条路不通，要验「展开态」只有两条路 —— **请人在窗口里点一下**，或照本文「派发组件内事件」一节「短名 → 方法名 → 调用」派发 handler。**先试后者**，别重复踩 `setData`。
+- **换分辨率别 mock `getSystemInfoSync`**：`mp.mockWxMethod('getSystemInfoSync', {...})` + `reLaunch` 会把页面搞坏（实测页面直接不出内容，连页面级节点都捞不到，看着像写崩了）。真要另一档（如 667），在开发者工具里**切换模拟器设备**后重连，或用真机。
+- **截图能拿到就别用坐标点选区**：`mp.screenshot()` 偶发返回 `undefined`，重试一次即可；原生抓窗口抓不到模拟器渲染层，别走那条。
 
 ## 剪贴板
 
