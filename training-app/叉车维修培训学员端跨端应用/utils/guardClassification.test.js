@@ -63,6 +63,9 @@ const ZERO_REF_WIRING_ALLOWED = [
   // 被测物是文档与 SCSS 真源（.md / .scss 都不在载体扩展名集内）⇒ refs 天然为空；
   // 判别力已实测：uni.scss:81 主色值改坏 ⇒ 5 用例真红（套件另带注入必红 8 it 自检）。
   'uiDocDocMapContract.test.js',
+  // #2992：被测物是「常驻字符数」这条判据本身（纯函数 + 只读 AGENTS.md 的 CLI 判定），
+  // 不执行 .uts/.uvue 载体；判别力已实测：去掉 CRLF 归一或把上限改 8001 即真红。
+  'agentsResidentBudget.test.js',
 ];
 
 /**

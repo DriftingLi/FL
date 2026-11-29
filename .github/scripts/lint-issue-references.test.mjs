@@ -263,3 +263,80 @@ test('CLI 面：落票预检主接线点不假绿——--no-numbers 红体例 ex
   const m = runCli(['--body-file', red, '--no-numbers', '--json']);
   assert.equal(JSON.parse(m.stdout).reds.length, 1, '--json 供机器消费');
 });
+
+// ——— 切片6（#2995）：路径证据分级 —— 工作区 / 目标分支 / merge-base 三处分开查 ———
+
+function makeClassifyDeps(map, targetRef = 'origin/master') {
+  return {
+    classifyPath: (rel) => map[rel] || 'absent',
+    targetRef,
+    adrNumbers: () => new Set(),
+    resolveNumber: async () => true,
+  };
+}
+
+test('切片6（#2995）：target-only 不判红，只出 note 提示树可能落后', async () => {
+  const r = await lintIssueReferences('刚合库的 `docs/design/x.md`。', makeClassifyDeps({ 'docs/design/x.md': 'target-only' }));
+  assert.deepEqual(r.reds, [], '目标分支有 ⇒ 不判红（主树落后不该白跑预检）');
+  assert.equal(r.ok, true);
+  const hit = r.notes.filter((n) => n.includes('docs/design/x.md'));
+  assert.equal(hit.length, 1, '必须留下可见提示，不能静默放行');
+  assert.match(hit[0], /origin\/master/, '提示要写明证据来自本地跟踪分支');
+  assert.match(hit[0], /落后/, '提示要说明可能的原因');
+});
+
+test('切片6（#2995）：deleted-here 仍判红——本批删了文件却还在引用', async () => {
+  const r = await lintIssueReferences('引用 `docs/design/gone.md`。', makeClassifyDeps({ 'docs/design/gone.md': 'deleted-here' }));
+  assert.equal(byCat(r, 'missing-file').length, 1);
+  assert.match(byCat(r, 'missing-file')[0].message, /本批改动中被删除/);
+  assert.equal(r.ok, false);
+});
+
+test('切片6（#2995）：absent 维持判红；here 放行', async () => {
+  const bad = await lintIssueReferences('引用 `docs/design/nope.md`。', makeClassifyDeps({}));
+  assert.equal(byCat(bad, 'missing-file').length, 1);
+  const good = await lintIssueReferences('引用 `docs/design/here.md`。', makeClassifyDeps({ 'docs/design/here.md': 'here' }));
+  assert.deepEqual(good.reds, []);
+  assert.deepEqual(good.notes, []);
+});
+
+test('切片6（#2995）：只注入 existsPath 的旧注桩仍工作（回落语义不变）', async () => {
+  const r = await lintIssueReferences('引用 `docs/design/nope.md` 与 `scripts/ok.ps1`。', makeDeps({ files: ['scripts/ok.ps1'] }));
+  assert.deepEqual(byCat(r, 'missing-file').map((x) => x.ref), ['docs/design/nope.md']);
+});
+
+test('切片6（#2995）：makeFsFacts 真实仓根——在库文件给 here，不存在的给 absent', () => {
+  const facts = makeFsFacts(fileURLToPath(new URL('../../', import.meta.url)));
+  assert.equal(facts.classifyPath('docs/agents/issue-tracker.md'), 'here');
+  assert.equal(facts.classifyPath('docs/design/__definitely-not-here__.md'), 'absent');
+});
+
+test('切片6（#2995）：makeFsFacts 注入 git 桩——目标分支有而 merge-base 没有 ⇒ target-only；merge-base 有 ⇒ deleted-here', () => {
+  const missing = 'docs/design/__nope__.md';
+  const git = (args) => {
+    if (args[0] === 'rev-parse') return '.git';
+    if (args[0] === 'merge-base') return 'deadbeef\n';
+    if (args[0] === 'cat-file') {
+      const spec = args[2] || '';
+      if (spec === 'origin/master:' + missing) return '';
+      if (spec === 'deadbeef:' + missing) return '';
+      throw new Error('missing');
+    }
+    throw new Error('unexpected ' + args.join(' '));
+  };
+  const facts = makeFsFacts(fileURLToPath(new URL('../../', import.meta.url)), { git });
+  assert.equal(facts.classifyPath(missing), 'deleted-here', 'merge-base 里已有 ⇒ 是本批删的');
+
+  const gitAddedOnTarget = (args) => {
+    if (args[0] === 'rev-parse') return '.git';
+    if (args[0] === 'merge-base') return 'deadbeef\n';
+    if (args[0] === 'cat-file') {
+      const spec = args[2] || '';
+      if (spec === 'origin/master:' + missing) return '';
+      throw new Error('missing');
+    }
+    throw new Error('unexpected ' + args.join(' '));
+  };
+  const facts2 = makeFsFacts(fileURLToPath(new URL('../../', import.meta.url)), { git: gitAddedOnTarget });
+  assert.equal(facts2.classifyPath(missing), 'target-only', '只在目标分支 ⇒ 树落后，只提示');
+});
