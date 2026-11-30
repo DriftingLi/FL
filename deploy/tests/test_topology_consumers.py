@@ -48,6 +48,19 @@ class WorkflowTopologyTest(unittest.TestCase):
         for module in modules:
             with self.subTest(module=module.name):
                 self.assertIn(f"deploy/{module.name}", tar_block)
+
+    def test_upload_tar_contains_libreoffice_apparmor_profile(self):
+        start = self.workflow.index("tar czf /tmp/deploy-files.tar.gz")
+        end = self.workflow.index("scp -o ConnectTimeout=15", start)
+        tar_block = self.workflow[start:end]
+        self.assertIn("deploy/apparmor/docker-libreoffice", tar_block)
+        self.assertTrue((DEPLOY_DIR / "apparmor" / "docker-libreoffice").is_file())
+
+    def test_libreoffice_compose_uses_managed_apparmor_profile(self):
+        compose = (DEPLOY_DIR / "docker-compose.prod.yml").read_text(encoding="utf-8")
+        self.assertIn("apparmor=docker-libreoffice", compose)
+
+
 class ShellTopologyConsumerTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

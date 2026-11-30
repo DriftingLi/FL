@@ -89,6 +89,11 @@ KNOWN_CONTAINERS = (
     "forklift-pg-prod",
     "forklift-libreoffice-prod",
 )
+APPARMOR_PROFILE_NAME = "docker-libreoffice"
+APPARMOR_PROFILE_SOURCE = Path(__file__).resolve().parent / "apparmor" / APPARMOR_PROFILE_NAME
+APPARMOR_ROOT = Path("/etc/apparmor.d")
+APPARMOR_PROFILES = Path("/sys/kernel/security/apparmor/profiles")
+APPARMOR_UNIX_FEATURE = Path("/sys/kernel/security/apparmor/features/network_v9/af_unix")
 
 
 # ======================================================================
@@ -1658,6 +1663,39 @@ class Deployer:
         if cp.returncode != 0:
             raise DeployError(f"compose 配置校验失败:\n{(cp.stderr or cp.stdout or '').strip()}")
 
+    def ensure_libreoffice_apparmor_profile(self) -> None:
+        if not getattr(self, "libreoffice_enabled", False):
+            return
+        parser = shutil.which("apparmor_parser")
+        abi_tool = shutil.which("aa-features-abi")
+        if not parser:
+            raise DeployError("缺少 apparmor_parser，无法安装 LibreOffice sidecar AppArmor profile")
+        if not abi_tool:
+            raise DeployError("缺少 aa-features-abi，无法生成 LibreOffice sidecar AppArmor ABI")
+        if not APPARMOR_PROFILES.is_file():
+            raise DeployError("AppArmor 未启用，无法安装 LibreOffice sidecar profile")
+        try:
+            unix_feature = APPARMOR_UNIX_FEATURE.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise DeployError("当前内核未暴露 AppArmor Unix socket 能力，拒绝启动 LibreOffice sidecar") from exc
+        if unix_feature != "yes":
+            raise DeployError("当前内核不支持 AppArmor Unix socket 规则，拒绝启动 LibreOffice sidecar")
+        if not APPARMOR_PROFILE_SOURCE.is_file():
+            raise DeployError(f"缺少 AppArmor profile 资产: {APPARMOR_PROFILE_SOURCE}")
+
+        profile_path = APPARMOR_ROOT / APPARMOR_PROFILE_NAME
+        abi_path = APPARMOR_ROOT / "abi" / APPARMOR_PROFILE_NAME
+        try:
+            abi_path.parent.mkdir(parents=True, exist_ok=True)
+            self.run([abi_tool, "-x", "-w", str(abi_path)], capture=True)
+            content = APPARMOR_PROFILE_SOURCE.read_bytes()
+            if not profile_path.exists() or profile_path.read_bytes() != content:
+                profile_path.write_bytes(content)
+        except OSError as exc:
+            raise DeployError(f"写入 LibreOffice sidecar AppArmor profile 失败: {exc}") from exc
+        self.run([parser, "-Kr", str(profile_path)], capture=True)
+        log_ok("LibreOffice sidecar AppArmor profile 已安装")
+
     def deploy(self) -> None:
         self.preflight()
         # 先解析代理/镜像源，再写 .env —— 否则代理回退后 .env 里的镜像引用会与实际拉取路径不一致。
@@ -1666,6 +1704,7 @@ class Deployer:
         if self.mode != "local":
             self.write_env_file()
         self._validate_compose()
+        self.ensure_libreoffice_apparmor_profile()
         # 放在 .env 落盘之后：同名残留清理与后续 up / 变更计划必须用同一个 compose 项目名。
         self.cleanup_conflicting_containers()
         self.capture_previous_images()
@@ -1852,6 +1891,7 @@ class Deployer:
         except ReleasePlanError as exc:
             raise DeployError(str(exc)) from exc
         self.restore_previous_topology(plan)
+        self.ensure_libreoffice_apparmor_profile()
         self.apply_data(self.plan_data())
         self.wait_postgres()
         txn = ReleaseTransaction.restore(plan, DeployerEnvironment(self))
