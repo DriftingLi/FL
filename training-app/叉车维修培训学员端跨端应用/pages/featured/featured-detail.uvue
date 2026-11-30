@@ -27,10 +27,12 @@
                 <view v-if="detail!.cover_image.length > 0" class="cover-wrap">
                     <image class="cover-img" :src="detail!.cover_image" mode="widthFix" :webp="true"></image>
                 </view>
-                <!-- 正文按形态分叉（2026-11，对接后端 content_type / docx_url）：
+                <!-- 正文按形态分叉（2026-11 起对接 content_type / docx_url；#2977 / ADR-0114 加「正文块」档）：
                      · markdown ⇒ 走四面共用的公共块渲染件（既有路径，逐字不动）；
-                     · docx ⇒ 正文由写侧置空、原文件在 docx_url，移动端没有 docx-preview，
-                       出路是「下载原文件 → 交系统打开」（下载动作收在 api 层）；
+                     · docx-blocks ⇒ 后端已把 Word 解析成块并随详情一次下发，手机**直接渲染正文**，
+                       不必先下载；正文末尾给「下载原文」入口；
+                     · docx / docx-pending / docx-failed ⇒ 下载卡：转换中与转换失败各有说明，
+                       不空白（失败时原文照旧可下载；下载动作收在 api 层）；
                      · 异常形态（docx 缺地址 / 正文为空）⇒ 给可见提示，**不许退回空白**
                        （根 CONTEXT.md「会让内容读不出来的降级必须补齐」）。
                      判定收在 `utils/featuredBody.uts`，本页只消费结论，不自己比字符串。 -->
@@ -38,13 +40,20 @@
                     <MarkdownBlocks :blocks="contentBlocks" :caps="FEATURED_CAPS" inline-axis="plain"
                         @link-click="onRunLink" />
                 </view>
-                <view v-else-if="bodyKind == 'docx'" class="docx-card">
+                <view v-else-if="bodyKind == 'docx-blocks'" class="article-body">
+                    <DocxBlocks :rows="docxRows" @link-click="onRunLink" />
+                    <view class="docx-download" @click="onOpenDocx">
+                        <text class="docx-download-link">{{ docxOpening ? '正在准备原文...' : '下载原文' }}</text>
+                        <text class="docx-download-file">{{ docxFileName }}</text>
+                    </view>
+                </view>
+                <view v-else-if="bodyKind == 'docx' || bodyKind == 'docx-pending' || bodyKind == 'docx-failed'" class="docx-card">
                     <text class="docx-badge">Word 文档</text>
                     <text class="docx-file">{{ docxFileName }}</text>
                     <view class="docx-btn" @click="onOpenDocx">
                         <text class="docx-btn-text">{{ docxOpening ? '正在打开...' : '打开文档' }}</text>
                     </view>
-                    <text class="docx-tip">该文章为导入的原始 Word 文档，将下载后由系统应用打开</text>
+                    <text class="docx-tip">{{ bodyHint }}</text>
                 </view>
                 <view v-else class="body-hint">
                     <text class="body-hint-text">{{ bodyHint }}</text>
@@ -91,6 +100,9 @@
     import type { FeaturedLink } from '../../utils/featuredLinks'
     import { dispatchExternalLinkTap } from '../../utils/externalLinkDispatch'
     import MarkdownBlocks from '../../components/markdown/markdown-blocks.uvue'
+    import DocxBlocks from '../../components/docx/docx-blocks.uvue'
+    import { docxBodyRows } from '../../utils/docxBody'
+    import type { DocxBodyRow } from '../../utils/docxBody'
 
     /**
      * 内容精选面的能力位（#2355 决议 D2 / #2354 D2 同形：常量写在页面脚本里，不散进模板字面量）。
@@ -128,14 +140,25 @@
     })
 
     /**
-     * 正文形态（2026-11）：`markdown` / `docx` / `docx-missing` / `empty`。
+     * docx 正文块 → 渲染行（#2977）。**随详情一次到位**：不为此再发请求；
+     * 未就绪（`docx_blocks == null`）时为空数组，形态判定据此退回下载卡。
+     */
+    const docxRows = computed<DocxBodyRow[]>(() : DocxBodyRow[] => {
+        const d = detail.value
+        if (d == null || d!.docx_blocks == null) return [] as DocxBodyRow[]
+        return docxBodyRows(d!.docx_blocks!.blocks)
+    })
+
+    /**
+     * 正文形态（2026-11 / #2977 扩到六档）：`markdown` / `docx-blocks` / `docx` /
+     * `docx-pending` / `docx-failed` / `docx-missing` / `empty`。
      * 判定收在 `utils/featuredBody.uts`（纯函数、行为腿真执行）—— 本页不自己做字符串比较，
      * 否则「什么算 docx」会在模板里长成第二处事实。
      */
     const bodyKind = computed<string>(() : string => {
         const d = detail.value
         if (d == null) return ''
-        return featuredBodyKind(d!.content_type, d!.content, d!.docx_url)
+        return featuredBodyKind(d!.content_type, d!.content, d!.docx_url, d!.docx_convert_status, docxRows.value.length)
     })
 
     /** docx 卡片的文件名（只做展示；空地址由 `bodyKind` 先拦成 docx-missing） */
@@ -200,7 +223,7 @@
             detail.value = result
             // 正文完整性预警（本票需求 5）：异常只记录 + 已在正文区给可见提示，不阻断阅读
             // （标题 / 元信息 / 收藏仍可用）。文案的唯一处在 `utils/featuredBody.uts` 的 ISSUE_*。
-            const issue = featuredBodyIssue(result.content_type, result.content, result.docx_url)
+            const issue = featuredBodyIssue(result.content_type, result.content, result.docx_url, result.docx_convert_status, docxRows.value.length)
             if (issue.length > 0) {
                 console.warn('[featured-detail] 正文完整性异常:', issue, 'content_id=', contentId.value)
             }
@@ -404,6 +427,31 @@
         margin-top: 20rpx;
         text-align: center;
         lines: 2;
+    }
+
+    /* 正文块态末尾的原文入口（#2977 AC③）：正文读完仍要能拿到原 Word，不必回顶部找卡。
+       命中区 ≥88rpx（44px）—— 这是整行可点，不要缩小。文字样式落 <text>（C1）。 */
+    .docx-download {
+        margin-top: 40rpx;
+        padding: 28rpx 0;
+        min-height: 88rpx;
+        border-top-width: 1rpx;
+        border-top-color: $border-color-light;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .docx-download-link {
+        font-size: 28rpx;
+        color: $primary-color;
+    }
+
+    .docx-download-file {
+        font-size: 22rpx;
+        color: $text-color-placeholder;
+        margin-top: 8rpx;
+        lines: 1;
+        text-overflow: ellipsis;
     }
 
     /* 异常正文的可见提示（不许空白）：与空态同色阶，但不占满屏 */

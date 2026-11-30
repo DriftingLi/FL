@@ -1,0 +1,105 @@
+/**
+ * Word（docx）正文块 → 移动端渲染行（#2977，父 spec #2974）
+ *
+ * 数据面：后端在**上传即转**时把 docx 正文解析成块（`docx_blocks = { version, blocks }`），
+ * 随公开详情一次下发；读者端不再为正文多发一次请求（与「详情的其余字段」同一份响应）。
+ *
+ * 本模块只做**形状归一**：把带嵌套数组（`runs`）的原始块压成渲染行，供
+ * `components/docx/docx-blocks.uvue` 逐行渲染。块类型只认 `heading` / `paragraph`——
+ * 列表 / 图片 / 表格的渲染归 #2979，本票遇到就跳过（宁可少一块，也不把 JSON 原样吐给读者）。
+ *
+ * ⚠️ 形状纪律（#905 血账，见 `types/common.uts:42`）：UTS 会给「自定义类型的数组字段」在
+ * 编译期改名（`MarkdownTableRow__1` vs `MarkdownTableRow`）⇒ kotlinc 整模块 unresolved reference。
+ * 所以渲染行**不能**持有 `runs : DocxRun[]`，而是拆成三条**与 runs 等长**的原始类型数组：
+ * 下标 i 的三个值合起来就是一个 run。返回类型里没有嵌套的自定义类型数组。
+ *
+ * @note 纯函数、零运行期依赖（不碰 uni API、不读样式），App / 小程序 / H5 与 Node 测试同源
+ */
+import { inlineLinkSafe } from './markdownInline'
+
+/** 块类型：标题（带层级） */
+export const DOCX_BLOCK_HEADING : string = 'heading'
+/** 块类型：段落 */
+export const DOCX_BLOCK_PARAGRAPH : string = 'paragraph'
+
+/**
+ * 一行渲染数据（一个块 = 一行）。
+ *
+ * `texts` / `styles` / `hrefs` 三者**等长**，下标 i 合起来是一条 run：
+ * - `texts[i]`：该 run 的可见文字；
+ * - `styles[i]`：样式位令牌，`''` / `'b'`（粗） / `'i'`（斜） / `'bi'`（粗斜），顺序固定；
+ * - `hrefs[i]`：已过协议闸的链接（空串 = 不可点）。
+ *
+ * `level`：标题层级 1–6；段落恒为 0（渲染层对 0/null 都按正文处理）。
+ */
+export type DocxBodyRow = {
+    kind : string
+    level : number
+    texts : string[]
+    styles : string[]
+    hrefs : string[]
+}
+
+/** 缺省宽松转换：utils 不反向依赖 `api/helpers`（那是网络层），比照其模板字符串口径 */
+function asStr(v : any | null) : string {
+    if (v == null) return ''
+    return `${v}`
+}
+
+function asNum(v : any | null, fallback : number) : number {
+    if (v == null) return fallback
+    const n = parseFloat(`${v}`)
+    if (isNaN(n)) return fallback
+    return n
+}
+
+function asBool(v : any | null) : boolean {
+    if (v == null) return false
+    return v === true
+}
+
+/** 样式位令牌：顺序固定 `b` → `i`（渲染层按位叠类，不解析组合） */
+function styleTokenOf(run : UTSJSONObject) : string {
+    let s = ''
+    if (asBool(run['bold'])) s = s + 'b'
+    if (asBool(run['italic'])) s = s + 'i'
+    return s
+}
+
+/** 单块归一：不支持的块类型返回空 texts（由调用方整体丢弃） */
+function docxRowOf(block : UTSJSONObject) : DocxBodyRow {
+    const kind = asStr(block['type'])
+    const texts : string[] = []
+    const styles : string[] = []
+    const hrefs : string[] = []
+    const supported = kind == DOCX_BLOCK_HEADING || kind == DOCX_BLOCK_PARAGRAPH
+    if (supported) {
+        const runsRaw = block['runs']
+        const runs : UTSJSONObject[] = runsRaw != null ? runsRaw as UTSJSONObject[] : ([] as UTSJSONObject[])
+        for (let i = 0; i < runs.length; i++) {
+            const run = runs[i]
+            const text = asStr(run['text'])
+            if (text.length == 0) continue
+            const href = asStr(run['href'])
+            texts.push(text)
+            styles.push(styleTokenOf(run))
+            hrefs.push(inlineLinkSafe(href) ? href : '')
+        }
+    }
+    const level = kind == DOCX_BLOCK_HEADING ? asNum(block['level'], 1) : 0
+    return { kind: kind, level: level, texts: texts, styles: styles, hrefs: hrefs } as DocxBodyRow
+}
+
+/**
+ * 正文块数组 → 渲染行数组。
+ *
+ * 丢块规则：不支持的类型、`runs` 缺失或全是空文字的块 —— 渲染空行只会平白多一段间距。
+ */
+export function docxBodyRows(blocks : UTSJSONObject[]) : DocxBodyRow[] {
+    const rows : DocxBodyRow[] = []
+    for (let i = 0; i < blocks.length; i++) {
+        const row = docxRowOf(blocks[i])
+        if (row.texts.length > 0) rows.push(row)
+    }
+    return rows
+}

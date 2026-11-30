@@ -62,6 +62,9 @@ const docxResponse = (over = {}) => Object.assign({
   content_type: 'docx',
   cover_image: '',
   created_at: '2026-11-18T10:00:00+08:00',
+  // #2976 契约：转换未成功时不下发正文块（null），状态告知「为什么现在只有下载卡」
+  docx_blocks: null,
+  docx_convert_status: 'pending',
   docx_url: 'https://cdn.example.test/featured/docx/a.docx',
   next: null,
   prev: null,
@@ -124,6 +127,30 @@ describe('① 映射面：详情响应必须带出正文形态（此前是丢字
     expect(d.content).toBe('正文');
   });
 
+  it('#2977 正文块：转换未成功时 docx_blocks 为 null、状态原样带出', async () => {
+    const { load } = featuredApiWith({});
+    const d = await load(docxResponse({ docx_convert_status: 'failed' }));
+    expect(d.docx_convert_status).toBe('failed');
+    expect(d.docx_blocks).toBeNull();
+  });
+
+  it('#2977 正文块：ready 时 blocks 原样进入详情（不丢块、也不改块内字段）', async () => {
+    const { load } = featuredApiWith({});
+    const blocks = [
+      { type: 'heading', level: 2, runs: [{ text: '标题' }] },
+      { type: 'paragraph', runs: [{ text: '段落' }] },
+    ];
+    const d = await load(docxResponse({
+      docx_blocks: { version: 1, blocks: blocks },
+      docx_convert_status: 'ready',
+    }));
+    expect(d.docx_convert_status).toBe('ready');
+    expect(d.docx_blocks).not.toBeNull();
+    expect(d.docx_blocks.version).toBe(1);
+    expect(d.docx_blocks.blocks.length).toBe(2);
+    expect(d.docx_blocks.blocks[1].type).toBe('paragraph');
+  });
+
   it('注入面与真 import 一致（不漂第二份依赖清单）', () => {
     const helpers = loadUts(HELPERS, {});
     const need = importedNames(readText(FEATURED_API));
@@ -153,6 +180,36 @@ describe('② 判定面：正文形态矩阵（页面只消费这一处结论）
   it('未知类型按 markdown 处理（与后端 normalizeContentType 的方向一致，不静默吞正文）', () => {
     expect(body().featuredBodyKind('', '正文', '')).toBe(body().BODY_KIND_MARKDOWN);
     expect(body().featuredBodyKind('rtf', '正文', '')).toBe(body().BODY_KIND_MARKDOWN);
+  });
+
+  it('#2977 docx + 正文块就绪 ⇒ docx-blocks（手机直接读正文，不必先下载）', () => {
+    const b = body();
+    expect(b.featuredBodyKind('docx', '', 'https://e.test/a.docx', 'ready', 2)).toBe(b.BODY_KIND_DOCX_BLOCKS);
+  });
+
+  it('#2977 转换中 ⇒ docx-pending（说明 + 下载卡，不是空白）', () => {
+    const b = body();
+    expect(b.featuredBodyKind('docx', '', 'https://e.test/a.docx', 'pending', 0)).toBe(b.BODY_KIND_DOCX_PENDING);
+  });
+
+  it('#2977 转换失败 ⇒ docx-failed（失败说明 + 下载卡；原文仍可下载）', () => {
+    const b = body();
+    expect(b.featuredBodyKind('docx', '', 'https://e.test/a.docx', 'failed', 0)).toBe(b.BODY_KIND_DOCX_FAILED);
+  });
+
+  it('#2977 块优先于状态：状态还是 pending 但块已下发 ⇒ 直接渲染正文', () => {
+    const b = body();
+    expect(b.featuredBodyKind('docx', '', 'https://e.test/a.docx', 'pending', 1)).toBe(b.BODY_KIND_DOCX_BLOCKS);
+  });
+
+  it('#2977 状态 ready 却没有块 ⇒ 退回下载卡（docx），不渲染空正文', () => {
+    const b = body();
+    expect(b.featuredBodyKind('docx', '', 'https://e.test/a.docx', 'ready', 0)).toBe(b.BODY_KIND_DOCX);
+  });
+
+  it('#2977 老响应（无状态无块）⇒ 与改造前一致：docx 下载卡', () => {
+    const b = body();
+    expect(b.featuredBodyKind('docx', '', 'https://e.test/a.docx')).toBe(b.BODY_KIND_DOCX);
   });
 
   it('docx 带残留 Markdown 正文时仍按 docx 渲染（类型优先），但完整性检查要报出来', () => {
@@ -188,7 +245,25 @@ describe('③ 完整性预警面（要求 5：提前发现并预警）', () => {
     expect(b.featuredBodyHint(b.BODY_KIND_DOCX_MISSING)).toBe(b.HINT_DOCX_MISSING);
     expect(b.featuredBodyHint(b.BODY_KIND_EMPTY)).toBe(b.HINT_EMPTY);
     expect(b.featuredBodyHint(b.BODY_KIND_MARKDOWN)).toBe('');
-    expect(b.featuredBodyHint(b.BODY_KIND_DOCX)).toBe('');
+    // 正文块态由正文自己说话，不再叠一段提示
+    expect(b.featuredBodyHint(b.BODY_KIND_DOCX_BLOCKS)).toBe('');
+  });
+
+  it('#2977 转换中 / 失败 / 下载卡各有自己的说明（文案唯一处）', () => {
+    const b = body();
+    expect(b.featuredBodyHint(b.BODY_KIND_DOCX_PENDING)).toBe(b.HINT_DOCX_PENDING);
+    expect(b.featuredBodyHint(b.BODY_KIND_DOCX_FAILED)).toBe(b.HINT_DOCX_FAILED);
+    // 下载卡的口径说明从页面字面量搬来判定件（模板不再自带第二份文案）
+    expect(b.featuredBodyHint(b.BODY_KIND_DOCX)).toBe(b.TIP_DOCX_DOWNLOAD);
+    expect(b.HINT_DOCX_PENDING).toContain('转换中');
+    expect(b.HINT_DOCX_FAILED).toContain('转换失败');
+  });
+
+  it('#2977 状态 ready 却没块：按未就绪计入完整性预警', () => {
+    const b = body();
+    expect(b.featuredBodyIssue('docx', '', 'https://e.test/a.docx', 'ready', 0)).toBe(b.ISSUE_DOCX_BLOCKS_MISSING);
+    expect(b.featuredBodyIssue('docx', '', 'https://e.test/a.docx', 'ready', 3)).toBe('');
+    expect(b.featuredBodyIssue('docx', '', 'https://e.test/a.docx', 'pending', 0)).toBe('');
   });
 });
 
