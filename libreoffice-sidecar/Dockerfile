@@ -26,7 +26,8 @@ COPY requirements.txt .
 ARG PIP_INDEX_URL=https://pypi.org/simple
 RUN pip install --no-cache-dir -r requirements.txt -i ${PIP_INDEX_URL}
 
-COPY app.py .
+COPY app.py docx_blocks.py ./
+RUN python -c "import app"
 
 # 创建非 root 用户 + LibreOffice 所需的家目录（~/.config 用于 LibreOffice 配置缓存）
 # gunicorn 监听 8000(>1024)，非 root 可绑定
