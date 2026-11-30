@@ -4131,7 +4131,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）",
+                "description": "管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）；省略分类时仅返回中文内容，英文内容需显式 category=english",
                 "produces": [
                     "application/json"
                 ],
@@ -4156,7 +4156,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "分类 company|industry|product|news|exam|notice（省略=全部）",
+                        "description": "分类 company|industry|product|news|exam|notice|english（省略=中文内容）",
                         "name": "category",
                         "in": "query"
                     },
@@ -13113,7 +13113,7 @@ const docTemplate = `{
         },
         "/featured-contents": {
             "get": {
-                "description": "仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤",
+                "description": "仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤；省略分类时仅返回中文内容，英文内容需显式 category=english",
                 "consumes": [
                     "application/json"
                 ],
@@ -13141,7 +13141,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "分类 company|industry|product|news|exam|notice（省略=全部）",
+                        "description": "分类 company|industry|product|news|exam|notice|english（省略=中文内容）",
                         "name": "category",
                         "in": "query"
                     },

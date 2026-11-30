@@ -24,6 +24,8 @@ import type {
 // #1748 起管理端列表单独一份行类型（多一列 scheduled_at）：公开 DTO 一行未动。
 export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAdminDetailDTO, FeaturedContentAdminPageResult, FeaturedContentPageResult, FeaturedDeleteResult, FeaturedDocxUploadResult }
 
+export const FEATURED_ENGLISH_CATEGORY = 'english'
+
 /** 内容精选分类标签映射 */
 export const featuredCategoryLabels: Record<string, string> = {
   company: '公司动态',
@@ -31,7 +33,8 @@ export const featuredCategoryLabels: Record<string, string> = {
   product: '产品资讯',
   news: '政策法规',
   exam: '考情',
-  notice: '公告'
+  notice: '公告',
+  [FEATURED_ENGLISH_CATEGORY]: '英文内容'
 }
 
 /** 内容精选分类选项（管理端表单下拉用） */

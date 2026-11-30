@@ -80,7 +80,10 @@
                         <text class="reply-add-image-text">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
                     </view>
                 </view>
-                <view class="reply-btn" :class="{ disabled: !canSubmit }" @click="onSubmit">
+                <!-- 发送三态（#2969）：发送中不算禁用，故 disabled 绑 !canSubmit && !submitting；
+                     分组理由与旋转指示见 .reply-btn 段注释。 -->
+                <view class="reply-btn" :class="{ disabled: !canSubmit && !submitting }" @click="onSubmit">
+                    <view v-if="submitting" class="reply-btn-spinner" :style="spinnerStyle"></view>
                     <text class="reply-btn-text">{{ submitting ? '发送中' : '发送回复' }}</text>
                 </view>
             </view>
@@ -89,7 +92,7 @@
 </template>
 
 <script setup lang="uts">
-    import { ref, computed } from 'vue'
+    import { ref, computed, watch, onUnmounted } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
     import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
     import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
@@ -216,6 +219,41 @@
     const bodyStyle = computed<string>(() : string => {
         if (toolOpen.value) return ''
         return 'height:' + bodyHeight.value.toString() + 'px'
+    })
+
+    /**
+     * 发送中旋转指示（#2969 B1）：原生端不支持 CSS animation / transition（docs/agents/uvue-css.md），
+     * 没有任何声明式动画可用，只能靠定时器逐帧改 :style 的 transform —— 本仓首次动态旋转
+     * （既有 transform: rotate 全是静态图标）；小程序端已观测到逐帧角度变化（Android 未观测）。
+     * 30° / 80ms ⇒ 约 0.96s 转一圈；定时器只跟随 submitting 存在：转假、卸载都收
+     * （照 ai-assistant 的收旧计时器写法，别让上一轮的 interval 串到下一轮）。
+     */
+    const SPINNER_STEP_DEG : number = 30
+    const SPINNER_INTERVAL_MS : number = 80
+    const spinnerDeg = ref<number>(0)
+    let spinnerTimer : number | null = null
+
+    const spinnerStyle = computed<string>(() : string => 'transform:rotate(' + spinnerDeg.value.toString() + 'deg)')
+
+    function stopSpinner() : void {
+        const t = spinnerTimer
+        if (t != null) {
+            clearInterval(t)
+            spinnerTimer = null
+        }
+        spinnerDeg.value = 0
+    }
+
+    watch((): boolean => props.submitting, (active : boolean) : void => {
+        stopSpinner()
+        if (!active) return
+        spinnerTimer = setInterval(() : void => {
+            spinnerDeg.value = (spinnerDeg.value + SPINNER_STEP_DEG) % 360
+        }, SPINNER_INTERVAL_MS)
+    })
+
+    onUnmounted(() : void => {
+        stopSpinner()
     })
 
     function onActiveIdsChange(ids : string[]) : void {
@@ -461,17 +499,31 @@
         color: $text-color-secondary;
     }
 
+    /* 三态底（#2969）：可发与发送中同为**深主色**（原型里的 #8fb0f5 已作废，不再靠淡化表达「在发」），
+       只在文案与旋转指示上区分；只有「不可发送」落到 $text-disabled。 */
     .reply-btn {
         background-color: $primary-color;
         min-height: 88rpx;
         padding: 0 32rpx;
         border-radius: 16rpx;
+        flex-direction: row;
         align-items: center;
         justify-content: center;
     }
 
     .reply-btn.disabled {
         background-color: $text-disabled;
+    }
+
+    /* 旋转指示（#2969 B1）：28rpx 圆环，只有上弧是实白、其余三边半透明白 —— 转动才看得见。
+       transform 由 :style 逐帧下发（原生端无 CSS animation），故这里只写静态形状。 */
+    .reply-btn-spinner {
+        width: 28rpx;
+        height: 28rpx;
+        border-radius: 14rpx;
+        border: 4rpx solid rgba(255, 255, 255, 0.35);
+        border-top-color: $text-color-inverse;
+        margin-right: 12rpx;
     }
 
     .reply-btn-text {

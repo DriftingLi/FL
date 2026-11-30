@@ -234,5 +234,24 @@ class DeployCliTopologyTest(unittest.TestCase):
             self.assertNotIn("DATABASE_URL", snapshot)
 
 
+class CdReleaseIdentityTest(unittest.TestCase):
+    def test_release_identity_uses_commit_while_services_keep_content_tags(self):
+        workflow = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "cd.yml"
+        text = workflow.read_text(encoding="utf-8")
+        self.assertIn("IMAGE_TAG: ${{ github.sha }}", text)
+        self.assertIn(
+            "IMAGE_TAG_BACKEND: ${{ needs.build-backend.outputs.image_tag || github.sha }}",
+            text,
+        )
+        self.assertIn(
+            "IMAGE_TAG_FRONTEND: ${{ needs.build-frontend.outputs.image_tag || github.sha }}",
+            text,
+        )
+        self.assertIn(
+            "IMAGE_TAG_LIBREOFFICE: ${{ needs.build-libreoffice.outputs.image_tag || github.sha }}",
+            text,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

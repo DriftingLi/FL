@@ -170,6 +170,12 @@ describe('buildFeaturedPayload（提交规则）', () => {
     expect(payload.title).toBe('标题')
     expect(payload.content).toBe('新正文')
   })
+
+  it('英文分区提交时保留 english 分类', () => {
+    const payload = buildFeaturedPayload(baseForm({ category: 'english', title: '  English title  ' }))
+    expect(payload.category).toBe('english')
+    expect(payload.title).toBe('English title')
+  })
 })
 
 describe('formatDuration / describePublishTime', () => {
