@@ -26,6 +26,85 @@ sys.modules["deploy_cli"] = deploy
 spec.loader.exec_module(deploy)
 
 
+class LibreOfficeAppArmorTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        root = Path(self.temporary.name)
+        self.source = root / "docker-libreoffice"
+        self.source.write_text("profile docker-libreoffice {}\n", encoding="utf-8")
+        self.apparmor_root = root / "apparmor.d"
+        self.profiles = root / "profiles"
+        self.profiles.write_text("docker-libreoffice (enforce)\n", encoding="utf-8")
+        self.unix_feature = root / "af_unix"
+        self.unix_feature.write_text("yes\n", encoding="utf-8")
+        self.deployer = deploy.Deployer.__new__(deploy.Deployer)
+        self.deployer.libreoffice_enabled = True
+        self.deployer.run = Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
+        constants = patch.multiple(
+            deploy,
+            APPARMOR_PROFILE_SOURCE=self.source,
+            APPARMOR_ROOT=self.apparmor_root,
+            APPARMOR_PROFILES=self.profiles,
+            APPARMOR_UNIX_FEATURE=self.unix_feature,
+        )
+        constants.start()
+        self.addCleanup(constants.stop)
+        which = patch.object(deploy.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}")
+        which.start()
+        self.addCleanup(which.stop)
+
+    def test_disabled_profile_does_not_touch_host(self):
+        self.deployer.libreoffice_enabled = False
+        self.deployer.ensure_libreoffice_apparmor_profile()
+        self.deployer.run.assert_not_called()
+        self.assertFalse(self.apparmor_root.exists())
+
+    def test_installs_generated_abi_and_profile_then_loads_parser(self):
+        self.deployer.ensure_libreoffice_apparmor_profile()
+        profile = self.apparmor_root / deploy.APPARMOR_PROFILE_NAME
+        self.assertEqual(profile.read_text(encoding="utf-8"), self.source.read_text(encoding="utf-8"))
+        commands = [call.args[0] for call in self.deployer.run.call_args_list]
+        self.assertEqual(commands[0][:3], ["/usr/bin/aa-features-abi", "-x", "-w"])
+        self.assertEqual(commands[1], ["/usr/bin/apparmor_parser", "-Kr", str(profile)])
+
+    def test_missing_parser_fails_closed(self):
+        with patch.object(deploy.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(deploy.DeployError, "apparmor_parser"):
+                self.deployer.ensure_libreoffice_apparmor_profile()
+        self.deployer.run.assert_not_called()
+
+    def test_missing_abi_tool_fails_closed(self):
+        with patch.object(
+            deploy.shutil,
+            "which",
+            side_effect=lambda name: None if name == "aa-features-abi" else f"/usr/bin/{name}",
+        ):
+            with self.assertRaisesRegex(deploy.DeployError, "aa-features-abi"):
+                self.deployer.ensure_libreoffice_apparmor_profile()
+        self.deployer.run.assert_not_called()
+
+    def test_disabled_apparmor_fails_closed(self):
+        self.profiles.unlink()
+        with self.assertRaisesRegex(deploy.DeployError, "AppArmor 未启用"):
+            self.deployer.ensure_libreoffice_apparmor_profile()
+        self.deployer.run.assert_not_called()
+
+    def test_missing_unix_kernel_feature_fails_closed(self):
+        self.unix_feature.write_text("no\n", encoding="utf-8")
+        with self.assertRaisesRegex(deploy.DeployError, "Unix socket"):
+            self.deployer.ensure_libreoffice_apparmor_profile()
+        self.deployer.run.assert_not_called()
+
+    def test_parser_failure_is_deploy_error(self):
+        self.deployer.run.side_effect = [
+            SimpleNamespace(returncode=0, stdout="", stderr=""),
+            deploy.DeployError("parser failed"),
+        ]
+        with self.assertRaisesRegex(deploy.DeployError, "parser failed"):
+            self.deployer.ensure_libreoffice_apparmor_profile()
+
+
 class ExternalDatabaseTest(unittest.TestCase):
     def setUp(self):
         self.deployer = deploy.Deployer.__new__(deploy.Deployer)
@@ -338,7 +417,7 @@ class DeploymentRollbackTest(unittest.TestCase):
         d.backend_ref = "b:new"
         for name in (
             "preflight", "login_registry", "ensure_registry_proxy", "write_env_file",
-            "_validate_compose", "cleanup_conflicting_containers", "capture_previous_images",
+            "_validate_compose", "ensure_libreoffice_apparmor_profile", "cleanup_conflicting_containers", "capture_previous_images",
             "pull_images", "apply_data", "wait_postgres", "fix_dirty_state", "cleanup",
         ):
             setattr(d, name, Mock())
@@ -452,7 +531,7 @@ class NoopReleaseTest(unittest.TestCase):
         d.desired_app_images = Mock(return_value={"backend": "b:rel"})
         for name in (
             "preflight", "login_registry", "ensure_registry_proxy", "write_env_file",
-            "_validate_compose", "cleanup_conflicting_containers", "capture_previous_images",
+            "_validate_compose", "ensure_libreoffice_apparmor_profile", "cleanup_conflicting_containers", "capture_previous_images",
             "pull_images", "apply_data", "wait_postgres", "health_check", "cleanup",
             "publish_topology_snapshot", "rollback_transaction",
         ):
@@ -488,6 +567,22 @@ class NoopReleaseTest(unittest.TestCase):
             self.assertEqual(events, ["health_check"], "no-op 仍要做只读健康检查")
             messages = [call.args[0] for call in log_ok.call_args_list]
             self.assertTrue(any("发布内容未变化，跳过发布事务" in m for m in messages), messages)
+
+    def test_apparmor_profile_is_installed_before_data_services(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self._deployer(
+                Path(tmp),
+                data_decisions=self._skips("postgres"),
+                app_decisions=self._skips("backend", "frontend", "open_school"),
+            )
+            events = []
+            d.ensure_libreoffice_apparmor_profile.side_effect = lambda: events.append("apparmor")
+            d.apply_data.side_effect = lambda _decisions: events.append("data")
+            with patch.object(deploy, "create_release_plan"), \
+                    patch.object(deploy, "ReleaseTransaction"), \
+                    patch.object(deploy, "log_ok"):
+                d.deploy()
+            self.assertEqual(events[:2], ["apparmor", "data"])
 
     def test_external_database_without_data_services_is_still_noop(self):
         with tempfile.TemporaryDirectory() as tmp:

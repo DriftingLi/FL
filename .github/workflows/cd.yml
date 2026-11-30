@@ -612,6 +612,7 @@ jobs:
             deploy/effective_config.py \
             deploy/docker-compose.prod.yml \
             deploy/docker-compose.external-db.yml \
+            deploy/apparmor/docker-libreoffice \
             deploy/env.defaults \
             deploy/forklift-watchdog.sh \
             deploy/systemd/forklift-watchdog.service \
