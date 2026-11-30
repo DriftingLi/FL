@@ -39,6 +39,7 @@ func NewService(db *gorm.DB, fileSvc *filestore.FileStore, logger *zap.Logger, o
 const (
 	FeaturedLanguageChinese = "zh"
 	FeaturedLanguageEnglish = "en"
+	FeaturedLanguageRussian = "ru"
 	FeaturedCategoryEnglish = "english"
 )
 
@@ -59,13 +60,35 @@ var featuredCategoryLabelsEnglish = map[string]string{
 	"news":     "Policies & Regulations",
 }
 
-// ChineseFeaturedScope 限定中文内容分区，英文文章不进入中文读面。
+var featuredCategoryLabelsRussian = map[string]string{
+	"company":  "Новости компании",
+	"industry": "Новости отрасли",
+	"product":  "Обновления продуктов",
+	"news":     "Правила и нормативы",
+}
+
+// ChineseFeaturedScope 限定中文内容分区，英文和俄文文章不进入中文读面。
 func ChineseFeaturedScope(db *gorm.DB) *gorm.DB {
 	return db.Where("language = ?", FeaturedLanguageChinese)
 }
 
 func EnglishFeaturedScope(db *gorm.DB) *gorm.DB {
 	return db.Where("language = ?", FeaturedLanguageEnglish)
+}
+
+func RussianFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("language = ?", FeaturedLanguageRussian)
+}
+
+func featuredLanguageScope(db *gorm.DB, language string) *gorm.DB {
+	switch language {
+	case FeaturedLanguageEnglish:
+		return EnglishFeaturedScope(db)
+	case FeaturedLanguageRussian:
+		return RussianFeaturedScope(db)
+	default:
+		return ChineseFeaturedScope(db)
+	}
 }
 
 func featuredNavigationScope(db *gorm.DB, language string) *gorm.DB {
@@ -78,18 +101,25 @@ func normalizeFeaturedLanguage(raw string) (string, error) {
 		return FeaturedLanguageChinese, nil
 	case FeaturedLanguageEnglish:
 		return FeaturedLanguageEnglish, nil
+	case FeaturedLanguageRussian:
+		return FeaturedLanguageRussian, nil
 	default:
 		return "", ErrFeaturedLanguageInvalid
 	}
 }
 
 func (s *Service) validCategoryForLanguage(category, language string) bool {
-	if language == FeaturedLanguageEnglish {
+	switch language {
+	case FeaturedLanguageEnglish:
 		_, ok := featuredCategoryLabelsEnglish[category]
 		return ok || category == FeaturedCategoryEnglish
+	case FeaturedLanguageRussian:
+		_, ok := featuredCategoryLabelsRussian[category]
+		return ok
+	default:
+		_, ok := featuredCategoryLabels[category]
+		return ok && category != FeaturedCategoryEnglish
 	}
-	_, ok := featuredCategoryLabels[category]
-	return ok && category != FeaturedCategoryEnglish
 }
 
 // ErrFeaturedContentNotFound 「精选内容行不存在」的唯一载体（ADR-0064 决策 1/2）：
@@ -102,7 +132,7 @@ var ErrFeaturedContentNotFound = errors.New("内容不存在")
 var (
 	ErrFeaturedTitleRequired   = errors.New("标题不能为空")
 	ErrFeaturedCategoryInvalid = errors.New("分类无效")
-	ErrFeaturedLanguageInvalid = errors.New("语言无效（仅支持 zh / en）")
+	ErrFeaturedLanguageInvalid = errors.New("语言无效（仅支持 zh / en / ru）")
 	ErrFeaturedImageInvalid    = errors.New("图片地址无效（仅支持本站上传的精选图片）")
 )
 
@@ -207,11 +237,7 @@ func (s *Service) GetPublicList(page, pageSize int, category, language string, s
 	}
 	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, sorted, func(q *gorm.DB) *gorm.DB {
 		q = q.Where("status = ?", 1)
-		if lang == FeaturedLanguageEnglish {
-			q = EnglishFeaturedScope(q)
-		} else {
-			q = ChineseFeaturedScope(q)
-		}
+		q = featuredLanguageScope(q, lang)
 		if category != "" {
 			q = q.Where("category = ?", category)
 		}
@@ -304,11 +330,7 @@ func (s *Service) AdminList(page, pageSize int, category, state, language string
 		lang = FeaturedLanguageEnglish
 	}
 	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(q *gorm.DB) *gorm.DB {
-		if lang == FeaturedLanguageEnglish {
-			q = EnglishFeaturedScope(q)
-		} else {
-			q = ChineseFeaturedScope(q)
-		}
+		q = featuredLanguageScope(q, lang)
 		if category != "" {
 			q = q.Where("category = ?", category)
 		}
@@ -724,9 +746,10 @@ func featuredImageGate(oldCover, oldContent, newCover, newContent string) error 
 	return nil
 }
 
-// featuredCategoryLabel 返回分类中文标签。
+// featuredCategoryLabel 返回分类标签。
 func featuredCategoryLabel(category, language string) string {
-	if language == FeaturedLanguageEnglish {
+	switch language {
+	case FeaturedLanguageEnglish:
 		if category == FeaturedCategoryEnglish {
 			return "Uncategorized"
 		}
@@ -734,9 +757,15 @@ func featuredCategoryLabel(category, language string) string {
 			return label
 		}
 		return category
+	case FeaturedLanguageRussian:
+		if label, ok := featuredCategoryLabelsRussian[category]; ok {
+			return label
+		}
+		return category
+	default:
+		if label, ok := featuredCategoryLabels[category]; ok {
+			return label
+		}
+		return "政策法规"
 	}
-	if label, ok := featuredCategoryLabels[category]; ok {
-		return label
-	}
-	return "政策法规"
 }
