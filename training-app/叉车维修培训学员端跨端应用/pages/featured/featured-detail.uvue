@@ -1,13 +1,9 @@
 <template>
     <view class="container" :style="{ height: windowHeight + 'px' }">
-        <app-nav-bar title="文章详情" variant="inverse" @left-click="onBack" :show-toolbar="true">
-            <template #toolbar>
-                <!-- #2761：右槽恒空（侧槽脱流后右槽内容会盖在居中标题上），收藏下沉第二行。 -->
-                <view class="fav-btn" @click="onToggleFavorite">
-                    <text class="fav-icon">{{ isFavorited ? '⭐' : '☆' }}</text>
-                </view>
-            </template>
-        </app-nav-bar>
+        <!-- 本页不开第二行工具栏（#3025）：该行全宽 88rpx 只放一颗收藏星，观感是一条空带。
+             #2761 的「右槽恒空」仍然成立（右槽内容会盖在居中标题上），所以收藏不进页头、
+             也不动共享件，而是落在元信息行右列（88×88 命中区由 app-icon-button 承担）。 -->
+        <app-nav-bar title="文章详情" variant="inverse" @left-click="onBack"></app-nav-bar>
 
         <scroll-view class="content-scroll" scroll-y="true">
             <view v-if="loading" class="loading-wrap">
@@ -16,12 +12,23 @@
             <view v-else-if="detail != null" class="article-wrap">
                 <!-- 标题 -->
                 <text class="page-heading">{{ detail!.title }}</text>
-                <!-- 元信息 -->
+                <!-- 摘要（#3025）：独立引导块，左对齐，不参与标题/元信息的居中同轴规则。
+                     空值整块不渲染 —— 不摆一个空段落占位。 -->
+                <text v-if="detail!.summary.length > 0" class="page-summary">{{ detail!.summary }}</text>
+                <!-- 元信息（#3025 起两段式）：左段 flex:1 内部居中，右段收藏列固定 88rpx。
+                     不用绝对定位、不用负 margin —— 侧列必须真占位，命中区才不会被下一行盖住。 -->
                 <view class="page-meta">
-                    <text v-if="detail!.category_label.length > 0" class="meta-category">{{ detail!.category_label }}</text>
-                    <text v-if="detail!.source.length > 0" class="meta-text">{{ detail!.source }}</text>
-                    <text v-if="detail!.published_at.length > 0" class="meta-text">{{ displayTime(detail!.published_at) }}</text>
-                    <text class="meta-text">{{ detail!.view_count }} 阅读</text>
+                    <view class="meta-items">
+                        <text v-if="detail!.category_label.length > 0" class="meta-category">{{ detail!.category_label }}</text>
+                        <text v-if="detail!.source.length > 0" class="meta-text">{{ detail!.source }}</text>
+                        <text v-if="detail!.published_at.length > 0" class="meta-text">{{ displayTime(detail!.published_at) }}</text>
+                        <text class="meta-text">{{ detail!.view_count }} 阅读</text>
+                    </view>
+                    <!-- 收藏两态都出字形（☆ 未收藏 / ★ 已收藏），靠字形与颜色区分 ——
+                         与 course-detail 的 ♡/♥ 同一套先例：未收藏态不许渲染空串。 -->
+                    <app-icon-button @click="onToggleFavorite">
+                        <text class="meta-fav-icon" :class="{ 'meta-fav-icon--on': isFavorited }">{{ isFavorited ? '★' : '☆' }}</text>
+                    </app-icon-button>
                 </view>
                 <!-- 封面图 -->
                 <view v-if="detail!.cover_image.length > 0" class="cover-wrap">
@@ -310,14 +317,6 @@
         flex-direction: column;
     }
 
-    .fav-btn {
-        padding: 8rpx;
-    }
-
-    .fav-icon {
-        font-size: $font-size-2xl;
-    }
-
     .content-scroll {
         flex: 1;
     }
@@ -351,19 +350,50 @@
         text-align: center;
         lines: 3;
         text-overflow: ellipsis;
+        margin-bottom: 12rpx;
+    }
+
+    /* 摘要（#3025）：正文的引导块，左对齐 —— 刻意不参与标题与元信息的居中同轴规则，
+       与 #2357 的标题对齐决议并存（那条只管标题）。两行封顶：摘要过长会把正文推下一屏，
+       lines 超出的部分走省略号（UCSS 无 -webkit-line-clamp，本仓统一走 lines 属性）。 */
+    .page-summary {
+        font-size: $md-size-h4;
+        line-height: $md-line-h4;
+        color: $text-color-secondary;
+        text-align: left;
+        lines: 2;
+        text-overflow: ellipsis;
+        overflow: hidden;
         margin-bottom: 16rpx;
     }
 
-    /* 元信息行与标题同轴（justify-content 整行居中）；flex-wrap 本页已有，超宽时换行不溢出 */
+    /* 元信息两段式（#3025）：左段 flex:1 内部居中（保住标题同轴），右段收藏列固定 88rpx
+       （= app-icon-button 命中盒宽度，flex-shrink: 0 让它不被长来源挤压）。
+       代价是元信息组中心比正文中轴左移 44rpx，实测见本票截图。 */
     .page-meta {
         flex-direction: row;
         align-items: center;
-        justify-content: center;
-        flex-wrap: wrap;
         margin-bottom: 24rpx;
         padding-bottom: 20rpx;
         border-bottom-width: 1rpx;
         border-bottom-color: $border-color-light;
+    }
+
+    .meta-items {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .meta-fav-icon {
+        font-size: $font-size-2xl;
+        color: $text-color-placeholder;
+    }
+
+    .meta-fav-icon--on {
+        color: $primary-color;
     }
 
     .meta-category {
