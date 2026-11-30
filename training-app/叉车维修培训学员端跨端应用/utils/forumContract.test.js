@@ -450,7 +450,14 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     // #2691：主按钮文案由「发送」改「回复」，形态对齐后为「发送回复」（底部左「＋ 添加图片」右「发送回复」）
     expect(replyPanel).toContain("{{ submitting ? '发送中' : '发送回复' }}");
     // 发送闸门与 `onSubmitReply` 的 trim 口径一致（纯空白不许亮着按钮却静默 return）
-    expect(replyPanel).toContain(':class="{ disabled: !canSubmit }"');
+    // #2969：发送中**不算禁用** —— 宿主把 canSubmit 写成「非空且不在提交中」，照旧绑 !canSubmit
+    // 会让「发送中」掉进 .disabled 的禁用灰，与「不可发送」同色（弱网下分不清「点了没回」还是「不能点」）
+    expect(replyPanel).toContain(':class="{ disabled: !canSubmit && !submitting }"');
+    // #2969 发送中必须有独立指示：旋转环 + 逐帧 transform（原生端无 CSS animation，只能定时器驱动）
+    expect(replyPanel).toContain('class="reply-btn-spinner"');
+    expect(replyPanel).toContain(':style="spinnerStyle"');
+    expect(replyPanel).toContain('SPINNER_INTERVAL_MS');
+    expect(replyPanel).toContain('stopSpinner()');
     expect(detailPage).toContain(':can-submit="canSubmitReply"');
   });
 
