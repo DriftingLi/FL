@@ -8629,7 +8629,7 @@ paths:
   /admin/featured-contents:
     get:
       description: 管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认
-        language=zh，英文内容使用 language=en
+        language=zh，英文内容使用 language=en，俄文内容使用 language=ru
       parameters:
       - default: 1
         description: 页码
@@ -8645,7 +8645,7 @@ paths:
         in: query
         name: category
         type: string
-      - description: 语言 zh|en（默认 zh）
+      - description: 语言 zh|en|ru（默认 zh）
         in: query
         name: language
         type: string
@@ -14067,7 +14067,7 @@ paths:
       consumes:
       - application/json
       description: 仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用
-        language=en
+        language=en，俄文内容使用 language=ru
       parameters:
       - default: 1
         description: 页码
@@ -14083,7 +14083,7 @@ paths:
         in: query
         name: category
         type: string
-      - description: 语言 zh|en（默认 zh）
+      - description: 语言 zh|en|ru（默认 zh）
         in: query
         name: language
         type: string

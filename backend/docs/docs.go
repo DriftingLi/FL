@@ -4131,7 +4131,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认 language=zh，英文内容使用 language=en",
+                "description": "管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru",
                 "produces": [
                     "application/json"
                 ],
@@ -4162,7 +4162,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "语言 zh|en（默认 zh）",
+                        "description": "语言 zh|en|ru（默认 zh）",
                         "name": "language",
                         "in": "query"
                     },
@@ -13119,7 +13119,7 @@ const docTemplate = `{
         },
         "/featured-contents": {
             "get": {
-                "description": "仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用 language=en",
+                "description": "仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru",
                 "consumes": [
                     "application/json"
                 ],
@@ -13153,7 +13153,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "语言 zh|en（默认 zh）",
+                        "description": "语言 zh|en|ru（默认 zh）",
                         "name": "language",
                         "in": "query"
                     },

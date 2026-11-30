@@ -1,9 +1,9 @@
 <template>
   <div class="featured-list-page">
     <div class="page-header">
-      <h2>{{ isEnglish ? '英文内容精选管理' : '内容精选管理' }}</h2>
+      <h2>{{ pageTitle }}</h2>
       <UiButton variant="primary" @click="goCreate">
-        <UiIcon name="plus" /> {{ isEnglish ? '新建英文内容' : '新建内容' }}
+        <UiIcon name="plus" /> {{ createLabel }}
       </UiButton>
     </div>
 
@@ -90,7 +90,7 @@ defineOptions({ name: 'AdminFeaturedContentList' })
 import { ref, computed, onMounted, onActivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { adminFeaturedApi, FEATURED_LANGUAGE_ENGLISH, featuredCategoryOptions, featuredEnglishCategoryOptions, categoryLabel, type FeaturedContentAdminListDTO } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_LANGUAGE_ENGLISH, FEATURED_LANGUAGE_RUSSIAN, featuredCategoryOptions, featuredEnglishCategoryOptions, featuredRussianCategoryOptions, categoryLabel, type FeaturedContentAdminListDTO } from '@/api/featured'
 import { useConfirm } from '@/composables/useConfirm'
 // #1748：三态徽标与时间列的判据是纯函数（单测见 __tests__/FeaturedSchedule.spec.ts）
 import { FEATURED_STATE_META, featuredRowState, featuredRowTime } from './featuredSchedule'
@@ -110,13 +110,23 @@ import UiUnderlineTabs from '@/components/ui/UiUnderlineTabs.vue'
 const route = useRoute()
 const router = useRouter()
 
-const section = computed(() => route.query?.section === 'english' ? 'english' : 'chinese')
+type FeaturedSection = 'chinese' | 'english' | 'russian'
+
+const section = computed<FeaturedSection>(() => {
+  const value = route.query?.section
+  return value === 'english' || value === 'russian' ? value : 'chinese'
+})
 const isEnglish = computed(() => section.value === 'english')
+const isRussian = computed(() => section.value === 'russian')
+const activeLanguage = computed(() => isRussian.value ? FEATURED_LANGUAGE_RUSSIAN : isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : '')
+const pageTitle = computed(() => isRussian.value ? '俄文内容精选管理' : isEnglish.value ? '英文内容精选管理' : '内容精选管理')
+const createLabel = computed(() => isRussian.value ? '新建俄文内容' : isEnglish.value ? '新建英文内容' : '新建内容')
 const sectionOptions = [
   { value: 'chinese', label: '中文内容' },
-  { value: 'english', label: '英文内容' }
+  { value: 'english', label: '英文内容' },
+  { value: 'russian', label: '俄文内容' }
 ]
-const categoryOptions = computed(() => isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions)
+const categoryOptions = computed(() => isRussian.value ? featuredRussianCategoryOptions : isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions)
 
 const filterCategory = ref('')
 const filterState = ref<string>('')
@@ -137,7 +147,7 @@ const table = useAdminTable<FeaturedContentAdminListDTO>({
       page: paging.page,
       page_size: paging.pageSize
     }
-    if (isEnglish.value) params.language = FEATURED_LANGUAGE_ENGLISH
+    if (activeLanguage.value) params.language = activeLanguage.value
     if (filters.category) params.category = String(filters.category)
     if (filters.state) params.state = String(filters.state)
     return adminFeaturedApi.getList(params)
@@ -169,7 +179,7 @@ function changeSection(value: string) {
   if (value === section.value) return
   router.push({
     name: 'AdminFeaturedContentList',
-    query: value === 'english' ? { section: 'english' } : {}
+    query: value === 'chinese' ? {} : { section: value }
   })
 }
 
@@ -180,7 +190,7 @@ watch(section, () => {
 })
 
 function sectionQuery() {
-  return isEnglish.value ? { section: 'english' } : {}
+  return section.value === 'chinese' ? {} : { section: section.value }
 }
 
 function goCreate() {

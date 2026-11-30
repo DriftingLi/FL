@@ -679,9 +679,9 @@ multipart/form-data：`file`。响应 200（Vditor 约定结构）。
 | GET | `/api/featured-content/:id` | 无 | 内容详情（含相关资讯/上下一篇） |
 | POST | `/api/featured-content/:id/view` | 无 | 浏览计数 +1 |
 
-**GET /api/featured-contents?page=1&page_size=10&category=&sort=latest**
+**GET /api/featured-contents?page=1&page_size=10&category=&language=zh&sort=latest**
 
-Query：`page`（默认 1）、`page_size`（默认 10）、`category` ∈ `company`（公司动态）/`industry`（行业新闻）/`product`（产品资讯）/`news`（政策法规）、`sort` ∈ `latest`（按发布时间，默认）/`hot`（按浏览量热点排序）。响应 200：
+Query：`page`（默认 1）、`page_size`（默认 10）、`category` ∈ `company`（公司动态）/`industry`（行业新闻）/`product`（产品资讯）/`news`（政策法规）、`language` ∈ `zh`（中文，默认）/`en`（英文）/`ru`（俄文）、`sort` ∈ `latest`（按发布时间，默认）/`hot`（按浏览量热点排序）。响应 200：
 
 ```json
 { "code": 200, "message": "success", "data": { "items": [ { "content_id": 1, "title": "叉车维保小知识", "category": "news", "category_label": "政策法规", "summary": "摘要", "cover_image": "/static/uploads/...", "source": "官网", "status": 1, "sort_order": 1, "view_count": 120, "published_at": "...", "created_at": "...", "updated_at": "..." } ], "page": 1, "pages": 1, "total": 1 } }
@@ -1160,7 +1160,7 @@ multipart/form-data：`file`。响应 200：data 为 `{ "url": "/static/uploads/
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/admin/featured-contents` | 管理端列表（含草稿与定时中；分页 + 分类 + `state` 过滤） |
+| GET | `/api/admin/featured-contents` | 管理端列表（含草稿与定时中；分页 + 分类 + `state` + `language` 过滤） |
 | POST | `/api/admin/featured-content` | 新增 |
 | GET | `/api/admin/featured-content/:id` | 管理端详情 |
 | PUT | `/api/admin/featured-content/:id` | 更新 |
@@ -1175,7 +1175,9 @@ multipart/form-data：`file`。响应 200：data 为 `{ "url": "/static/uploads/
 
 **POST /api/admin/featured-content**
 
-请求体：`{ "title": "标题", "category": "news", "summary": "摘要", "cover_image": "/static/uploads/...", "content": "正文 Markdown", "content_type": "markdown", "docx_url": "", "source": "官网", "status": 1, "sort_order": 1, "published_at": "2026-10-20T09:00:00+08:00" }`
+请求体：`{ "title": "标题", "category": "news", "language": "zh", "summary": "摘要", "cover_image": "/static/uploads/...", "content": "正文 Markdown", "content_type": "markdown", "docx_url": "", "source": "官网", "status": 1, "sort_order": 1, "published_at": "2026-10-20T09:00:00+08:00" }`
+
+`language` 取值 `zh`（中文，默认）/`en`（英文）/`ru`（俄文）；英文与俄文仅支持 `company` / `industry` / `product` / `news` 四类。
 
 `published_at`（可选，严格 RFC3339，范围 2000-01-01 ～ 现在 + 10 年）决定这次保存落在哪种状态：
 

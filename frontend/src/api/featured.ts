@@ -27,6 +27,7 @@ export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAd
 export const FEATURED_ENGLISH_CATEGORY = 'english'
 export const FEATURED_LANGUAGE_CHINESE = 'zh'
 export const FEATURED_LANGUAGE_ENGLISH = 'en'
+export const FEATURED_LANGUAGE_RUSSIAN = 'ru'
 
 /** 内容精选分类标签映射 */
 export const featuredCategoryLabels: Record<string, string> = {
@@ -56,8 +57,19 @@ export const featuredEnglishCategoryOptions = [
   { value: 'news', label: 'Policies & Regulations' }
 ]
 
+export const featuredRussianCategoryOptions = [
+  { value: 'company', label: 'Новости компании' },
+  { value: 'industry', label: 'Новости отрасли' },
+  { value: 'product', label: 'Обновления продуктов' },
+  { value: 'news', label: 'Правила и нормативы' }
+]
+
 const featuredEnglishCategoryLabels: Record<string, string> = Object.fromEntries(
   featuredEnglishCategoryOptions.map((option) => [option.value, option.label])
+)
+
+const featuredRussianCategoryLabels: Record<string, string> = Object.fromEntries(
+  featuredRussianCategoryOptions.map((option) => [option.value, option.label])
 )
 
 /** 获取分类标签 */
@@ -65,6 +77,9 @@ export function categoryLabel(category: string, language?: string): string {
   if (language === FEATURED_LANGUAGE_ENGLISH) {
     if (category === FEATURED_ENGLISH_CATEGORY) return 'Uncategorized'
     return featuredEnglishCategoryLabels[category] ?? category
+  }
+  if (language === FEATURED_LANGUAGE_RUSSIAN) {
+    return featuredRussianCategoryLabels[category] ?? category
   }
   // 未知类别回落成**原值**，不再静默冒充「政策法规」（#2063）：字典会继续扩、后端也可能先行
   // 上线新类别，此时把不认识的值显示成别的一类等于静默错标——错标不报错，比原值更糟。
