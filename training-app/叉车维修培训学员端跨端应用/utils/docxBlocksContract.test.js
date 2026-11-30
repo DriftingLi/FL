@@ -38,10 +38,10 @@ describe('docx 正文块渲染件（#2977）', () => {
   it('B 刻度复用 markdownTiers，字号 / 间距不写字面量', () => {
     expect(CODE).toContain("from '../../utils/markdownTypography'");
     expect(CODE).toContain('markdownTiers(blocks)');
-    // 字号：只许 $md-size-* / $md-line-*（模板也不许写 rpx 字号）
+    // 字号：只许 $md-* 变量（阅读档 $md-size-* 或表格档 $md-table-*；模板也不许写 rpx 字号）
     const sizes = COMPONENT.match(/font-size\s*:\s*([^;]+);/g) || [];
     expect(sizes.length).toBeGreaterThan(0);
-    for (const decl of sizes) expect(decl).toMatch(/\$md-size-/);
+    for (const decl of sizes) expect(decl).toMatch(/\$md-(size|table)-/);
     // 间距：四态间距同样只取 $md-space-*
     const spaces = COMPONENT.match(/margin-top\s*:\s*([^;]+);/g) || [];
     for (const decl of spaces) expect(decl).toMatch(/\$md-space-/);
@@ -61,7 +61,7 @@ describe('docx 正文块渲染件（#2977）', () => {
     expect(CODE).toContain("emit('linkClick'");
     // 标题 / 段落两分支都在（#2977 的渲染范围）
     expect(CODE).toContain("row.kind == 'heading'");
-    expect(CODE).toContain("defineEmits(['linkClick'])");
+    expect(CODE).toContain("defineEmits(['linkClick', 'imageClick'])");
   });
 
   it('D 页面接线 + 模块登记（新目录不登记会被 modulesDeclarationContract 判红）', () => {
@@ -77,5 +77,47 @@ describe('docx 正文块渲染件（#2977）', () => {
     expect(ROW_MODULE).toContain("DOCX_BLOCK_HEADING : string = 'heading'");
     expect(ROW_MODULE).toContain("DOCX_BLOCK_PARAGRAPH : string = 'paragraph'");
     expect(ROW_MODULE).toContain("from './markdownInline'");
+  });
+
+  it('F #2979 列表 / 图片 / 表格三分支接线（逐项一行 / 预览交壳层 / 横滑不压缩）', () => {
+    // 列表：marker + 层级缩进 + 有序真序号现算
+    expect(CODE).toContain("row.kind == 'list'");
+    expect(CODE).toContain('listNumber(idx)');
+    expect(CODE).toContain('listItemClasses(row.level, idx)');
+    // 同层遇无序项编号断开（有序序号不跨项目符号连续）；项间 12rpx 只给非首项
+    expect(CODE).toContain("if (prev.marker != '1.') break");
+    expect(CODE).toContain('dx-list-gap');
+    expect(CODE).toContain('$md-space-list-item');
+    // 图片：网络图 :webp=true、src 空走占位、点按 emit imageClick
+    expect(CODE).toContain("row.kind == 'image'");
+    expect(CODE).toContain(':webp="true"');
+    expect(CODE).toContain('dx-image-placeholder');
+    expect(CODE).toContain('row.src.length > 0');
+    // 加载失败也要有占位：@error 把该行切占位，不留空白
+    expect(CODE).toContain('@error="onImageError(idx)"');
+    expect(CODE).toContain('failedImages');
+    expect(CODE).toContain("emit('imageClick'");
+    // 表格：横向 scroll-view + cellSpans/columns 动态宽度 + 表格字号档
+    expect(CODE).toContain("row.kind == 'table'");
+    expect(CODE).toContain('scroll-x="true"');
+    expect(CODE).toContain('cellWidth(row, ci)');
+    // 每格有最小像素宽，内容装不下时撑破容器让 scroll-view 真横滑，不压缩文字
+    expect(CODE).toContain('min-width:');
+    expect(CODE).toContain('dx-sz-table');
+    expect(CODE).toContain('flex-shrink: 0');
+    // 归一件新增三常量
+    expect(ROW_MODULE).toContain("DOCX_BLOCK_LIST : string = 'list'");
+    expect(ROW_MODULE).toContain("DOCX_BLOCK_IMAGE : string = 'image'");
+    expect(ROW_MODULE).toContain("DOCX_BLOCK_TABLE : string = 'table'");
+  });
+
+  it('G #2979 图片点按看大图：页面接 imageClick 并走 previewImages 单点预览', () => {
+    // 组件 emit 上来的图片点按必须在页面落地 —— 否则「点按看大图」这条验收判据无人实现。
+    expect(PAGE).toContain('@image-click="onDocxImageClick"');
+    expect(PAGE).toContain("from '../../utils/forumDetailDisplay'");
+    expect(PAGE).toContain('previewImages(all');
+    // 预览列表从 docxRows 就地派生、保持正文顺序（壳层零自持状态：不新增 computed / ref）
+    expect(PAGE).toContain("row.kind == 'image' && row.src.length > 0");
+    expect(PAGE).not.toContain('docxImageUrls');
   });
 });
