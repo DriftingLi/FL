@@ -10,7 +10,7 @@ import { getMapped, post } from './request'
 import { decodePage } from './envelope'
 import type { Page } from './envelope'
 import { toNumber, toStr } from './helpers'
-import type { FeaturedContentItem, FeaturedContentDetail } from '../types/index'
+import type { FeaturedContentItem, FeaturedContentDetail, FeaturedDocxBlocks } from '../types/index'
 
 
 
@@ -29,6 +29,26 @@ function buildFeaturedItem(obj : UTSJSONObject) : FeaturedContentItem {
 		published_at: toStr(obj['published_at']),
 		created_at: toStr(obj['created_at']),
 	} as FeaturedContentItem
+}
+
+/**
+ * docx 正文块映射（#2977）：`null` 原样保留（= 未就绪 / 非 docx），
+ * 非 null 时只归一 `version` 与 `blocks` 两个字段，块内部形状交给 `utils/docxBody`。
+ * `blocks` 允许是空数组：转换成功但正文为空，与「没下发」是两件事。
+ */
+function buildFeaturedDocxBlocks(raw : any | null) : FeaturedDocxBlocks | null {
+	if (raw == null) return null
+	const obj = raw as UTSJSONObject
+	const version = toNumber(obj['version'], 1)
+	const blocks : UTSJSONObject[] = []
+	const blocksRaw = obj['blocks']
+	if (blocksRaw != null) {
+		const arr = blocksRaw as Array<UTSJSONObject>
+		for (let i = 0; i < arr.length; i++) {
+			blocks.push(arr[i])
+		}
+	}
+	return { version: version, blocks: blocks } as FeaturedDocxBlocks
 }
 
 /** 精选详情映射（T05 手术 #643：收紧至 getMapped 出口，响应字段读取逐行不变） */
@@ -69,6 +89,9 @@ function buildFeaturedDetailResult(data : UTSJSONObject) : FeaturedContentDetail
 		// 缺省 `markdown` 与库层 DEFAULT 同义 —— 存量行没有这两个键时行为不变。
 		content_type: toStr(data['content_type'], 'markdown'),
 		docx_url: toStr(data['docx_url']),
+		// 正文块（#2976 契约）：只有转换成功时后端才下发，其余状态为空串 + null ⇒ 详情页退回下载卡
+		docx_convert_status: toStr(data['docx_convert_status']),
+		docx_blocks: buildFeaturedDocxBlocks(data['docx_blocks']),
 		content: toStr(data['content']),
 		related: related,
 		prev: prev,
