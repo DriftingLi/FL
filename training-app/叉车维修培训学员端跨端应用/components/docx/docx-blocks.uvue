@@ -15,13 +15,31 @@
             <!-- 标题：h1–h6 全部走 `markdownTiers` 的四档折法（>3 级折到 h4），与本仓其余渲染面一致 -->
             <text v-if="row.kind == 'heading'" :class="headingClasses(idx)"><text v-for="(t, ri) in row.texts" :key="ri" :class="runClasses(idx, row, ri)" @click="onRunTap(row.hrefs[ri])">{{ t }}</text></text>
             <!-- 段落 -->
-            <text v-else :class="blockClasses(idx)"><text v-for="(t, ri) in row.texts" :key="ri" :class="runClasses(idx, row, ri)" @click="onRunTap(row.hrefs[ri])">{{ t }}</text></text>
+            <text v-else-if="row.kind == 'paragraph'" :class="blockClasses(idx)"><text v-for="(t, ri) in row.texts" :key="ri" :class="runClasses(idx, row, ri)" @click="onRunTap(row.hrefs[ri])">{{ t }}</text></text>
+            <!-- 列表项（#2979）：marker 由归一层给令牌（• / 1.），有序的真序号由 listNumber(idx) 按层级计数；缩进按 level 叠类 -->
+            <view v-else-if="row.kind == 'list'" :class="listItemClasses(row.level, idx)">
+                <text class="dx-list-bullet">{{ row.marker == '•' ? '•' : listNumber(idx) + '.' }}</text>
+                <text :class="blockClasses(idx)"><text v-for="(t, ri) in row.texts" :key="ri" :class="runClasses(idx, row, ri)" @click="onRunTap(row.hrefs[ri])">{{ t }}</text></text>
+            </view>
+            <!-- 图片（#2979）：网络图 :webp=true（ADR-0066 ⑦-2）；src 空串（协议闸过滤）走占位；点按交壳层预览 -->
+            <view v-else-if="row.kind == 'image'" class="dx-image-wrap">
+                <image v-if="row.src.length > 0 && failedImages.indexOf(idx) < 0" class="dx-image" :src="row.src" mode="widthFix" :webp="true" @click="onImageTap(row.src)" @error="onImageError(idx)"></image>
+                <view v-else class="dx-image-placeholder"><text class="dx-image-alt">{{ row.texts.length > 0 ? row.texts[0] : '图片' }}</text></view>
+            </view>
+            <!-- 表格（#2979）：横向 scroll-view 承载超宽表（不压缩文字）；格宽由 colspan / columns 决定 -->
+            <scroll-view v-else-if="row.kind == 'table'" class="dx-table-scroll" scroll-x="true">
+                <view class="dx-table-row">
+                    <view v-for="(ct, ci) in row.cellTexts" :key="ci" :class="cellClasses(row, ci)" :style="cellWidth(row, ci)">
+                        <text :class="cellTextClasses(row, ci)">{{ ct }}</text>
+                    </view>
+                </view>
+            </scroll-view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
-    import { computed } from 'vue'
+    import { computed, ref } from 'vue'
     import type { MarkdownBlock } from '../../types/index'
     import type { DocxBodyRow } from '../../utils/docxBody'
     import { markdownTiers } from '../../utils/markdownTypography'
@@ -34,8 +52,8 @@
         rows: () => [] as DocxBodyRow[]
     })
 
-    /** 链接点击只转发 URL（协议闸已在归一阶段过掉：这里拿到的非空值只可能是 http(s)）。 */
-    const emit = defineEmits(['linkClick'])
+    /** 链接点击只转发 URL（协议闸已在归一阶段过掉：这里拿到的非空值只可能是 http(s)）；图片点按交壳层预览。 */
+    const emit = defineEmits(['linkClick', 'imageClick'])
 
     /** 行 → 档位：`text` 传空串 —— docx 段落不是 Markdown 的「短编号行」，不该被强调档改写 */
     const tiers = computed((): MarkdownTier[] => {
@@ -103,6 +121,77 @@
     /** 点可点 run：只转已过协议闸的 URL，空的忽略 */
     const onRunTap = (href : string) : void => {
         if (href.length > 0) emit('linkClick', href)
+    }
+
+    /* ----- 列表 / 图片 / 表格（#2979） -----
+       v-for 的 key 只用下标是契约既有形态（rows 是归一阶段的扁平行序列，无稳定 id）；
+       渲染分支不引入新状态，列表序号由遍历前缀现算。 */
+
+    /** 有序列表项的真序号：同层连续的有序项累加，遇到无序项或更深层级归零 */
+    const listNumber = (idx : number) : number => {
+        const row = props.rows[idx]
+        if (row == null || row.kind != 'list' || row.marker != '1.') return 1
+        let n = 1
+        let i = idx - 1
+        while (i >= 0) {
+            const prev = props.rows[i]
+            if (prev.kind != 'list' || prev.level < row.level) break
+            if (prev.level == row.level) {
+                if (prev.marker != '1.') break
+                n++
+            }
+            i--
+        }
+        return n
+    }
+
+    /** 列表项缩进：level 1/2/3… 折成三档（更深层级封顶，避免无限缩进撑破屏） */
+    const listItemClasses = (level : number, idx : number) : string[] => {
+        const cls : string[] = ['dx-list-item']
+        // 项间 12rpx 落整行（与 Markdown 面同一口径），不落在子 <text> 上导致 bullet 与正文错位
+        if (idx > 0 && props.rows[idx - 1].kind == 'list') cls.push('dx-list-gap')
+        if (level >= 3) cls.push('dx-list-indent-3')
+        else if (level == 2) cls.push('dx-list-indent-2')
+        else cls.push('dx-list-indent-1')
+        return cls
+    }
+
+    /* 加载失败的行下标：@error 触发后把该行切到占位视图，不留空白（#2979 验收「失败有占位」）。
+       只记下标、不存 URL —— 不是页壳状态，是组件自己的显示态。 */
+    const failedImages = ref<number[]>([])
+
+    /** 图片点按只回 src；壳层用 previewImages 单点口径，不在组件里持预览态 */
+    const onImageTap = (src : string) : void => {
+        if (src.length > 0) emit('imageClick', src)
+    }
+
+    /** 图片加载失败：记录该行下标，模板切占位（坏 URL / 网络错都落到这里） */
+    const onImageError = (idx : number) : void => {
+        if (failedImages.value.indexOf(idx) < 0) failedImages.value.push(idx)
+    }
+
+    /** 表格格：占位格（rowspan 留白）不显底色；表头格走 head 档 */
+    const cellClasses = (row : DocxBodyRow, ci : number) : string[] => {
+        const cls : string[] = ['dx-table-cell']
+        if (ci < row.cellHeads.length && row.cellHeads[ci]) cls.push('dx-table-cell-head')
+        if (ci < row.cellPlaceholders.length && row.cellPlaceholders[ci]) cls.push('dx-table-cell-empty')
+        return cls
+    }
+
+    /** 格宽 = colspan / columns：超宽表整体交给 scroll-view 横滑，文字不被压缩 */
+    const cellWidth = (row : DocxBodyRow, ci : number) : string => {
+        const span : number = ci < row.cellSpans.length ? row.cellSpans[ci] : 1
+        const cols : number = row.columns > 0 ? row.columns : 1
+        // 每格另给最小像素宽（首列 320rpx → 末列 160rpx），超宽时撑破容器触发 scroll-view 横滑，文字不被压扁
+        const minW : number = 320 - Math.floor(160 * ci / cols)
+        return 'width: ' + (span * 100 / cols) + '%; min-width: ' + minW + 'rpx'
+    }
+
+    /** 表格文字恒取表格档（26rpx），不被外层段落档改写 */
+    const cellTextClasses = (row : DocxBodyRow, ci : number) : string[] => {
+        const cls : string[] = ['dx-table-cell-text', 'dx-sz-table']
+        if (ci < row.cellHeads.length && row.cellHeads[ci]) cls.push('dx-run-b')
+        return cls
     }
 </script>
 
@@ -184,5 +273,93 @@
 
     .dx-run-l {
         color: $md-color-link;
+    }
+
+    /* ----- 列表 / 图片 / 表格（#2979）：值仍只取 $md-* 段 ----- */
+
+    .dx-list-item {
+        flex-direction: row;
+        align-items: flex-start;
+    }
+
+    /* 层级缩进：三档封顶，避免深层嵌套把正文推出屏幕 */
+    .dx-list-indent-1 {
+        margin-left: 0rpx;
+    }
+
+    .dx-list-indent-2 {
+        margin-left: 32rpx;
+    }
+
+    .dx-list-indent-3 {
+        margin-left: 64rpx;
+    }
+
+    /* 项间 12rpx 只给非首项（与 Markdown 面同一口径），不拖到列表块之外 */
+    .dx-list-gap {
+        margin-top: $md-space-list-item;
+    }
+
+    .dx-list-bullet {
+        font-size: $md-size-list-bullet;
+        color: $md-color-text;
+        margin-right: $md-gap-list-bullet;
+    }
+
+    .dx-image-wrap {
+        width: 100%;
+    }
+
+    .dx-image {
+        width: 100%;
+        border-radius: 12rpx;
+    }
+
+    /* 协议闸失败（src 空）的可见占位，不撑破屏（ADR-0066 ⑦） */
+    .dx-image-placeholder {
+        width: 100%;
+        min-height: 120rpx;
+        background-color: $md-code-bg;
+        border-radius: 12rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .dx-image-alt {
+        font-size: $md-size-code;
+        color: $md-color-muted;
+    }
+
+    .dx-table-scroll {
+        width: 100%;
+        flex-direction: row;
+    }
+
+    .dx-table-row {
+        flex-direction: row;
+        width: 100%;
+    }
+
+    .dx-sz-table {
+        font-size: $md-table-size;
+        line-height: $md-table-line;
+    }
+
+    .dx-table-cell {
+        flex-shrink: 0;
+        border-width: 1rpx;
+        border-color: $md-color-divider;
+        padding-top: $md-table-padding-y;
+        padding-bottom: $md-table-padding-y;
+        padding-left: $md-table-padding-x;
+        padding-right: $md-table-padding-x;
+    }
+
+    .dx-table-cell-head {
+        background-color: $md-code-bg;
+    }
+
+    .dx-table-cell-text {
+        color: $md-color-text;
     }
 </style>

@@ -41,7 +41,7 @@
                         @link-click="onRunLink" />
                 </view>
                 <view v-else-if="bodyKind == 'docx-blocks'" class="article-body">
-                    <DocxBlocks :rows="docxRows" @link-click="onRunLink" />
+                    <DocxBlocks :rows="docxRows" @link-click="onRunLink" @image-click="onDocxImageClick" />
                     <view class="docx-download" @click="onOpenDocx">
                         <text class="docx-download-link">{{ docxOpening ? '正在准备原文...' : '下载原文' }}</text>
                         <text class="docx-download-file">{{ docxFileName }}</text>
@@ -99,6 +99,7 @@
     import { collectFeaturedLinks } from '../../utils/featuredLinks'
     import type { FeaturedLink } from '../../utils/featuredLinks'
     import { dispatchExternalLinkTap } from '../../utils/externalLinkDispatch'
+    import { previewImages } from '../../utils/forumDetailDisplay'
     import MarkdownBlocks from '../../components/markdown/markdown-blocks.uvue'
     import DocxBlocks from '../../components/docx/docx-blocks.uvue'
     import { docxBodyRows } from '../../utils/docxBody'
@@ -207,6 +208,21 @@
      */
     function onRunLink(url : string) : void {
         dispatchExternalLinkTap(url)
+    }
+
+    /**
+     * docx 正文图片点按看大图（#2979）：从渲染行里现取有效图片 src、保持正文顺序，
+     * 把「点的是哪张」交给 previewImages 单点口径。列表是即时派生、非自持状态，
+     * 故就地算而不在页壳新增 computed（页面壳层零自持状态）。
+     */
+    function onDocxImageClick(src : string) : void {
+        const all : string[] = []
+        for (let i = 0; i < docxRows.value.length; i++) {
+            const row = docxRows.value[i]
+            if (row.kind == 'image' && row.src.length > 0) all.push(row.src)
+        }
+        const idx = all.indexOf(src)
+        previewImages(all, idx >= 0 ? idx : 0)
     }
 
     async function loadDetail() : Promise<void> {
