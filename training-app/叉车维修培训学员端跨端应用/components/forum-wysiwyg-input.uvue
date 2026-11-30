@@ -554,11 +554,13 @@
        （机检 utils/uvueFontCarrierContract.test.js）。 */
     .rich-editor {
         height: 400rpx;
-        /* 白底 + 浅灰描边：编辑区是「可写的那块」，灰底会读成禁用/只读（提示带与面板才用 $bg-color） */
-        background-color: #ffffff;
+        /* 白底 + 更浅描边（#2969 A1）：灰底会读成禁用/只读（$bg-color 是未选中/被动底色，且与提示带
+           同色 1.00:1）；Q22「去描边 + 改底色」在既有 token 下没有可换的淡底，故只弱化描边 ——
+           $border-color-light 对白 1.14:1（原 #e0e0e0 1.32:1），白底仍读作「可写」。 */
+        background-color: $card-bg;
         border-radius: 12rpx;
         padding: 24rpx;
-        border: 1rpx solid #e0e0e0;
+        border: 1rpx solid $border-color-light;
     }
 
     /* ===== 提示带（#2689 决策 4）：保真 / 粘贴 / 属地 / 边界合并成一行 ===== */
