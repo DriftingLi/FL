@@ -43,7 +43,7 @@ func TestFeaturedDTOShapes(t *testing.T) {
 	pub := "2026-08-16 12:00:00"
 
 	listWant := []string{
-		"category", "category_label", "content_id", "cover_image", "created_at",
+		"category", "category_label", "content_id", "cover_image", "created_at", "language",
 		"published_at", "sort_order", "source", "status", "summary", "title", "updated_at", "view_count",
 	}
 	assertKeys(t, jsonTopLevelKeys(t, FeaturedContentDTO{
@@ -54,7 +54,7 @@ func TestFeaturedDTOShapes(t *testing.T) {
 
 	detailWant := []string{
 		"category", "category_label", "content", "content_id", "content_type", "cover_image",
-		"created_at", "docx_blocks", "docx_convert_status", "docx_url", "next", "prev",
+		"created_at", "docx_blocks", "docx_convert_status", "docx_url", "language", "next", "prev",
 		"published_at", "related", "sort_order",
 		"source", "status", "summary", "title", "updated_at", "view_count",
 	}
@@ -68,7 +68,7 @@ func TestFeaturedDTOShapes(t *testing.T) {
 	adminWant := []string{
 		"category", "category_label", "content", "content_id", "content_type", "cover_image",
 		"created_at", "docx_blocks", "docx_convert_attempted_at", "docx_convert_error",
-		"docx_convert_status", "docx_url", "published_at", "scheduled_at", "sort_order", "source",
+		"docx_convert_status", "docx_url", "language", "published_at", "scheduled_at", "sort_order", "source",
 		"status", "summary", "title", "updated_at", "view_count",
 	}
 	assertKeys(t, jsonTopLevelKeys(t, FeaturedContentAdminDetailDTO{
@@ -81,7 +81,7 @@ func TestFeaturedDTOShapes(t *testing.T) {
 	// 管理端列表项（#1748 新增）：公开列表项 + scheduled_at —— 公开那份不加（公开接口零变更）。
 	adminListWant := []string{
 		"category", "category_label", "content_id", "content_type", "cover_image", "created_at",
-		"docx_convert_attempted_at", "docx_convert_error", "docx_convert_status",
+		"docx_convert_attempted_at", "docx_convert_error", "docx_convert_status", "language",
 		"published_at", "scheduled_at", "sort_order", "source", "status", "summary", "title",
 		"updated_at", "view_count",
 	}
@@ -92,7 +92,7 @@ func TestFeaturedDTOShapes(t *testing.T) {
 		UpdatedAt: pub, ViewCount: 2,
 	}), adminListWant)
 
-	navWant := []string{"category", "category_label", "content_id", "published_at", "title"}
+	navWant := []string{"category", "category_label", "content_id", "language", "published_at", "title"}
 	assertKeys(t, jsonTopLevelKeys(t, FeaturedNavDTO{
 		Category: "news", CategoryLabel: "资讯", ContentID: 1, PublishedAt: &pub, Title: "title",
 	}), navWant)

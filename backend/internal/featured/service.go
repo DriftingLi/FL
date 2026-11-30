@@ -36,10 +36,12 @@ func NewService(db *gorm.DB, fileSvc *filestore.FileStore, logger *zap.Logger, o
 	return s
 }
 
-// FeaturedCategoryEnglish 是英文内容专属分区标识。
-const FeaturedCategoryEnglish = "english"
+const (
+	FeaturedLanguageChinese = "zh"
+	FeaturedLanguageEnglish = "en"
+	FeaturedCategoryEnglish = "english"
+)
 
-// featuredCategoryLabels 分类中文标签映射。
 var featuredCategoryLabels = map[string]string{
 	"company":               "公司动态",
 	"industry":              "行业新闻",
@@ -50,16 +52,44 @@ var featuredCategoryLabels = map[string]string{
 	FeaturedCategoryEnglish: "英文内容",
 }
 
-// ChineseFeaturedScope 限定中文内容分区，英文文章不进入中文读面。
-func ChineseFeaturedScope(db *gorm.DB) *gorm.DB {
-	return db.Where("category <> ?", FeaturedCategoryEnglish)
+var featuredCategoryLabelsEnglish = map[string]string{
+	"company":  "Company News",
+	"industry": "Industry News",
+	"product":  "Product Updates",
+	"news":     "Policies & Regulations",
 }
 
-func featuredNavigationScope(db *gorm.DB, category string) *gorm.DB {
-	if category == FeaturedCategoryEnglish {
-		return db.Where("category = ?", FeaturedCategoryEnglish)
+// ChineseFeaturedScope 限定中文内容分区，英文文章不进入中文读面。
+func ChineseFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("language = ?", FeaturedLanguageChinese)
+}
+
+func EnglishFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("language = ?", FeaturedLanguageEnglish)
+}
+
+func featuredNavigationScope(db *gorm.DB, language string) *gorm.DB {
+	return db.Where("language = ?", language)
+}
+
+func normalizeFeaturedLanguage(raw string) (string, error) {
+	switch raw {
+	case "", FeaturedLanguageChinese:
+		return FeaturedLanguageChinese, nil
+	case FeaturedLanguageEnglish:
+		return FeaturedLanguageEnglish, nil
+	default:
+		return "", ErrFeaturedLanguageInvalid
 	}
-	return ChineseFeaturedScope(db)
+}
+
+func (s *Service) validCategoryForLanguage(category, language string) bool {
+	if language == FeaturedLanguageEnglish {
+		_, ok := featuredCategoryLabelsEnglish[category]
+		return ok || category == FeaturedCategoryEnglish
+	}
+	_, ok := featuredCategoryLabels[category]
+	return ok && category != FeaturedCategoryEnglish
 }
 
 // ErrFeaturedContentNotFound 「精选内容行不存在」的唯一载体（ADR-0064 决策 1/2）：
@@ -72,6 +102,7 @@ var ErrFeaturedContentNotFound = errors.New("内容不存在")
 var (
 	ErrFeaturedTitleRequired   = errors.New("标题不能为空")
 	ErrFeaturedCategoryInvalid = errors.New("分类无效")
+	ErrFeaturedLanguageInvalid = errors.New("语言无效（仅支持 zh / en）")
 	ErrFeaturedImageInvalid    = errors.New("图片地址无效（仅支持本站上传的精选图片）")
 )
 
@@ -146,7 +177,11 @@ func featuredDocxURL(contentType, docxURL string) string {
 
 // CategoryLabel 返回分类的中文标签。
 func (s *Service) CategoryLabel(category string) string {
-	return featuredCategoryLabel(category)
+	return featuredCategoryLabel(category, FeaturedLanguageChinese)
+}
+
+func (s *Service) CategoryLabelForLanguage(category, language string) string {
+	return featuredCategoryLabel(category, language)
 }
 
 // IsValidCategory 校验分类是否合法。
@@ -156,7 +191,14 @@ func (s *Service) IsValidCategory(category string) bool {
 }
 
 // GetPublicList 公开列表（仅已发布），支持排序：latest（按时间，默认）/ hot（按浏览量）。
-func (s *Service) GetPublicList(page, pageSize int, category string, sort ...string) (FeaturedContentPageResult, error) {
+func (s *Service) GetPublicList(page, pageSize int, category, language string, sort ...string) (FeaturedContentPageResult, error) {
+	lang, err := normalizeFeaturedLanguage(language)
+	if err != nil {
+		return FeaturedContentPageResult{}, err
+	}
+	if language == "" && category == FeaturedCategoryEnglish {
+		lang = FeaturedLanguageEnglish
+	}
 	sorted := ""
 	if len(sort) > 0 && sort[0] == "hot" {
 		sorted = "view_count DESC, published_at DESC, content_id DESC"
@@ -165,10 +207,13 @@ func (s *Service) GetPublicList(page, pageSize int, category string, sort ...str
 	}
 	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, sorted, func(q *gorm.DB) *gorm.DB {
 		q = q.Where("status = ?", 1)
-		if category != "" {
-			q = q.Where("category = ?", category)
+		if lang == FeaturedLanguageEnglish {
+			q = EnglishFeaturedScope(q)
 		} else {
 			q = ChineseFeaturedScope(q)
+		}
+		if category != "" {
+			q = q.Where("category = ?", category)
 		}
 		return q
 	})
@@ -215,7 +260,7 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 
 	// 相关资讯：同分类最新 5 篇（排除自身）
 	var related []model.FeaturedContent
-	s.db.Where("status = ? AND category = ? AND content_id <> ?", 1, item.Category, id).
+	s.db.Where("status = ? AND language = ? AND category = ? AND content_id <> ?", 1, item.Language, item.Category, id).
 		Order("published_at DESC, content_id DESC").Limit(5).Find(&related)
 	relatedList := make([]FeaturedContentDTO, 0, len(related))
 	for i := range related {
@@ -225,7 +270,7 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 
 	// 上一篇：发布时间晚于当前（更近期）
 	var prev model.FeaturedContent
-	prevQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Category).
+	prevQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Language).
 		Where("(published_at > ? OR (published_at = ? AND content_id < ?))", item.PublishedAt, item.PublishedAt, id)
 	if err := prevQuery.Order("published_at ASC, content_id ASC").First(&prev).Error; err == nil {
 		dto := featuredNavDTO(&prev)
@@ -234,7 +279,7 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 
 	// 下一篇：发布时间早于当前（更早期）
 	var next model.FeaturedContent
-	nextQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Category).
+	nextQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Language).
 		Where("(published_at < ? OR (published_at = ? AND content_id > ?))", item.PublishedAt, item.PublishedAt, id)
 	if err := nextQuery.Order("published_at DESC, content_id DESC").First(&next).Error; err == nil {
 		dto := featuredNavDTO(&next)
@@ -247,15 +292,25 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 // AdminList 管理端列表（含草稿与定时中）。
 // state 过滤（#1748）：空 = 全部 / draft 草稿 / scheduled 定时中 / published 已发布。
 // 「定时中」不是一个 status 取值，而是「status = 0 且 scheduled_at 非空」的组合，故按组合筛。
-func (s *Service) AdminList(page, pageSize int, category, state string) (FeaturedContentAdminPageResult, error) {
+func (s *Service) AdminList(page, pageSize int, category, state, language string) (FeaturedContentAdminPageResult, error) {
 	if err := validateFeaturedState(state); err != nil {
 		return FeaturedContentAdminPageResult{}, err
 	}
+	lang, err := normalizeFeaturedLanguage(language)
+	if err != nil {
+		return FeaturedContentAdminPageResult{}, err
+	}
+	if language == "" && category == FeaturedCategoryEnglish {
+		lang = FeaturedLanguageEnglish
+	}
 	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(q *gorm.DB) *gorm.DB {
-		if category != "" {
-			q = q.Where("category = ?", category)
+		if lang == FeaturedLanguageEnglish {
+			q = EnglishFeaturedScope(q)
 		} else {
 			q = ChineseFeaturedScope(q)
+		}
+		if category != "" {
+			q = q.Where("category = ?", category)
 		}
 		switch state {
 		case featuredStateDraft:
@@ -303,7 +358,11 @@ func (s *Service) Create(in FeaturedContentInput) (*FeaturedContentAdminDetailDT
 	if in.Title == "" {
 		return nil, ErrFeaturedTitleRequired
 	}
-	if in.Category == "" || !s.IsValidCategory(in.Category) {
+	language, err := normalizeFeaturedLanguage(in.Language)
+	if err != nil {
+		return nil, err
+	}
+	if in.Category == "" || !s.validCategoryForLanguage(in.Category, language) {
 		return nil, ErrFeaturedCategoryInvalid
 	}
 	contentType, err := normalizeContentType(in.ContentType)
@@ -348,6 +407,7 @@ func (s *Service) Create(in FeaturedContentInput) (*FeaturedContentAdminDetailDT
 		ContentType: contentType,
 		DocxURL:     featuredDocxURL(contentType, in.DocxURL),
 		Category:    in.Category,
+		Language:    language,
 		Source:      in.Source,
 		Status:      plan.Status,
 		SortOrder:   sortOrder,
@@ -410,15 +470,23 @@ func (s *Service) Update(id int, in FeaturedContentUpdateInput) (*FeaturedConten
 	if in.Title != nil && *in.Title != "" {
 		item.Title = *in.Title
 	}
-	if in.Category != nil {
-		cat := *in.Category
-		if cat != "" {
-			if !s.IsValidCategory(cat) {
-				return nil, ErrFeaturedCategoryInvalid
-			}
-			item.Category = cat
+	newLanguage := item.Language
+	if in.Language != nil {
+		normalized, err := normalizeFeaturedLanguage(*in.Language)
+		if err != nil {
+			return nil, err
 		}
+		newLanguage = normalized
 	}
+	newCategory := item.Category
+	if in.Category != nil && *in.Category != "" {
+		newCategory = *in.Category
+	}
+	if !s.validCategoryForLanguage(newCategory, newLanguage) {
+		return nil, ErrFeaturedCategoryInvalid
+	}
+	item.Language = newLanguage
+	item.Category = newCategory
 	if in.Summary != nil {
 		item.Summary = *in.Summary
 	}
@@ -657,7 +725,16 @@ func featuredImageGate(oldCover, oldContent, newCover, newContent string) error 
 }
 
 // featuredCategoryLabel 返回分类中文标签。
-func featuredCategoryLabel(category string) string {
+func featuredCategoryLabel(category, language string) string {
+	if language == FeaturedLanguageEnglish {
+		if category == FeaturedCategoryEnglish {
+			return "Uncategorized"
+		}
+		if label, ok := featuredCategoryLabelsEnglish[category]; ok {
+			return label
+		}
+		return category
+	}
 	if label, ok := featuredCategoryLabels[category]; ok {
 		return label
 	}

@@ -19,6 +19,7 @@ type FeaturedContentDTO struct {
 	ContentID     int     `json:"content_id"`
 	CoverImage    string  `json:"cover_image"`
 	CreatedAt     string  `json:"created_at"`
+	Language      string  `json:"language"`
 	PublishedAt   *string `json:"published_at" extensions:"x-nullable"`
 	SortOrder     int     `json:"sort_order"`
 	Source        string  `json:"source"`
@@ -74,6 +75,7 @@ type FeaturedContentDetailDTO struct {
 	ContentType       string               `json:"content_type"`
 	CoverImage        string               `json:"cover_image"`
 	CreatedAt         string               `json:"created_at"`
+	Language          string               `json:"language"`
 	DocxBlocks        *DocxBlocks          `json:"docx_blocks" extensions:"x-nullable"`
 	DocxConvertStatus string               `json:"docx_convert_status"`
 	DocxURL           string               `json:"docx_url"`
@@ -100,6 +102,7 @@ type FeaturedContentAdminDetailDTO struct {
 	ContentType            string      `json:"content_type"`
 	CoverImage             string      `json:"cover_image"`
 	CreatedAt              string      `json:"created_at"`
+	Language               string      `json:"language"`
 	DocxBlocks             *DocxBlocks `json:"docx_blocks" extensions:"x-nullable"`
 	DocxConvertAttemptedAt *string     `json:"docx_convert_attempted_at" extensions:"x-nullable"`
 	DocxConvertError       string      `json:"docx_convert_error"`
@@ -128,6 +131,7 @@ type FeaturedContentAdminListDTO struct {
 	ContentType            string  `json:"content_type"`
 	CoverImage             string  `json:"cover_image"`
 	CreatedAt              string  `json:"created_at"`
+	Language               string  `json:"language"`
 	DocxConvertAttemptedAt *string `json:"docx_convert_attempted_at" extensions:"x-nullable"`
 	DocxConvertError       string  `json:"docx_convert_error"`
 	DocxConvertStatus      string  `json:"docx_convert_status"`
@@ -155,6 +159,7 @@ type FeaturedNavDTO struct {
 	Category      string  `json:"category"`
 	CategoryLabel string  `json:"category_label"`
 	ContentID     int     `json:"content_id"`
+	Language      string  `json:"language"`
 	PublishedAt   *string `json:"published_at"`
 	Title         string  `json:"title"`
 }
@@ -173,6 +178,7 @@ type FeaturedContentPageResult struct {
 type FeaturedContentInput struct {
 	Title       string  `json:"title"`
 	Category    string  `json:"category"`
+	Language    string  `json:"language"`
 	Summary     string  `json:"summary"`
 	CoverImage  string  `json:"cover_image"`
 	Content     string  `json:"content"`
@@ -188,6 +194,7 @@ type FeaturedContentInput struct {
 type FeaturedContentUpdateInput struct {
 	Title       *string `json:"title"`
 	Category    *string `json:"category"`
+	Language    *string `json:"language"`
 	Summary     *string `json:"summary"`
 	CoverImage  *string `json:"cover_image"`
 	Content     *string `json:"content"`
@@ -250,10 +257,11 @@ func featuredPublishedAt(publishedAt *time.Time) *string {
 func featuredContentDTO(c *model.FeaturedContent) FeaturedContentDTO {
 	return FeaturedContentDTO{
 		Category:      c.Category,
-		CategoryLabel: featuredCategoryLabel(c.Category),
+		CategoryLabel: featuredCategoryLabel(c.Category, c.Language),
 		ContentID:     c.ContentID,
 		CoverImage:    c.CoverImage,
 		CreatedAt:     timefmt.FormatISO(c.CreatedAt),
+		Language:      c.Language,
 		PublishedAt:   featuredPublishedAt(c.PublishedAt),
 		SortOrder:     c.SortOrder,
 		Source:        c.Source,
@@ -275,6 +283,7 @@ func featuredContentDetailDTO(c *model.FeaturedContent) FeaturedContentDetailDTO
 		ContentType:   c.ContentType,
 		CoverImage:    base.CoverImage,
 		CreatedAt:     base.CreatedAt,
+		Language:      base.Language,
 		DocxURL:       c.DocxURL,
 		PublishedAt:   base.PublishedAt,
 		Related:       []FeaturedContentDTO{},
@@ -298,6 +307,7 @@ func featuredContentAdminDetailDTO(c *model.FeaturedContent) FeaturedContentAdmi
 		ContentType:   c.ContentType,
 		CoverImage:    base.CoverImage,
 		CreatedAt:     base.CreatedAt,
+		Language:      base.Language,
 		DocxURL:       c.DocxURL,
 		PublishedAt:   base.PublishedAt,
 		ScheduledAt:   timefmt.FormatTimePtr(c.ScheduledAt),
@@ -314,11 +324,12 @@ func featuredContentAdminDetailDTO(c *model.FeaturedContent) FeaturedContentAdmi
 func featuredContentAdminListDTO(c *model.FeaturedContent) FeaturedContentAdminListDTO {
 	return FeaturedContentAdminListDTO{
 		Category:      c.Category,
-		CategoryLabel: featuredCategoryLabel(c.Category),
+		CategoryLabel: featuredCategoryLabel(c.Category, c.Language),
 		ContentID:     c.ContentID,
 		ContentType:   c.ContentType,
 		CoverImage:    c.CoverImage,
 		CreatedAt:     timefmt.FormatISO(c.CreatedAt),
+		Language:      c.Language,
 		PublishedAt:   featuredPublishedAt(c.PublishedAt),
 		ScheduledAt:   timefmt.FormatTimePtr(c.ScheduledAt),
 		SortOrder:     c.SortOrder,
@@ -334,8 +345,9 @@ func featuredContentAdminListDTO(c *model.FeaturedContent) FeaturedContentAdminL
 func featuredNavDTO(c *model.FeaturedContent) FeaturedNavDTO {
 	return FeaturedNavDTO{
 		Category:      c.Category,
-		CategoryLabel: featuredCategoryLabel(c.Category),
+		CategoryLabel: featuredCategoryLabel(c.Category, c.Language),
 		ContentID:     c.ContentID,
+		Language:      c.Language,
 		PublishedAt:   featuredPublishedAt(c.PublishedAt),
 		Title:         c.Title,
 	}

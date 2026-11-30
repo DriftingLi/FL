@@ -18,7 +18,14 @@ vi.mock('@/api/featured', () => ({
     remove: vi.fn()
   },
   FEATURED_ENGLISH_CATEGORY: 'english',
+  FEATURED_LANGUAGE_ENGLISH: 'en',
   featuredCategoryOptions: [{ label: '行业新闻', value: 'industry' }],
+  featuredEnglishCategoryOptions: [
+    { label: 'Company News', value: 'company' },
+    { label: 'Industry News', value: 'industry' },
+    { label: 'Product Updates', value: 'product' },
+    { label: 'Policies & Regulations', value: 'news' }
+  ],
   categoryLabel: (category: string) => category
 }))
 
@@ -41,7 +48,7 @@ describe('FeaturedContentList 中英文分区', () => {
     expect(adminFeaturedApi.getList).toHaveBeenCalledWith({
       page: 1,
       page_size: 10,
-      category: 'english'
+      language: 'en'
     })
     expect(wrapper.find('h2').text()).toBe('英文内容精选管理')
 

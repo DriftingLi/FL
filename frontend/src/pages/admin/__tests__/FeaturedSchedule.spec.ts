@@ -19,6 +19,7 @@ import {
 const baseForm = (over: Partial<FeaturedFormValues> = {}): FeaturedFormValues => ({
   title: '  标题  ',
   category: 'industry',
+  language: 'zh',
   source: '来源',
   summary: '摘要',
   cover_image: '/static/uploads/featured/a.webp',
@@ -172,8 +173,9 @@ describe('buildFeaturedPayload（提交规则）', () => {
   })
 
   it('英文分区提交时保留 english 分类', () => {
-    const payload = buildFeaturedPayload(baseForm({ category: 'english', title: '  English title  ' }))
-    expect(payload.category).toBe('english')
+    const payload = buildFeaturedPayload(baseForm({ category: 'company', language: 'en', title: '  English title  ' }))
+    expect(payload.category).toBe('company')
+    expect(payload.language).toBe('en')
     expect(payload.title).toBe('English title')
   })
 })

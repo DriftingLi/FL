@@ -25,6 +25,8 @@ import type {
 export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAdminDetailDTO, FeaturedContentAdminPageResult, FeaturedContentPageResult, FeaturedDeleteResult, FeaturedDocxUploadResult }
 
 export const FEATURED_ENGLISH_CATEGORY = 'english'
+export const FEATURED_LANGUAGE_CHINESE = 'zh'
+export const FEATURED_LANGUAGE_ENGLISH = 'en'
 
 /** 内容精选分类标签映射 */
 export const featuredCategoryLabels: Record<string, string> = {
@@ -47,8 +49,23 @@ export const featuredCategoryOptions = [
   { value: 'notice', label: '公告' }
 ]
 
-/** 获取分类中文标签 */
-export function categoryLabel(category: string): string {
+export const featuredEnglishCategoryOptions = [
+  { value: 'company', label: 'Company News' },
+  { value: 'industry', label: 'Industry News' },
+  { value: 'product', label: 'Product Updates' },
+  { value: 'news', label: 'Policies & Regulations' }
+]
+
+const featuredEnglishCategoryLabels: Record<string, string> = Object.fromEntries(
+  featuredEnglishCategoryOptions.map((option) => [option.value, option.label])
+)
+
+/** 获取分类标签 */
+export function categoryLabel(category: string, language?: string): string {
+  if (language === FEATURED_LANGUAGE_ENGLISH) {
+    if (category === FEATURED_ENGLISH_CATEGORY) return 'Uncategorized'
+    return featuredEnglishCategoryLabels[category] ?? category
+  }
   // 未知类别回落成**原值**，不再静默冒充「政策法规」（#2063）：字典会继续扩、后端也可能先行
   // 上线新类别，此时把不认识的值显示成别的一类等于静默错标——错标不报错，比原值更糟。
   return featuredCategoryLabels[category] ?? category
@@ -72,7 +89,7 @@ export const adminFeaturedApi = {
    * `state`（#1748）：draft 草稿 / scheduled 定时中 / published 已发布；空 = 全部。
    * 旧的 `status`（0/1）已由后端移除 —— 它表达不了「定时中」，而三态是这次要看清的东西。
    */
-  async getList(params: { page?: number; page_size?: number; category?: string; state?: string } = {}): Promise<Page<FeaturedContentAdminListDTO>> {
+  async getList(params: { page?: number; page_size?: number; category?: string; state?: string; language?: string } = {}): Promise<Page<FeaturedContentAdminListDTO>> {
     const res = await unwrappedRequest.get<FeaturedContentAdminPageResult>('/admin/featured-contents', { params })
     return toPage(res?.items, res?.total)
   },
@@ -87,6 +104,7 @@ export const adminFeaturedApi = {
   create(data: {
     title: string
     category: string
+    language?: string
     summary?: string
     cover_image?: string
     content?: string
@@ -104,6 +122,7 @@ export const adminFeaturedApi = {
   update(id: number, data: {
     title?: string
     category?: string
+    language?: string
     summary?: string
     cover_image?: string
     content?: string

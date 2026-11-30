@@ -6,7 +6,7 @@ vi.mock('@/api/request', () => ({
 }))
 vi.mock('@/api/client', () => ({ getValidAccessToken: vi.fn() }))
 
-import { categoryLabel, featuredCategoryLabels, featuredCategoryOptions } from '../featured'
+import { categoryLabel, featuredCategoryLabels, featuredCategoryOptions, featuredEnglishCategoryOptions } from '../featured'
 
 describe('内容精选分类字典（#2063）', () => {
   it('标签齐：中文六态 + 英文分区', () => {
@@ -32,6 +32,17 @@ describe('内容精选分类字典（#2063）', () => {
     expect(categoryLabel('exam')).toBe('考情')
     expect(categoryLabel('notice')).toBe('公告')
     expect(categoryLabel('english')).toBe('英文内容')
+  })
+
+  it('英文分类使用四个英文标签', () => {
+    expect(featuredEnglishCategoryOptions).toEqual([
+      { value: 'company', label: 'Company News' },
+      { value: 'industry', label: 'Industry News' },
+      { value: 'product', label: 'Product Updates' },
+      { value: 'news', label: 'Policies & Regulations' }
+    ])
+    expect(categoryLabel('company', 'en')).toBe('Company News')
+    expect(categoryLabel('english', 'en')).toBe('Uncategorized')
   })
 
   it('未知类别回落原值，不再静默显示成「政策法规」', () => {

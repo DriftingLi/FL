@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { epLite } from '@/test/element-lite'
+import UiSelect from '@/components/ui/UiSelect.vue'
 
 const routeState = vi.hoisted(() => ({ params: {} as Record<string, string>, query: {} as Record<string, string> }))
 
@@ -18,7 +19,15 @@ vi.mock('@/api/featured', () => ({
     uploadImage: vi.fn()
   },
   FEATURED_ENGLISH_CATEGORY: 'english',
-  featuredCategoryOptions: [{ label: '行业资讯', value: 'news' }]
+  FEATURED_LANGUAGE_CHINESE: 'zh',
+  FEATURED_LANGUAGE_ENGLISH: 'en',
+  featuredCategoryOptions: [{ label: '行业资讯', value: 'news' }],
+  featuredEnglishCategoryOptions: [
+    { label: 'Company News', value: 'company' },
+    { label: 'Industry News', value: 'industry' },
+    { label: 'Product Updates', value: 'product' },
+    { label: 'Policies & Regulations', value: 'news' }
+  ]
 }))
 
 vi.mock('vue-router', () => ({
@@ -121,7 +130,9 @@ describe('FeaturedContentEdit 英文分区', () => {
     await flushPromises()
 
     expect(wrapper.find('h2').text()).toBe('新建英文内容')
-    expect(wrapper.findAll('.el-form-item').some((item) => item.text().includes('分类'))).toBe(false)
+    expect(wrapper.findAll('.el-form-item').some((item) => item.text().includes('分类'))).toBe(true)
+    wrapper.findComponent(UiSelect).vm.$emit('update:modelValue', 'company')
+    await flushPromises()
     await wrapper.find('.md-editor-stub').setValue('# English content')
     await wrapper.find('input').setValue('English title')
     await flushPromises()
@@ -131,7 +142,8 @@ describe('FeaturedContentEdit 英文分区', () => {
     await flushPromises()
     expect(adminFeaturedApi.create).toHaveBeenCalledWith(expect.objectContaining({
       title: 'English title',
-      category: 'english',
+      category: 'company',
+      language: 'en',
       content: '# English content'
     }))
   })

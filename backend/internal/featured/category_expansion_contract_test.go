@@ -18,22 +18,22 @@ func TestFeaturedEnglishSectionIsolation(t *testing.T) {
 	t.Parallel()
 	svc, _ := newFeaturedTestSvc(t)
 	publish := int16(1)
-	create := func(title, category, publishedAt string) int {
+	create := func(title, category, language, publishedAt string) int {
 		t.Helper()
 		item, err := svc.Create(FeaturedContentInput{
-			Title: title, Category: category, Content: title, Status: &publish, PublishedAt: &publishedAt,
+			Title: title, Category: category, Language: language, Content: title, Status: &publish, PublishedAt: &publishedAt,
 		})
 		if err != nil {
 			t.Fatalf("创建 %s 失败: %v", title, err)
 		}
 		return item.ContentID
 	}
-	zhOld := create("中文旧文", "industry", "2026-01-01T09:00:00+08:00")
-	enOld := create("English old", FeaturedCategoryEnglish, "2026-01-02T09:00:00+08:00")
-	zhNew := create("中文新文", "company", "2026-01-03T09:00:00+08:00")
-	enNew := create("English new", FeaturedCategoryEnglish, "2026-01-04T09:00:00+08:00")
+	zhOld := create("中文旧文", "industry", FeaturedLanguageChinese, "2026-01-01T09:00:00+08:00")
+	enOld := create("English old", "company", FeaturedLanguageEnglish, "2026-01-02T09:00:00+08:00")
+	zhNew := create("中文新文", "company", FeaturedLanguageChinese, "2026-01-03T09:00:00+08:00")
+	enNew := create("English new", "company", FeaturedLanguageEnglish, "2026-01-04T09:00:00+08:00")
 
-	publicList, err := svc.GetPublicList(1, 10, "")
+	publicList, err := svc.GetPublicList(1, 10, "", "")
 	if err != nil {
 		t.Fatalf("默认公开列表失败: %v", err)
 	}
@@ -45,16 +45,16 @@ func TestFeaturedEnglishSectionIsolation(t *testing.T) {
 			t.Fatalf("默认公开列表混入英文内容: %+v", item)
 		}
 	}
-	englishList, err := svc.GetPublicList(1, 10, FeaturedCategoryEnglish)
+	englishList, err := svc.GetPublicList(1, 10, "", FeaturedLanguageEnglish)
 	if err != nil || englishList.Total != 2 {
 		t.Fatalf("英文公开列表应含 2 篇, got %+v err=%v", englishList.Items, err)
 	}
 
-	adminList, err := svc.AdminList(1, 10, "", "")
+	adminList, err := svc.AdminList(1, 10, "", "", "")
 	if err != nil || adminList.Total != 2 {
 		t.Fatalf("默认管理列表应只含 2 篇中文, got %+v err=%v", adminList.Items, err)
 	}
-	adminEnglish, err := svc.AdminList(1, 10, FeaturedCategoryEnglish, "")
+	adminEnglish, err := svc.AdminList(1, 10, "", "", FeaturedLanguageEnglish)
 	if err != nil || adminEnglish.Total != 2 {
 		t.Fatalf("英文管理列表应含 2 篇, got %+v err=%v", adminEnglish.Items, err)
 	}
@@ -126,7 +126,7 @@ func TestFeaturedCategoryExpansionContract(t *testing.T) {
 			t.Fatalf("发布 %d 失败: %v", id, err)
 		}
 	}
-	res, err := svc.GetPublicList(1, 10, "exam")
+	res, err := svc.GetPublicList(1, 10, "exam", "")
 	if err != nil {
 		t.Fatalf("按 exam 取列表失败: %v", err)
 	}

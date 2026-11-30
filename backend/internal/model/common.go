@@ -83,6 +83,7 @@ type FeaturedContent struct {
 	// DocxURL 原始 .docx 文件的访问 URL（仅 content_type=docx 时非空，存 featured/docx/ 子目录）。
 	DocxURL     string     `gorm:"column:docx_url" json:"docx_url"`
 	Category    string     `gorm:"column:category;default:industry" json:"category"`
+	Language    string     `gorm:"column:language;default:zh" json:"language"`
 	Source      string     `gorm:"column:source" json:"source"`
 	Status      int16      `gorm:"column:status;default:0" json:"status"`
 	ViewCount   int        `gorm:"column:view_count;default:0" json:"view_count"`

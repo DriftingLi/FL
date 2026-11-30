@@ -346,7 +346,7 @@ func TestAdminListCarriesDocxConversionStatus(t *testing.T) {
 		t.Fatalf("markdown 文章数 = %d, err=%v", markdownCount, err)
 	}
 
-	page, err := svc.AdminList(1, 10, "", "")
+	page, err := svc.AdminList(1, 10, "", "", "")
 	if err != nil {
 		t.Fatalf("读管理端列表失败: %v", err)
 	}

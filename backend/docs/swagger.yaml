@@ -2147,6 +2147,8 @@ definitions:
         type: string
       docx_url:
         type: string
+      language:
+        type: string
       published_at:
         type: string
         x-nullable: true
@@ -2188,6 +2190,8 @@ definitions:
       docx_convert_error:
         type: string
       docx_convert_status:
+        type: string
+      language:
         type: string
       published_at:
         type: string
@@ -2235,6 +2239,8 @@ definitions:
         type: string
       created_at:
         type: string
+      language:
+        type: string
       published_at:
         type: string
         x-nullable: true
@@ -2276,6 +2282,8 @@ definitions:
       docx_convert_status:
         type: string
       docx_url:
+        type: string
+      language:
         type: string
       next:
         $ref: '#/definitions/featured.FeaturedNavDTO'
@@ -2342,6 +2350,8 @@ definitions:
         type: string
       content_id:
         type: integer
+      language:
+        type: string
       published_at:
         type: string
       title:
@@ -8355,7 +8365,7 @@ paths:
       - application/json
       description: 管理员创建内容（status 缺省为草稿）
       parameters:
-      - description: 内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
+      - description: 内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
         in: body
         name: body
         schema:
@@ -8467,7 +8477,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: 内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
+      - description: 内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
         in: body
         name: body
         schema:
@@ -8618,8 +8628,8 @@ paths:
       - 管理端-精选内容
   /admin/featured-contents:
     get:
-      description: 管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）；省略分类时仅返回中文内容，英文内容需显式
-        category=english
+      description: 管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认
+        language=zh，英文内容使用 language=en
       parameters:
       - default: 1
         description: 页码
@@ -8631,9 +8641,13 @@ paths:
         in: query
         name: page_size
         type: integer
-      - description: 分类 company|industry|product|news|exam|notice|english（省略=中文内容）
+      - description: 分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）
         in: query
         name: category
+        type: string
+      - description: 语言 zh|en（默认 zh）
+        in: query
+        name: language
         type: string
       - description: 状态：draft 草稿 / scheduled 定时中 / published 已发布（空 = 全部）
         in: query
@@ -14052,7 +14066,8 @@ paths:
     get:
       consumes:
       - application/json
-      description: 仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤；省略分类时仅返回中文内容，英文内容需显式 category=english
+      description: 仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用
+        language=en
       parameters:
       - default: 1
         description: 页码
@@ -14064,9 +14079,13 @@ paths:
         in: query
         name: page_size
         type: integer
-      - description: 分类 company|industry|product|news|exam|notice|english（省略=中文内容）
+      - description: 分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）
         in: query
         name: category
+        type: string
+      - description: 语言 zh|en（默认 zh）
+        in: query
+        name: language
         type: string
       - default: latest
         description: 排序 latest|hot

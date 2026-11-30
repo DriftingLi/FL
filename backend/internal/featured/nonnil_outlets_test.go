@@ -30,7 +30,7 @@ func TestNonNilDeclaredOutletsNeverEmitNull(t *testing.T) {
 func outletFeaturedPageEmpty(t *testing.T) any {
 	t.Helper()
 	svc, _ := newFeaturedTestSvc(t)
-	res, err := svc.GetPublicList(1, 20, "")
+	res, err := svc.GetPublicList(1, 20, "", "")
 	if err != nil {
 		t.Fatalf("精选公开列表失败: %v", err)
 	}
@@ -42,7 +42,7 @@ func outletFeaturedPageEmpty(t *testing.T) any {
 func outletFeaturedAdminPageEmpty(t *testing.T) any {
 	t.Helper()
 	svc, _ := newFeaturedTestSvc(t)
-	res, err := svc.AdminList(1, 20, "", "")
+	res, err := svc.AdminList(1, 20, "", "", "")
 	if err != nil {
 		t.Fatalf("精选管理端列表失败: %v", err)
 	}
