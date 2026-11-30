@@ -11,8 +11,8 @@
           <UiInput v-model="form.title" :placeholder="isEnglish ? '请输入英文文章标题' : '请输入文章标题'" :maxlength="200" show-word-limit  />
         </el-form-item>
 
-        <el-form-item v-if="!isEnglish" label="分类" prop="category">
-          <UiSelect v-model="form.category" placeholder="请选择分类" style="width: 100%" :options="(featuredCategoryOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
+        <el-form-item label="分类" prop="category">
+          <UiSelect v-model="form.category" placeholder="请选择分类" style="width: 100%" :options="categoryOptions" />
         </el-form-item>
 
         <el-form-item label="来源">
@@ -182,7 +182,7 @@ import MarkdownEditor from '@/components/tutor/MarkdownEditor.vue'
 import PublishPreviewDialog from '@/components/render/PublishPreviewDialog.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { detectOutsideSubset, outsideSubsetNotice } from '@/utils/publishMarkdown'
-import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, featuredCategoryOptions } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, FEATURED_LANGUAGE_CHINESE, FEATURED_LANGUAGE_ENGLISH, featuredCategoryOptions, featuredEnglishCategoryOptions } from '@/api/featured'
 // #1748：发布时间的三条规则（行 → 状态、表单 → 请求体、提示文案）都是纯函数，单测在 __tests__/FeaturedSchedule.spec.ts
 import { buildFeaturedPayload, describePublishTime, editorStatusOf } from './featuredSchedule'
 // #2976：转换状态的三档文案与上传提示是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
@@ -209,7 +209,7 @@ const { loading, run: loadDetail } = useAsyncPage(
     if (!isEdit.value) return null
     try {
       const detail = await adminFeaturedApi.getDetail(editId.value)
-      if ((detail.category === FEATURED_ENGLISH_CATEGORY) !== isEnglish.value) {
+      if ((detail.language === FEATURED_LANGUAGE_ENGLISH) !== isEnglish.value) {
         router.replace(listRoute())
         return null
       }
@@ -226,6 +226,7 @@ const { loading, run: loadDetail } = useAsyncPage(
       if (!d) return
       form.title = d.title || ''
       form.category = d.category || ''
+      form.language = d.language || (isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : FEATURED_LANGUAGE_CHINESE)
       form.source = d.source || ''
       form.summary = d.summary || ''
       form.cover_image = d.cover_image || ''
@@ -258,7 +259,8 @@ const uploadUrl = '/api/admin/featured-content/upload-image'
 
 const form = reactive({
   title: '',
-  category: isEnglish.value ? FEATURED_ENGLISH_CATEGORY : '',
+  category: '',
+  language: isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : FEATURED_LANGUAGE_CHINESE,
   source: '',
   summary: '',
   cover_image: '',
@@ -270,6 +272,14 @@ const form = reactive({
   status: 0 as number,
   // null = 留空 = 保存后立即发布（#1748）；空串是提交面的事，表单里只用 null 表达「没填」
   published_at: null as Date | null
+})
+
+const categoryOptions = computed(() => {
+  const options = isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions
+  if (isEnglish.value && form.category === FEATURED_ENGLISH_CATEGORY) {
+    return [{ value: FEATURED_ENGLISH_CATEGORY, label: 'Uncategorized' }, ...options]
+  }
+  return options
 })
 
 /** docx 文件名（从 URL 末段还原：<原名>_<毫秒时间戳>.docx） */

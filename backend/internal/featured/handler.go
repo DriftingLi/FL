@@ -55,13 +55,14 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 
 // GetPublicList 精选内容列表
 // @Summary 精选内容列表（公开）
-// @Description 仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤；省略分类时仅返回中文内容，英文内容需显式 category=english
+// @Description 仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用 language=en
 // @Tags 学员端-精选内容
 // @Accept json
 // @Produce json
 // @Param page query int false "页码" default(1)
 // @Param page_size query int false "每页条数" default(10)
-// @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=中文内容）"
+// @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）"
+// @Param language query string false "语言 zh|en（默认 zh）"
 // @Param sort query string false "排序 latest|hot" default(latest)
 // @Success 200 {object} response.R{data=featured.FeaturedContentPageResult} "success"
 // @Router /featured-contents [get]
@@ -72,17 +73,19 @@ func (h *handler) GetPublicList(c *gin.Context) {
 				Page:     httpx.QueryIntDefault(c, "page", 1),
 				PageSize: httpx.QueryIntDefault(c, "page_size", 10),
 				Category: c.Query("category"),
+				Language: c.Query("language"),
 				Sort:     c.Query("sort"),
 			}, nil
 		},
 		Invoke: func(ctx context.Context, req *featuredListReq) (*FeaturedContentPageResult, error) {
-			result, err := h.svc.GetPublicList(req.Page, req.PageSize, req.Category, req.Sort)
+			result, err := h.svc.GetPublicList(req.Page, req.PageSize, req.Category, req.Language, req.Sort)
 			if err != nil {
 				return nil, err
 			}
 			return &result, nil
 		},
-	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).Handle(c)
+	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
+		WithSentinel(ErrFeaturedLanguageInvalid, http.StatusBadRequest).Handle(c)
 }
 
 // GetPublicDetail 精选内容详情
@@ -149,13 +152,14 @@ func (h *handler) IncrementViewCount(c *gin.Context) {
 }
 
 // @Summary 精选内容列表（管理端）
-// @Description 管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）；省略分类时仅返回中文内容，英文内容需显式 category=english
+// @Description 管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认 language=zh，英文内容使用 language=en
 // @Tags 管理端-精选内容
 // @Produce json
 // @Security BearerAuth
 // @Param page query int false "页码" default(1)
 // @Param page_size query int false "每页条数" default(10)
-// @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=中文内容）"
+// @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）"
+// @Param language query string false "语言 zh|en（默认 zh）"
 // @Param state query string false "状态：draft 草稿 / scheduled 定时中 / published 已发布（空 = 全部）"
 // @Success 200 {object} response.R{data=featured.FeaturedContentAdminPageResult} "success"
 // @Failure 400 {object} response.R "状态过滤无效"
@@ -170,17 +174,19 @@ func (h *handler) AdminList(c *gin.Context) {
 				PageSize: httpx.QueryIntDefault(c, "page_size", 10),
 				Category: c.Query("category"),
 				State:    c.Query("state"),
+				Language: c.Query("language"),
 			}, nil
 		},
 		Invoke: func(ctx context.Context, req *adminFeaturedListReq) (*FeaturedContentAdminPageResult, error) {
-			result, err := h.svc.AdminList(req.Page, req.PageSize, req.Category, req.State)
+			result, err := h.svc.AdminList(req.Page, req.PageSize, req.Category, req.State, req.Language)
 			if err != nil {
 				return nil, err
 			}
 			return &result, nil
 		},
 	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
-		WithSentinel(ErrFeaturedStateInvalid, http.StatusBadRequest).Handle(c)
+		WithSentinel(ErrFeaturedStateInvalid, http.StatusBadRequest).
+		WithSentinel(ErrFeaturedLanguageInvalid, http.StatusBadRequest).Handle(c)
 }
 
 // @Summary 精选内容详情（管理端）
@@ -210,7 +216,7 @@ func (h *handler) AdminDetail(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param body body object false "内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}"
+// @Param body body object false "内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}"
 // @Success 201 {object} response.R{data=featured.FeaturedContentAdminDetailDTO} "内容创建成功"
 // @Failure 400 {object} response.R "请求数据无效 / 标题不能为空 / 分类无效 / 图片地址无效 / 正文类型无效 / 文档地址无效 / 发布时间无效 / 草稿不能指定发布时间"
 // @Failure 401 {object} response.R "未认证"
@@ -230,6 +236,7 @@ func (h *handler) Create(c *gin.Context) {
 	}.WithSuccess(httpx.Created("内容创建成功"), http.StatusInternalServerError).
 		WithSentinel(ErrFeaturedTitleRequired, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedCategoryInvalid, http.StatusBadRequest).
+		WithSentinel(ErrFeaturedLanguageInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedImageInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedContentTypeInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedDocxURLInvalid, http.StatusBadRequest).
@@ -244,7 +251,7 @@ func (h *handler) Create(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "内容 ID"
-// @Param body body object false "内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}"
+// @Param body body object false "内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}"
 // @Success 200 {object} response.R{data=featured.FeaturedContentAdminDetailDTO} "内容更新成功"
 // @Failure 400 {object} response.R "请求数据无效 / 分类无效 / 图片地址无效 / 正文类型无效 / 文档地址无效 / 发布时间无效 / 草稿不能指定发布时间"
 // @Failure 401 {object} response.R "未认证"
@@ -262,6 +269,7 @@ func (h *handler) Update(c *gin.Context) {
 	}.WithSuccess(httpx.OkMsg("内容更新成功"), http.StatusInternalServerError).
 		WithSentinel(ErrFeaturedContentNotFound, http.StatusNotFound).
 		WithSentinel(ErrFeaturedCategoryInvalid, http.StatusBadRequest).
+		WithSentinel(ErrFeaturedLanguageInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedImageInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedContentTypeInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedDocxURLInvalid, http.StatusBadRequest).
@@ -371,6 +379,7 @@ type featuredListReq struct {
 	Page     int
 	PageSize int
 	Category string
+	Language string
 	Sort     string
 }
 
@@ -380,6 +389,7 @@ type adminFeaturedListReq struct {
 	PageSize int
 	Category string
 	State    string
+	Language string
 }
 
 // featuredDetailReq 内容详情请求（id + countView）。

@@ -35,8 +35,8 @@ func TestFavoriteTargetSubqueryShape(t *testing.T) {
 func TestFavoriteFeaturedExcludesEnglish(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
 	svc := NewService(db, zap.NewNop())
-	zh := model.FeaturedContent{Title: "中文精选", Category: "industry", Status: 1, CreatedAt: testutil.Now()}
-	en := model.FeaturedContent{Title: "English featured", Category: "english", Status: 1, CreatedAt: testutil.Now()}
+	zh := model.FeaturedContent{Title: "中文精选", Category: "industry", Language: "zh", Status: 1, CreatedAt: testutil.Now()}
+	en := model.FeaturedContent{Title: "English featured", Category: "company", Language: "en", Status: 1, CreatedAt: testutil.Now()}
 	for _, item := range []*model.FeaturedContent{&zh, &en} {
 		if err := db.Create(item).Error; err != nil {
 			t.Fatalf("创建精选内容失败: %v", err)

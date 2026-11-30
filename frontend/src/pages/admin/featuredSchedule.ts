@@ -87,6 +87,7 @@ export function editorStatusOf(row: {
 export interface FeaturedFormValues {
   title: string
   category: string
+  language: string
   source: string
   summary: string
   cover_image: string
@@ -103,6 +104,7 @@ export interface FeaturedFormValues {
 export interface FeaturedPayload {
   title: string
   category: string
+  language: string
   source: string
   summary: string
   cover_image: string
@@ -139,6 +141,7 @@ export function buildFeaturedPayload(
   const payload: FeaturedPayload = {
     title: form.title.trim(),
     category: form.category,
+    language: form.language,
     source: form.source,
     summary: form.summary,
     cover_image: form.cover_image,

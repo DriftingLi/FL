@@ -46,6 +46,7 @@ export interface FeaturedContentAdminDetailDTO {
   docx_convert_error: string
   docx_convert_status: string
   docx_url: string
+  language: string
   published_at: string | null
   scheduled_at: string | null
   sort_order: number
@@ -67,6 +68,7 @@ export interface FeaturedContentAdminListDTO {
   docx_convert_attempted_at: string | null
   docx_convert_error: string
   docx_convert_status: string
+  language: string
   published_at: string | null
   scheduled_at: string | null
   sort_order: number
@@ -91,6 +93,7 @@ export interface FeaturedContentDTO {
   content_id: number
   cover_image: string
   created_at: string
+  language: string
   published_at: string | null
   sort_order: number
   source: string
@@ -112,6 +115,7 @@ export interface FeaturedContentDetailDTO {
   docx_blocks: DocxBlocks | null
   docx_convert_status: string
   docx_url: string
+  language: string
   next: FeaturedNavDTO
   prev: FeaturedNavDTO
   published_at: string | null
@@ -148,6 +152,7 @@ export interface FeaturedNavDTO {
   category: string
   category_label: string
   content_id: number
+  language: string
   published_at: string
   title: string
 }

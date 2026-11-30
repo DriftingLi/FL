@@ -3703,7 +3703,7 @@ const docTemplate = `{
                 "summary": "创建精选内容",
                 "parameters": [
                     {
-                        "description": "内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}",
+                        "description": "内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}",
                         "name": "body",
                         "in": "body",
                         "schema": {
@@ -3939,7 +3939,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}",
+                        "description": "内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}",
                         "name": "body",
                         "in": "body",
                         "schema": {
@@ -4131,7 +4131,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）；省略分类时仅返回中文内容，英文内容需显式 category=english",
+                "description": "管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认 language=zh，英文内容使用 language=en",
                 "produces": [
                     "application/json"
                 ],
@@ -4156,8 +4156,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "分类 company|industry|product|news|exam|notice|english（省略=中文内容）",
+                        "description": "分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）",
                         "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "语言 zh|en（默认 zh）",
+                        "name": "language",
                         "in": "query"
                     },
                     {
@@ -13113,7 +13119,7 @@ const docTemplate = `{
         },
         "/featured-contents": {
             "get": {
-                "description": "仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤；省略分类时仅返回中文内容，英文内容需显式 category=english",
+                "description": "仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用 language=en",
                 "consumes": [
                     "application/json"
                 ],
@@ -13141,8 +13147,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "分类 company|industry|product|news|exam|notice|english（省略=中文内容）",
+                        "description": "分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）",
                         "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "语言 zh|en（默认 zh）",
+                        "name": "language",
                         "in": "query"
                     },
                     {
@@ -32322,6 +32334,9 @@ const docTemplate = `{
                 "docx_url": {
                     "type": "string"
                 },
+                "language": {
+                    "type": "string"
+                },
                 "published_at": {
                     "type": "string",
                     "x-nullable": true
@@ -32382,6 +32397,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "docx_convert_status": {
+                    "type": "string"
+                },
+                "language": {
                     "type": "string"
                 },
                 "published_at": {
@@ -32453,6 +32471,9 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "language": {
+                    "type": "string"
+                },
                 "published_at": {
                     "type": "string",
                     "x-nullable": true
@@ -32516,6 +32537,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "docx_url": {
+                    "type": "string"
+                },
+                "language": {
                     "type": "string"
                 },
                 "next": {
@@ -32616,6 +32640,9 @@ const docTemplate = `{
                 },
                 "content_id": {
                     "type": "integer"
+                },
+                "language": {
+                    "type": "string"
                 },
                 "published_at": {
                     "type": "string"

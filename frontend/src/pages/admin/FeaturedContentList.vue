@@ -17,7 +17,7 @@
     <UiFilterBar>
         <template #filters>
 
-      <UiSelect v-if="!isEnglish" v-model="filterCategory" placeholder="全部分类" clearable style="width: 160px" @change="handleFilterChange" :options="(featuredCategoryOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
+      <UiSelect v-model="filterCategory" placeholder="全部分类" clearable style="width: 180px" @change="handleFilterChange" :options="categoryOptions" />
       <!-- 三态过滤（#1748）：「定时」不是一个 status 取值，故参数由 status(0/1) 改为 state -->
       <UiSelect v-model="filterState" placeholder="全部状态" clearable style="width: 140px" @change="handleFilterChange" :options="(stateOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
       <UiButton variant="primary" @click="handleFilterChange">查询</UiButton>
@@ -27,9 +27,9 @@
 
     <el-table :data="list" v-loading="loading" stripe border style="width: 100%">
       <el-table-column prop="title" label="标题" min-width="240" show-overflow-tooltip />
-      <el-table-column v-if="!isEnglish" label="分类" width="120" align="center">
+      <el-table-column label="分类" width="180" align="center">
         <template #default="{ row }">
-          <UiTag size="small">{{ categoryLabel(row.category) }}</UiTag>
+          <UiTag size="small">{{ categoryLabel(row.category, row.language) }}</UiTag>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="100" align="center">
@@ -90,7 +90,7 @@ defineOptions({ name: 'AdminFeaturedContentList' })
 import { ref, computed, onMounted, onActivated, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, featuredCategoryOptions, categoryLabel, type FeaturedContentAdminListDTO } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_LANGUAGE_ENGLISH, featuredCategoryOptions, featuredEnglishCategoryOptions, categoryLabel, type FeaturedContentAdminListDTO } from '@/api/featured'
 import { useConfirm } from '@/composables/useConfirm'
 // #1748：三态徽标与时间列的判据是纯函数（单测见 __tests__/FeaturedSchedule.spec.ts）
 import { FEATURED_STATE_META, featuredRowState, featuredRowTime } from './featuredSchedule'
@@ -116,6 +116,7 @@ const sectionOptions = [
   { value: 'chinese', label: '中文内容' },
   { value: 'english', label: '英文内容' }
 ]
+const categoryOptions = computed(() => isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions)
 
 const filterCategory = ref('')
 const filterState = ref<string>('')
@@ -132,12 +133,12 @@ const stateOptions = Object.entries(FEATURED_STATE_META).map(([value, meta]) => 
 // admin 列表状态机：本页只声明 fetch 与行操作 adapter
 const table = useAdminTable<FeaturedContentAdminListDTO>({
   fetch: (paging, filters) => {
-    const params: { page?: number; page_size?: number; category?: string; state?: string } = {
+    const params: { page?: number; page_size?: number; category?: string; state?: string; language?: string } = {
       page: paging.page,
       page_size: paging.pageSize
     }
-    if (isEnglish.value) params.category = FEATURED_ENGLISH_CATEGORY
-    else if (filters.category) params.category = String(filters.category)
+    if (isEnglish.value) params.language = FEATURED_LANGUAGE_ENGLISH
+    if (filters.category) params.category = String(filters.category)
     if (filters.state) params.state = String(filters.state)
     return adminFeaturedApi.getList(params)
   },
