@@ -8,6 +8,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { epLite } from '@/test/element-lite'
 
+const routeState = vi.hoisted(() => ({ params: {} as Record<string, string>, query: {} as Record<string, string> }))
+
 vi.mock('@/api/featured', () => ({
   adminFeaturedApi: {
     getDetail: vi.fn(),
@@ -15,11 +17,12 @@ vi.mock('@/api/featured', () => ({
     update: vi.fn(),
     uploadImage: vi.fn()
   },
+  FEATURED_ENGLISH_CATEGORY: 'english',
   featuredCategoryOptions: [{ label: '行业资讯', value: 'news' }]
 }))
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: {} }),
+  useRoute: () => routeState,
   useRouter: () => ({ push: vi.fn() })
 }))
 
@@ -53,6 +56,8 @@ let wrapper: ReturnType<typeof mountPage> | null = null
 
 beforeEach(() => {
   wrapper = null
+  routeState.params = {}
+  routeState.query = {}
 })
 
 afterEach(() => {
@@ -104,6 +109,31 @@ describe('FeaturedContentEdit 子集提示（#902；表格 2026-11 放开）', (
     await saveButton!.trigger('click')
     await flushPromises()
     expect(adminFeaturedApi.create).toHaveBeenCalled()
+  })
+})
+
+describe('FeaturedContentEdit 英文分区', () => {
+  it('隐藏中文分类选择，提交固定 category=english', async () => {
+    const { adminFeaturedApi } = await import('@/api/featured')
+    vi.mocked(adminFeaturedApi.create).mockResolvedValue({} as never)
+    routeState.query = { section: 'english' }
+    wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('h2').text()).toBe('新建英文内容')
+    expect(wrapper.findAll('.el-form-item').some((item) => item.text().includes('分类'))).toBe(false)
+    await wrapper.find('.md-editor-stub').setValue('# English content')
+    await wrapper.find('input').setValue('English title')
+    await flushPromises()
+
+    const saveButton = wrapper.findAll('button').find((b) => b.text().includes('保存草稿'))
+    await saveButton!.trigger('click')
+    await flushPromises()
+    expect(adminFeaturedApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'English title',
+      category: 'english',
+      content: '# English content'
+    }))
   })
 })
 

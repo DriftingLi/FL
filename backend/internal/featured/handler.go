@@ -55,13 +55,13 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 
 // GetPublicList 精选内容列表
 // @Summary 精选内容列表（公开）
-// @Description 仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤
+// @Description 仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤；省略分类时仅返回中文内容，英文内容需显式 category=english
 // @Tags 学员端-精选内容
 // @Accept json
 // @Produce json
 // @Param page query int false "页码" default(1)
 // @Param page_size query int false "每页条数" default(10)
-// @Param category query string false "分类 company|industry|product|news|exam|notice（省略=全部）"
+// @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=中文内容）"
 // @Param sort query string false "排序 latest|hot" default(latest)
 // @Success 200 {object} response.R{data=featured.FeaturedContentPageResult} "success"
 // @Router /featured-contents [get]
@@ -149,13 +149,13 @@ func (h *handler) IncrementViewCount(c *gin.Context) {
 }
 
 // @Summary 精选内容列表（管理端）
-// @Description 管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）
+// @Description 管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）；省略分类时仅返回中文内容，英文内容需显式 category=english
 // @Tags 管理端-精选内容
 // @Produce json
 // @Security BearerAuth
 // @Param page query int false "页码" default(1)
 // @Param page_size query int false "每页条数" default(10)
-// @Param category query string false "分类 company|industry|product|news|exam|notice（省略=全部）"
+// @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=中文内容）"
 // @Param state query string false "状态：draft 草稿 / scheduled 定时中 / published 已发布（空 = 全部）"
 // @Success 200 {object} response.R{data=featured.FeaturedContentAdminPageResult} "success"
 // @Failure 400 {object} response.R "状态过滤无效"
