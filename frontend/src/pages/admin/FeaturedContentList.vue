@@ -1,16 +1,23 @@
 <template>
   <div class="featured-list-page">
     <div class="page-header">
-      <h2>内容精选管理</h2>
+      <h2>{{ isEnglish ? '英文内容精选管理' : '内容精选管理' }}</h2>
       <UiButton variant="primary" @click="goCreate">
-        <UiIcon name="plus" /> 新建内容
+        <UiIcon name="plus" /> {{ isEnglish ? '新建英文内容' : '新建内容' }}
       </UiButton>
     </div>
+
+    <UiUnderlineTabs
+      :model-value="section"
+      :options="sectionOptions"
+      class="section-tabs"
+      @change="changeSection"
+    />
 
     <UiFilterBar>
         <template #filters>
 
-      <UiSelect v-model="filterCategory" placeholder="全部分类" clearable style="width: 160px" @change="handleFilterChange" :options="(featuredCategoryOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
+      <UiSelect v-if="!isEnglish" v-model="filterCategory" placeholder="全部分类" clearable style="width: 160px" @change="handleFilterChange" :options="(featuredCategoryOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
       <!-- 三态过滤（#1748）：「定时」不是一个 status 取值，故参数由 status(0/1) 改为 state -->
       <UiSelect v-model="filterState" placeholder="全部状态" clearable style="width: 140px" @change="handleFilterChange" :options="(stateOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
       <UiButton variant="primary" @click="handleFilterChange">查询</UiButton>
@@ -20,7 +27,7 @@
 
     <el-table :data="list" v-loading="loading" stripe border style="width: 100%">
       <el-table-column prop="title" label="标题" min-width="240" show-overflow-tooltip />
-      <el-table-column label="分类" width="120" align="center">
+      <el-table-column v-if="!isEnglish" label="分类" width="120" align="center">
         <template #default="{ row }">
           <UiTag size="small">{{ categoryLabel(row.category) }}</UiTag>
         </template>
@@ -80,10 +87,10 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 // 否则该页不会被缓存（#1620 的锁测试会拦下这种漂移）。
 defineOptions({ name: 'AdminFeaturedContentList' })
 
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onActivated, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { adminFeaturedApi, featuredCategoryOptions, categoryLabel, type FeaturedContentAdminListDTO } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, featuredCategoryOptions, categoryLabel, type FeaturedContentAdminListDTO } from '@/api/featured'
 import { useConfirm } from '@/composables/useConfirm'
 // #1748：三态徽标与时间列的判据是纯函数（单测见 __tests__/FeaturedSchedule.spec.ts）
 import { FEATURED_STATE_META, featuredRowState, featuredRowTime } from './featuredSchedule'
@@ -98,8 +105,17 @@ import UiTag from '@/components/ui/UiTag.vue'
 import UiTooltip from '@/components/ui/UiTooltip.vue'
 import UiMoreMenu, { type UiMoreMenuItem } from '@/components/ui/UiMoreMenu.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiUnderlineTabs from '@/components/ui/UiUnderlineTabs.vue'
 
+const route = useRoute()
 const router = useRouter()
+
+const section = computed(() => route.query?.section === 'english' ? 'english' : 'chinese')
+const isEnglish = computed(() => section.value === 'english')
+const sectionOptions = [
+  { value: 'chinese', label: '中文内容' },
+  { value: 'english', label: '英文内容' }
+]
 
 const filterCategory = ref('')
 const filterState = ref<string>('')
@@ -120,7 +136,8 @@ const table = useAdminTable<FeaturedContentAdminListDTO>({
       page: paging.page,
       page_size: paging.pageSize
     }
-    if (filters.category) params.category = String(filters.category)
+    if (isEnglish.value) params.category = FEATURED_ENGLISH_CATEGORY
+    else if (filters.category) params.category = String(filters.category)
     if (filters.state) params.state = String(filters.state)
     return adminFeaturedApi.getList(params)
   },
@@ -147,12 +164,30 @@ function resetFilter() {
   table.applyFilters({ category: '', state: '' })
 }
 
+function changeSection(value: string) {
+  if (value === section.value) return
+  router.push({
+    name: 'AdminFeaturedContentList',
+    query: value === 'english' ? { section: 'english' } : {}
+  })
+}
+
+watch(section, () => {
+  filterCategory.value = ''
+  filterState.value = ''
+  table.applyFilters({ category: '', state: '' })
+})
+
+function sectionQuery() {
+  return isEnglish.value ? { section: 'english' } : {}
+}
+
 function goCreate() {
-  router.push({ name: 'AdminFeaturedContentEdit' })
+  router.push({ name: 'AdminFeaturedContentEdit', query: sectionQuery() })
 }
 
 function goEdit(id: number) {
-  router.push({ name: 'AdminFeaturedContentEdit', params: { id } })
+  router.push({ name: 'AdminFeaturedContentEdit', params: { id }, query: sectionQuery() })
 }
 
 async function handlePublish(id: number) {
@@ -194,8 +229,13 @@ async function handleDelete(id: number) {
   }
 }
 
+let hasActivated = false
 onMounted(() => {
   load()
+})
+onActivated(() => {
+  if (hasActivated) load()
+  hasActivated = true
 })
 
 /** 行内「操作」菜单：编辑 / 发布态动作 / 删除走菜单收纳（登记表「菜单收纳」行） */
@@ -229,6 +269,10 @@ function actionItems(row: FeaturedContentAdminListDTO): UiMoreMenuItem[] {
   color: var(--color-text-primary);
 }
 
+.section-tabs {
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border-light);
+}
 
 
 .empty-text {

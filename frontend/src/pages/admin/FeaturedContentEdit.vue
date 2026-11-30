@@ -1,17 +1,17 @@
 <template>
   <div class="featured-edit-page">
     <div class="page-header">
-      <h2>{{ isEdit ? '编辑内容' : '新建内容' }}</h2>
+      <h2>{{ isEdit ? (isEnglish ? '编辑英文内容' : '编辑内容') : (isEnglish ? '新建英文内容' : '新建内容') }}</h2>
       <UiButton @click="goBack">返回列表</UiButton>
     </div>
 
     <div class="edit-card" v-loading="loading">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="标题" prop="title">
-          <UiInput v-model="form.title" placeholder="请输入文章标题" :maxlength="200" show-word-limit  />
+          <UiInput v-model="form.title" :placeholder="isEnglish ? '请输入英文文章标题' : '请输入文章标题'" :maxlength="200" show-word-limit  />
         </el-form-item>
 
-        <el-form-item label="分类" prop="category">
+        <el-form-item v-if="!isEnglish" label="分类" prop="category">
           <UiSelect v-model="form.category" placeholder="请选择分类" style="width: 100%" :options="(featuredCategoryOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
         </el-form-item>
 
@@ -20,7 +20,7 @@
         </el-form-item>
 
         <el-form-item label="摘要">
-          <UiInput v-model="form.summary" type="textarea" :rows="3" placeholder="请输入文章摘要（最多500字，将展示在首页卡片）" :maxlength="500" show-word-limit  />
+          <UiInput v-model="form.summary" type="textarea" :rows="3" :placeholder="isEnglish ? '请输入英文摘要（最多500字，将展示在首页卡片）' : '请输入文章摘要（最多500字，将展示在首页卡片）'" :maxlength="500" show-word-limit  />
         </el-form-item>
 
         <el-form-item label="封面图">
@@ -110,7 +110,7 @@
                 :height="560"
                 :upload-url="uploadUrl"
                 content-styles
-                placeholder="请输入正文内容（支持 Markdown 语法，可直接粘贴图片）..."
+                :placeholder="isEnglish ? '请输入英文正文内容（支持 Markdown 语法，可直接粘贴图片）...' : '请输入正文内容（支持 Markdown 语法，可直接粘贴图片）...'"
               />
               <div class="mt-2 flex justify-end">
                 <UiButton size="small" @click="openPreview">发布端预览</UiButton>
@@ -182,7 +182,7 @@ import MarkdownEditor from '@/components/tutor/MarkdownEditor.vue'
 import PublishPreviewDialog from '@/components/render/PublishPreviewDialog.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { detectOutsideSubset, outsideSubsetNotice } from '@/utils/publishMarkdown'
-import { adminFeaturedApi, featuredCategoryOptions } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, featuredCategoryOptions } from '@/api/featured'
 // #1748：发布时间的三条规则（行 → 状态、表单 → 请求体、提示文案）都是纯函数，单测在 __tests__/FeaturedSchedule.spec.ts
 import { buildFeaturedPayload, describePublishTime, editorStatusOf } from './featuredSchedule'
 // #2976：转换状态的三档文案与上传提示是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
@@ -208,10 +208,15 @@ const { loading, run: loadDetail } = useAsyncPage(
   async () => {
     if (!isEdit.value) return null
     try {
-      return await adminFeaturedApi.getDetail(editId.value)
+      const detail = await adminFeaturedApi.getDetail(editId.value)
+      if ((detail.category === FEATURED_ENGLISH_CATEGORY) !== isEnglish.value) {
+        router.replace(listRoute())
+        return null
+      }
+      return detail
     } catch (e) {
       // 错误已由全局拦截器提示；行为冻结：失败回列表（导航是取数轮的后果，留在 loader）
-      router.push({ name: 'AdminFeaturedContentList' })
+      router.push(listRoute())
       return null
     }
   },
@@ -239,13 +244,21 @@ const { loading, run: loadDetail } = useAsyncPage(
 
 const isEdit = computed(() => !!route.params.id)
 const editId = computed(() => Number(route.params.id))
+const isEnglish = computed(() => route.query?.section === 'english')
+
+function listRoute() {
+  return {
+    name: 'AdminFeaturedContentList' as const,
+    query: isEnglish.value ? { section: 'english' } : {}
+  }
+}
 
 // Vditor 不走 axios，需要带 /api 前缀的完整相对路径
 const uploadUrl = '/api/admin/featured-content/upload-image'
 
 const form = reactive({
   title: '',
-  category: '',
+  category: isEnglish.value ? FEATURED_ENGLISH_CATEGORY : '',
   source: '',
   summary: '',
   cover_image: '',
@@ -413,11 +426,11 @@ async function handleSave() {
     if (isEdit.value) {
       await adminFeaturedApi.update(editId.value, payload)
       ElMessage.success(savedMessage('已保存'))
-      router.push({ name: 'AdminFeaturedContentList' })
+      router.push(listRoute())
     } else {
       await adminFeaturedApi.create(payload)
       ElMessage.success(savedMessage('已创建'))
-      router.push({ name: 'AdminFeaturedContentList' })
+      router.push(listRoute())
     }
   } catch (e: any) {
     // 错误已由全局拦截器提示
@@ -434,7 +447,7 @@ function savedMessage(prefix: string): string {
 }
 
 function goBack() {
-  router.push({ name: 'AdminFeaturedContentList' })
+  router.push(listRoute())
 }
 
 onMounted(() => {

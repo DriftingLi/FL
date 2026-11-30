@@ -42,7 +42,8 @@ func TestSearchPartitionRegistryConsistency(t *testing.T) {
 	}
 	for _, row := range []any{
 		&model.Question{Type: "single_choice", Content: "液压题干", Answer: "A", Status: "published", CredentialID: &credID},
-		&model.FeaturedContent{Title: "液压精选", Summary: "液压", Content: "液压正文", Status: 1, CreatedAt: testutil.Now()},
+		&model.FeaturedContent{Title: "液压精选", Summary: "液压", Content: "液压正文", Category: "industry", Status: 1, CreatedAt: testutil.Now()},
+		&model.FeaturedContent{Title: "Hydraulic English", Summary: "液压", Content: "液压正文", Category: "english", Status: 1, CreatedAt: testutil.Now()},
 		&model.ForumTopic{Title: "液压主题", Content: "液压正文", Category: "discussion", ContentFormat: "text", CreatedAt: testutil.Now()},
 	} {
 		if err := db.Create(row).Error; err != nil {

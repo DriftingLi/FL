@@ -12,6 +12,7 @@ import (
 
 	"forklift-training/internal/clock"
 	"forklift-training/internal/course"
+	"forklift-training/internal/featured"
 	"forklift-training/internal/job"
 	"forklift-training/internal/model"
 	"forklift-training/internal/questionbank"
@@ -156,7 +157,8 @@ func validateFavoriteTarget(db *gorm.DB, targetType string, targetID int, qScope
 		}
 	case FavoriteTargetFeatured:
 		var cnt int64
-		if err := db.Model(&model.FeaturedContent{}).Where("content_id = ? AND status = 1", targetID).Count(&cnt).Error; err != nil {
+		if err := featured.ChineseFeaturedScope(db.Model(&model.FeaturedContent{})).
+			Where("content_id = ? AND status = 1", targetID).Count(&cnt).Error; err != nil {
 			return err
 		}
 		if cnt == 0 {
@@ -364,13 +366,11 @@ func filterFavoriteCategory(db, query *gorm.DB, category scope.CategoryFilter) *
 		"(favorite.target_type = ? AND favorite.target_id IN (?))"
 	args := []any{FavoriteTargetCourse, courses, FavoriteTargetChapter, chapters, FavoriteTargetQuestion, questions}
 	if !category.Narrowed() {
-		featured := db.Model(&model.FeaturedContent{}).Where("status = 1").Select("content_id")
 		topics := db.Model(&model.ForumTopic{}).Select("id")
 		jobs := job.VisibleToStudentScope(db.Model(&model.JobPosting{})).Select("id")
 		predicate += " OR (favorite.target_type = ? AND favorite.target_id IN (?)) OR " +
-			"(favorite.target_type = ? AND favorite.target_id IN (?)) OR " +
 			"(favorite.target_type = ? AND favorite.target_id IN (?))"
-		args = append(args, FavoriteTargetFeatured, featured, FavoriteTargetTopic, topics, FavoriteTargetJob, jobs)
+		args = append(args, FavoriteTargetTopic, topics, FavoriteTargetJob, jobs)
 	}
 	return query.Where("("+predicate+")", args...)
 }
@@ -389,6 +389,14 @@ func (s *Service) list(userID int, targetType string, page, pageSize int, creden
 			q = q.Where("user_id = ?", userID)
 			if targetType != "" {
 				q = q.Where("target_type = ?", targetType)
+			}
+			if targetType == FavoriteTargetFeatured || targetType == "" {
+				featuredIDs := featured.ChineseFeaturedScope(s.db.Model(&model.FeaturedContent{})).Where("status = 1").Select("content_id")
+				if targetType == FavoriteTargetFeatured {
+					q = q.Where("target_id IN (?)", featuredIDs)
+				} else {
+					q = q.Where("(target_type <> ? OR target_id IN (?))", FavoriteTargetFeatured, featuredIDs)
+				}
 			}
 			// 收藏目标的证件分区是**归属分区**（ADR-0056 §2）：读目标自身的证件列，nil = 不分区、看全部。
 			// 「混合类型」分支只过滤 course/question 两个分区，其余类型保持（既有语义）。
@@ -462,8 +470,12 @@ func (s *Service) Check(userID int, targetType string, targetID int) (*FavoriteC
 		return nil, ErrFavTargetIDInvalid
 	}
 	var row model.Favorite
-	if err := s.db.Where("user_id = ? AND target_type = ? AND target_id = ?", userID, targetType, targetID).
-		Limit(1).Find(&row).Error; err != nil {
+	query := s.db.Where("user_id = ? AND target_type = ? AND target_id = ?", userID, targetType, targetID)
+	if targetType == FavoriteTargetFeatured {
+		featuredIDs := featured.ChineseFeaturedScope(s.db.Model(&model.FeaturedContent{})).Where("status = 1").Select("content_id")
+		query = query.Where("target_id IN (?)", featuredIDs)
+	}
+	if err := query.Limit(1).Find(&row).Error; err != nil {
 		return nil, err
 	}
 	return &FavoriteCheckDTO{Favorited: row.FavoriteID > 0, FavoriteID: row.FavoriteID}, nil

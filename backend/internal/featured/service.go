@@ -36,14 +36,30 @@ func NewService(db *gorm.DB, fileSvc *filestore.FileStore, logger *zap.Logger, o
 	return s
 }
 
+// FeaturedCategoryEnglish 是英文内容专属分区标识。
+const FeaturedCategoryEnglish = "english"
+
 // featuredCategoryLabels 分类中文标签映射。
 var featuredCategoryLabels = map[string]string{
-	"company":  "公司动态",
-	"industry": "行业新闻",
-	"product":  "产品资讯",
-	"news":     "政策法规",
-	"exam":     "考情",
-	"notice":   "公告",
+	"company":               "公司动态",
+	"industry":              "行业新闻",
+	"product":               "产品资讯",
+	"news":                  "政策法规",
+	"exam":                  "考情",
+	"notice":                "公告",
+	FeaturedCategoryEnglish: "英文内容",
+}
+
+// ChineseFeaturedScope 限定中文内容分区，英文文章不进入中文读面。
+func ChineseFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("category <> ?", FeaturedCategoryEnglish)
+}
+
+func featuredNavigationScope(db *gorm.DB, category string) *gorm.DB {
+	if category == FeaturedCategoryEnglish {
+		return db.Where("category = ?", FeaturedCategoryEnglish)
+	}
+	return ChineseFeaturedScope(db)
 }
 
 // ErrFeaturedContentNotFound 「精选内容行不存在」的唯一载体（ADR-0064 决策 1/2）：
@@ -151,6 +167,8 @@ func (s *Service) GetPublicList(page, pageSize int, category string, sort ...str
 		q = q.Where("status = ?", 1)
 		if category != "" {
 			q = q.Where("category = ?", category)
+		} else {
+			q = ChineseFeaturedScope(q)
 		}
 		return q
 	})
@@ -207,18 +225,18 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 
 	// 上一篇：发布时间晚于当前（更近期）
 	var prev model.FeaturedContent
-	if err := s.db.Where("status = ? AND content_id <> ? AND (published_at > ? OR (published_at = ? AND content_id < ?))",
-		1, id, item.PublishedAt, item.PublishedAt, id).
-		Order("published_at ASC, content_id ASC").First(&prev).Error; err == nil {
+	prevQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Category).
+		Where("(published_at > ? OR (published_at = ? AND content_id < ?))", item.PublishedAt, item.PublishedAt, id)
+	if err := prevQuery.Order("published_at ASC, content_id ASC").First(&prev).Error; err == nil {
 		dto := featuredNavDTO(&prev)
 		detail.Prev = &dto
 	}
 
 	// 下一篇：发布时间早于当前（更早期）
 	var next model.FeaturedContent
-	if err := s.db.Where("status = ? AND content_id <> ? AND (published_at < ? OR (published_at = ? AND content_id > ?))",
-		1, id, item.PublishedAt, item.PublishedAt, id).
-		Order("published_at DESC, content_id DESC").First(&next).Error; err == nil {
+	nextQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Category).
+		Where("(published_at < ? OR (published_at = ? AND content_id > ?))", item.PublishedAt, item.PublishedAt, id)
+	if err := nextQuery.Order("published_at DESC, content_id DESC").First(&next).Error; err == nil {
 		dto := featuredNavDTO(&next)
 		detail.Next = &dto
 	}
@@ -236,6 +254,8 @@ func (s *Service) AdminList(page, pageSize int, category, state string) (Feature
 	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(q *gorm.DB) *gorm.DB {
 		if category != "" {
 			q = q.Where("category = ?", category)
+		} else {
+			q = ChineseFeaturedScope(q)
 		}
 		switch state {
 		case featuredStateDraft:
