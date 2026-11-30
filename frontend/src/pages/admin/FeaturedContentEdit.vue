@@ -1,14 +1,14 @@
 <template>
   <div class="featured-edit-page">
     <div class="page-header">
-      <h2>{{ isEdit ? (isEnglish ? '编辑英文内容' : '编辑内容') : (isEnglish ? '新建英文内容' : '新建内容') }}</h2>
+      <h2>{{ pageTitle }}</h2>
       <UiButton @click="goBack">返回列表</UiButton>
     </div>
 
     <div class="edit-card" v-loading="loading">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="标题" prop="title">
-          <UiInput v-model="form.title" :placeholder="isEnglish ? '请输入英文文章标题' : '请输入文章标题'" :maxlength="200" show-word-limit  />
+          <UiInput v-model="form.title" :placeholder="titlePlaceholder" :maxlength="200" show-word-limit  />
         </el-form-item>
 
         <el-form-item label="分类" prop="category">
@@ -20,7 +20,7 @@
         </el-form-item>
 
         <el-form-item label="摘要">
-          <UiInput v-model="form.summary" type="textarea" :rows="3" :placeholder="isEnglish ? '请输入英文摘要（最多500字，将展示在首页卡片）' : '请输入文章摘要（最多500字，将展示在首页卡片）'" :maxlength="500" show-word-limit  />
+          <UiInput v-model="form.summary" type="textarea" :rows="3" :placeholder="summaryPlaceholder" :maxlength="500" show-word-limit  />
         </el-form-item>
 
         <el-form-item label="封面图">
@@ -110,7 +110,7 @@
                 :height="560"
                 :upload-url="uploadUrl"
                 content-styles
-                :placeholder="isEnglish ? '请输入英文正文内容（支持 Markdown 语法，可直接粘贴图片）...' : '请输入正文内容（支持 Markdown 语法，可直接粘贴图片）...'"
+                :placeholder="contentPlaceholder"
               />
               <div class="mt-2 flex justify-end">
                 <UiButton size="small" @click="openPreview">发布端预览</UiButton>
@@ -182,7 +182,7 @@ import MarkdownEditor from '@/components/tutor/MarkdownEditor.vue'
 import PublishPreviewDialog from '@/components/render/PublishPreviewDialog.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { detectOutsideSubset, outsideSubsetNotice } from '@/utils/publishMarkdown'
-import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, FEATURED_LANGUAGE_CHINESE, FEATURED_LANGUAGE_ENGLISH, featuredCategoryOptions, featuredEnglishCategoryOptions } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, FEATURED_LANGUAGE_CHINESE, FEATURED_LANGUAGE_ENGLISH, FEATURED_LANGUAGE_RUSSIAN, featuredCategoryOptions, featuredEnglishCategoryOptions, featuredRussianCategoryOptions } from '@/api/featured'
 // #1748：发布时间的三条规则（行 → 状态、表单 → 请求体、提示文案）都是纯函数，单测在 __tests__/FeaturedSchedule.spec.ts
 import { buildFeaturedPayload, describePublishTime, editorStatusOf } from './featuredSchedule'
 // #2976：转换状态的三档文案与上传提示是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
@@ -209,7 +209,7 @@ const { loading, run: loadDetail } = useAsyncPage(
     if (!isEdit.value) return null
     try {
       const detail = await adminFeaturedApi.getDetail(editId.value)
-      if ((detail.language === FEATURED_LANGUAGE_ENGLISH) !== isEnglish.value) {
+      if (detail.language !== activeLanguage.value) {
         router.replace(listRoute())
         return null
       }
@@ -226,7 +226,7 @@ const { loading, run: loadDetail } = useAsyncPage(
       if (!d) return
       form.title = d.title || ''
       form.category = d.category || ''
-      form.language = d.language || (isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : FEATURED_LANGUAGE_CHINESE)
+      form.language = d.language || activeLanguage.value
       form.source = d.source || ''
       form.summary = d.summary || ''
       form.cover_image = d.cover_image || ''
@@ -243,14 +243,27 @@ const { loading, run: loadDetail } = useAsyncPage(
   }
 )
 
+type FeaturedSection = 'chinese' | 'english' | 'russian'
+
 const isEdit = computed(() => !!route.params.id)
 const editId = computed(() => Number(route.params.id))
-const isEnglish = computed(() => route.query?.section === 'english')
+const section = computed<FeaturedSection>(() => {
+  const value = route.query?.section
+  return value === 'english' || value === 'russian' ? value : 'chinese'
+})
+const isEnglish = computed(() => section.value === 'english')
+const isRussian = computed(() => section.value === 'russian')
+const activeLanguage = computed(() => isRussian.value ? FEATURED_LANGUAGE_RUSSIAN : isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : FEATURED_LANGUAGE_CHINESE)
+const languageName = computed(() => isRussian.value ? '俄文' : isEnglish.value ? '英文' : '')
+const pageTitle = computed(() => `${isEdit.value ? '编辑' : '新建'}${languageName.value}内容`)
+const titlePlaceholder = computed(() => isRussian.value ? '请输入俄文文章标题' : isEnglish.value ? '请输入英文文章标题' : '请输入文章标题')
+const summaryPlaceholder = computed(() => isRussian.value ? '请输入俄文摘要（最多500字，将展示在首页卡片）' : isEnglish.value ? '请输入英文摘要（最多500字，将展示在首页卡片）' : '请输入文章摘要（最多500字，将展示在首页卡片）')
+const contentPlaceholder = computed(() => isRussian.value ? '请输入俄文正文内容（支持 Markdown 语法，可直接粘贴图片）...' : isEnglish.value ? '请输入英文正文内容（支持 Markdown 语法，可直接粘贴图片）...' : '请输入正文内容（支持 Markdown 语法，可直接粘贴图片）...')
 
 function listRoute() {
   return {
     name: 'AdminFeaturedContentList' as const,
-    query: isEnglish.value ? { section: 'english' } : {}
+    query: section.value === 'chinese' ? {} : { section: section.value }
   }
 }
 
@@ -260,7 +273,7 @@ const uploadUrl = '/api/admin/featured-content/upload-image'
 const form = reactive({
   title: '',
   category: '',
-  language: isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : FEATURED_LANGUAGE_CHINESE,
+  language: activeLanguage.value,
   source: '',
   summary: '',
   cover_image: '',
@@ -275,7 +288,7 @@ const form = reactive({
 })
 
 const categoryOptions = computed(() => {
-  const options = isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions
+  const options = isRussian.value ? featuredRussianCategoryOptions : isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions
   if (isEnglish.value && form.category === FEATURED_ENGLISH_CATEGORY) {
     return [{ value: FEATURED_ENGLISH_CATEGORY, label: 'Uncategorized' }, ...options]
   }

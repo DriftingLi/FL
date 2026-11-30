@@ -19,6 +19,7 @@ vi.mock('@/api/featured', () => ({
   },
   FEATURED_ENGLISH_CATEGORY: 'english',
   FEATURED_LANGUAGE_ENGLISH: 'en',
+  FEATURED_LANGUAGE_RUSSIAN: 'ru',
   featuredCategoryOptions: [{ label: '行业新闻', value: 'industry' }],
   featuredEnglishCategoryOptions: [
     { label: 'Company News', value: 'company' },
@@ -26,12 +27,18 @@ vi.mock('@/api/featured', () => ({
     { label: 'Product Updates', value: 'product' },
     { label: 'Policies & Regulations', value: 'news' }
   ],
+  featuredRussianCategoryOptions: [
+    { label: 'Новости компании', value: 'company' },
+    { label: 'Новости отрасли', value: 'industry' },
+    { label: 'Обновления продуктов', value: 'product' },
+    { label: 'Правила и нормативы', value: 'news' }
+  ],
   categoryLabel: (category: string) => category
 }))
 
 import FeaturedContentList from '../FeaturedContentList.vue'
 
-describe('FeaturedContentList 中英文分区', () => {
+describe('FeaturedContentList 中英俄分区', () => {
   beforeEach(() => {
     routeState.query = {}
     routerPush.mockClear()
@@ -58,6 +65,31 @@ describe('FeaturedContentList 中英文分区', () => {
     expect(routerPush).toHaveBeenCalledWith({
       name: 'AdminFeaturedContentEdit',
       query: { section: 'english' }
+    })
+    wrapper.unmount()
+  })
+
+  it('俄文视图只请求 language=ru，新建入口保留俄文分区', async () => {
+    routeState.query = { section: 'russian' }
+    const wrapper = mount(FeaturedContentList, {
+      global: { plugins: [epLite()] }
+    })
+    await flushPromises()
+
+    const { adminFeaturedApi } = await import('@/api/featured')
+    expect(adminFeaturedApi.getList).toHaveBeenCalledWith({
+      page: 1,
+      page_size: 10,
+      language: 'ru'
+    })
+    expect(wrapper.find('h2').text()).toBe('俄文内容精选管理')
+
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('新建俄文内容'))
+    expect(createButton).toBeTruthy()
+    await createButton!.trigger('click')
+    expect(routerPush).toHaveBeenCalledWith({
+      name: 'AdminFeaturedContentEdit',
+      query: { section: 'russian' }
     })
     wrapper.unmount()
   })

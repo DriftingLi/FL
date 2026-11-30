@@ -1,4 +1,4 @@
-// 内容精选分类契约：中文分类与英文分区可选、可筛、标签正确，非法值行为不变。
+// 内容精选分类契约：中文分类与英文/俄文分区可选、可筛、标签正确，非法值行为不变。
 
 package featured
 
@@ -79,6 +79,64 @@ func TestFeaturedEnglishSectionIsolation(t *testing.T) {
 	}
 	if len(enDetail.Related) != 1 || enDetail.Related[0].ContentID != enNew {
 		t.Fatalf("英文相关推荐应只含英文: %+v", enDetail.Related)
+	}
+}
+
+func TestFeaturedRussianSectionIsolation(t *testing.T) {
+	t.Parallel()
+	svc, _ := newFeaturedTestSvc(t)
+	publish := int16(1)
+	create := func(title, category, language, publishedAt string) int {
+		t.Helper()
+		item, err := svc.Create(FeaturedContentInput{
+			Title: title, Category: category, Language: language, Content: title, Status: &publish, PublishedAt: &publishedAt,
+		})
+		if err != nil {
+			t.Fatalf("创建 %s 失败: %v", title, err)
+		}
+		return item.ContentID
+	}
+	zh := create("中文文章", "company", FeaturedLanguageChinese, "2026-01-01T09:00:00+08:00")
+	en := create("English article", "company", FeaturedLanguageEnglish, "2026-01-02T09:00:00+08:00")
+	ruOld := create("Русская старая статья", "company", FeaturedLanguageRussian, "2026-01-03T09:00:00+08:00")
+	ruNew := create("Русская новая статья", "company", FeaturedLanguageRussian, "2026-01-04T09:00:00+08:00")
+
+	zhList, err := svc.GetPublicList(1, 10, "", FeaturedLanguageChinese)
+	if err != nil || zhList.Total != 1 || zhList.Items[0].ContentID != zh {
+		t.Fatalf("中文列表应只含中文, got %+v err=%v", zhList.Items, err)
+	}
+	enList, err := svc.GetPublicList(1, 10, "", FeaturedLanguageEnglish)
+	if err != nil || enList.Total != 1 || enList.Items[0].ContentID != en {
+		t.Fatalf("英文列表应只含英文, got %+v err=%v", enList.Items, err)
+	}
+	ruList, err := svc.GetPublicList(1, 10, "", FeaturedLanguageRussian)
+	if err != nil || ruList.Total != 2 {
+		t.Fatalf("俄文公开列表应含 2 篇, got %+v err=%v", ruList.Items, err)
+	}
+	for _, item := range ruList.Items {
+		if item.Language != FeaturedLanguageRussian || item.CategoryLabel != "Новости компании" {
+			t.Fatalf("俄文列表语言或分类标签错误: %+v", item)
+		}
+	}
+
+	adminRussian, err := svc.AdminList(1, 10, "", "", FeaturedLanguageRussian)
+	if err != nil || adminRussian.Total != 2 {
+		t.Fatalf("俄文管理列表应含 2 篇, got %+v err=%v", adminRussian.Items, err)
+	}
+
+	ruDetail, err := svc.GetPublicDetail(ruOld, false)
+	if err != nil {
+		t.Fatalf("俄文详情失败: %v", err)
+	}
+	if ruDetail.Prev == nil || ruDetail.Prev.ContentID != ruNew || ruDetail.Next != nil {
+		t.Fatalf("俄文上下篇不应串中文或英文: prev=%+v next=%+v", ruDetail.Prev, ruDetail.Next)
+	}
+	if len(ruDetail.Related) != 1 || ruDetail.Related[0].ContentID != ruNew {
+		t.Fatalf("俄文相关推荐应只含俄文: %+v", ruDetail.Related)
+	}
+
+	if _, err := svc.Create(FeaturedContentInput{Title: "非法俄文分类", Category: "exam", Language: FeaturedLanguageRussian}); !errors.Is(err, ErrFeaturedCategoryInvalid) {
+		t.Fatalf("俄文应拒绝中文专属分类, got %v", err)
 	}
 }
 

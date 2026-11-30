@@ -21,12 +21,19 @@ vi.mock('@/api/featured', () => ({
   FEATURED_ENGLISH_CATEGORY: 'english',
   FEATURED_LANGUAGE_CHINESE: 'zh',
   FEATURED_LANGUAGE_ENGLISH: 'en',
+  FEATURED_LANGUAGE_RUSSIAN: 'ru',
   featuredCategoryOptions: [{ label: '行业资讯', value: 'news' }],
   featuredEnglishCategoryOptions: [
     { label: 'Company News', value: 'company' },
     { label: 'Industry News', value: 'industry' },
     { label: 'Product Updates', value: 'product' },
     { label: 'Policies & Regulations', value: 'news' }
+  ],
+  featuredRussianCategoryOptions: [
+    { label: 'Новости компании', value: 'company' },
+    { label: 'Новости отрасли', value: 'industry' },
+    { label: 'Обновления продуктов', value: 'product' },
+    { label: 'Правила и нормативы', value: 'news' }
   ]
 }))
 
@@ -145,6 +152,33 @@ describe('FeaturedContentEdit 英文分区', () => {
       category: 'company',
       language: 'en',
       content: '# English content'
+    }))
+  })
+})
+
+describe('FeaturedContentEdit 俄文分区', () => {
+  it('使用俄文分类并提交 language=ru', async () => {
+    const { adminFeaturedApi } = await import('@/api/featured')
+    vi.mocked(adminFeaturedApi.create).mockResolvedValue({} as never)
+    routeState.query = { section: 'russian' }
+    wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('h2').text()).toBe('新建俄文内容')
+    wrapper.findComponent(UiSelect).vm.$emit('update:modelValue', 'industry')
+    await flushPromises()
+    await wrapper.find('.md-editor-stub').setValue('# Русский контент')
+    await wrapper.find('input').setValue('Русский заголовок')
+    await flushPromises()
+
+    const saveButton = wrapper.findAll('button').find((b) => b.text().includes('保存草稿'))
+    await saveButton!.trigger('click')
+    await flushPromises()
+    expect(adminFeaturedApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Русский заголовок',
+      category: 'industry',
+      language: 'ru',
+      content: '# Русский контент'
     }))
   })
 })
