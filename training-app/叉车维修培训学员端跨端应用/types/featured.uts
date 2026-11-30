@@ -24,6 +24,20 @@ export type FeaturedContentListResult = {
     total : number
 }
 
+/**
+ * Word 正文块（#2976 后端契约，随公开详情一次下发）
+ *
+ * `blocks` 故意是 `UTSJSONObject[]`：块内自带嵌套数组（runs / items / rows），声明成自定义
+ * 类型数组会撞 #905 编译期改名（见 `utils/docxBody.uts` 头注）；消费侧只经
+ * `docxBodyRows` 归一，不直接下标取字段。
+ */
+export type FeaturedDocxBlocks = {
+    /** 块契约版本（当前 1）：后端换形状时靠它判断能不能吃 */
+    version : number
+    /** 正文块原始数组；转换成功但正文为空时是空数组 */
+    blocks : UTSJSONObject[]
+}
+
 /** 精选内容详情 */
 export type FeaturedContentDetail = {
     content_id : number
@@ -46,6 +60,13 @@ export type FeaturedContentDetail = {
     content_type : string
     /** 原始 .docx 地址：`content_type == 'docx'` 时非空；markdown 文章恒为空串 */
     docx_url : string
+    /**
+     * docx 转换状态：`pending` / `ready` / `failed`；非 docx 文章为空串。
+     * 只有 `ready` 时后端才下发 `docx_blocks`，其余状态退回「下载原文」卡。
+     */
+    docx_convert_status : string
+    /** docx 正文块：仅 `docx_convert_status == 'ready'` 且解析出块时非 null */
+    docx_blocks : FeaturedDocxBlocks | null
     /** Markdown 正文：docx 文章恒为空串（不拿它当「文档是否存在」的判据） */
     content : string
     related : FeaturedContentItem[]

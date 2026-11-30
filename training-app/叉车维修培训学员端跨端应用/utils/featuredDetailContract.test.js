@@ -96,4 +96,35 @@ describe('内容精选详情页：缺 id 落态 + source 单用途 + 外链只�
     expect(API).toContain('uni.downloadFile(');
     expect(API).toContain('uni.openDocument(');
   });
+
+  it('#2977 四分支：正文块态直读正文 + 末尾「下载原文」；转换中 / 失败退回下载卡并各自说明', () => {
+    const code = stripComments(PAGE);
+    // 正文块态是与既有两态**并列**的第四支，不是替换：markdown 分支逐字不动
+    expect(code).toContain("bodyKind == 'docx-blocks'");
+    expect(code).toContain("bodyKind == 'docx' || bodyKind == 'docx-pending' || bodyKind == 'docx-failed'");
+    // 渲染件接线：rows 只来自详情字段（随详情一次到位），不外发请求
+    expect(code).toContain("from '../../components/docx/docx-blocks.uvue'");
+    expect(code).toContain(':rows="docxRows"');
+    expect(code).toContain('@link-click="onRunLink"');
+    expect(code).toContain('docxBodyRows(d!.docx_blocks!.blocks)');
+    // AC③：正文末尾有下载原文入口（不必回顶部找卡）
+    expect(code).toContain('class="docx-download"');
+    expect(code).toContain('下载原文');
+    // 下载卡说明统一走判定件文案：页面不再自带第二份字面量
+    expect(code).toContain('<text class="docx-tip">{{ bodyHint }}</text>');
+    expect(code).not.toContain('该文章为导入的原始 Word 文档');
+    // AC⑧ 读者端零额外请求：详情出口只调一次
+    expect(code.split('getFeaturedContentDetailApi(').length - 1).toBe(1);
+  });
+
+  it('#2977 正文块字段必须在 api 层映射；判定件仍只返回标量字符串（#905 形状纪律）', () => {
+    const API = readText(path.join(ROOT, 'api', 'featured.uts'));
+    expect(API).toContain("data['docx_convert_status']");
+    expect(API).toContain("data['docx_blocks']");
+    expect(API).toContain('buildFeaturedDocxBlocks');
+    const BODY = stripComments(readText(path.join(ROOT, 'utils', 'featuredBody.uts')));
+    // 判定件不摸块数组、不返回嵌套对象（AC⑦）
+    expect(BODY).not.toContain('UTSJSONObject');
+    expect(BODY).not.toContain('DocxBodyRow');
+  });
 });

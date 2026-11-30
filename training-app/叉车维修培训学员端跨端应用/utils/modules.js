@@ -295,9 +295,14 @@ const MODULES = {
   },
 
   featured: {
-    extraDirs: [],
-    files: ['pages/featured/featured-detail.uvue', 'pages/featured/featured-list.uvue'],
-    extractDirs: [],
+    /** #2977：docx 正文块渲染件是精选详情页的私有拆出物（挂载点只在本域详情页） */
+    extraDirs: ['components/docx'],
+    files: [
+      'components/docx/docx-blocks.uvue',
+      'pages/featured/featured-detail.uvue',
+      'pages/featured/featured-list.uvue',
+    ],
+    extractDirs: ['components/docx'],
     /** 消费 `dashboard` 的 `api/featured.uts`（登记在 dashboard 的消费者面） */
     crossModuleConsumers: [],
     budget: BUDGET,

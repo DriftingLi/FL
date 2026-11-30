@@ -1,0 +1,188 @@
+<template>
+    <!-- docx 正文块渲染件（#2977；父 spec #2974，ADR-0114）。
+         输入是 `utils/docxBody.docxBodyRows` 归一出的**渲染行**（扁平：一个块一行，行内文字压成三条
+         等长数组 texts / styles / hrefs），不是后端的 `DocxBlock[]` —— 自定义类型的数组字段会被 UTS
+         编译期改名（#905 血账），所以块数组在进本组件之前就已经压平。
+
+         字号 / 间距**不另立刻度**：本件把行投影成最小 `MarkdownBlock` 再去问 `markdownTiers`，
+         于是 Word 正文与 Markdown 正文在同一条 `$md-*` 刻度上（「改一次四面同时生效」对 Word 面同样成立）。
+         值一律取 `uni.scss` 的 `$md-*` 段；类名 `dx-` 前缀避免与 `markdown-blocks` 的 `md-*` 撞名。
+
+         ⚠️ 子 `<text>` 不继承父样式（ADR-0025 C1）⇒ 每个 run 自带字号 / 字色 / 行高，不靠类级联。
+         正文文字可选中复制由 `<text>` 的默认行为承载（本件不写 selectable / user-select）。 -->
+    <view class="dx-body">
+        <view v-for="(row, idx) in rows" :key="idx" :class="spaceClasses(idx)">
+            <!-- 标题：h1–h6 全部走 `markdownTiers` 的四档折法（>3 级折到 h4），与本仓其余渲染面一致 -->
+            <text v-if="row.kind == 'heading'" :class="headingClasses(idx)"><text v-for="(t, ri) in row.texts" :key="ri" :class="runClasses(idx, row, ri)" @click="onRunTap(row.hrefs[ri])">{{ t }}</text></text>
+            <!-- 段落 -->
+            <text v-else :class="blockClasses(idx)"><text v-for="(t, ri) in row.texts" :key="ri" :class="runClasses(idx, row, ri)" @click="onRunTap(row.hrefs[ri])">{{ t }}</text></text>
+        </view>
+    </view>
+</template>
+
+<script setup lang="uts">
+    import { computed } from 'vue'
+    import type { MarkdownBlock } from '../../types/index'
+    import type { DocxBodyRow } from '../../utils/docxBody'
+    import { markdownTiers } from '../../utils/markdownTypography'
+    import type { MarkdownTier } from '../../utils/markdownTypography'
+
+    /** 渲染行（由页面 computed 从 `docx_blocks` 归一；缺省空数组 = 空渲染）。 */
+    const props = withDefaults(defineProps<{
+        rows? : DocxBodyRow[]
+    }>(), {
+        rows: () => [] as DocxBodyRow[]
+    })
+
+    /** 链接点击只转发 URL（协议闸已在归一阶段过掉：这里拿到的非空值只可能是 http(s)）。 */
+    const emit = defineEmits(['linkClick'])
+
+    /** 行 → 档位：`text` 传空串 —— docx 段落不是 Markdown 的「短编号行」，不该被强调档改写 */
+    const tiers = computed((): MarkdownTier[] => {
+        const blocks : MarkdownBlock[] = []
+        for (let i = 0; i < props.rows.length; i++) {
+            const row = props.rows[i]
+            blocks.push({ type: row.kind, level: row.level, text: '', items: [] as string[] } as MarkdownBlock)
+        }
+        return markdownTiers(blocks)
+    })
+
+    /** 字号档令牌 → 本件类名（令牌只有 `markdownTiers` 那十种，其余折到正文档） */
+    const sizeClassOf = (tier : string) : string => {
+        if (tier == 'h1') return 'dx-sz-h1'
+        if (tier == 'h2') return 'dx-sz-h2'
+        if (tier == 'h3') return 'dx-sz-h3'
+        if (tier == 'h4') return 'dx-sz-h4'
+        return 'dx-sz-body'
+    }
+
+    /** 间距档令牌（`mt-0` / `mt-16` / `mt-24` / `mt-40`）→ 本件类名；令牌名仍是唯一真源，这里只加前缀 */
+    const spaceClasses = (idx : number) : string[] => {
+        const cls : string[] = []
+        if (idx < tiers.value.length) cls.push('dx-' + tiers.value[idx].space)
+        return cls
+    }
+
+    /** 段落文字的类：基线类 + 该行字号档 */
+    const blockClasses = (idx : number) : string[] => {
+        const cls : string[] = ['dx-paragraph']
+        const tier : string = idx < tiers.value.length ? tiers.value[idx].size : 'body'
+        cls.push(sizeClassOf(tier))
+        return cls
+    }
+
+    /** 标题：h1–h3 更深、h4–h6 与正文同色（与 Markdown 面同一套色位） */
+    const headingClasses = (idx : number) : string[] => {
+        const cls : string[] = ['dx-heading']
+        const tier : string = idx < tiers.value.length ? tiers.value[idx].size : 'h4'
+        cls.push(sizeClassOf(tier))
+        cls.push(tier == 'h4' ? 'dx-heading-lo' : 'dx-heading-hi')
+        return cls
+    }
+
+    /** run 的字色位：标题两档走色位类，其余正文色 */
+    const runColorClassOf = (tier : string) : string => {
+        if (tier == 'h1' || tier == 'h2' || tier == 'h3') return 'dx-color-heading-hi'
+        if (tier == 'h4') return 'dx-color-heading-lo'
+        return 'dx-color-text'
+    }
+
+    /** run 的类：字号与字色都从所在行的 tier 取，再叠样式位（`b` / `i` 位令牌来自归一阶段） */
+    const runClasses = (idx : number, row : DocxBodyRow, ri : number) : string[] => {
+        const cls : string[] = []
+        const tier : string = idx < tiers.value.length ? tiers.value[idx].size : 'body'
+        cls.push(sizeClassOf(tier))
+        cls.push(runColorClassOf(tier))
+        const token : string = ri < row.styles.length ? row.styles[ri] : ''
+        if (token.indexOf('b') >= 0) cls.push('dx-run-b')
+        if (token.indexOf('i') >= 0) cls.push('dx-run-i')
+        if (ri < row.hrefs.length && row.hrefs[ri].length > 0) cls.push('dx-run-l')
+        return cls
+    }
+
+    /** 点可点 run：只转已过协议闸的 URL，空的忽略 */
+    const onRunTap = (href : string) : void => {
+        if (href.length > 0) emit('linkClick', href)
+    }
+</script>
+
+<style lang="scss">
+    /* 只认 .class 选择器、只在 <text> 上写文字类样式（`docs/agents/uvue-css.md`）。
+       值一律取 `uni.scss` 的 `$md-*` 段，本文件不写字号 / 间距字面量。 */
+
+    .dx-body {
+        flex-direction: column;
+    }
+
+    /* 四态间距：只提供 margin-top（与 Markdown 面同一套值，语序由 `markdownTiers` 决定） */
+    .dx-mt-0 {
+        margin-top: $md-space-0;
+    }
+
+    .dx-mt-16 {
+        margin-top: $md-space-16;
+    }
+
+    .dx-mt-24 {
+        margin-top: $md-space-24;
+    }
+
+    .dx-mt-40 {
+        margin-top: $md-space-40;
+    }
+
+    .dx-sz-h1 {
+        font-size: $md-size-h1;
+        line-height: $md-line-h1;
+    }
+
+    .dx-sz-h2 {
+        font-size: $md-size-h2;
+        line-height: $md-line-h2;
+    }
+
+    .dx-sz-h3 {
+        font-size: $md-size-h3;
+        line-height: $md-line-h3;
+    }
+
+    .dx-sz-h4 {
+        font-size: $md-size-h4;
+        line-height: $md-line-h4;
+    }
+
+    .dx-sz-body {
+        font-size: $md-size-body;
+        line-height: $md-line-body;
+    }
+
+    .dx-heading {
+        font-weight: $md-weight-heading;
+    }
+
+    .dx-color-text {
+        color: $md-color-text;
+    }
+
+    .dx-color-heading-hi {
+        color: $md-color-heading;
+    }
+
+    .dx-color-heading-lo {
+        color: $md-color-heading;
+    }
+
+    .dx-run-b {
+        font-weight: $md-weight-heading;
+    }
+
+    /* 斜体：uvue 的 font-style 在原生端支持面有限，用「字重回落 + 色位不变」会吞掉语义；
+       这里保留 font-style —— 不支持的原生端按常规体渲染，信息不丢字（只有倾斜是否生效随端）。 */
+    .dx-run-i {
+        font-style: italic;
+    }
+
+    .dx-run-l {
+        color: $md-color-link;
+    }
+</style>

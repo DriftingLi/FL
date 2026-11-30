@@ -15,7 +15,7 @@ export { type NotificationItem, type NotificationListResult } from './notificati
 export { type CredentialItem, type CredentialGroup, type CredentialSwitchResult } from './credential'
 export { type PointsBalance, type PointsLedgerItem, type PointsTaskItem, type PointsTasksResult, type PointsClaimResult, type PointsRedeemResult, type ShopItem, type ShopItemsResult, type CheckInResult, type CheckInCalendarDay, type CheckInCalendarResult } from './points'
 export { type ResumeExperience, type ResumeCertification, type ResumeData, type SaveResumeParams, type PositionItem } from './resume'
-export { type FeaturedContentItem, type FeaturedContentListResult, type FeaturedContentDetail } from './featured'
+export { type FeaturedContentItem, type FeaturedContentListResult, type FeaturedContentDetail, type FeaturedDocxBlocks } from './featured'
 export { type FavoriteItem, type FavoriteListResult, type FavoriteCheckResult } from './favorite'
 export { type SearchItem, type SearchCategoryResult, type SearchResult, type SearchPagedResult, type HighlightSegment } from './search'
 export { type JobPosting, type JobListParams, type JobListResult, type ReportReason, type JobRequiredCredential } from './job'
