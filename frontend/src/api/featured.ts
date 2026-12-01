@@ -11,7 +11,8 @@ import type {
   FeaturedContentDTO,
   FeaturedContentPageResult,
   FeaturedDeleteResult,
-  FeaturedDocxUploadResult
+  FeaturedDocxUploadResult,
+  FeaturedReconvertResult
 } from './generated/featured'
 
 // 响应类型**不再手写**：唯一事实源是后端注解 → backend/docs/swagger.json →
@@ -22,7 +23,7 @@ import type {
 // 全可选 interface（凭空多出 content 字段、可选性全面放宽），与注解产物不一一对应，
 // 归类②「手写类型过时」→ 删旧名，列表用 FeaturedContentDTO、详情用 FeaturedContentAdminDetailDTO。
 // #1748 起管理端列表单独一份行类型（多一列 scheduled_at）：公开 DTO 一行未动。
-export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAdminDetailDTO, FeaturedContentAdminPageResult, FeaturedContentPageResult, FeaturedDeleteResult, FeaturedDocxUploadResult }
+export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAdminDetailDTO, FeaturedContentAdminPageResult, FeaturedContentPageResult, FeaturedDeleteResult, FeaturedDocxUploadResult, FeaturedReconvertResult }
 
 export const FEATURED_ENGLISH_CATEGORY = 'english'
 export const FEATURED_LANGUAGE_CHINESE = 'zh'
@@ -103,8 +104,10 @@ export const adminFeaturedApi = {
    * 管理端列表（含草稿与定时中；后端行键 = `items`）。
    * `state`（#1748）：draft 草稿 / scheduled 定时中 / published 已发布；空 = 全部。
    * 旧的 `status`（0/1）已由后端移除 —— 它表达不了「定时中」，而三态是这次要看清的东西。
+   * `docx_convert_status`（#2980）：pending 转换中 / ready 已就绪 / failed 转换失败；空 = 全部。
+   *   markdown 文章不会命中任何一档（后端过滤同时要求 content_type=docx）。
    */
-  async getList(params: { page?: number; page_size?: number; category?: string; state?: string; language?: string } = {}): Promise<Page<FeaturedContentAdminListDTO>> {
+  async getList(params: { page?: number; page_size?: number; category?: string; state?: string; language?: string; docx_convert_status?: string } = {}): Promise<Page<FeaturedContentAdminListDTO>> {
     const res = await unwrappedRequest.get<FeaturedContentAdminPageResult>('/admin/featured-contents', { params })
     return toPage(res?.items, res?.total)
   },
@@ -201,6 +204,16 @@ export const adminFeaturedApi = {
     fd.append('file', file)
     return unwrappedRequest.post<FeaturedDocxUploadResult>('/admin/featured-content/upload-docx', fd, {
       headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+
+  /**
+   * 按 id 重转 Word 正文（#2980）：单篇与批量是**同一个端点** —— 单篇就是只传一个 id。
+   * 转换异步进行，回执里逐篇给出此刻的状态与失败原因（一篇失败不影响其余）。
+   */
+  reconvert(contentIds: number[]) {
+    return unwrappedRequest.post<FeaturedReconvertResult>('/admin/featured-content/reconvert', {
+      content_ids: contentIds
     })
   }
 }

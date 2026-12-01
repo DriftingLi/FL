@@ -297,7 +297,7 @@ func TestScheduledContentInvisibleToPublic(t *testing.T) {
 	}
 
 	// 管理端能按 scheduled 筛出来（同一行的两副面孔）
-	page, err := svc.AdminList(1, 20, "", featuredStateScheduled, "")
+	page, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: featuredStateScheduled})
 	if err != nil {
 		t.Fatalf("管理端 scheduled 过滤失败: %v", err)
 	}
@@ -418,7 +418,7 @@ func TestAdminListStateFilter(t *testing.T) {
 		{featuredStatePublished, 1},
 	}
 	for _, c := range cases {
-		page, err := svc.AdminList(1, 20, "", c.state, "")
+		page, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: c.state})
 		if err != nil {
 			t.Fatalf("state=%q 过滤失败: %v", c.state, err)
 		}
@@ -428,7 +428,7 @@ func TestAdminListStateFilter(t *testing.T) {
 	}
 
 	// 非法的 state 取值 → 具名事实（由 handler 落 400，不静默当「全部」）
-	if _, err := svc.AdminList(1, 20, "", "bogus", ""); !errors.Is(err, ErrFeaturedStateInvalid) {
+	if _, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: "bogus"}); !errors.Is(err, ErrFeaturedStateInvalid) {
 		t.Fatalf("非法 state 应返回 ErrFeaturedStateInvalid，got %v", err)
 	}
 }

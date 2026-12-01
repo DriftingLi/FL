@@ -20,6 +20,7 @@ var nonnilOutletsFeatured = map[string]func(t *testing.T) any{
 	"featured.FeaturedContentPageResult.items":      outletFeaturedPageEmpty,
 	"featured.FeaturedContentDetailDTO.related":     outletFeaturedDetailNoRelated,
 	"featured.FeaturedContentAdminPageResult.items": outletFeaturedAdminPageEmpty,
+	"featured.FeaturedReconvertResult.results":      outletFeaturedReconvertEmpty,
 }
 
 // TestNonNilDeclaredOutletsNeverEmitNull 本域的举证入口（判据本体在 testutil）。
@@ -42,9 +43,22 @@ func outletFeaturedPageEmpty(t *testing.T) any {
 func outletFeaturedAdminPageEmpty(t *testing.T) any {
 	t.Helper()
 	svc, _ := newFeaturedTestSvc(t)
-	res, err := svc.AdminList(1, 20, "", "", "")
+	res, err := svc.AdminList(1, 20, FeaturedAdminListQuery{})
 	if err != nil {
 		t.Fatalf("精选管理端列表失败: %v", err)
+	}
+	return res
+}
+
+// outletFeaturedReconvertEmpty 重转回执「一条都没有」的出口：results 是 make(0,len) 出来的，
+// 但空 ids 会被 ReconvertDocxContents 挡成 400，所以这里走的是「全部 id 都不合法」那条路
+// ——回执仍然逐条给（每条带原因），results 不为 null。
+func outletFeaturedReconvertEmpty(t *testing.T) any {
+	t.Helper()
+	svc, _ := newFeaturedTestSvc(t)
+	res, err := svc.ReconvertDocxContents([]int{99999})
+	if err != nil {
+		t.Fatalf("重转不存在的 id 不该整体失败: %v", err)
 	}
 	return res
 }

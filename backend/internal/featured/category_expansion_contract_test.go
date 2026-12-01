@@ -50,11 +50,11 @@ func TestFeaturedEnglishSectionIsolation(t *testing.T) {
 		t.Fatalf("英文公开列表应含 2 篇, got %+v err=%v", englishList.Items, err)
 	}
 
-	adminList, err := svc.AdminList(1, 10, "", "", "")
+	adminList, err := svc.AdminList(1, 10, FeaturedAdminListQuery{})
 	if err != nil || adminList.Total != 2 {
 		t.Fatalf("默认管理列表应只含 2 篇中文, got %+v err=%v", adminList.Items, err)
 	}
-	adminEnglish, err := svc.AdminList(1, 10, "", "", FeaturedLanguageEnglish)
+	adminEnglish, err := svc.AdminList(1, 10, FeaturedAdminListQuery{Language: FeaturedLanguageEnglish})
 	if err != nil || adminEnglish.Total != 2 {
 		t.Fatalf("英文管理列表应含 2 篇, got %+v err=%v", adminEnglish.Items, err)
 	}
@@ -119,7 +119,7 @@ func TestFeaturedRussianSectionIsolation(t *testing.T) {
 		}
 	}
 
-	adminRussian, err := svc.AdminList(1, 10, "", "", FeaturedLanguageRussian)
+	adminRussian, err := svc.AdminList(1, 10, FeaturedAdminListQuery{Language: FeaturedLanguageRussian})
 	if err != nil || adminRussian.Total != 2 {
 		t.Fatalf("俄文管理列表应含 2 篇, got %+v err=%v", adminRussian.Items, err)
 	}

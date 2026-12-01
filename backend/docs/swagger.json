@@ -3744,6 +3744,69 @@
                 }
             }
         },
+        "/admin/featured-content/reconvert": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids，逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "管理端-精选内容"
+                ],
+                "summary": "重转精选内容的 Word 正文",
+                "parameters": [
+                    {
+                        "description": "内容 ID 列表 {content_ids:[1,2,3]}",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "已排队重转",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/featured.FeaturedReconvertResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "请求数据无效 / content_ids 为空",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    },
+                    "401": {
+                        "description": "未认证",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/featured-content/upload-docx": {
             "post": {
                 "security": [
@@ -4124,7 +4187,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru",
+                "description": "管理端列表（含草稿与定时中），支持语言、分类、状态与转换状态过滤（state = draft/scheduled/published，docx_convert_status = pending/ready/failed）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru",
                 "produces": [
                     "application/json"
                 ],
@@ -4164,6 +4227,12 @@
                         "description": "状态：draft 草稿 / scheduled 定时中 / published 已发布（空 = 全部）",
                         "name": "state",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Word 转换状态：pending 转换中 / ready 已就绪 / failed 转换失败（空 = 全部；markdown 文章不会命中任何一档）",
+                        "name": "docx_convert_status",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -4186,7 +4255,7 @@
                         }
                     },
                     "400": {
-                        "description": "状态过滤无效",
+                        "description": "状态过滤无效 / 转换状态过滤无效",
                         "schema": {
                             "$ref": "#/definitions/response.R"
                         }
@@ -32642,6 +32711,31 @@
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "featured.FeaturedReconvertItemDTO": {
+            "type": "object",
+            "properties": {
+                "content_id": {
+                    "type": "integer"
+                },
+                "docx_convert_error": {
+                    "type": "string"
+                },
+                "docx_convert_status": {
+                    "type": "string"
+                }
+            }
+        },
+        "featured.FeaturedReconvertResult": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/featured.FeaturedReconvertItemDTO"
+                    }
                 }
             }
         },

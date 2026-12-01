@@ -20,12 +20,24 @@
       <UiSelect v-model="filterCategory" placeholder="全部分类" clearable style="width: 180px" @change="handleFilterChange" :options="categoryOptions" />
       <!-- 三态过滤（#1748）：「定时」不是一个 status 取值，故参数由 status(0/1) 改为 state -->
       <UiSelect v-model="filterState" placeholder="全部状态" clearable style="width: 140px" @change="handleFilterChange" :options="(stateOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
+      <!-- 转换状态过滤（#2980）：一眼筛出「转换失败」的文章 -->
+      <UiSelect v-model="filterDocxStatus" placeholder="全部转换状态" clearable style="width: 150px" @change="handleFilterChange" :options="DOCX_CONVERT_FILTER_OPTIONS" />
       <UiButton variant="primary" @click="handleFilterChange">查询</UiButton>
       <UiButton @click="resetFilter">重置</UiButton>
         </template>
+        <template #actions>
+          <UiButton
+            :disabled="reconvertIds.length === 0"
+            :loading="reconverting"
+            @click="batchReconvert"
+          >
+            批量重转（{{ reconvertIds.length }}）
+          </UiButton>
+        </template>
       </UiFilterBar>
 
-    <el-table :data="list" v-loading="loading" stripe border style="width: 100%">
+    <el-table :data="list" v-loading="loading" stripe border style="width: 100%" @selection-change="handleSelection">
+      <el-table-column type="selection" width="46" :selectable="selectableRow" />
       <el-table-column prop="title" label="标题" min-width="240" show-overflow-tooltip />
       <el-table-column label="分类" width="180" align="center">
         <template #default="{ row }">
@@ -95,7 +107,16 @@ import { useConfirm } from '@/composables/useConfirm'
 // #1748：三态徽标与时间列的判据是纯函数（单测见 __tests__/FeaturedSchedule.spec.ts）
 import { FEATURED_STATE_META, featuredRowState, featuredRowTime } from './featuredSchedule'
 // #2976：Word 转换状态的三档文案与「哪一行才有状态」也是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
-import { docxConvertError, docxConvertMeta } from './featuredDocxConversion'
+// #2980：筛选选项、可重转判定、回执文案同样收在那份纯函数里（单测见 __tests__/FeaturedDocxReconvert.spec.ts）
+import {
+  DOCX_CONVERT_FILTER_OPTIONS,
+  canReconvertDocx,
+  describeReconvertResult,
+  docxConvertError,
+  docxConvertFilterParam,
+  docxConvertMeta,
+  reconvertTargets
+} from './featuredDocxConversion'
 import { useAdminTable } from '@/composables/useAdminTable'
 import { formatDateTime } from '@/utils/format'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -130,6 +151,7 @@ const categoryOptions = computed(() => isRussian.value ? featuredRussianCategory
 
 const filterCategory = ref('')
 const filterState = ref<string>('')
+const filterDocxStatus = ref<string>('')
 
 // 模板里直接用纯函数（三态徽标 / 时间列 / Word 转换状态）——判据只有一份，页面不重写规则
 const rowState = featuredRowState
@@ -143,19 +165,23 @@ const stateOptions = Object.entries(FEATURED_STATE_META).map(([value, meta]) => 
 // admin 列表状态机：本页只声明 fetch 与行操作 adapter
 const table = useAdminTable<FeaturedContentAdminListDTO>({
   fetch: (paging, filters) => {
-    const params: { page?: number; page_size?: number; category?: string; state?: string; language?: string } = {
+    const params: { page?: number; page_size?: number; category?: string; state?: string; language?: string; docx_convert_status?: string } = {
       page: paging.page,
       page_size: paging.pageSize
     }
     if (activeLanguage.value) params.language = activeLanguage.value
     if (filters.category) params.category = String(filters.category)
     if (filters.state) params.state = String(filters.state)
+    // 空串 = 全部：不下发参数（后端把空串与「没传」同样当不过滤，但少一个键更干净）
+    const docxStatus = docxConvertFilterParam(filters.docxConvertStatus as string | undefined)
+    if (docxStatus) params.docx_convert_status = docxStatus
     return adminFeaturedApi.getList(params)
   },
   actions: {
     edit: (row: FeaturedContentAdminListDTO) => goEdit(row.content_id),
     publish: (row: FeaturedContentAdminListDTO) => handlePublish(row.content_id),
     cancelSchedule: (row: FeaturedContentAdminListDTO) => cancelSchedule(row.content_id),
+    reconvert: (row: FeaturedContentAdminListDTO) => reconvertOne(row.content_id),
     delete: deleteRow
   }
 })
@@ -166,13 +192,18 @@ function deleteRow(row: FeaturedContentAdminListDTO): Promise<void> {
 }
 
 function handleFilterChange() {
-  table.applyFilters({ category: filterCategory.value, state: filterState.value })
+  table.applyFilters({
+    category: filterCategory.value,
+    state: filterState.value,
+    docxConvertStatus: filterDocxStatus.value
+  })
 }
 
 function resetFilter() {
   filterCategory.value = ''
   filterState.value = ''
-  table.applyFilters({ category: '', state: '' })
+  filterDocxStatus.value = ''
+  table.applyFilters({ category: '', state: '', docxConvertStatus: '' })
 }
 
 function changeSection(value: string) {
@@ -186,7 +217,8 @@ function changeSection(value: string) {
 watch(section, () => {
   filterCategory.value = ''
   filterState.value = ''
-  table.applyFilters({ category: '', state: '' })
+  filterDocxStatus.value = ''
+  table.applyFilters({ category: '', state: '', docxConvertStatus: '' })
 })
 
 function sectionQuery() {
@@ -199,6 +231,56 @@ function goCreate() {
 
 function goEdit(id: number) {
   router.push({ name: 'AdminFeaturedContentEdit', params: { id }, query: sectionQuery() })
+}
+
+/** 勾选行（#2980）：只用来算「批量重转」的目标 id，不驱动其它批量动作。 */
+const selectedRows = ref<FeaturedContentAdminListDTO[]>([])
+const reconverting = ref(false)
+// markdown 行没有正文要转：混选时静默剔掉，不因此整批不发（判定在纯函数里，单测覆盖）
+const reconvertIds = computed(() => reconvertTargets(selectedRows.value))
+
+function handleSelection(rows: FeaturedContentAdminListDTO[]) {
+  selectedRows.value = rows
+}
+
+/** 勾选框只对 docx 行可用：markdown 行点得动但重转不了，不如一开始就不可选。 */
+function selectableRow(row: FeaturedContentAdminListDTO): boolean {
+  return canReconvertDocx(row)
+}
+
+/** 发送重转并统一播报回执（单篇与批量同一条路：后端也是一个端点）。 */
+async function runReconvert(ids: number[]) {
+  if (ids.length === 0 || reconverting.value) return
+  reconverting.value = true
+  try {
+    const res = await adminFeaturedApi.reconvert(ids)
+    const hint = describeReconvertResult(res?.results)
+    if (hint.type === 'success') ElMessage.success(hint.message)
+    else ElMessage.warning(hint.message)
+    selectedRows.value = []
+    // 状态已从 pending 起跳，刷新列表让作者立刻看到「转换中」
+    load()
+  } catch (e: any) {
+    // 错误已由全局拦截器提示
+  } finally {
+    reconverting.value = false
+  }
+}
+
+async function batchReconvert() {
+  const ids = [...reconvertIds.value]
+  if (ids.length === 0) return
+  try {
+    await useConfirm().confirm(`确认重转这 ${ids.length} 篇的 Word 正文？原文与现有正文不受影响。`, '批量重转')
+  } catch {
+    return
+  }
+  await runReconvert(ids)
+}
+
+/** 单篇重转：与批量同一个后端入口，只是列表里只有一个 id。 */
+async function reconvertOne(id: number) {
+  await runReconvert([id])
 }
 
 async function handlePublish(id: number) {
@@ -256,6 +338,8 @@ function actionItems(row: FeaturedContentAdminListDTO): UiMoreMenuItem[] {
   if (rowState(row) !== 'published') items.push({ key: 'publish', label: '立即发布' })
   // 转为草稿：只对定时行出现 —— 它是「取消排期」这类内容的唯一出口
   if (rowState(row) === 'scheduled') items.push({ key: 'cancelSchedule', label: '转为草稿' })
+  // 重转 Word 正文（#2980）：只有 docx 行有正文要转，不必先取消再重传
+  if (canReconvertDocx(row)) items.push({ key: 'reconvert', label: '重转正文' })
   items.push({ key: 'delete', label: '删除', divided: true })
   return items
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"forklift-training/internal/clock"
 	"forklift-training/internal/model"
@@ -21,6 +22,28 @@ const (
 	DocxConvertReady   = "ready"
 	DocxConvertFailed  = "failed"
 )
+
+// 管理端两件输入不合法的事实（与 publish_time.go 的 ErrFeaturedStateInvalid 同族：都是
+// 「客户端该改请求」而不是「服务端坏了」，由 handler 各落 400）。
+var (
+	// ErrFeaturedDocxConvertStatusInvalid 管理端列表的转换状态过滤取值不合法。
+	ErrFeaturedDocxConvertStatusInvalid = errors.New("转换状态过滤无效（可选 pending / ready / failed）")
+	// ErrFeaturedReconvertIDsInvalid 重转请求的 id 列表为空（单篇与批量同一入口，空列表没有语义）。
+	ErrFeaturedReconvertIDsInvalid = errors.New("请至少选择一篇内容（content_ids 不能为空）")
+)
+
+// validateDocxConvertStatus 校验转换状态过滤取值；空串表示「全部」。
+//
+// 三档之外一律报错而不是静默当「全部」：静默回落会让作者以为筛过了，实际看到的是全部，
+// 「一次找出所有失败的文章」这件事就失效了（与 validateFeaturedState 同一判据）。
+func validateDocxConvertStatus(status string) error {
+	switch status {
+	case "", DocxConvertPending, DocxConvertReady, DocxConvertFailed:
+		return nil
+	default:
+		return ErrFeaturedDocxConvertStatusInvalid
+	}
+}
 
 // DocxBlocksVersion 正文块契约版本，与 libreoffice-sidecar 的 BLOCKS_VERSION 同值。
 // 落库时连同 blocks 一起存成 {version, blocks}，读者端按版本决定怎么解释块。
@@ -344,6 +367,72 @@ func applyDocxConversionAdminList(dto *FeaturedContentAdminListDTO, row *model.F
 	dto.DocxConvertStatus = row.Status
 	dto.DocxConvertError = row.Error
 	dto.DocxConvertAttemptedAt = featuredDocxAttemptedAt(row.AttemptedAt)
+}
+
+// featuredDocxConvertStatusScope 管理端列表「按转换状态筛选」（#2980）。
+//
+// 为什么是子查询而不是 JOIN：状态行与文章行是一对多之外的**两条独立事实**（见
+// model.FeaturedDocxConversion 的注释——键是文件 URL，不挂 content_id），JOIN 会让
+// paging.Query 的 COUNT 与 FIND 共享一个可能重复行集的作用域；IN 子查询对两半都天然正确。
+//
+// content_type 这一半不能省：markdown 文章的 docx_url 恒为空串，一旦库里存在一条
+// docx_url 为空串的历史状态行，光靠 URL 匹配就会把 markdown 行也算成「失败」。
+func featuredDocxConvertStatusScope(q *gorm.DB, status string) *gorm.DB {
+	urls := q.Session(&gorm.Session{NewDB: true}).
+		Model(&model.FeaturedDocxConversion{}).
+		Select("docx_url").
+		Where("status = ?", status)
+	return q.Where("content_type = ? AND docx_url IN (?)", FeaturedContentTypeDocx, urls)
+}
+
+// ReconvertDocxContents 按 id 重转（#2980）：单篇与批量是同一个入口，逐篇回执。
+//
+// 逐篇独立：一篇失败（不存在 / 不是 docx / 排队失败）只写自己那条回执，不中断其余
+// ——「批量重转不因单篇失败中断整批」是这条的全部理由。
+//
+// 回执里的状态是**此刻的**状态（StartDocxConversion 的返回值，恒为 pending）：转换本身
+// 异步跑，请求不能等它（Sidecar 全局串行 + 一份 Word 几十秒，批量会直接撞上 60 秒 WriteTimeout）。
+// 不在这里读一次库拿「最终状态」：同步替身与生产异步会让同一个字段的时序含义分叉。
+func (s *Service) ReconvertDocxContents(contentIDs []int) (*FeaturedReconvertResult, error) {
+	ids := make([]int, 0, len(contentIDs))
+	seen := make(map[int]bool, len(contentIDs))
+	for _, id := range contentIDs {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil, ErrFeaturedReconvertIDsInvalid
+	}
+	result := &FeaturedReconvertResult{Results: make([]FeaturedReconvertItemDTO, 0, len(ids))}
+	for _, id := range ids {
+		result.Results = append(result.Results, s.reconvertOne(id))
+	}
+	return result, nil
+}
+
+// reconvertOne 重转一篇并给出回执。失败一律收成作者可读的一句话，不外发内部错误原文。
+func (s *Service) reconvertOne(id int) FeaturedReconvertItemDTO {
+	item := FeaturedReconvertItemDTO{ContentID: id}
+	var row model.FeaturedContent
+	if err := s.db.First(&row, id).Error; err != nil {
+		item.DocxConvertError = "内容不存在"
+		s.logger.Warn("重转找不到内容", zap.Int("content_id", id), zap.Error(err))
+		return item
+	}
+	if row.ContentType != FeaturedContentTypeDocx || strings.TrimSpace(row.DocxURL) == "" {
+		item.DocxConvertError = "这篇文章不是 Word 正文，无需重转"
+		return item
+	}
+	status := s.StartDocxConversion(row.DocxURL, nil)
+	if status == "" {
+		item.DocxConvertError = "无法记录转换状态，请稍后重试"
+		return item
+	}
+	item.DocxConvertStatus = status
+	return item
 }
 
 // attachDocxConversions 给管理端列表整页补转换状态（一次 IN 查询）。
