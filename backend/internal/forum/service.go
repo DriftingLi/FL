@@ -195,6 +195,9 @@ var (
 	ErrReportReasonLength   = errors.New("举报理由长度需在 1-500 个字符之间")
 	ErrReportTarget         = errors.New("举报对象必须为主题或回复之一")
 	ErrReportStatusValue    = errors.New("状态仅支持 0（待处理）/ 1（已处理）")
+	// ErrMentionNotParticipant 被 @ 的用户不是本帖参与者（楼主或已回复者）。
+	// 服务端不信任前端提交的用户集合，昵称查不到同样按此哨兵拒绝（username 唯一，只有「找不到」没有「歧义」）。
+	ErrMentionNotParticipant = errors.New("提及的用户不是本帖参与者")
 )
 
 // 论坛发图限制。
@@ -990,6 +993,58 @@ type ReplyTopicInput struct {
 	ContentFormat string
 	// ClientIP 发布请求的客户端 IP（与发帖同口径）。
 	ClientIP string
+	// MentionedUserIDs 本次回复 @ 的用户 id 集合（#2972）。前端提交、服务端校验 ⊆ 本帖参与者后落表，
+	// 不解析正文文本（user_id 是唯一权威，见父票 #2968 补充裁定）。空/nil 表示没有提及。
+	MentionedUserIDs []int64
+}
+
+// resolveMentionIDs 校验 @ 提及的用户集合（#2972）：去重、剔除自己（自己 @ 自己跳过），
+// 每个 id 必须是本帖参与者（楼主 + 已回复者）且能在 hrwai_users 查到——username 有唯一约束，
+// 只有「找不到」没有「歧义」，查不到即按 ErrMentionNotParticipant 拒绝（不信任前端提交）。
+// user_id 是唯一权威，这里不解析正文文本（父票 #2968 补充裁定）。
+func (s *Service) resolveMentionIDs(ids []int64, selfID, topicOwnerID int, topicID int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || int(id) == selfID {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+
+	// 参与者 = 楼主 + 本帖全部回复者（全量，不受详情页分页筛选影响）。
+	participants := map[int64]struct{}{int64(topicOwnerID): {}}
+	var replierIDs []int64
+	if err := s.db.Table("forum_replies").Where("topic_id = ?", topicID).Pluck("user_id", &replierIDs).Error; err != nil {
+		return nil, err
+	}
+	for _, rid := range replierIDs {
+		participants[rid] = struct{}{}
+	}
+	// hrwai_users 反查确认：查不到（含注销）即拒绝，唯一约束保证不会「歧义」。
+	var foundIDs []int64
+	if err := s.db.Table("hrwai_users").Where("id IN ?", out).Pluck("id", &foundIDs).Error; err != nil {
+		return nil, err
+	}
+	if len(foundIDs) != len(out) {
+		return nil, ErrMentionNotParticipant
+	}
+	for _, id := range out {
+		if _, ok := participants[id]; !ok {
+			return nil, ErrMentionNotParticipant
+		}
+	}
+	return out, nil
 }
 
 // ReplyTopic 回复主题或回复某条回复（ParentReplyID 非空时）。
@@ -1044,6 +1099,13 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 	_ = s.db.Select("username").First(&replier, userID).Error
 	replierName := replier.Username
 
+	// @ 提及校验（#2972）：服务端不信任前端，非本帖参与者 / 查不到的用户一律拒绝；
+	// 自己 @ 自己、重复 id 在这里剔除（与通知去重的「自己跳过」同口径）。
+	mentionIDs, err := s.resolveMentionIDs(in.MentionedUserIDs, userID, topic.UserID, topicID)
+	if err != nil {
+		return nil, err
+	}
+
 	// 属地快照（ADR-0045），与发帖同口径：发布那一刻取一次，解析不出来即空串。
 	region := geolocation.Resolve(in.ClientIP)
 
@@ -1072,18 +1134,45 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 			}).Error; err != nil {
 			return err
 		}
+		// @ 提及落表（#2972）：一条回复 @ 一个参与者落一行，正文保持作者写入的文字，不解析文本。
+		if len(mentionIDs) > 0 {
+			mentions := make([]model.ForumMention, 0, len(mentionIDs))
+			for _, uid := range mentionIDs {
+				mentions = append(mentions, model.ForumMention{
+					ReplyID: reply.ID, TopicID: topicID, MentionedUserID: int(uid), CreatedAt: now,
+				})
+			}
+			if err := tx.Create(&mentions).Error; err != nil {
+				return err
+			}
+		}
+
 		// 站内信通知（与回复同事务提交，避免通知丢失；事件构造器单点，ADR-0027 C1）：
 		// 1) 楼主被回复（回复人是楼主本人时不通知）
 		// 2) 楼中楼被回复人（非自己、非楼主——楼主已由 1) 覆盖，避免重复通知）
+		// 3) 被 @ 但「不在回复链上」的人发 forum_mention（回复通知优先：已被 1/2 覆盖的不重复）
+		notifiedByReply := make(map[int]struct{}, 2)
 		if topic.UserID != userID {
 			if err := s.notificationSvc.CreateForumReplyEvent(tx,
 				notification.NewTopicReplierEvent(topic.UserID, replierName, topic.Title, topicID), now); err != nil {
 				return err
 			}
+			notifiedByReply[topic.UserID] = struct{}{}
 		}
 		if parentAuthorID != 0 && parentAuthorID != userID && parentAuthorID != topic.UserID {
 			if err := s.notificationSvc.CreateForumReplyEvent(tx,
 				notification.NewReplyReplierEvent(parentAuthorID, replierName, topic.Title, topicID), now); err != nil {
+				return err
+			}
+			notifiedByReply[parentAuthorID] = struct{}{}
+		}
+		for _, uid64 := range mentionIDs {
+			uid := int(uid64)
+			if _, covered := notifiedByReply[uid]; covered {
+				continue
+			}
+			if err := s.notificationSvc.CreateForumMentionEvent(tx,
+				notification.NewForumMentionEvent(uid, replierName, topic.Title, topicID, reply.ID), now); err != nil {
 				return err
 			}
 		}

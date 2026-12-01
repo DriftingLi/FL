@@ -434,6 +434,7 @@ func TestErrStatusTable_Snapshot_Forum(t *testing.T) {
 		{Sentinel: forum.ErrReportReasonLength, Status: http.StatusBadRequest},
 		{Sentinel: forum.ErrReportTarget, Status: http.StatusBadRequest},
 		{Sentinel: forum.ErrReportStatusValue, Status: http.StatusBadRequest},
+		{Sentinel: forum.ErrMentionNotParticipant, Status: http.StatusBadRequest},
 	}, 0)
 }
 

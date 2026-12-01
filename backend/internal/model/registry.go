@@ -94,6 +94,7 @@ var ModelBlocks = []ModelBlock{
 		Models: []any{
 			&ForumTopic{},
 			&ForumReply{},
+			&ForumMention{},
 			&ForumTopicLike{},
 			&ForumReplyLike{},
 			&ForumCheckIn{},

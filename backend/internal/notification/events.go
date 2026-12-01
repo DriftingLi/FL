@@ -20,6 +20,7 @@ import (
 // 论坛互动通知类型。
 const (
 	NotifTypeForumReply    = "forum_reply"         // 楼主/被回复人被新回复
+	NotifTypeForumMention  = "forum_mention"       // 回复中被 @（仅「不在回复链上」的人）
 	NotifTypeForumTopicDel = "forum_topic_deleted" // 管理端删帖
 	NotifTypeForumReplyDel = "forum_reply_deleted" // 管理端删回复
 	NotifTypeForumReport   = "forum_report"        // 举报处理结果
@@ -78,6 +79,49 @@ func (s *Service) CreateForumReplyEvent(tx GormCreator, ev ForumReplyEvent, crea
 	}
 	link := fmt.Sprintf("/training/forum/%d", ev.TopicID)
 	return s.CreateWithTx(tx, ev.UserID, NotifTypeForumReply, title, content, link, forumTopicPayload(ev.TopicID), createdAt)
+}
+
+// ===== 论坛：回复中被 @ 提及（强一致族，与回复写入同事务，#2972） =====
+
+// ForumMentionEvent 回复中被 @ 提及事件。只投递给「不在回复链上」的被 @ 人——
+// 收件人已被「楼主收到回复 / 被回复人收到回复」覆盖时由论坛域跳过，不进这里。
+type ForumMentionEvent struct {
+	// UserID 被 @ 的收件人。
+	UserID int
+	// ReplierName @ 我的人（文案用；查询失败为空的现状由调用方保证）。
+	ReplierName string
+	// TopicTitle 帖子标题（文案用）。
+	TopicTitle string
+	// TopicID 帖子 ID（link 与 payload 用）。
+	TopicID int64
+	// ReplyID 提及所在的回复 ID（payload 用，供后续「提及我的」定位）。
+	ReplyID int64
+}
+
+// NewForumMentionEvent 构造回复中被 @ 提及事件。
+func NewForumMentionEvent(userID int, replierName, topicTitle string, topicID, replyID int64) ForumMentionEvent {
+	return ForumMentionEvent{UserID: userID, ReplierName: replierName, TopicTitle: topicTitle, TopicID: topicID, ReplyID: replyID}
+}
+
+// forumMentionPayload 构造提及事件结构化标记（topic_id + reply_id），
+// 与 forumAcceptPayload 同形（加性扩展 forumTopicPayload，不靠文案判定）。
+func forumMentionPayload(topicID, replyID int64) model.JSONB {
+	b, err := json.Marshal(struct {
+		TopicID int64 `json:"topic_id"`
+		ReplyID int64 `json:"reply_id"`
+	}{TopicID: topicID, ReplyID: replyID})
+	if err != nil {
+		return nil
+	}
+	return model.JSONB(b)
+}
+
+// CreateForumMentionEvent 在指定事务/连接内创建一条被 @ 提及站内信（与回复写入同事务）。
+func (s *Service) CreateForumMentionEvent(tx GormCreator, ev ForumMentionEvent, createdAt time.Time) error {
+	content := fmt.Sprintf("%s 在帖子「%s」中提到了你", ev.ReplierName, ev.TopicTitle)
+	link := fmt.Sprintf("/training/forum/%d", ev.TopicID)
+	return s.CreateWithTx(tx, ev.UserID, NotifTypeForumMention, "有人在回复中提到了你", content, link,
+		forumMentionPayload(ev.TopicID, ev.ReplyID), createdAt)
 }
 
 // ===== 论坛：管理端删帖 / 删回复（尽力而为族） =====
