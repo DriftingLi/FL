@@ -51,6 +51,27 @@ uvue 原生端**只支持 class 选择器**，以下选择器均不可用：
 | `font-size` / `color` / `text-align` / `font-weight` 写在文字类元素**之外**（合法承载：`<text>` / `<button>` / `<input>` / `<textarea>`，`font-weight` 另多一个 `<loading>`） | 把文字挪进 `<text>` 子元素，让这些声明跟到 `<text>` 的 class 上（容器只留 padding / background / border） | 原生端只把**文字类样式**认给**文字类元素**，落在 `<view>` 上会被渲染层判错并**忽略** ⇒ 设计稿的字号 / 色值 / 字重从未生效过，且**每个非法位各打一条** error（本票两页术前每页 3 条、术后 0 条，#1269 真机实测；污染 ①a 的错误行判据）。真机日志原文：``style property `font-size\|color` is only supported on `<text>\|<button>\|<input>\|<textarea>`. there is an error on `<view class="mode-tab">` ``（#650 T12 的 ①a 实测，术前术后两轮同形）。全仓机检 = `utils/uvueFontCarrierContract.test.js`（#1269 立；只锁同族日志点名的这四个属性，`line-height` / `font-family` 无判据故不锁）；另有一批**已知存量**按「文件 + class + occurrence 数」登记在该文件的 `DEFERRED`（2026-09-24 立锁时 5 位 / 7 条），那张清单**只减不增** —— 同一登记位再加一条也判红，改到那一页时须在同一 PR 里收口并删条目。**5 位 / 7 条已由 #1314 全部收口，该清单现测为空**（写法与 `white-space` 那行「已由 #1113 删除」同形：登记机制照旧，日后新增非法位仍须登记）。**具体是哪几处以那份清单为准，本表不抄**：抄过来就成了第二份真相，而棘轮的用途正是让它变短 |
 | `white-space` 写在 `<text>` / `<button>` **之外**的元素上 | 横滑行改用 `flex-direction: row` + 子项 `flex-shrink: 0` 撑出溢出 | 该属性**只在 `<text>` / `<button>` 上有效**；写在 `<scroll-view>` 等元素上会被渲染层判错并**忽略**：真机日志原文 `style property white-space is only supported on <text>\|<button>. there is an error on <scroll-view …>`（2026-09-17 #1081 ①a 实测）。**承载是 `<text>` / `<button>` 的用法合法**，但必须在 `utils/uvueWhiteSpaceContract.test.js` 的 `LEGAL_CARRIER_SITES` 里**登记**（附理由）—— 正例：`pages/profile/personal-info.uvue` 的 `.code-btn-text`（承载是 `<text>`，「获取验证码」倒计时不换行，**不要删**）。存量 6 处非法写法（`favorites` / `records` / `practice-records` 的 `.filter-scroll`、`featured-list` 的 `.filter-scroll`、`ai-feature` 的 `.diag-chips`、`mock-exam` 的 `.palette-scroll`）已由 #1113 删除，同一守护已落锁 |
 
+## `<scroll-view>` 在不定高父容器里不滚
+
+`<scroll-view>` 要真的能滚，滚动方向上的父链必须有一处**确定高度**。父容器只有 `max-height` /
+「由内容撑开」时，`<scroll-view>` 拿不到可分配空间，`scroll-y` 形同虚设 —— 症状是「列表被裁断、
+拖不动也没有滚动条」，而编译期一条 WARNING 都不会给。
+
+两个收口手法（二选一，按父容器形态定）：
+
+| 父容器形态 | 手法 | 先例 |
+|---|---|---|
+| 父容器已定高（根绑 `windowHeight + 'px'` 等），列表只是其中一段 | 列表项写 `flex: 1; height: 0` 吃掉剩余空间 | `pages/practice/practice-do.uvue` 的 `.content-scroll`；`pages/courses` 的 `.course-scroll`（#1141） |
+| 父容器高度由内容决定（浮层 / 半屏面板），只有上限 | JS 按题数/条数算出 px 给 `<scroll-view>` 的 `:style="{ height: … + 'px' }"`，取 `min(内容高, 上限)` | `pages/forum/components/forum-reply-panel.uvue` 的 `bodyStyle`（面板 auto 高度下 scroll-view 不定高不滚）；`pages/practice/practice-do.uvue` 答题卡宫格（#3043，纯函数在 `utils/practiceAnswerCardLayout.uts`） |
+
+要点：
+
+- 第二种手法要**按屏宽换算 rpx**（`windowWidth / 750`）算 px，别把某一档的 px 写死；上下内距、标题行、
+  底部操作区（含 `safeArea.bottomInset`）都要从上限里扣掉，否则末行会被压到操作区或 home indicator 下面。
+- 高度按内容算 ⇒ 条目少时面板自然收短、条目多时停在封顶值上（此时才有确定高度可滚），两态都不用写死。
+- 纯算术进 `utils/*.uts` 由 `utils/utsHarness.js` 的 `loadUts` 真执行（③ 门不解析 `.uvue`）；模板侧
+  必须经**本页薄包装**调用，不可直调 import 函数（守护规则 S）。
+
 ## `gap` 替换模式
 
 由于 uvue 不支持 tag 选择器，`gap` 替换必须在 **template 的子元素上直接添加 margin class**：
