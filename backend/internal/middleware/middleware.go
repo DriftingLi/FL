@@ -180,10 +180,7 @@ func JWTAuth(sess *security.Session) gin.HandlerFunc {
 
 // JWTAuthAllowFamilies 强制 JWT 认证，且只接受点名的令牌族（#1756 第二批）。
 //
-// 为什么会有「允许两族」这种形态：残值前端北迁是第二批，**过渡期** valuation.gdyidao.cn
-// 仍由本仓 SPA 服务，它持有的是 web 族令牌；等 Nuxt + BFF 上线后必须收窄成
-// `JWTAuthAllowFamilies(sess, security.FamilyValuation)`。
-// ⚠️ 收窄之前，「允许两族」是过渡态而不是设计意图 —— 谁把这条注释连同北迁一起删，才是对了。
+// 估值工作区与培训共享 web 会话，既有估值 API 保留 valuation 令牌族兼容（ADR-0115）。
 func JWTAuthAllowFamilies(sess *security.Session, families ...security.Family) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !resolveClaimsAllowed(c, sess, families) {

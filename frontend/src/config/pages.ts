@@ -26,7 +26,8 @@ import { AI_FEATURE_SLUG_PATTERN } from './aiFeatures'
 export type LayoutKey = 'training' | 'tutor' | 'manage' | 'recruit'
 
 /** 工作区（meta.workspace）：守卫据此判定子域名/回跳目标；与布局不必一一对应。 */
-export type Workspace = 'auth' | 'training' | 'tutor' | 'manage' | 'recruit'
+export type Workspace = 'auth' | 'training' | 'tutor' | 'manage' | 'recruit' | 'valuation'
+export const VALUATION_PATH = '/valuation'
 
 /** 导航项描述（分组由 navGroups 提供标签与图标；parent 表达二级分组）。 */
 export interface PageNav {
@@ -200,8 +201,7 @@ const pagesData = [
   // 空集账号永远落不到它上面）。
   { name: 'TutorNoAccess', path: '/training/tutor/no-access', component: () => import('@/pages/tutor/NoAccess.vue'), layout: 'tutor', workspace: 'tutor', requiresAuth: true, title: '无讲师权限' },
 
-  // 残值评估的公开界面已迁门户仓（valuation.hrwai.cn/valuation，2026-10）；
-  // 本仓只保留管理端的「残值配置」（ValuationConfigManage），它挂在 manage 工作区下。
+  { name: 'ValuationConversation', path: VALUATION_PATH, component: () => import('@/pages/valuation/ValuationConversation.vue'), workspace: 'valuation', requiresAuth: false, title: '整机残值评估' },
 
   // ---------- AI 助手（顶层，可选登录；归属 training 工作区）----------
   { name: 'AIAssistant', path: '/ai-assistant', component: () => import('@/pages/ai-assistant/AIAssistantPage.vue'), workspace: 'training', requiresAuth: false, capability: 'ai_assistant.use', nav: { group: 'interactive', label: 'AI助手', icon: 'wand-sparkles', activeRouteNames: ['AIAssistantFeature'], order: 2 } },

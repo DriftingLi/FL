@@ -33,7 +33,8 @@ export const WORKSPACE_SUBDOMAIN: Record<Exclude<Workspace, 'auth'>, SubdomainTy
   training: 'training',
   tutor: 'tutor',
   recruit: 'recruit',
-  manage: 'admin'
+  manage: 'admin',
+  valuation: 'valuation'
 }
 
 /** 守卫输入：目标路由的纯数据切片（orchestrator 从 to 投影；测试直接构造字面量） */

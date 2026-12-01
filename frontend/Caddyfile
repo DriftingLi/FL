@@ -1,5 +1,5 @@
 # ===== 前端反代（host 网络模式，Caddy）=====
-# 承载：四个工作区 SPA、唯一 API 入口 api.、对象存储直出 cdn.、内网 Dify 反代 dify.。
+# 承载：五个工作区 SPA、唯一 API 入口 api.、对象存储直出 cdn.、内网 Dify 反代 dify.。
 #
 # 证书：生产由 Caddy 自己向 ACME 申请与续期（443 的 TLS-ALPN 为主、80 的 HTTP-01 兜底），
 #      运维不再需要把证书塞进 GitHub Secrets。
@@ -75,9 +75,8 @@
 	header @assets Cache-Control "public, immutable"
 }
 
-# ===== api：唯一后端入口 =====
-# 移动端、门户（EdgeOne）回源、残值 BFF 都打这里；页面域名与它解耦，
-# 下次换页面域名时这三条链路一行都不用动。
+# ===== api：独立后端入口 =====
+# 移动端和门户（EdgeOne）回源使用此入口；Vue 工作区由 spa_workspace 提供同源 /api。
 api.{$DOMAIN} {
 	{$CADDY_TLS}
 	encode zstd gzip
@@ -96,7 +95,7 @@ api.{$DOMAIN} {
 	}
 }
 
-# ===== 四个工作区 =====
+# ===== 五个工作区 =====
 training.{$DOMAIN} {
 	import spa_workspace
 }
@@ -113,12 +112,8 @@ recruit.{$DOMAIN} {
 	import spa_workspace
 }
 
-# ===== 残值评估：已迁走，本块只做 301 =====
-# 前端已迁到和润门户（Nuxt，路径 /valuation），本仓只保留后端与数据。
-# 老书签 / 已发出的链接在这里 301 过去；本仓不再有估值 SPA。
 valuation.{$DOMAIN} {
-	{$CADDY_TLS}
-	redir https://valuation.hrwai.cn/valuation{http.request.uri} permanent
+	import spa_workspace
 }
 
 # ===== cdn：对象存储直出（资源域，仅 GET/HEAD）=====

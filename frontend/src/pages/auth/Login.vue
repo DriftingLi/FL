@@ -277,7 +277,8 @@ const subtitleMap: Record<SubdomainType, string> = {
   training: '登录您的HRWAI账户',
   tutor: '登录讲师工作台',
   admin: '登录管理后台',
-  recruit: '登录企业招聘端'
+  recruit: '登录企业招聘端',
+  valuation: '登录叉车估值'
 }
 const subtitleByRole = computed(() => subtitleMap[subdomain])
 

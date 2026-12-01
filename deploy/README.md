@@ -319,7 +319,7 @@ CI 在 `.github/workflows/ci.yml` 的 `el-controls-selftest` job 里跑这些判
 
 ## 域名、资源域与回源（ADR-0077）
 
-**双域族**：和润（门户 + 残值评估）在 `hrwai.cn`，易道（培训 / 讲师 / 管理 / 招聘）在 `gdyidao.cn`。本仓反代只服务后者；`hrwai.cn` 与本机没有直接关系（除 EdgeOne 回源到 `api.<domain>`）。旧域 `gccsmile.com` 按硬切口径整体退役，不留 301。
+**双域族**：官网门户在 `hrwai.cn`，培训、讲师、管理、招聘与残值评估在 `gdyidao.cn`。本仓反代服务 `gdyidao.cn`，官网通过 EdgeOne 回源到 `api.<domain>`。旧域 `gccsmile.com` 按硬切口径整体退役，不留 301。
 
 | host | 职责 |
 | --- | --- |
@@ -327,7 +327,7 @@ CI 在 `.github/workflows/ci.yml` 的 `el-controls-selftest` job 里跑这些判
 | `training` / `mentor` / `manage` / `recruit`.`<domain>` | 四个工作区 SPA（同源 `/api` 反代） |
 | `cdn.<domain>` | 对象存储直出（公开 URL 基址 `R2_PUBLIC_DOMAIN`）+ `/reports/`；仅 GET/HEAD，未知前缀 404（不吐 SPA） |
 | `dify.<domain>` | 内网 Dify 与知识库图片反代（SSE 不缓冲） |
-| `valuation.<domain>` | 一跳 301 到 `https://valuation.hrwai.cn/valuation`（北迁已完成，本仓不再有该工作区的 SPA） |
+| `valuation.<domain>` | Vue SPA（整机对话估值）与同源 `/api` |
 | `gdyidao.cn` | 一跳 301 到培训入口 |
 | `www.gdyidao.cn` | 公开网校，由 Caddy 反代到宿主机回环 `127.0.0.1:18090` |
 
