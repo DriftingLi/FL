@@ -1,0 +1,54 @@
+/**
+ * 答题卡弹层宫格高度（#3043）：宫格要能纵向滚，scroll-view 必须有**确定高度**。
+ *
+ * 为什么是「算 px 定高」而不是 max-height：scroll-view 在不定高父容器里不滚
+ * （仓内成文教训见 docs/agents/uvue-css.md 与 forum-reply-panel.uvue:216）。
+ * 所以这里按题数算出内容高、再与封顶值取小 —— 题少时宫格自然收短、弹层跟着收短，
+ * 题多时停在封顶值上（此时才有确定高度可滚）。
+ *
+ * 为什么单独成文件：③ 门不解析 .uvue，纯函数落在这里由 utsHarness 真执行（同 replyPanelLayout.uts）。
+ * rpx→px 一律用 windowWidthPx / 750（与 utils/system.uts 同口径），不写死某一档屏宽。
+ */
+
+/** 弹层封顶 = 窗口高的 75%（与 forum-reply-panel 的面板上限同档，留出背景露出） */
+export const ANSWER_CARD_SHEET_RATIO : number = 0.75
+/** 封顶下限：再矮也要装得下标题行 + 一行宫格 + 交卷键 */
+export const ANSWER_CARD_SHEET_MIN_PX : number = 320
+/** 弹层里不可滚的部分（rpx）：上下内距 88 + 标题行 88+80 + 底条 80+约 96 */
+export const ANSWER_CARD_SHEET_CHROME_RPX : number = 352
+/** 每格高 120rpx（圆 100rpx + 上下各 10rpx），五列等分 ⇒ 每格宽 20% */
+export const ANSWER_CARD_ITEM_RPX : number = 120
+export const ANSWER_CARD_COLUMNS : number = 5
+
+export function answerCardSheetMaxHeightPx(windowHeightPx : number) : number {
+	if (windowHeightPx <= 0) return 0
+	const cap = Math.floor(windowHeightPx * ANSWER_CARD_SHEET_RATIO)
+	if (cap >= ANSWER_CARD_SHEET_MIN_PX) return cap
+	// 窗口本身比下限还矮时不能超出窗口（弹层贴底，超出会把标题推出屏幕）
+	if (windowHeightPx < ANSWER_CARD_SHEET_MIN_PX) return Math.floor(windowHeightPx)
+	return ANSWER_CARD_SHEET_MIN_PX
+}
+
+/**
+ * 宫格可视上限 = 弹层封顶 − 不可滚部分（标题行 / 底条 / 内距 / 底部安全区），不产出负数。
+ * extraChromeRpx 用于把 home indicator 的避让高度（safeArea.bottomInset）一并扣掉。
+ */
+export function answerCardGridMaxHeightPx(windowHeightPx : number, windowWidthPx : number, extraChromeRpx : number) : number {
+	if (windowWidthPx <= 0) return 0
+	let chromeRpx = ANSWER_CARD_SHEET_CHROME_RPX
+	if (extraChromeRpx > 0) chromeRpx = chromeRpx + extraChromeRpx
+	const chromePx = Math.floor(chromeRpx * windowWidthPx / 750)
+	const grid = answerCardSheetMaxHeightPx(windowHeightPx) - chromePx
+	if (grid > 0) return grid
+	return 0
+}
+
+/** 宫格 scroll-view 的确定高度 = min(内容高, 可视上限) */
+export function answerCardGridHeightPx(questionCount : number, windowWidthPx : number, windowHeightPx : number, extraChromeRpx : number) : number {
+	if (questionCount <= 0 || windowWidthPx <= 0) return 0
+	const rows = Math.floor((questionCount + ANSWER_CARD_COLUMNS - 1) / ANSWER_CARD_COLUMNS)
+	const contentPx = Math.floor(rows * ANSWER_CARD_ITEM_RPX * windowWidthPx / 750)
+	const cap = answerCardGridMaxHeightPx(windowHeightPx, windowWidthPx, extraChromeRpx)
+	if (contentPx < cap) return contentPx
+	return cap
+}

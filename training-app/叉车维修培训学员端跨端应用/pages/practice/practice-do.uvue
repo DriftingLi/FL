@@ -112,11 +112,16 @@
                     <text class="answer-card-title">答题卡</text>
                     <text class="answer-card-close" @click="session.onCloseAnswerCard()">✕</text>
                 </view>
-                <view class="answer-card-grid">
-                    <view v-for="(q, idx) in session.questions.value" :key="idx" class="answer-card-item mr-20-mb-20" :class="session.getAnswerCardClass(idx)" @click="session.onJumpToQuestion(idx)">
-                        <text class="answer-card-num" :class="session.getAnswerCardNumClass(idx)">{{ idx + 1 }}</text>
+                <!-- 宫格定高（#3043）：scroll-view 在不定高父容器里不滚，故按题数算出 px 高（题少收短、题多封顶） -->
+                <scroll-view class="answer-card-grid-scroll" scroll-y="true" :style="{ height: answerCardGridHeight() + 'px' }">
+                    <view class="answer-card-grid">
+                        <view v-for="(q, idx) in session.questions.value" :key="idx" class="answer-card-item" @click="session.onJumpToQuestion(idx)">
+                            <view class="answer-card-dot" :class="session.getAnswerCardClass(idx)">
+                                <text class="answer-card-num" :class="session.getAnswerCardNumClass(idx)">{{ idx + 1 }}</text>
+                            </view>
+                        </view>
                     </view>
-                </view>
+                </scroll-view>
                 <view class="answer-card-footer"><view class="submit-paper-btn" @click="session.onSubmitPaper()"><text class="submit-paper-text">交卷</text></view></view>
             </view>
         </view>
@@ -149,6 +154,7 @@
     import { usePracticeSession } from './composables/usePracticeSession'
     import { usePracticeComments } from './composables/usePracticeComments'
     import { usePracticeNotes } from './composables/usePracticeNotes'
+    import { answerCardGridHeightPx } from '../../utils/practiceAnswerCardLayout'
     import { getKnowledgeApi } from '../../api/questionInteraction'
     import type { KnowledgeTag } from '../../types/index'
 
@@ -157,6 +163,7 @@
     const safeArea = useSafeArea()
     const currentUserId = computed<number>(() : number => { const u = authStore.user.value; if (u != null) return u.user_id; return 0 })
     const windowHeight = uni.getSystemInfoSync().windowHeight
+    const windowWidth = uni.getSystemInfoSync().windowWidth
     const mode = ref<string>('free')
     const practiceCount = ref<number>(20)
     const tagId = ref<number>(0)
@@ -217,6 +224,15 @@
     function onReloadPaper() : void { session.onRestart(); comments.resetComments(); notes.resetNotes(); knowledgeTags.value = []; session.loadPaperQuestions(session.paperId.value, false); loadKnowledge() }
 
     function onRestart() : void { if (isSingle.value) { onReloadSingle(); return }; if (isPaper.value) { onReloadPaper(); return }; session.onRestart(); comments.resetComments(); notes.resetNotes(); knowledgeTags.value = []; session.loadQuestions(mode.value, practiceCount.value, tagId.value, 0); loadKnowledge() }
+
+    /**
+     * 答题卡宫格定高（#3043）：题少时宫格按内容收短、题多时封顶后可纵滚。
+     * 模板不可直调 import 函数（守护规则 S：编成 .invoke() = Kotlin error18），故这里只做转发；
+     * 底部安全区一并扣掉，末行不会压到 home indicator 下。
+     */
+    function answerCardGridHeight() : number {
+        return answerCardGridHeightPx(session.questions.value.length, windowWidth, windowHeight, safeArea.value.bottomInset)
+    }
 
     onLoad((options : UTSJSONObject) => {
         const m = options['mode']; if (m != null) mode.value = m.toString()
@@ -347,14 +363,18 @@
 
     /* 答题卡弹层（原型 435:903）：标题居中 + 右上 X，宫格当前题实底主色 */
     .answer-card-mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background-color: $uni-bg-color-mask; justify-content: flex-end; }
-    .answer-card-sheet { background-color: $card-bg; border-radius: 32rpx 32rpx 0 0; padding: 40rpx 32rpx; padding-bottom: $spacing-xl; flex-direction: column; max-height: 960rpx; }
+    /* #3043：弹层高度由宫格定高决定（不再用固定 max-height 夹住），宫格层自带滚动 */
+    .answer-card-sheet { background-color: $card-bg; border-radius: 32rpx 32rpx 0 0; padding: 40rpx 32rpx; padding-bottom: $spacing-xl; flex-direction: column; }
     .answer-card-header { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 40rpx; }
     .answer-card-header-spacer { width: 64rpx; height: 44rpx; }
     .answer-card-title { font-size: 34rpx; font-weight: 600; color: $text-color; }
     /* 票 2730 第 1 项：答题卡关闭键命中区 ≥88rpx；字号 32rpx 不变。 */
     .answer-card-close { min-width: 88rpx; height: 88rpx; font-size: 32rpx; color: $text-color; text-align: right; }
+    .answer-card-grid-scroll { width: 100%; }
+    /* 五列等分（#3043）：每格 20% + 圆在格内居中 ⇒ 左右留白对称，末行按 flex-start 左对齐不拉伸 */
     .answer-card-grid { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
-    .answer-card-item { width: 100rpx; height: 100rpx; border-radius: 50rpx; align-items: center; justify-content: center; background-color: $bg-color; }
+    .answer-card-item { width: 20%; height: 120rpx; align-items: center; justify-content: center; }
+    .answer-card-dot { width: 100rpx; height: 100rpx; border-radius: 50rpx; align-items: center; justify-content: center; background-color: $bg-color; }
     .card-item-current { background-color: $primary-color; }
     .card-item-correct { background-color: $primary-tint; }
     .card-item-wrong { background-color: $primary-tint; }
@@ -383,5 +403,4 @@
     .summary-btn-primary-text { font-size: 28rpx; font-weight: bold; color: $card-bg; }
     .summary-btn-secondary-text { font-size: 28rpx; font-weight: bold; color: $text-color-secondary; }
     .mr-12-mb-12 { margin-right: 12rpx; margin-bottom: 12rpx; }
-    .mr-20-mb-20 { margin-right: 20rpx; margin-bottom: 20rpx; }
 </style>
