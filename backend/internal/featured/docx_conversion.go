@@ -1,10 +1,13 @@
 package featured
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"path"
 	"strings"
 
@@ -12,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"forklift-training/internal/clock"
+	"forklift-training/internal/filestore"
 	"forklift-training/internal/model"
 )
 
@@ -23,14 +27,23 @@ const (
 	DocxConvertFailed  = "failed"
 )
 
-// 管理端两件输入不合法的事实（与 publish_time.go 的 ErrFeaturedStateInvalid 同族：都是
+// 管理端三件输入不合法的事实（与 publish_time.go 的 ErrFeaturedStateInvalid 同族：都是
 // 「客户端该改请求」而不是「服务端坏了」，由 handler 各落 400）。
 var (
 	// ErrFeaturedDocxConvertStatusInvalid 管理端列表的转换状态过滤取值不合法。
 	ErrFeaturedDocxConvertStatusInvalid = errors.New("转换状态过滤无效（可选 pending / ready / failed）")
 	// ErrFeaturedReconvertIDsInvalid 重转请求的 id 列表为空（单篇与批量同一入口，空列表没有语义）。
 	ErrFeaturedReconvertIDsInvalid = errors.New("请至少选择一篇内容（content_ids 不能为空）")
+	// ErrFeaturedReconvertIDsTooMany 重转请求的 id 数量超过上限。
+	ErrFeaturedReconvertIDsTooMany = fmt.Errorf("一次最多重转 %d 篇，请分批提交", MaxReconvertIDs)
 )
+
+// MaxReconvertIDs 一次重转的 id 上限（#2980）。
+//
+// 上限的作用不是防超大请求体，是防「一次请求把整站的 docx 排进 sidecar」：转换逐篇同步排队，
+// 而 sidecar 的 LO_LOCK 是全局串行锁——那批排队同时也会堵住所有作者的正常上传。
+// 200 与列表页「全选当前页」的规模同量级：真需要更多就分批发，别让一次点击占住转换队列。
+const MaxReconvertIDs = 200
 
 // validateDocxConvertStatus 校验转换状态过滤取值；空串表示「全部」。
 //
@@ -156,7 +169,11 @@ func rewriteDocxMediaNode(node any, mapping map[string]string) {
 //
 // 先同步落 pending 再异步开跑，是为了两件事同时成立：上传响应与紧接着的管理端列表
 // 都能确定性读到「转换中」（AC1），而 LibreOffice 那几十秒不压在上传请求里（AC8 的同一口径）。
-// 同一 URL 重转时保留旧的 blocks：转换中途读者看到的还是上一版正文，不是空白。
+//
+// 同一 URL 重转时库里的旧 blocks 原样留着（failed 也不覆盖它们，重转失败毁不掉上一版）；
+// 但**读者在重转期间看不到它们**：applyDocxConversion 只在 ready 下发正文块，所以新一次转换
+// 跑完之前，读者端拿到的是 pending，渲染成「正在转换中」卡，不是上一版正文。
+// 保留旧块的用途只有一个：一次失败的重转不该把上一篇能用的正文从库里抹掉。
 func (s *Service) StartDocxConversion(docxURL string, content []byte) string {
 	docxURL = strings.TrimSpace(docxURL)
 	if docxURL == "" {
@@ -200,13 +217,84 @@ func (s *Service) RunDocxConversion(docxURL string, content []byte) {
 	}
 }
 
-// docxFailureReason 把错误收成作者可见的一句话。作者不是运维，不该看到内网地址与栈。
+// 作者可见的失败原因（#2974 AC13 / ADR-0114 决定 5）。三句话 + 一句兜底，按「作者下一步能做什么」分：
+// 重传 / 等一会儿再试 / 这文档本身转不了（改 Markdown 或换文件）。
+const (
+	docxReasonSourceUnreadable = "读取原文失败，文件可能已丢失或不可读，请重新上传"
+	docxReasonServiceDown      = "转换服务暂时不可用，请稍后重试"
+	docxReasonDocumentInvalid  = "这份文档无法转换，可换一份文件重试或改用 Markdown 正文"
+	docxReasonUnknown          = "文档转换失败，请稍后重试或联系管理员"
+)
+
+// docxFailureReason 把底层错误归成一句作者看得懂的话。
+//
+// 原文**不进**这里：err.Error() 里常见 `open C:\…\nope.docx`、`dial tcp: lookup libreoffice`、
+// `Post "http://libreoffice:8000/convert-docx"` 这类内网地址与主机名，而这个字符串会落库
+// （featured_docx_conversion.error）并原样发给作者 / 打进补转 CLI 清单。完整错误由调用方
+// 走 s.logger.Warn 落到日志，运维的诊断面一点没丢——两条通道各给各的读者。
 func docxFailureReason(err error) string {
-	reason := strings.TrimSpace(err.Error())
-	if reason == "" {
-		reason = "文档转换失败"
+	if err == nil {
+		return docxReasonUnknown
 	}
-	return reason
+	// 先认「文件读不出来」：这条与 sidecar 无关，重试一百次也是同一个结果，作者唯一出路是重传。
+	// 用 Contains 不是 HasPrefix：以后有人在中间多包一层前缀时，HasPrefix 会静默掉进兜底句，
+	// 而兜底句会让作者以为「等一会儿再试」有用——这类判据宁可宽松也不要误判。
+	if strings.Contains(err.Error(), docxReadFailurePrefix) {
+		return docxReasonSourceUnreadable
+	}
+	// 再认 sidecar 通道的三态：没配 / 连不上（含 DNS lookup 与 dial 失败）/ 超时。
+	if errors.Is(err, filestore.ErrDocxConversionUnavailable) ||
+		isSidecarTransportFailure(err) ||
+		isTimeout(err) {
+		return docxReasonServiceDown
+	}
+	// 到了这一档说明 sidecar 应答了、只是说「这份转不出来」：那是文档本身的问题。
+	if isDocumentConversionFailure(err) {
+		return docxReasonDocumentInvalid
+	}
+	return docxReasonUnknown
+}
+
+// docxReadFailurePrefix convertDocxViaSidecar 读原文那一步的错误前缀（唯一来源，改一处即可）。
+const docxReadFailurePrefix = "读取 docx 原文失败"
+
+// isSidecarTransportFailure 判「请求没走到 sidecar 就失败了」：DNS / 连接 / 建请求。
+// 用 *url.Error 与 net.OpError 认，而不是抓 err.Error() 里的字样——两个错误类型是标准库的
+// 契约，而 "dial tcp" 这类串会随 Go 版本变（也要靠它们避开把作者姓名里的 "dial" 误判）。
+func isSidecarTransportFailure(err error) bool {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return true
+	}
+	var opErr *net.OpError
+	return errors.As(err, &opErr)
+}
+
+// isTimeout 超时归 sidecar 不可用那一档：一份几千页的 Word 也会超时，但作者能做的动作
+// （稍后重试）与 sidecar 挂了完全一样，没必要为它单开一句话。
+func isTimeout(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+// isDocumentConversionFailure sidecar 应答了、但这份文档没转出来。
+// 认得两种形态：① sidecar 回的 LibreOffice rc 失败串（见 libreoffice-sidecar/app.py 的
+// `LibreOffice 转换 docx 失败(rc=…)`）；② 转换服务说产物是空的。
+func isDocumentConversionFailure(err error) bool {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "LibreOffice 转换 docx 失败"):
+		return true
+	case msg == "转换服务未返回正文块":
+		return true
+	case msg == "docx 内容为空":
+		return true
+	default:
+		return false
+	}
 }
 
 // markDocxConversion 写状态行（不存在则建）。
@@ -393,6 +481,8 @@ func featuredDocxConvertStatusScope(q *gorm.DB, status string) *gorm.DB {
 // 回执里的状态是**此刻的**状态（StartDocxConversion 的返回值，恒为 pending）：转换本身
 // 异步跑，请求不能等它（Sidecar 全局串行 + 一份 Word 几十秒，批量会直接撞上 60 秒 WriteTimeout）。
 // 不在这里读一次库拿「最终状态」：同步替身与生产异步会让同一个字段的时序含义分叉。
+//
+// 上限按**去重后**算（见 MaxReconvertIDs）：重复 id 不该占用配额，否则同一篇传两遍就少一个名额。
 func (s *Service) ReconvertDocxContents(contentIDs []int) (*FeaturedReconvertResult, error) {
 	ids := make([]int, 0, len(contentIDs))
 	seen := make(map[int]bool, len(contentIDs))
@@ -406,6 +496,9 @@ func (s *Service) ReconvertDocxContents(contentIDs []int) (*FeaturedReconvertRes
 	if len(ids) == 0 {
 		return nil, ErrFeaturedReconvertIDsInvalid
 	}
+	if len(ids) > MaxReconvertIDs {
+		return nil, ErrFeaturedReconvertIDsTooMany
+	}
 	result := &FeaturedReconvertResult{Results: make([]FeaturedReconvertItemDTO, 0, len(ids))}
 	for _, id := range ids {
 		result.Results = append(result.Results, s.reconvertOne(id))
@@ -414,6 +507,10 @@ func (s *Service) ReconvertDocxContents(contentIDs []int) (*FeaturedReconvertRes
 }
 
 // reconvertOne 重转一篇并给出回执。失败一律收成作者可读的一句话，不外发内部错误原文。
+//
+// 「不是 Word 正文」与「是 Word 正文但没挂文件」分开报：两者都是写侧不变量决定的残行，
+// 但作者能做的动作不同——前者是选错了文章（重转本就无从谈起），后者是这篇的 Word 文件
+// 没了、得重新上传，报成「无需重转」会让作者以为没事可做。
 func (s *Service) reconvertOne(id int) FeaturedReconvertItemDTO {
 	item := FeaturedReconvertItemDTO{ContentID: id}
 	var row model.FeaturedContent
@@ -422,8 +519,13 @@ func (s *Service) reconvertOne(id int) FeaturedReconvertItemDTO {
 		s.logger.Warn("重转找不到内容", zap.Int("content_id", id), zap.Error(err))
 		return item
 	}
-	if row.ContentType != FeaturedContentTypeDocx || strings.TrimSpace(row.DocxURL) == "" {
+	if row.ContentType != FeaturedContentTypeDocx {
 		item.DocxConvertError = "这篇文章不是 Word 正文，无需重转"
+		return item
+	}
+	if strings.TrimSpace(row.DocxURL) == "" {
+		item.DocxConvertError = "这篇文章没有关联的 Word 文件，请重新上传"
+		s.logger.Warn("重转遇到没有原文的 docx 行", zap.Int("content_id", id))
 		return item
 	}
 	status := s.StartDocxConversion(row.DocxURL, nil)

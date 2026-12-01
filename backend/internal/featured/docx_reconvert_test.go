@@ -158,6 +158,181 @@ func TestAdminListDocxConvertStatusFilterRejectsUnknown(t *testing.T) {
 	}
 }
 
+// TestAdminListFilterAxesCompose 多条过滤轴必须**同时**生效。
+//
+// 为什么单列一条：`TestAdminListDocxConvertStatusFilter` 每条用例只开一个轴，于是
+// 「转换状态那半段把 state 那半段覆盖掉」这种写法在它下面全绿——paging.Query 的回调里
+// 每多一条 `db = db.Where(...)`，少写一个 `db =` 就会静默丢条件（返回结果仍然合法，
+// 只是宽了）。这里用两个轴 × 两档取值把「两条都在 WHERE 里」钉住。
+func TestAdminListFilterAxesCompose(t *testing.T) {
+	svc, _, _ := newDocxConversionSvc(t)
+
+	// 造四行的交叉组合：published×failed / published×ready / draft×failed / draft×ready。
+	// 四格都造齐，才排除「某种错误实现碰巧也返回一行」。
+	seed := func(title, file string, publish bool, convertStatus string) int {
+		t.Helper()
+		id, url := seedDocxArticle(t, svc, title, file)
+		if err := svc.markDocxConversion(url, convertStatus, "损坏", nil, nil); err != nil {
+			t.Fatalf("写 %q 的转换状态失败: %v", title, err)
+		}
+		status := int16(0)
+		if publish {
+			status = 1
+		}
+		if _, err := svc.Update(id, FeaturedContentUpdateInput{Status: &status}); err != nil {
+			t.Fatalf("设置 %q 的发布态失败: %v", title, err)
+		}
+		return id
+	}
+	publishedFailed := seed("已发布·失败", "pf.docx", true, DocxConvertFailed)
+	publishedReady := seed("已发布·就绪", "pr.docx", true, DocxConvertReady)
+	draftFailed := seed("草稿·失败", "df.docx", false, DocxConvertFailed)
+	draftReady := seed("草稿·就绪", "dr.docx", false, DocxConvertReady)
+
+	cases := []struct {
+		name  string
+		query FeaturedAdminListQuery
+		want  []int
+	}{
+		{
+			name:  "state=published + status=failed",
+			query: FeaturedAdminListQuery{State: featuredStatePublished, DocxConvertStatus: DocxConvertFailed},
+			want:  []int{publishedFailed},
+		},
+		{
+			name:  "state=published + status=ready",
+			query: FeaturedAdminListQuery{State: featuredStatePublished, DocxConvertStatus: DocxConvertReady},
+			want:  []int{publishedReady},
+		},
+		{
+			name:  "state=draft + status=failed",
+			query: FeaturedAdminListQuery{State: featuredStateDraft, DocxConvertStatus: DocxConvertFailed},
+			want:  []int{draftFailed},
+		},
+		{
+			name:  "state=draft + status=ready",
+			query: FeaturedAdminListQuery{State: featuredStateDraft, DocxConvertStatus: DocxConvertReady},
+			want:  []int{draftReady},
+		},
+		{
+			// 只开 state：转换状态那半段没传时必须回到「不过滤」，不能沿用上一次的。
+			name:  "只开 state=published",
+			query: FeaturedAdminListQuery{State: featuredStatePublished},
+			want:  []int{publishedFailed, publishedReady},
+		},
+		{
+			name:  "只开 status=failed",
+			query: FeaturedAdminListQuery{DocxConvertStatus: DocxConvertFailed},
+			want:  []int{publishedFailed, draftFailed},
+		},
+	}
+	for _, c := range cases {
+		page, err := svc.AdminList(1, 20, c.query)
+		if err != nil {
+			t.Fatalf("%s：查询失败: %v", c.name, err)
+		}
+		got := contentIDsOf(page.Items)
+		if page.Total != int64(len(c.want)) || len(got) != len(c.want) {
+			t.Errorf("%s：命中 %d 行（total=%d）%v，期望 %d 行 %v",
+				c.name, len(got), page.Total, got, len(c.want), c.want)
+			continue
+		}
+		seen := map[int]bool{}
+		for _, id := range got {
+			seen[id] = true
+		}
+		for _, id := range c.want {
+			if !seen[id] {
+				t.Errorf("%s：漏了 content_id=%d（实际 %v）", c.name, id, got)
+			}
+		}
+	}
+
+	// 反面举证：那一行确实同时满足两条轴（否则第一条会因错误的原因变绿）。
+	page, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: featuredStatePublished, DocxConvertStatus: DocxConvertFailed})
+	if err != nil {
+		t.Fatalf("复查查询失败: %v", err)
+	}
+	if len(page.Items) != 1 {
+		t.Fatalf("复查命中 %d 行，期望 1 行", len(page.Items))
+	}
+	item := page.Items[0]
+	if item.ContentID != publishedFailed || item.DocxConvertStatus != DocxConvertFailed || item.Status != 1 {
+		t.Errorf("命中的行 = %+v，期望 content_id=%d / failed / status=1", item, publishedFailed)
+	}
+}
+
+// TestReconvertReportsBlankDocxURLSeparately 「是 docx 但没挂文件」与「不是 docx」是两句话。
+//
+// 两者都是写侧不变量被破坏后留下的残行，但作者能做的动作不同：前者要重新上传，
+// 后者是选错了文章。报成同一句「无需重转」会让前一种情况看起来无事可做。
+func TestReconvertReportsBlankDocxURLSeparately(t *testing.T) {
+	svc, db, _ := newDocxConversionSvc(t)
+
+	// docx 类型 + docx_url 为空：服务层的写面门禁造不出这种行，直接落库。
+	broken := model.FeaturedContent{
+		Title: "没挂文件的 docx", Category: "industry", Language: "zh",
+		ContentType: FeaturedContentTypeDocx, DocxURL: "",
+	}
+	if err := db.Create(&broken).Error; err != nil {
+		t.Fatalf("建残行失败: %v", err)
+	}
+	markdown := seedMarkdownArticle(t, svc, "图文")
+
+	res, err := svc.ReconvertDocxContents([]int{broken.ContentID, markdown})
+	if err != nil {
+		t.Fatalf("重转调用本身不该报错: %v", err)
+	}
+	byID := map[int]FeaturedReconvertItemDTO{}
+	for _, item := range res.Results {
+		byID[item.ContentID] = item
+	}
+
+	docxRow, ok := byID[broken.ContentID]
+	if !ok {
+		t.Fatalf("回执里没有 content_id=%d", broken.ContentID)
+	}
+	if docxRow.DocxConvertError == "" {
+		t.Fatal("docx 行没有原文地址，重转应带失败原因")
+	}
+	if !strings.Contains(docxRow.DocxConvertError, "重新上传") {
+		t.Errorf("docx 无文件的原因 = %q，期望指向「重新上传」", docxRow.DocxConvertError)
+	}
+	if docxRow.DocxConvertStatus != "" {
+		t.Errorf("没被触发的篇不该带状态: %+v", docxRow)
+	}
+
+	markdownRow := byID[markdown]
+	if markdownRow.DocxConvertError != "这篇文章不是 Word 正文，无需重转" {
+		t.Errorf("markdown 行的原因 = %q，期望仍是「不是 Word 正文」", markdownRow.DocxConvertError)
+	}
+	if markdownRow.DocxConvertError == docxRow.DocxConvertError {
+		t.Error("两种残行报了同一句话（作者的下一步动作不同，必须分开说）")
+	}
+}
+
+// TestReconvertEndpointRejectsTooManyIDsHTTP 超上限在 HTTP 面是 400 + 具名句子，
+// 不是 500、也不是静默截断。
+func TestReconvertEndpointRejectsTooManyIDsHTTP(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	svc := NewService(db, newFeaturedFileStore(t), zap.NewNop(), withStubDocxConversion())
+	r, token := newAdminFeaturedEnv(t, db)
+	_ = svc
+
+	ids := make([]int, MaxReconvertIDs+1)
+	for i := range ids {
+		ids[i] = 930000 + i
+	}
+	rec := testutil.DoWithToken(t, r, token, "POST", "/api/admin/featured-content/reconvert",
+		map[string]any{"content_ids": ids})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("超过 %d 个 id 应 400，got %d: %s", MaxReconvertIDs, rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "分批") {
+		t.Errorf("400 正文没带具名句子: %s", rec.Body.String())
+	}
+}
+
 // TestReconvertIsIdempotent AC5：同一篇连续重转两次，产物与状态一致、不产生重复行。
 func TestReconvertIsIdempotent(t *testing.T) {
 	svc, db, stub := newDocxConversionSvc(t)
@@ -307,8 +482,8 @@ func TestReconvertFailureKeepsPreviousBlocksAndSource(t *testing.T) {
 	if after.Status != DocxConvertFailed {
 		t.Fatalf("重转失败后状态 = %q，期望 failed", after.Status)
 	}
-	if !strings.Contains(after.Error, "LibreOffice") {
-		t.Errorf("失败原因 = %q，期望带底层原因（作者可见）", after.Error)
+	if after.Error != docxReasonDocumentInvalid {
+		t.Errorf("失败原因 = %q，期望收成作者可读的 %q（原始错误只进日志）", after.Error, docxReasonDocumentInvalid)
 	}
 	if string(after.Blocks) != string(before.Blocks) {
 		t.Error("重转失败把上一版正文块覆盖掉了")
@@ -373,6 +548,53 @@ func TestReconvertRejectsEmptyList(t *testing.T) {
 	svc, _, _ := newDocxConversionSvc(t)
 	if _, err := svc.ReconvertDocxContents(nil); !errors.Is(err, ErrFeaturedReconvertIDsInvalid) {
 		t.Fatalf("空列表应返回 ErrFeaturedReconvertIDsInvalid，got %v", err)
+	}
+}
+
+// TestReconvertCapsIDsPerRequest 一次请求的 id 数有上限，且按**去重后**算。
+//
+// 上限的理由不是请求体大小，是转换队列：每篇都要排 sidecar 的全局串行锁，一次塞几千个 id
+// 会连带堵住所有作者的正常上传（见 MaxReconvertIDs 的注释）。所以「刚好到顶能过 / 超一个就拒」
+// 这条边界必须钉住——它一旦漂移，症状是线上队列被一次点击占满，而不是任何一条测试变红。
+func TestReconvertCapsIDsPerRequest(t *testing.T) {
+	svc, _, _ := newDocxConversionSvc(t)
+
+	// 到顶：允许。这些 id 都不存在，但逐篇回执各自报「内容不存在」——上限与校验顺序无关。
+	atCap := make([]int, MaxReconvertIDs)
+	for i := range atCap {
+		atCap[i] = 900000 + i
+	}
+	res, err := svc.ReconvertDocxContents(atCap)
+	if err != nil {
+		t.Fatalf("恰好 %d 个 id 应放行，got %v", MaxReconvertIDs, err)
+	}
+	if len(res.Results) != MaxReconvertIDs {
+		t.Errorf("回执 %d 条，期望 %d 条（到顶也逐篇回执）", len(res.Results), MaxReconvertIDs)
+	}
+
+	// 超一个：具名哨兵，不是「截断到 200 接着跑」——静默截断会让作者以为全提交了。
+	overCap := make([]int, MaxReconvertIDs+1)
+	for i := range overCap {
+		overCap[i] = 910000 + i
+	}
+	if _, err := svc.ReconvertDocxContents(overCap); !errors.Is(err, ErrFeaturedReconvertIDsTooMany) {
+		t.Fatalf("%d 个 id 应返回 ErrFeaturedReconvertIDsTooMany，got %v", MaxReconvertIDs+1, err)
+	}
+}
+
+// TestReconvertCapIgnoresDuplicates 重复 id 不占配额：同一篇传两遍不该少一个名额。
+func TestReconvertCapIgnoresDuplicates(t *testing.T) {
+	svc, _, _ := newDocxConversionSvc(t)
+
+	// MaxReconvertIDs+1 个元素、但只有 MaxReconvertIDs 个不同的 id：去重后到顶 ⇒ 放行。
+	ids := make([]int, 0, MaxReconvertIDs+1)
+	for i := 0; i < MaxReconvertIDs; i++ {
+		ids = append(ids, 920000+i)
+	}
+	ids = append(ids, 920000)
+
+	if _, err := svc.ReconvertDocxContents(ids); err != nil {
+		t.Fatalf("去重后恰好 %d 个唯一 id 应放行，got %v", MaxReconvertIDs, err)
 	}
 }
 

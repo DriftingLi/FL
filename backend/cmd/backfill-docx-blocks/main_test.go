@@ -12,6 +12,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -143,11 +146,19 @@ func TestRunWriteConvertsAndExitsClean(t *testing.T) {
 
 // TestRunReportsFailuresAndExitsNonZero AC5：
 // 一篇失败不中断其余，失败清单带原因，退出码非零（有失败 = 没跑干净）。
+//
+// 断言的是**输出里有原因而且那句话没有内部信息**，不是「原文照抄」：清单会被运维按上线
+// 文档抄进票与 PR，所以它该是人话（docxFailureReason 的产出），原始错误在服务日志里。
 func TestRunReportsFailuresAndExitsNonZero(t *testing.T) {
 	svc, db, stub := newEnv(t)
 	good := seedArticle(t, db, "好的", "good.docx", 1)
 	bad := seedArticle(t, db, "坏的", "bad.docx", 1)
-	stub.failOn[articleURL("bad.docx")] = errors.New("sidecar 转换超时")
+	// 生产里真会出现的形状：sidecar 主机名解析不出来。
+	stub.failOn[articleURL("bad.docx")] = &url.Error{
+		Op:  "Post",
+		URL: "http://libreoffice:8000/convert-docx",
+		Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("lookup libreoffice: no such host")},
+	}
 
 	var out strings.Builder
 	code := run(svc, true, &out)
@@ -156,8 +167,13 @@ func TestRunReportsFailuresAndExitsNonZero(t *testing.T) {
 	if code != exitFailures {
 		t.Errorf("有失败时退出码 = %d，期望 %d", code, exitFailures)
 	}
-	if !strings.Contains(text, "失败") || !strings.Contains(text, "sidecar 转换超时") {
+	if !strings.Contains(text, "失败") || !strings.Contains(text, "原因:") {
 		t.Errorf("输出没带失败原因：\n%s", text)
+	}
+	for _, banned := range []string{"lookup", "libreoffice:8000", "dial", "://"} {
+		if strings.Contains(text, banned) {
+			t.Errorf("失败清单带出了内部信息 %q（运维会把它抄进票里）：\n%s", banned, text)
+		}
 	}
 	if !strings.Contains(text, strconv.Itoa(bad)) {
 		t.Errorf("失败清单里没有 content_id=%d：\n%s", bad, text)
@@ -280,5 +296,61 @@ func TestValidateRequiresDSN(t *testing.T) {
 	}
 	if err := validateDSN("postgres://x"); err != nil {
 		t.Errorf("给了 DSN 不该报错: %v", err)
+	}
+}
+
+// TestLoadConfigAcceptsDSNWithoutEnv 生产环境下 DATABASE_URL 是必填项，而文档承诺 -dsn 能顶替它。
+//
+// 这条用例钉的正是那个次序：先 Load 再赋值，开发环境（不校验）跑得通、生产环境（校验）
+// 却会在 -dsn 生效之前就报「缺少 DATABASE_URL」——断言必须造出那个环境才验得到。
+func TestLoadConfigAcceptsDSNWithoutEnv(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DATABASE_URL", "")
+	// 生产环境的其余必填项：本用例只关心连接串那一条，把别的都填成合法值，
+	// 让失败原因（如果失败）必然指向 DATABASE_URL。
+	t.Setenv("SECRET_KEY", "real-secret")
+	t.Setenv("JWT_SECRET_KEY", "real-jwt-secret")
+	t.Setenv("CORS_ORIGINS", "https://example.com")
+	t.Setenv("AUTH_COOKIE_DOMAIN", "example.com")
+	t.Setenv("ADMIN_DEFAULT_PASSWORD", "not-the-default-1")
+	t.Setenv("TUTOR_DEFAULT_PASSWORD", "not-the-default-2")
+	t.Setenv("STUDENT_DEFAULT_PASSWORD", "not-the-default-3")
+
+	const dsn = "postgres://forklift:secret@db.internal:5432/forklift_training?sslmode=disable"
+	cfg, err := loadConfig(dsn)
+	if err != nil {
+		t.Fatalf("带 -dsn 而环境变量为空时不该报错: %v", err)
+	}
+	if cfg.DatabaseURL != dsn {
+		t.Errorf("cfg.DatabaseURL = %q，期望 -dsn 的值 %q", cfg.DatabaseURL, dsn)
+	}
+
+	// 反向：不给 -dsn 就仍然要在生产环境报缺 DATABASE_URL（-dsn 是补充通道，不是放宽校验）。
+	if _, err := loadConfig(""); err == nil {
+		t.Error("生产环境既没 DATABASE_URL 也没 -dsn 时应报错")
+	}
+}
+
+// TestLoadConfigRestoresEnv -dsn 借环境变量通道覆盖，用完必须还原：
+// 同一个进程里再 Load 一次（或并发跑别的用例）不该看见那把临时值。
+func TestLoadConfigRestoresEnv(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("DATABASE_URL", "postgres://original/db")
+
+	if _, err := loadConfig("postgres://override/db"); err != nil {
+		t.Fatalf("loadConfig 失败: %v", err)
+	}
+	if got := os.Getenv(dsnEnvKey); got != "postgres://original/db" {
+		t.Errorf("覆盖后环境变量 = %q，期望还原成原值", got)
+	}
+
+	// 原本没有这个变量时，用完也不该留下一个。
+	t.Setenv(dsnEnvKey, "")
+	os.Unsetenv(dsnEnvKey)
+	if _, err := loadConfig("postgres://override/db"); err != nil {
+		t.Fatalf("loadConfig 失败: %v", err)
+	}
+	if _, ok := os.LookupEnv(dsnEnvKey); ok {
+		t.Errorf("原本没有 %s 时，覆盖后不该留下它（值 %q）", dsnEnvKey, os.Getenv(dsnEnvKey))
 	}
 }

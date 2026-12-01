@@ -3758,7 +3758,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids，逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。",
+                "description": "按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids（去重后最多 200 个），逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。",
                 "consumes": [
                     "application/json"
                 ],
@@ -3771,7 +3771,7 @@ const docTemplate = `{
                 "summary": "重转精选内容的 Word 正文",
                 "parameters": [
                     {
-                        "description": "内容 ID 列表 {content_ids:[1,2,3]}",
+                        "description": "内容 ID 列表 {content_ids:[1,2,3]}（去重后 ≤ 200）",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -3800,7 +3800,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "请求数据无效 / content_ids 为空",
+                        "description": "请求数据无效 / content_ids 为空 / content_ids 超过 200 个",
                         "schema": {
                             "$ref": "#/definitions/response.R"
                         }

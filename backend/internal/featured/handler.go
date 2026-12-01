@@ -1,4 +1,6 @@
-// Package featured 内容精选 HTTP 出口（公开 3 条 + 管理端 7 条，ADR-0047 §6 域路由注册表）。
+// Package featured 内容精选 HTTP 出口（公开 + 管理端两组，ADR-0047 §6 域路由注册表）。
+// 路由清单的唯一真源是本文件的 RegisterRoutes（逐条注册），这里不重复条数：
+// 数字形式的「N 条」在加端点时不会有人来改，只会变成一句读起来像事实的谎。
 package featured
 
 import (
@@ -384,14 +386,14 @@ func (h *handler) UploadDocx(c *gin.Context) {
 }
 
 // @Summary 重转精选内容的 Word 正文
-// @Description 按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids，逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。
+// @Description 按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids（去重后最多 200 个），逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。
 // @Tags 管理端-精选内容
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param body body object true "内容 ID 列表 {content_ids:[1,2,3]}"
+// @Param body body object true "内容 ID 列表 {content_ids:[1,2,3]}（去重后 ≤ 200）"
 // @Success 200 {object} response.R{data=featured.FeaturedReconvertResult} "已排队重转"
-// @Failure 400 {object} response.R "请求数据无效 / content_ids 为空"
+// @Failure 400 {object} response.R "请求数据无效 / content_ids 为空 / content_ids 超过 200 个"
 // @Failure 401 {object} response.R "未认证"
 // @Router /admin/featured-content/reconvert [post]
 // ReconvertDocx 按 id 重转 Word 正文 POST /api/admin/featured-content/reconvert
@@ -411,7 +413,8 @@ func (h *handler) ReconvertDocx(c *gin.Context) {
 			return h.svc.ReconvertDocxContents(req.ContentIDs)
 		},
 	}.WithSuccess(httpx.OkMsg("已排队重转"), http.StatusInternalServerError).
-		WithSentinel(ErrFeaturedReconvertIDsInvalid, http.StatusBadRequest).Handle(c)
+		WithSentinel(ErrFeaturedReconvertIDsInvalid, http.StatusBadRequest).
+		WithSentinel(ErrFeaturedReconvertIDsTooMany, http.StatusBadRequest).Handle(c)
 }
 
 // featuredListReq 公开内容精选列表查询参数。

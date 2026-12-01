@@ -210,6 +210,8 @@ export const adminFeaturedApi = {
   /**
    * 按 id 重转 Word 正文（#2980）：单篇与批量是**同一个端点** —— 单篇就是只传一个 id。
    * 转换异步进行，回执里逐篇给出此刻的状态与失败原因（一篇失败不影响其余）。
+   *
+   * 去重后最多 200 个 id（后端上限）：再多就分批发。超限由拦截器统一提示，页面不必自己判。
    */
   reconvert(contentIds: number[]) {
     return unwrappedRequest.post<FeaturedReconvertResult>('/admin/featured-content/reconvert', {

@@ -18,14 +18,12 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"forklift-training/internal/config"
 	"forklift-training/internal/db"
@@ -53,22 +51,22 @@ func main() {
 
 // runCommand 装配依赖 → 跑一轮 → 返回退出码。
 func runCommand(dsn string, write bool, out io.Writer) int {
-	if strings.TrimSpace(dsn) == "" {
-		dsn = os.Getenv("DATABASE_URL")
+	effective := strings.TrimSpace(dsn)
+	if effective == "" {
+		effective = strings.TrimSpace(os.Getenv(dsnEnvKey))
 	}
-	if err := validateDSN(dsn); err != nil {
+	if err := validateDSN(effective); err != nil {
 		fmt.Fprintf(os.Stderr, "补转失败: %v\n", err)
 		return exitFailures
 	}
 
-	cfg, err := config.Load()
+	// -dsn 只覆盖「库在哪」：sidecar 地址、存储驱动与凭证必须与服务进程同一份，
+	// 否则产物会落到读者取不到的地址上。覆盖发生在 Load **之前**（理由见 loadConfig）。
+	cfg, err := loadConfig(dsn)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "加载配置失败: %v\n", err)
 		return exitFailures
 	}
-	// -dsn 只覆盖「库在哪」：sidecar 地址、存储驱动与凭证必须与服务进程同一份，
-	// 否则产物会落到读者取不到的地址上。
-	cfg.DatabaseURL = dsn
 
 	// 与 cmd/server 的日志同源：补转要打 Sidecar，出错时运维第一件事是看配置对不对。
 	logger, err := applogger.New(applogger.Config{Level: "info", Format: "console"})
@@ -87,7 +85,7 @@ func runCommand(dsn string, write bool, out io.Writer) int {
 	}
 	defer db.Close(gormDB, logger)
 
-	st, err := createStorage(cfg)
+	st, err := storage.NewStorageFromConfig(cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "创建文件存储实例失败: %v\n", err)
 		return exitFailures
@@ -182,20 +180,29 @@ func validateDSN(dsn string) error {
 	return nil
 }
 
-// createStorage 与 cmd/server 的 createStorage 同一判据：补转要读原文、写文档内图片，
-// 存储面必须与服务进程完全一致。
-func createStorage(cfg *config.Config) (storage.Storage, error) {
-	if cfg.Storage.Driver == "r2" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		return storage.NewR2Storage(ctx,
-			cfg.Storage.R2Endpoint,
-			cfg.Storage.R2AccountID,
-			cfg.Storage.R2AccessKeyID,
-			cfg.Storage.R2SecretAccessKey,
-			cfg.Storage.R2Bucket,
-			cfg.Storage.R2PublicDomain,
-		)
+// dsnEnvKey 连接串的环境变量名（config.Load 与 -dsn 覆盖都指向它）。
+const dsnEnvKey = "DATABASE_URL"
+
+// loadConfig 加载配置，并让 -dsn 与 DATABASE_URL 具同等效力。
+//
+// 覆盖必须发生**在 Load 之前**：config.Load 内部就用 cfg.Validate() 校验，
+// 而 production 下 DATABASE_URL 是必填项——先 Load 再赋值的写法在开发环境（不校验）
+// 能跑通，却让文档里承诺的 `-dsn` 在生产恰好失效（那时它本来就不需要）。这里借环境变量
+// 通道覆盖并在返回前还原，不必给 config 包开一个只为一个命令行工具服务的重载。
+func loadConfig(dsn string) (*config.Config, error) {
+	if strings.TrimSpace(dsn) == "" {
+		return config.Load()
 	}
-	return storage.NewLocalStorage(cfg.UploadFolder), nil
+	previous, had := os.LookupEnv(dsnEnvKey)
+	if err := os.Setenv(dsnEnvKey, dsn); err != nil {
+		return nil, err
+	}
+	defer func() {
+		if had {
+			_ = os.Setenv(dsnEnvKey, previous)
+			return
+		}
+		_ = os.Unsetenv(dsnEnvKey)
+	}()
+	return config.Load()
 }

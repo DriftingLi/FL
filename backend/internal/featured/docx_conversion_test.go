@@ -248,8 +248,8 @@ func TestDocxConversionFailureKeepsBlocksAndOriginal(t *testing.T) {
 	if after.Status != DocxConvertFailed {
 		t.Fatalf("重转失败后状态 = %q，期望 %q", after.Status, DocxConvertFailed)
 	}
-	if !strings.Contains(after.Error, "LibreOffice") {
-		t.Errorf("失败原因 = %q，期望带底层原因（作者可见）", after.Error)
+	if after.Error != docxReasonDocumentInvalid {
+		t.Errorf("失败原因 = %q，期望收成作者可读的 %q", after.Error, docxReasonDocumentInvalid)
 	}
 	if string(after.Blocks) != string(before.Blocks) {
 		t.Error("重转失败把上一版正文块覆盖掉了（作者会看到空白）")

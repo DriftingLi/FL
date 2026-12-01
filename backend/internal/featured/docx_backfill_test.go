@@ -10,7 +10,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -244,8 +243,8 @@ func TestBackfillDocxIsolatesFailures(t *testing.T) {
 	if item.Outcome != DocxBackfillFailed {
 		t.Fatalf("失败篇 outcome = %q，期望 failed", item.Outcome)
 	}
-	if !strings.Contains(item.Reason, "LibreOffice") {
-		t.Errorf("失败原因 = %q，期望带底层原因", item.Reason)
+	if item.Reason != docxReasonDocumentInvalid {
+		t.Errorf("失败原因 = %q，期望收成作者可读的 %q（原始错误只进日志）", item.Reason, docxReasonDocumentInvalid)
 	}
 	if item.Title != "坏文档" || item.DocxURL != brokenURL {
 		t.Errorf("失败清单条目 = %+v，期望带标题与文件地址", item)

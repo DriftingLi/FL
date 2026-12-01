@@ -173,7 +173,9 @@ const table = useAdminTable<FeaturedContentAdminListDTO>({
     if (filters.category) params.category = String(filters.category)
     if (filters.state) params.state = String(filters.state)
     // 空串 = 全部：不下发参数（后端把空串与「没传」同样当不过滤，但少一个键更干净）
-    const docxStatus = docxConvertFilterParam(filters.docxConvertStatus as string | undefined)
+    const docxStatus = docxConvertFilterParam(
+      filters.docxConvertStatus == null ? undefined : String(filters.docxConvertStatus)
+    )
     if (docxStatus) params.docx_convert_status = docxStatus
     return adminFeaturedApi.getList(params)
   },
@@ -271,7 +273,13 @@ async function batchReconvert() {
   const ids = [...reconvertIds.value]
   if (ids.length === 0) return
   try {
-    await useConfirm().confirm(`确认重转这 ${ids.length} 篇的 Word 正文？原文与现有正文不受影响。`, '批量重转')
+    // 读者可见的窗口要讲清：重转期间正文块不下发（ADR-0114 决定 5），读者看到的是「转换中」下载卡，
+    // 转完才恢复。只说「原文不受影响」对作者是真的、对读者不是——作者据此点了确认，
+    // 却不知道那几分钟里手机上读到的是等待页。
+    await useConfirm().confirm(
+      `确认重转这 ${ids.length} 篇的 Word 正文？转换期间读者端会暂时显示「转换中」下载卡，转换完成后恢复。`,
+      '批量重转'
+    )
   } catch {
     return
   }
