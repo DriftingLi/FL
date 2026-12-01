@@ -342,6 +342,26 @@ docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backen
 docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-asset-domain -write     # 落库（整轮一个事务）
 ```
 
+## 上线：存量 docx 正文块补转（票 #2981 / ADR-0114）
+
+移动端自 #2974 起按「docx 正文块」渲染 Word 文章，而**上线前已经发布**的那批没有转换产物，
+手机上只能拿下载卡。命令 `/app/bin/backfill-docx-blocks` 把它们批量补齐：
+
+```bash
+docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-docx-blocks            # dry-run：只清点
+docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-docx-blocks -write     # 同步逐份补转
+```
+
+三条要点（**完整的上线步骤、核对查询与失败处置见
+[`docs/design/2981-docx正文块存量补转-上线步骤.md`](../docs/design/2981-docx正文块存量补转-上线步骤.md)**）：
+
+- **默认 dry-run**，`-write` 才落库；已就绪的不重转，同一份原文被多篇引用只转一次；
+- **同步跑完才退出**（与网页上传的异步刻意相反）：中途被打断不会留下无法收敛的「转换中」，重跑即续；
+- **退出码** `0` 干净 / `1` 有失败要人看 / `2` 只剩残留转换中（重跑一遍即可）。
+
+读者端在补转期间**不会白屏**：公开详情只在 `ready` 时下发正文块，未就绪的自动退回
+「说明 + 下载卡」——所以补转是纯增益，转不好也是上线前的老样子。
+
 ## 客户端 IP：EdgeOne 回源鉴权（票 #1746）
 
 经 EdgeOne 回源时，反代看到的对端是边缘节点，但 EdgeOne 会带 `EO-Connecting-IP`（实测为真实客户端；同一次请求里的 `X-Forwarded-For` / `X-Real-IP` 都只是边缘链路）。门户（EdgeOne Pages）的 `/api` 代理回源时带 `X-Origin-Token`，**只有 token 命中才采信** `EO-Connecting-IP`（`frontend/Caddyfile` 的 `(backend_api)` 片段：命中走单独的 `handle`，`header_up` 只给这一个值、不追加对端），否则沿用「追加对端」的语义 —— 直连源站伪造该头无效。
