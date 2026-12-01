@@ -499,7 +499,7 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 | 档 | 怎么跑 | 能证明什么 | 不能证明什么 |
 | --- | --- | --- | --- |
 | **A 真机 / 仿真机（android）** | `npm run hx:run`：`HX_RUN mode=` 不是 `compile-only`，且部署判定（设备侧目录 mtime）前进 | 真机上的页面与交互 | —— |
-| **B 微信小程序运行时** | 微信开发者工具 + `miniprogram-automator`：`pwsh scripts/mp-observe.ps1 -Project <abs>\unpackage\dist\dev\mp-weixin [-Probe <探针.cjs>] [-Screenshot <png>]`（装依赖/启会话/等端口/等预热/还原窗口/取证/收尾六步收进一条命令，只读 `MP_OBSERVE_RESULT` 一行）→ 探针里 `mp.evaluate` 读页面/组件状态、派发组件内事件、`mp.screenshot` | **逻辑与渲染在 mp-weixin 运行时成立**（含自定义组件内部状态与事件链路，页面选择器进不去的地方它进得去） | **不证明真机成立**——能力面仍走 ADR-0043 发版冒烟 |
+| **B 微信小程序运行时** | 微信开发者工具 + `miniprogram-automator`：`pwsh scripts/mp-observe.ps1 -Project <abs>\unpackage\dist\dev\mp-weixin [-Probe <探针.cjs>] [-Screenshot <png>]`（装依赖/启会话/等端口/轮询页面就绪/还原窗口/取证/收尾收进一条命令，只读 `MP_OBSERVE_RESULT` 一行）→ 探针里 `mp.evaluate` 读页面/组件状态、派发组件内事件、`mp.screenshot` | **逻辑与渲染在 mp-weixin 运行时成立**（含自定义组件内部状态与事件链路，页面选择器进不去的地方它进得去） | **不证明真机成立**——能力面仍走 ADR-0043 发版冒烟 |
 | **C 其他已声明环境**（H5 预览等） | 按该环境自己的入口 | 只证明那个环境 | 浏览器里的 DOM 测量 ≠ 运行时页面（#2825 的教训） |
 
 **`PASS`** 要同时满足：① 真的运行在 A / B / C **某一档**，且正文写明是哪一档；② **看着的那一页就是要改的那一页**（A 档看设备前台页面，B 档看 `currentPage().path`）；③ 文字写清「环境 + 页面 + 看的是什么」；④ **交互类必须实操**——A 档点进去、退出来、切状态、再返回；B 档用 `mp.evaluate` 派发组件内事件并**读回组件内状态**（短名先 dump，别猜），且留一个阳性对照。只看了静态一帧就写「交互正常」= 假 PASS。

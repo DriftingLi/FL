@@ -15,14 +15,14 @@
 
 ## 环境准备
 
-**一条命令（2026-12-01 起）**：`scripts/mp-observe.ps1` 把六步收进一个进程——装依赖（固定安装点 + pin 版本）、`cli auto`、等真实端口、等 AppService 预热、还原被最小化的窗口、`connect` + 探针 + 截图 + `disconnect`（+ 可选 `cli close`）。读数只有一行 `MP_OBSERVE_RESULT`：
+**一条命令（2026-12-01 起）**：`scripts/mp-observe.ps1` 把六步收进一个进程——装依赖（固定安装点 + pin 版本）、`cli auto`、等真实端口、**轮询页面就绪**、还原被最小化的窗口、`connect` + 探针 + 截图 + `disconnect`（+ 可选 `cli close`）。读数只有一行 `MP_OBSERVE_RESULT`：
 
 ```powershell
 pwsh scripts/mp-observe.ps1 -Project 'D:\path\to\unpackage\dist\dev\mp-weixin' -Probe .ci-verify\probe-<票号>.cjs -Screenshot .ci-verify\<页>.png -Close
 # MP_OBSERVE_RESULT ok=1 errors=0 reason=- page=pages/dashboard/dashboard port=9420 automator=0.13.0 install=reused probe=(builtin) shot=.ci-verify\... secs=50
 ```
 
-退出码：`0` 取证完成 / `1` 取证失败（connect、探针、截图，`errors=observe`）/ `2` 环境不可用（缺 `cli.bat`、缺 `node`、装不上依赖、90 s 没等到端口）。`-DryRun` 只打一行 `MP_OBSERVE_PLAN {json}` 就退出——不装依赖、不启工具、不连端口、不写工作树，改脚本时先用它自检。
+退出码：`0` 取证完成 / `1` 取证失败（connect、探针、截图、页面没就绪，`errors=observe`，`reason=` 指出是哪一段）/ `2` 环境不可用（缺 `cli.bat`、缺 `node`、装不上依赖、90 s 没等到端口）。`-DryRun` 只打一行 `MP_OBSERVE_PLAN {json}` 就退出——不装依赖、不启工具、不连端口、不写工作树，改脚本时先用它自检。
 
 **它替掉的两步**（只有要自己写探针时才需要看）：
 
@@ -36,6 +36,7 @@ npm i --prefix "$env:LOCALAPPDATA\fl-mpautomator" miniprogram-automator@0.13.0
 
 旧写法 `cd $env:TEMP\mpauto<票号>; npm i miniprogram-automator` **已废**：目录名带票号 ⇒ 每会话一个新目录 ⇒ 必然重装（实测单次 13.0 s / 16.9 MB；2026-12-01 清出 12 个同版本目录、约 160 MB）。固定安装点 + pin 才让「第二次零安装」成立（实测 86 s → 50 s，`install=reused`）。
 
+**为什么等的是「就绪」不是「若干秒」**：`cli auto` 返回、甚至 `connect` 成功，都不等于小程序起来了——冷启（上一次 `cli close` 关过项目、这次重新打开要重新编译）实测白屏到 100 s，此时 `currentPage()` 直接抛 `Cannot destructure property 'rawPath' of 't.getPageMetaByWebviewId(...)' as it is null`，看起来像脚本坏了。固定 sleep（原来 35 s）猜不准：暖启够、冷启不够，而把常数抬到 100 s 又让每次取证慢一倍（实测 114 s vs 34 s）。现在 runner 轮询 `currentPage().path`，且**同一路径连读两次都一致**才放行（启动页 `pages/index/index` 会自己 redirect，只认「有页面」会把启动页当结论，读数就和截图对不上）；超时（`-ReadyTimeout`，默认 90 s）则 `reason=page-not-ready`，并照旧留一张白屏截图作证据。
 ```js
 const automator = require('<固定安装点>/node_modules/miniprogram-automator');
 const mp = await automator.connect({ wsEndpoint: 'ws://127.0.0.1:9420' });

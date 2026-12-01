@@ -24,7 +24,7 @@ const path = require('path');
 const fs = require('fs');
 
 function parseArgs(argv) {
-  const out = { retries: 3, connectTimeout: 30, probe: null, screenshot: null };
+  const out = { retries: 3, connectTimeout: 30, readyTimeout: 90, probe: null, screenshot: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -36,6 +36,7 @@ function parseArgs(argv) {
     else if (a === '--ws') out.ws = next();
     else if (a === '--retries') out.retries = Math.max(1, parseInt(next(), 10) || 3);
     else if (a === '--connect-timeout') out.connectTimeout = Math.max(5, parseInt(next(), 10) || 30);
+    else if (a === '--ready-timeout') out.readyTimeout = Math.max(0, parseInt(next(), 10) || 0);
     else if (a === '--probe') out.probe = next();
     else if (a === '--screenshot') out.screenshot = next();
     else if (a === '--help' || a === '-h') out.help = true;
@@ -76,6 +77,46 @@ async function connectWithRetry(automator, ws, retries, connectTimeoutSec, log) 
   }
   const err = new Error('connect 连续 ' + retries + ' 次失败：' + (lastErr && lastErr.message));
   err.code = 'connect-failed';
+  throw err;
+}
+
+// 等页面就绪：连上了不等于小程序起来了。暖启时 35 s 足够，冷启（尤其上一次 cli close 关过项目、
+// 这次 auto 重新打开要重新编译）实测到 100 s 都还在白屏——此时 currentPage() 直接抛
+// "Cannot destructure property 'rawPath' of 't.getPageMetaByWebviewId(...)' as it is null"。
+// 固定 sleep 猜不准，所以改成轮询：拿得到 currentPage().path 才算就绪。
+async function waitForReady(mp, timeoutSec, log) {
+  const deadline = Date.now() + timeoutSec * 1000;
+  let lastErr = null;
+  let attempt = 0;
+  let prevPath = null;
+  for (;;) {
+    attempt++;
+    try {
+      const page = await mp.currentPage();
+      const p = page && page.path;
+      if (p) {
+        // 就绪 = 同一个页面连读两次都还是它。启动页（pages/index/index）会自己 redirect 走，
+        // 只认「有页面」会取证到启动页，读数就和截图对不上了。
+        if (prevPath === p) {
+          log('[ready] 就绪 ' + p + '（第 ' + attempt + ' 次探测，等 ' + Math.round((timeoutSec * 1000 - (deadline - Date.now())) / 1000) + 's）');
+          return page;
+        }
+        prevPath = p;
+        log('[ready] 第 ' + attempt + ' 次见到 ' + p + '，等它稳定');
+      } else {
+        lastErr = new Error('currentPage 返回空');
+        prevPath = null;
+      }
+    } catch (e) {
+      lastErr = e;
+      prevPath = null;
+    }
+    if (Date.now() >= deadline) break;
+    if (!prevPath && lastErr) log('[ready] 第 ' + attempt + ' 次未就绪: ' + lastErr.message);
+    await sleep(1000);
+  }
+  const err = new Error('页面在 ' + timeoutSec + ' s 内未就绪（最后一次：' + (lastErr && lastErr.message) + '）');
+  err.code = 'page-not-ready';
   throw err;
 }
 
@@ -127,7 +168,7 @@ async function main() {
   if (args.help) {
     process.stdout.write(
       '用法: node mp-observe-runner.cjs --module <automator包目录> --ws ws://127.0.0.1:PORT ' +
-        '[--retries 3] [--connect-timeout 30] [--probe <probe.cjs>] [--screenshot <png>]\n'
+        '[--retries 3] [--connect-timeout 30] [--ready-timeout 90] [--probe <probe.cjs>] [--screenshot <png>]\n'
     );
     return 0;
   }
@@ -143,6 +184,9 @@ async function main() {
     log('automator = ' + loaded.from + ' (' + require(path.join(loaded.from, 'package.json')).version + ')');
 
     mp = await connectWithRetry(loaded.automator, args.ws, args.retries, args.connectTimeout, log);
+
+    const readyPage = await waitForReady(mp, args.readyTimeout, log);
+    payload.page = readyPage.path;
 
     // probe 段：任何异常都记录下来，但别毁掉整个会话的结论
     try {
@@ -163,7 +207,7 @@ async function main() {
 
     try {
       const cur = await mp.currentPage();
-      payload.page = cur ? cur.path : null;
+      if (cur && cur.path) payload.page = cur.path;
     } catch (e) {
       log('[page] currentPage 失败: ' + e.message);
     }
@@ -184,6 +228,14 @@ async function main() {
     payload.reason = payload.reason || e.code || 'runner-error';
     payload.detail = e.message;
     log('[error] ' + e.message);
+    // 失败也要留一张图：页面没就绪时它就是白屏，是判「预热不足 / 真故障」的直接证据
+    if (mp && args.screenshot && !payload.shot) {
+      try {
+        payload.shot = await takeScreenshot(mp, path.resolve(args.screenshot), log);
+      } catch (e2) {
+        log('[warn] 失败态截图也失败: ' + e2.message);
+      }
+    }
   } finally {
     if (mp) {
       try {

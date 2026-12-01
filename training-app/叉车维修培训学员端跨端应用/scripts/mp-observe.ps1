@@ -35,7 +35,12 @@
     期望自动化端口，默认 9420。实际端口以真实监听为准（--auto-port 未必生效）。
 
 .PARAMETER WaitReady
-    auto 成功后再等多少秒才 connect（AppService 预热），默认 35。
+    auto 成功后再等多少秒才 connect（给开发者工具把进程与服务拉起来），默认 20。
+    真正的「页面能应答」不靠这个死等——由 runner 轮询到 currentPage().path 有效为止（见 ReadyTimeout）。
+
+.PARAMETER ReadyTimeout
+    connect 之后等页面就绪的上限秒数，默认 90。暖启 ~15 s 就够，冷启（上一次 cli close 关过项目、
+    这次 auto 重新打开要重新编译）实测到 100 s 还在白屏；固定 sleep 猜不准，所以轮询。
 
 .PARAMETER Screenshot
     截图落地路径（probe 之后执行）。只在会话内作附证，不作验收证据。
@@ -77,7 +82,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Project,
     [string]$Probe,
     [int]$Port = 9420,
-    [int]$WaitReady = 35,
+    [int]$WaitReady = 20,
+    [int]$ReadyTimeout = 90,
     [string]$Screenshot,
     [switch]$Close,
     [string]$CliPath,
@@ -132,6 +138,7 @@ function Write-Plan {
         probe = if ($Probe) { $Probe } else { '(builtin)' }
         port = $Port
         waitReady = $WaitReady
+        readyTimeout = $ReadyTimeout
         screenshot = if ($Screenshot) { $Screenshot } else { '-' }
         close = [bool]$Close
         cli = if ($CliPath) { $CliPath } else { '(auto)' }
@@ -344,7 +351,7 @@ if (-not $actualPort) { Stop-Env 'no-automation-port' "90 s 内没等到自动�
 if ($actualPort -ne $Port) { Write-Host ">>> --auto-port 未生效：真实端口 $actualPort（期望 $Port）" }
 $script:Fields['port'] = [string]$actualPort
 if ($WaitReady -gt 0) {
-    Write-Host ">>> 等 AppService 预热 $WaitReady s（陷阱 8：√ auto 之后还要 ~30 s 才响应）"
+    Write-Host ">>> 等开发者工具拉起（$WaitReady s）；页面是否真就绪交给 runner 轮询（上限 $ReadyTimeout s）"
     Start-Sleep -Seconds $WaitReady
 }
 
@@ -353,10 +360,10 @@ $restored = Restore-DevtoolsWindows
 Write-Host ">>> 还原最小化窗口：$restored 个（ShowWindow SW_RESTORE；不抢前台）"
 
 # 4) connect + 同进程 probe + 截图
-$runnerArgs = @($Runner, '--module', $ModuleDir, '--ws', "ws://127.0.0.1:$actualPort", '--retries', "$ConnectRetries", '--connect-timeout', "$ConnectTimeoutSeconds")
+$runnerArgs = @($Runner, '--module', $ModuleDir, '--ws', "ws://127.0.0.1:$actualPort", '--retries', "$ConnectRetries", '--connect-timeout', "$ConnectTimeoutSeconds", '--ready-timeout', "$ReadyTimeout")
 if ($Probe) { $runnerArgs += @('--probe', $Probe) }
 if ($Screenshot) { $runnerArgs += @('--screenshot', $Screenshot) }
-$run = Invoke-Captured -FilePath (Get-Command node -CommandType Application).Source -Tag 'observe' -TimeoutSeconds ($ConnectRetries * ($ConnectTimeoutSeconds + 10) + 120) -Arguments $runnerArgs
+$run = Invoke-Captured -FilePath (Get-Command node -CommandType Application).Source -Tag 'observe' -TimeoutSeconds ($ConnectRetries * ($ConnectTimeoutSeconds + 10) + $ReadyTimeout + 120) -Arguments $runnerArgs
 
 $payloadLine = $null
 foreach ($ln in ($run.Output -split '\r?\n')) {
