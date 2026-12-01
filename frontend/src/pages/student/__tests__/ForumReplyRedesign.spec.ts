@@ -83,6 +83,7 @@ function reply(id: number, over: Partial<ForumReplyItem> = {}): ForumReplyItem {
     ip_province: '',
     ip_city: '',
     images: [],
+    mentions: [],
     created_at: '2026-08-02T10:00:00+08:00',
     author: { user_id: 2, username: `答主${id}`, avatar_url: '' },
     can_delete: false,
