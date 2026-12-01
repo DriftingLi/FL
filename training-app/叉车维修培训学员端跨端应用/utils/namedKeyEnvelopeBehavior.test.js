@@ -325,6 +325,7 @@ const DETAIL_REPLY_EXPECTED = {
   ip_province: '广东',
   ip_city: '广州',
   content_format: 'markdown',
+  mentions: [],
 };
 const DETAIL_RAW = {
   page: 1,
@@ -379,6 +380,7 @@ const MY_REPLY_EXPECTED = {
   ip_province: '',
   ip_city: '',
   content_format: 'text',
+  mentions: [],
 };
 const MY_REPLIES_RAW = {
   replies: [

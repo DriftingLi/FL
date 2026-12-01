@@ -57,7 +57,13 @@ function harness(opts = {}) {
     hideLoading: () => { rec.hideLoading += 1; },
   };
   const display = forumDisplayModule();
-  const detailDisplay = loadUts(DETAIL_DISPLAY_UTS, { resolveFileUrl: display.resolveFileUrl, uni });
+  // #3049：forumDetailDisplay 收编了回复 DTO→展示模型映射，上游多出 formatDateTimeStr
+  // 与 forumDisplay 的 getAvatarColor / regionLabel；依赖仍注入真件，format 用同形替身。
+  const detailDisplay = loadUts(DETAIL_DISPLAY_UTS, {
+    ...display,
+    formatDateTimeStr: (s) => String(s),
+    uni,
+  });
   const uploadFn = opts.upload || (() => Promise.resolve('https://e.com/ok.png'));
   const picker = loadUts(PICKER_UTS, {
     ...vueStub(),
@@ -203,7 +209,13 @@ function loadMutated(replacements, opts = {}) {
     hideLoading: () => {},
   };
   const display = forumDisplayModule();
-  const detailDisplay = loadUts(DETAIL_DISPLAY_UTS, { resolveFileUrl: display.resolveFileUrl, uni });
+  // #3049：forumDetailDisplay 收编了回复 DTO→展示模型映射，上游多出 formatDateTimeStr
+  // 与 forumDisplay 的 getAvatarColor / regionLabel；依赖仍注入真件，format 用同形替身。
+  const detailDisplay = loadUts(DETAIL_DISPLAY_UTS, {
+    ...display,
+    formatDateTimeStr: (s) => String(s),
+    uni,
+  });
   const m = loadUts(file, {
     ...vueStub(),
     uploadForumImageApi: (p) => { rec.upload.push(p); return Promise.resolve('u-' + p); },

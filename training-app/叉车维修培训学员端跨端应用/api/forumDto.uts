@@ -31,7 +31,7 @@
 import { toNumber, toStr, toBool } from './helpers'
 import { decodePage } from './envelope'
 import type { Page } from './envelope'
-import type { ForumTopic, ForumTopicDetail, ForumReply, LikeTopicResult } from '../types/index'
+import type { ForumTopic, ForumTopicDetail, ForumReply, LikeTopicResult, ForumMention } from '../types/index'
 
 /**
  * 正文格式声明的**归一**（ADR-0044 / ADR-0025；#1240 P1）。
@@ -109,6 +109,26 @@ export function extractImages(obj : UTSJSONObject) : string[] {
     return images
 }
 
+/** 从对象提取 @ 提及列表（#3049；后端字段名同为 mentions） */
+export function extractMentions(obj : UTSJSONObject) : ForumMention[] {
+    const out : ForumMention[] = []
+    const raw = obj['mentions']
+    if (raw != null) {
+        const arr = raw as Array<UTSJSONObject>
+        for (let i = 0; i < arr.length; i++) {
+            const item = arr[i]
+            const userId = toNumber(item['user_id'])
+            if (userId <= 0) continue
+            out.push({
+                user_id: userId,
+                username: toStr(item['username']),
+                mentioned_username: toStr(item['mentioned_username']),
+            } as ForumMention)
+        }
+    }
+    return out
+}
+
 /** 构造 ForumReply
  *  后端回复对象字段：{ id, content, created_at, parent_name, parent_avatar_url, author: {...} }
  *  topic_id 后端未必返回，由调用方传入
@@ -140,6 +160,8 @@ export function buildReply(obj : UTSJSONObject, fallbackTopicId : number = 0) : 
         ip_city: toStr(obj['ip_city']),
         // 正文格式声明（ADR-0044 / ADR-0025）：只消费，不在此处改写语义
         content_format: normalizeContentFormat(obj['content_format']),
+        // @ 提及（#3049）：id 是链接权威，昵称只用于匹配 / 展示
+        mentions: extractMentions(obj),
     } as ForumReply
 }
 

@@ -13,7 +13,9 @@
          为什么保留这一层而不是让三处直连公共件：三个消费方共用同一个渲染器，壳件让「本面开哪几条分支、
          走哪条行内轴」这**两条本面决策**有唯一的家（与 `pages/courses/components/chapter-markdown.uvue`
          同形），消费方因此不需要各自持有能力位常量。 -->
-    <MarkdownBlocks :blocks="blocks" :caps="FORUM_CAPS" inline-axis="forum" @link-click="onRunLink" />
+    <MarkdownBlocks :blocks="blocks" :caps="FORUM_CAPS" inline-axis="forum"
+        :mention-ids="mentionIds" :mention-names="mentionNames" :mention-snapshots="mentionSnapshots"
+        @link-click="onRunLink" />
 </template>
 
 <script setup lang="uts">
@@ -33,15 +35,30 @@
 
     const props = withDefaults(defineProps<{
         blocks? : MarkdownBlock[]
+        /** @ 提及（#3049）：三组并行原始数组（自定义类型数组不跨组件边界，见公共件 prop 注释） */
+        mentionIds? : number[]
+        mentionNames? : string[]
+        mentionSnapshots? : string[]
     }>(), {
-        blocks: () => [] as MarkdownBlock[]
+        blocks: () => [] as MarkdownBlock[],
+        mentionIds: () => [] as number[],
+        mentionNames: () => [] as string[],
+        mentionSnapshots: () => [] as string[]
     })
+
+    const emit = defineEmits(['mentionClick'])
 
     /**
      * 句中链接（⑩-8）：公共件只把 url 交回壳层（#2355 决议 D3 的接线定式），确认弹窗与按端分叉
      * 住 `utils/externalLinkDispatch.uts` —— 与 `featured-detail` 的 `onRunLink` 同形。
      */
     function onRunLink(url : string) : void {
+        // 提及是站内人（#3049）：伪 URL 'mention://<userId>' 不离开 app，只把 user_id 交回壳层
+        if (url.indexOf('mention://') == 0) {
+            const uid = parseInt(url.substring(9))
+            if (uid > 0) emit('mentionClick', uid)
+            return
+        }
         dispatchExternalLinkTap(url)
     }
 </script>

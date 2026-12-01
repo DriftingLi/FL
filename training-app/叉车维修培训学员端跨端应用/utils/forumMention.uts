@@ -13,6 +13,120 @@
  * - **匿名不进候选**：`author_name` 为空时显示成「匿名学员」，同名的匿名者无法与 id 对应，
  *   放进去只会让 `mentioned_user_ids` 变得随机。
  */
+import type { MarkdownInlineRun } from './markdownInline'
+
+
+/** 渲染侧的一条提及（#3049）：user_id 是**链接权威**，name 是当前昵称，mentionedName 是写入时快照 */
+export type ForumMentionRecord = {
+    userId : number,
+    name : string,
+    mentionedName : string,
+}
+
+/** 纯文本档的一段：userId > 0 表示这一段是提及（可点） */
+export type ForumTextSegment = {
+    text : string,
+    userId : number,
+}
+
+/**
+ * 在 at 处按「@ + name」量一次完整命中长度（右边界与 {@link textContainsMention} 同源）。
+ * 返回 0 表示没命中；返回 needle 长度表示命中。
+ */
+function mentionMatchLength(text : string, at : number, name : string) : number {
+    if (name.length == 0) return 0
+    const needle = '@' + name
+    const end = at + needle.length
+    if (end > text.length) return 0
+    if (text.substring(at, end) != needle) return 0
+    if (end == text.length) return needle.length
+    if (isMentionBoundary(text.substring(end, end + 1))) return needle.length
+    return 0
+}
+
+/** 一条提及记录能匹配的最长长度：先认快照，再退当前昵称（存量行快照为空串） */
+function mentionRecordMatchLength(text : string, at : number, m : ForumMentionRecord) : number {
+    const bySnapshot = mentionMatchLength(text, at, m.mentionedName)
+    if (bySnapshot > 0) return bySnapshot
+    return mentionMatchLength(text, at, m.name)
+}
+
+/** 展示名：当前昵称优先，空则退回快照（不把空名渲染成裸 @） */
+function mentionRecordDisplayName(m : ForumMentionRecord) : string {
+    if (m.name.length > 0) return m.name
+    if (m.mentionedName.length > 0) return m.mentionedName
+    return ''
+}
+
+/**
+ * 纯文本正文 → 分段（#3049）：只有提及段可点，其余原样保住一字不差。
+ *
+ * 同一位置多处命中时取**最长**（@张三 与 @张三丰 同时存在时不会把张三丰切给张三）；
+ * 匹配不到任何人的 '@' 留在普通段里，不吞字。
+ */
+export function applyMentionsToText(text : string, mentions : ForumMentionRecord[]) : ForumTextSegment[] {
+    const out : ForumTextSegment[] = []
+    if (mentions.length == 0) {
+        if (text.length > 0) out.push({ text: text, userId: 0 })
+        return out
+    }
+    let plainStart = 0
+    let i = 0
+    while (i < text.length) {
+        if (text.substring(i, i + 1) == '@') {
+            let best = -1
+            let bestLen = 0
+            for (let j = 0; j < mentions.length; j++) {
+                const m = mentions[j]
+                if (m.userId <= 0) continue
+                const len = mentionRecordMatchLength(text, i, m)
+                if (len > bestLen) {
+                    best = j
+                    bestLen = len
+                }
+            }
+            if (best >= 0) {
+                if (i > plainStart) out.push({ text: text.substring(plainStart, i), userId: 0 })
+                out.push({ text: '@' + mentionRecordDisplayName(mentions[best]), userId: mentions[best].userId })
+                i = i + bestLen
+                plainStart = i
+                continue
+            }
+        }
+        i = i + 1
+    }
+    if (plainStart < text.length) out.push({ text: text.substring(plainStart), userId: 0 })
+    return out
+}
+
+/**
+ * Markdown 行内 run 的提及后处理（#3049）：只切**普通文字 run**。
+ *
+ * - 代码 run（code）与已有链接 run（link 非空）原样返回 —— 代码里的 @ 是代码，
+ *   链接文字里的 @ 属于那条链接；
+ * - 结果显示**当前昵称**，link 置内部伪 URL 'mention://<userId>'（真跳转由壳层拦）。
+ */
+export function applyMentionsToRuns(run : MarkdownInlineRun, mentions : ForumMentionRecord[]) : MarkdownInlineRun[] {
+    if (run.code || run.link.length > 0) {
+        const same : MarkdownInlineRun[] = []
+        same.push(run)
+        return same
+    }
+    const segs = applyMentionsToText(run.text, mentions)
+    const out : MarkdownInlineRun[] = []
+    for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i]
+        out.push({
+            text: seg.text,
+            bold: run.bold,
+            italic: run.italic,
+            strike: run.strike,
+            code: false,
+            link: seg.userId > 0 ? 'mention://' + seg.userId : '',
+        })
+    }
+    return out
+}
 
 /** 候选里的一位可提及的人（id 是**后端 user_id**，不解析昵称） */
 export type ForumMentionCandidate = {

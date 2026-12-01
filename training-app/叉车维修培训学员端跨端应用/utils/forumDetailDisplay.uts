@@ -2,7 +2,10 @@
  * forum 详情页纯助手（T04 手术自 forum-detail.uvue 逐字抽出，行为不变）
  * 扁平下发先例：壳层预解析 URL 与权限位，组件模板只读展示模型字段。
  */
-import { resolveFileUrl } from './forumDisplay'
+import { formatDateTimeStr } from './format'
+import { resolveFileUrl, getAvatarColor, regionLabel } from './forumDisplay'
+import type { ForumMentionRecord } from './forumMention'
+import type { ForumMention, ForumReply } from '../types/index'
 
 /** 回复卡展示模型（壳层由 ForumReply + 后端权威点赞态 + 权限位映射而来） */
 export type ForumReplyDisplay = {
@@ -25,6 +28,56 @@ export type ForumReplyDisplay = {
     canAcceptReply : boolean
     /** 属地文案（ADR-0045，市优先退省）；空串 = 无属地，署名行那段整段不渲染 */
     regionText : string
+    /** @ 提及（#3049）：渲染层按快照 / 当前昵称匹配，点击按 user_id 定位 */
+    mentions : ForumMentionRecord[]
+}
+
+/** DTO 提及 → 展示模型（#3049；当前昵称空则展示快照名） */
+export function toMentionRecords(list : ForumMention[]) : ForumMentionRecord[] {
+    const out : ForumMentionRecord[] = []
+    for (let i = 0; i < list.length; i++) {
+        const m = list[i]
+        if (m.user_id <= 0) continue
+        out.push({ userId: m.user_id, name: m.username, mentionedName: m.mentioned_username })
+    }
+    return out
+}
+
+/**
+ * 单条回复 → 回复卡展示模型（#3049 拆分：详情页 600 行预算，按 ADR-0023 ③ 外移）。
+ * 权限位与图片 URL 已由壳层算好，本件只做字段映射，不读任何页面状态。
+ */
+export function toReplyDisplay(r : ForumReply, urls : string[], canDelete : boolean, liked : boolean, likesCount : number, canAccept : boolean) : ForumReplyDisplay {
+    const display : ForumReplyDisplay = {
+        id: r.id,
+        authorId: r.author_id,
+        authorName: r.author_name.length > 0 ? r.author_name : '匿名学员',
+        authorAvatar: r.author_avatar,
+        avatarColor: getAvatarColor(r.author_id),
+        createdAtText: formatDateTimeStr(r.created_at),
+        content: r.content,
+        contentFormat: r.content_format,
+        imageUrls: urls,
+        canDelete: canDelete,
+        liked: liked,
+        likesCount: likesCount,
+        isAccepted: r.is_accepted,
+        canAcceptReply: canAccept,
+        regionText: regionLabel(r.ip_province, r.ip_city),
+        mentions: toMentionRecords(r.mentions),
+    }
+    return display
+}
+
+/** 从提及记录里取点击目标的当前昵称（#3049）：当前昵称为空才退快照名，查不到返回空串。 */
+export function mentionUsername(list : ForumMention[], userId : number) : string {
+    for (let i = 0; i < list.length; i++) {
+        const m = list[i]
+        if (m.user_id == userId) {
+            return m.username.length > 0 ? m.username : m.mentioned_username
+        }
+    }
+    return ''
 }
 
 /** 预览一组图片（帖子/回复共用；URL 解析幂等，传入已解析列表与原始列表结果一致） */

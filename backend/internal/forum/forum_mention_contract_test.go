@@ -189,3 +189,57 @@ func TestForumMentionRejectsUnknownUser(t *testing.T) {
 		t.Fatalf("查不到的用户应按参与者校验拒绝，得到 %v", err)
 	}
 }
+
+// #3049 快照：写入时把被提及人的当时昵称落库；改名后详情仍按 user_id 指向同一人，
+// username 返回**当前**昵称、mentioned_username 保留写入时快照。
+func TestForumMentionSnapshotSurvivesRename(t *testing.T) {
+	svc, db, _, commenter, third, topic := seedMentionParticipants(t)
+	oldName := third.Username
+
+	reply, err := svc.ReplyTopic(ReplyTopicInput{
+		UserID: commenter.ID, TopicID: topic.ID, Content: "@" + oldName + " 请看",
+		MentionedUserIDs: []int64{int64(third.ID)},
+	})
+	if err != nil {
+		t.Fatalf("回复失败: %v", err)
+	}
+	var m model.ForumMention
+	if err := db.Where("reply_id = ?", reply.ID).First(&m).Error; err != nil {
+		t.Fatalf("查提及行失败: %v", err)
+	}
+	if m.MentionedUsername != oldName {
+		t.Fatalf("写入时应落当时昵称快照 %q，得到 %q", oldName, m.MentionedUsername)
+	}
+	if len(reply.Mentions) != 1 || reply.Mentions[0].UserID != third.ID {
+		t.Fatalf("新建回复的 DTO 应带 1 条提及，得到 %+v", reply.Mentions)
+	}
+
+	newName := oldName + "-renamed"
+	if err := db.Model(&model.HrwaiUser{}).Where("id = ?", third.ID).Update("username", newName).Error; err != nil {
+		t.Fatalf("改昵称失败: %v", err)
+	}
+	detail, err := svc.GetTopic(TopicDetailInput{TopicID: topic.ID, ViewerID: commenter.ID, Page: 1, PageSize: 50})
+	if err != nil {
+		t.Fatalf("读详情失败: %v", err)
+	}
+	var got *ForumMentionDTO
+	for i := range detail.Replies {
+		if detail.Replies[i].ID != reply.ID {
+			continue
+		}
+		for j := range detail.Replies[i].Mentions {
+			if detail.Replies[i].Mentions[j].UserID == third.ID {
+				got = &detail.Replies[i].Mentions[j]
+			}
+		}
+	}
+	if got == nil {
+		t.Fatalf("详情回复 %d 未回填提及", reply.ID)
+	}
+	if got.Username != newName {
+		t.Fatalf("username 应为当前昵称 %q，得到 %q", newName, got.Username)
+	}
+	if got.MentionedUsername != oldName {
+		t.Fatalf("mentioned_username 应保留快照 %q，得到 %q", oldName, got.MentionedUsername)
+	}
+}

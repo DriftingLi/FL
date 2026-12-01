@@ -49,7 +49,7 @@
                 @sort-field-change="onReplySortFieldChange"
                 @sort-order-change="onReplySortOrderChange" @delete-reply="onDeleteReply"
                 @report-reply="onReportReply" @toggle-reply-like="onToggleReplyLikeById"
-                @reply-to-user="onReplyToUserById"
+                @reply-to-user="onReplyToUserById" @mention-click="onMentionClick"
                 @accept-reply="onAcceptReplyById" @cancel-accept="onCancelAcceptById"
                 @load-more="loadMoreReplies" />
         </scroll-view>
@@ -104,6 +104,7 @@
 import { goBack } from '../../utils/navigation'
     import { formatDateTimeStr } from '../../utils/format'
     import type { ForumReplyDisplay } from '../../utils/forumDetailDisplay'
+    import { toReplyDisplay, mentionUsername } from '../../utils/forumDetailDisplay'
     import { resolveFileUrl, getAvatarColor, regionLabel } from '../../utils/forumDisplay'
     import { FORUM_MAX_REPLY_IMAGES } from '../../constants/app'
     import { createKeyboardHeightTracker, panelBottomPx, panelMaxHeightPx } from '../../utils/replyPanelLayout'
@@ -308,26 +309,8 @@ import { goBack } from '../../utils/navigation'
             for (let j = 0; j < r.images.length; j++) {
                 urls.push(resolveFileUrl(r.images[j]))
             }
-            const display : ForumReplyDisplay = {
-                id: r.id,
-                authorId: r.author_id,
-                authorName: r.author_name.length > 0 ? r.author_name : '匿名学员',
-                authorAvatar: r.author_avatar,
-                avatarColor: getAvatarColor(r.author_id),
-                createdAtText: formatDateTimeStr(r.created_at),
-                content: r.content,
-                // 回复正文格式（ADR-0025 P2）：与帖子正文同源同归一，回复卡据此选渲染档位
-                contentFormat: r.content_format,
-                imageUrls: urls,
-                canDelete: detail.canDeleteReply(r),
-                liked: detail.isReplyLiked(r),
-                likesCount: detail.getReplyLikesCount(r),
-                isAccepted: r.is_accepted,
-                canAcceptReply: canAcceptReply(r),
-                // 属地快照（ADR-0045）：市优先退省，空串即无属地（署名行整段不渲染）
-                regionText: regionLabel(r.ip_province, r.ip_city),
-            }
-            out.push(display)
+            // 单条映射外移到 utils/forumDetailDisplay（#3049 按 ADR-0023 ③ 拆分，详情页 600 行预算）
+            out.push(toReplyDisplay(r, urls, detail.canDeleteReply(r), detail.isReplyLiked(r), detail.getReplyLikesCount(r), canAcceptReply(r)))
         }
         return out
     })
@@ -378,10 +361,8 @@ import { goBack } from '../../utils/navigation'
         replyExpanded.value = true
     }
 
-    function onReplyToUserById(id : number) : void {
-        const r = replyById(id)
-        if (r == null) return
-        const name = r.author_name.length > 0 ? r.author_name : '匿名学员'
+    /** 回复浮层的统一升起路径（点楼层回复 / 点 @提及共用） */
+    function openReplyComposerFor(r : ForumReply, name : string) : void {
         // 先展开、等输入组件挂载完成再写草稿：收起态组件未挂载，原生 <input> 的 :value 不认「挂载那一帧
         // 之前」刚写的值（实测点回复后框是空的）；nextTick 后写走已验证的反应式更新路径。
         onReplyToUser(name)
@@ -399,6 +380,22 @@ import { goBack } from '../../utils/navigation'
                 onAppendMention(name)
             }
         })
+    }
+
+    function onReplyToUserById(id : number) : void {
+        const r = replyById(id)
+        if (r == null) return
+        const name = r.author_name.length > 0 ? r.author_name : '匿名学员'
+        openReplyComposerFor(r, name)
+    }
+
+    /** 点正文里的 @提及（#3049）：与点楼层「回复」同一条路径 —— 引文指向该条回复、浮层预填 @当前名。 */
+    function onMentionClick(replyId : number, userId : number) : void {
+        const r = replyById(replyId)
+        if (r == null) return
+        const name = mentionUsername(r.mentions, userId)
+        if (name.length == 0) return
+        openReplyComposerFor(r, name)
     }
 
     function onOpenReply() : void {

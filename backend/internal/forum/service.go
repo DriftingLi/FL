@@ -266,6 +266,16 @@ type ForumReplyDTO struct {
 	// 空串 = 无属地，展示侧接在相对时间之后（「18 小时前 · 上海」），为空则整段不渲染。
 	IPProvince string `json:"ip_province"`
 	IPCity     string `json:"ip_city"`
+	// Mentions 本条回复 @ 到的人（#3049）：user_id 是权威身份，username 是**当前**昵称，
+	// mentioned_username 是写入时昵称快照（空串 = 存量行）。空集也下发 []，客户端据此判定可点。
+	Mentions []ForumMentionDTO `json:"mentions" nullability:"nonnil"`
+}
+
+// ForumMentionDTO 回复 @ 提及的一条（#3049）。
+type ForumMentionDTO struct {
+	UserID            int    `json:"user_id"`
+	Username          string `json:"username"`
+	MentionedUsername string `json:"mentioned_username"`
 }
 
 // ForumImageUploadResultDTO 论坛图片上传结果（spec #962 片四：收口自 handler 内联 gin.H）。
@@ -715,6 +725,7 @@ func (s *Service) GetTopic(in TopicDetailInput) (*ForumTopicDetailDTO, error) {
 	}
 	// 批量回填当前用户是否已赞（计数已由 likes_count 列提供，单一 helper 收敛）
 	s.enrichReplyLikedByMe(replyDTOs, viewerID)
+	s.enrichReplyMentions(replyDTOs)
 
 	// 点赞状态（ADR-0018）：详情返回计数已由列提供，仅需回填是否已赞。
 	topicDTO := row.toDTO(viewerID)
@@ -998,11 +1009,18 @@ type ReplyTopicInput struct {
 	MentionedUserIDs []int64
 }
 
+// mentionTarget 一条已通过校验的提及（#3049 起额外带回**写入时**的昵称快照）。
+type mentionTarget struct {
+	ID       int64
+	Username string
+}
+
 // resolveMentionIDs 校验 @ 提及的用户集合（#2972）：去重、剔除自己（自己 @ 自己跳过），
 // 每个 id 必须是本帖参与者（楼主 + 已回复者）且能在 hrwai_users 查到——username 有唯一约束，
 // 只有「找不到」没有「歧义」，查不到即按 ErrMentionNotParticipant 拒绝（不信任前端提交）。
-// user_id 是唯一权威，这里不解析正文文本（父票 #2968 补充裁定）。
-func (s *Service) resolveMentionIDs(ids []int64, selfID, topicOwnerID int, topicID int64) ([]int64, error) {
+// user_id 是唯一权威，这里不解析正文文本（父票 #2968 补充裁定）；username 是**写入这一刻**的
+// 当前昵称，随提及一起落表做快照，之后改名不影响存量正文的匹配（#3049）。
+func (s *Service) resolveMentionIDs(ids []int64, selfID, topicOwnerID int, topicID int64) ([]mentionTarget, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -1032,19 +1050,25 @@ func (s *Service) resolveMentionIDs(ids []int64, selfID, topicOwnerID int, topic
 		participants[rid] = struct{}{}
 	}
 	// hrwai_users 反查确认：查不到（含注销）即拒绝，唯一约束保证不会「歧义」。
-	var foundIDs []int64
-	if err := s.db.Table("hrwai_users").Where("id IN ?", out).Pluck("id", &foundIDs).Error; err != nil {
+	var users []model.HrwaiUser
+	if err := s.db.Select("id, username").Where("id IN ?", out).Find(&users).Error; err != nil {
 		return nil, err
 	}
-	if len(foundIDs) != len(out) {
+	if len(users) != len(out) {
 		return nil, ErrMentionNotParticipant
 	}
+	byID := make(map[int64]string, len(users))
+	for _, u := range users {
+		byID[int64(u.ID)] = u.Username
+	}
+	targets := make([]mentionTarget, 0, len(out))
 	for _, id := range out {
 		if _, ok := participants[id]; !ok {
 			return nil, ErrMentionNotParticipant
 		}
+		targets = append(targets, mentionTarget{ID: id, Username: byID[id]})
 	}
-	return out, nil
+	return targets, nil
 }
 
 // ReplyTopic 回复主题或回复某条回复（ParentReplyID 非空时）。
@@ -1101,7 +1125,7 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 
 	// @ 提及校验（#2972）：服务端不信任前端，非本帖参与者 / 查不到的用户一律拒绝；
 	// 自己 @ 自己、重复 id 在这里剔除（与通知去重的「自己跳过」同口径）。
-	mentionIDs, err := s.resolveMentionIDs(in.MentionedUserIDs, userID, topic.UserID, topicID)
+	mentionTargets, err := s.resolveMentionIDs(in.MentionedUserIDs, userID, topic.UserID, topicID)
 	if err != nil {
 		return nil, err
 	}
@@ -1135,11 +1159,12 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 			return err
 		}
 		// @ 提及落表（#2972）：一条回复 @ 一个参与者落一行，正文保持作者写入的文字，不解析文本。
-		if len(mentionIDs) > 0 {
-			mentions := make([]model.ForumMention, 0, len(mentionIDs))
-			for _, uid := range mentionIDs {
+		if len(mentionTargets) > 0 {
+			mentions := make([]model.ForumMention, 0, len(mentionTargets))
+			for _, t := range mentionTargets {
 				mentions = append(mentions, model.ForumMention{
-					ReplyID: reply.ID, TopicID: topicID, MentionedUserID: int(uid), CreatedAt: now,
+					ReplyID: reply.ID, TopicID: topicID, MentionedUserID: int(t.ID),
+					MentionedUsername: t.Username, CreatedAt: now,
 				})
 			}
 			if err := tx.Create(&mentions).Error; err != nil {
@@ -1166,8 +1191,8 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 			}
 			notifiedByReply[parentAuthorID] = struct{}{}
 		}
-		for _, uid64 := range mentionIDs {
-			uid := int(uid64)
+		for _, t := range mentionTargets {
+			uid := int(t.ID)
 			if _, covered := notifiedByReply[uid]; covered {
 				continue
 			}
@@ -1186,6 +1211,12 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 	if err := s.db.First(&u, userID).Error; err != nil {
 		return nil, err
 	}
+	replyMentions := make([]ForumMentionDTO, 0, len(mentionTargets))
+	for _, t := range mentionTargets {
+		replyMentions = append(replyMentions, ForumMentionDTO{
+			UserID: int(t.ID), Username: t.Username, MentionedUsername: t.Username,
+		})
+	}
 	return &ForumReplyDTO{
 		ID: reply.ID, TopicID: reply.TopicID, ParentID: reply.ParentID,
 		ParentName: parentName, Content: reply.Content, ContentFormat: reply.ContentFormat,
@@ -1195,6 +1226,7 @@ func (s *Service) ReplyTopic(in ReplyTopicInput) (*ForumReplyDTO, error) {
 			UserID: u.ID, Username: u.Username, AvatarURL: u.AvatarURL,
 		},
 		CanDelete: true,
+		Mentions:  replyMentions,
 	}, nil
 }
 
@@ -1410,6 +1442,56 @@ func (s *Service) enrichReplyLikedByMe(replies []ForumReplyDTO, viewerID int) {
 	}
 	for i := range replies {
 		replies[i].LikedByMe = lm[replies[i].ID]
+	}
+}
+
+// replyMentionRow 提及回填的扫描行（forum_mentions JOIN 当前用户表）。
+type replyMentionRow struct {
+	ReplyID           int64
+	UserID            int
+	Username          string
+	MentionedUsername string
+}
+
+// enrichReplyMentions 批量回填每条回复的 @ 提及（#3049）。
+//
+// 一次查完本帖当前页所有回复的提及，避免逐条 N+1；JOIN hrwai_users 取**当前**昵称，
+// 内连还顺带剔除已注销用户的行（注销时 forum_mentions 已 CASCADE 删除，这里只是兜底）。
+// 查询失败保持空集，不阻断详情读取。
+func (s *Service) enrichReplyMentions(replies []ForumReplyDTO) {
+	if len(replies) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(replies))
+	for i := range replies {
+		if replies[i].Mentions == nil {
+			replies[i].Mentions = []ForumMentionDTO{}
+		}
+		ids = append(ids, replies[i].ID)
+	}
+	var rows []replyMentionRow
+	if err := s.db.Table("forum_mentions AS m").
+		Select("m.reply_id, m.mentioned_user_id AS user_id, u.username, m.mentioned_username").
+		Joins("JOIN hrwai_users AS u ON u.id = m.mentioned_user_id").
+		Where("m.reply_id IN ?", ids).
+		Order("m.id ASC").
+		Scan(&rows).Error; err != nil {
+		return
+	}
+	byReply := make(map[int64]int, len(replies))
+	for i := range replies {
+		byReply[replies[i].ID] = i
+	}
+	for _, row := range rows {
+		idx, ok := byReply[row.ReplyID]
+		if !ok {
+			continue
+		}
+		replies[idx].Mentions = append(replies[idx].Mentions, ForumMentionDTO{
+			UserID:            row.UserID,
+			Username:          row.Username,
+			MentionedUsername: row.MentionedUsername,
+		})
 	}
 }
 

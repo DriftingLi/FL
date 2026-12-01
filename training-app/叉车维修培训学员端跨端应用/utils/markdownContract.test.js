@@ -633,7 +633,7 @@ describe('页面级契约：章节面渲染表格、内容精选面走交集', (
     expect(src).toContain("inlineAxis: 'none'");
     expect(src).not.toContain('inlineAxis: AXIS_NONE');
     // 轴分派：forum 走格式轴（`forumBody.forumInlineRuns`）、plain 走分词器、none 直出
-    expect(src).toContain('if (props.inlineAxis == AXIS_FORUM) return forumInlineRuns(src)');
+    expect(src).toContain('if (props.inlineAxis == AXIS_FORUM) return forumInlineRuns(src, mentionRecords())');
     expect(src).toContain('return splitInlineRuns(src)');
     // 链接只 emit、不自己弹窗（编排留在壳层一处）
     expect(src).toContain("defineEmits(['imageClick', 'linkClick'])");
@@ -684,9 +684,11 @@ describe('页面级契约：章节面渲染表格、内容精选面走交集', (
       expect(src).not.toContain('parseMarkdown');
       expect(src).not.toContain('SUBSET_');
     }
-    // 纯文本档的**直出**分支必须在（否则文本档会渲染成空）
+    // 纯文本档的**直出**分支必须在（否则文本档会渲染成空）；#3049 起正文带 @ 提及记录时
+    // 同一档位改走「逐段 text」（仍不解析 Markdown），直出与提及分段两支都在即算接上
     expect(topicBody).toContain('v-if="!isMarkdown"');
-    expect(replyList).toContain('v-if="!isMarkdownReply(item)"');
+    expect(replyList).toContain('v-if="!isMarkdownReply(item) && item.mentions.length == 0"');
+    expect(replyList).toContain('v-else-if="!isMarkdownReply(item)"');
   });
 
   it('论坛面：只开论坛档声明的成员，table / image 两位不在能力位里（#2356 等价改写）', () => {
@@ -780,7 +782,11 @@ describe('页面级契约：章节面渲染表格、内容精选面走交集', (
     const detail = read('pages/forum/forum-detail.uvue');
     expect(detail).toContain(':format="topicFormat"');
     expect(detail).toContain('return t.content_format');
-    expect(detail).toContain('contentFormat: r.content_format');
+    // #3049 把回复 DTO→展示模型的映射从详情页外移到 utils/forumDetailDisplay.uts 的 toReplyDisplay()
+    // （详情页 600 行预算，ADR-0023 ③「拆而不覆盖」）；判据不变 —— 格式仍在壳层侧扁平下发，
+    // 组件只收 contentFormat 字段、不自己读 DTO。
+    const detailDisplay = read('utils/forumDetailDisplay.uts');
+    expect(detailDisplay).toContain('contentFormat: r.content_format');
     const topicBody = read('pages/forum/components/forum-topic-body.uvue');
     const replyList = read('pages/forum/components/forum-reply-list.uvue');
     expect(topicBody).not.toMatch(/\.content_format/);
@@ -1012,10 +1018,10 @@ describe('ADR-0046 / API.md 的移动端登记（本票的口径落点）', () =
     expect(blocksMd).toContain("from '../../utils/forumBody'");
     const runsOf = (blocksMd.match(/const runsOf = [\s\S]*?\n    \}/) || [''])[0];
     expect(runsOf.length).toBeGreaterThan(50);   // 防空集合假绿
-    expect(runsOf).toContain('forumInlineRuns(src)');
+    expect(runsOf).toContain('forumInlineRuns(src, mentionRecords())');
     expect(runsOf).toContain('splitInlineRuns(src)');
     // 论坛那一支必须先于 plain 分派（顺序反了就等于论坛也走分词器）
-    expect(runsOf.indexOf('forumInlineRuns(src)') < runsOf.indexOf('splitInlineRuns(src)')).toBe(true);
+    expect(runsOf.indexOf('forumInlineRuns(src, mentionRecords())') < runsOf.indexOf('splitInlineRuns(src)')).toBe(true);
     // `utils/markdownInline` 的语句导入只允许两种：类型导入、或 plain 轴的 `splitInlineRuns`
     const lines = blocksMd.split('\n')
       .filter((l) => /^\s*import\b/.test(l))
