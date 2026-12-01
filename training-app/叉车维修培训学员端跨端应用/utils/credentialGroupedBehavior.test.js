@@ -86,6 +86,71 @@ describe('getAllCredentialsApi：列表来自后端 grouped（#1349 反转 #643 
     expect(calls).toEqual([{ method: 'GET', url: expect.stringContaining('/credentials/grouped') }]);
   });
 
+  /**
+   * #3036（#2741 过渡护栏）：后端扩桶时不得静默丢桶。
+   *
+   * 没有这条兜底时，`buildCredentialGroups` 只遍历写死的两桶 ⇒ 后端新增第三桶时
+   * `groups` 直接变 `[]`，而 `getAllCredentialsApi` 是**正常 resolve**（它只在网络 / 5xx 时
+   * reject），于是 `useChooseCertSelection` 的 `listFailed` 保持 false、选证页走正常态渲染一个
+   * 空列表 —— 用户看到的是「没有证件可选」，没有任何错误提示。这条用例钉住的是
+   * 「未知桶原样出组」，不是「标题好看」。
+   */
+  test('未知桶原样出组并排在两桶之后：标题用原始 key、图标兜底（#3036）', async () => {
+    const payload = {
+      special_operation: [dict({})],
+      skill_level: [dict({ category: 'skill_level', code: 'maintenance_L5', id: 4, level: 5, name: '五级' })],
+      advanced_level: [dict({ category: 'advanced_level', code: 'advanced_x', id: 9, name: '高级证' })],
+    };
+    const { mod } = loadApi({ getMapped: (url, params, map) => Promise.resolve(map(payload)) });
+    const groups = await mod.getAllCredentialsApi();
+
+    expect(groups.map((g) => g.category)).toEqual(['special_operation', 'skill_level', 'advanced_level']);
+    // 已知桶的正式名与图标不受影响
+    expect(groups[0].group_name).toBe('特种作业配套上岗证');
+    expect(groups[1].group_name).toBe('工程机械维修工（叉车维修方向技能等级证）');
+    // 未知桶：标题就是原始 key（一眼看出「后端加了桶、前端没跟上」），图标走 📋 兜底
+    expect(groups[2].group_name).toBe('advanced_level');
+    expect(groups[2].icon).toBe('📋');
+    expect(groups[2].items.map((i) => i.id)).toEqual([9]);
+  });
+
+  test('已知桶恒在最前，未知桶追加在后（未知桶之间不承诺顺序，#3036）', async () => {
+    const payload = {
+      special_operation: [dict({})],
+      zebra: [dict({ category: 'zebra', id: 21 })],
+      alpha: [dict({ category: 'alpha', id: 22 })],
+    };
+    const { mod } = loadApi({ getMapped: (url, params, map) => Promise.resolve(map(payload)) });
+    const groups = await mod.getAllCredentialsApi();
+
+    // 只锁「已知桶恒在最前」这一半：未知桶之间的先后取决于各运行时的 UTSJSONObject 遍历序
+    // （iOS / Android 实现不保证等于响应体键序），钉死某个字面量顺序会造出跨端假红。
+    expect(groups[0].category).toBe('special_operation');
+    expect(groups.map((g) => g.category).slice(1).sort()).toEqual(['alpha', 'zebra']);
+  });
+
+  /**
+   * 桶值形状不对时不得出组（#3036 评审补充）。
+   *
+   * 判形判据必须是 `Array.isArray` 而不是 `as`：`as Array` 在 Kotlin 是运行时强转（非数组抛
+   * ClassCastException，整条 `getAllCredentialsApi` reject ⇒ 选证页报「列表加载失败」），
+   * 在 JS 运行时被完全擦除（字符串被当数组逐字符拆成垃圾条目）。两种运行时结果不一致 ⇒
+   * 显式判形。口径与 `api/transport.uts:279-284` 的 #2404 同源。
+   */
+  test('桶值不是数组时不出组（Kotlin 端不抛 / JS 端不出垃圾条目，#2404 同口径）', async () => {
+    for (const [label, bad] of [
+      ['对象', { items: [dict({ id: 9 })] }],
+      ['字符串', 'oops'],
+      ['数字', 7],
+      ['null', null],
+    ]) {
+      const payload = { special_operation: [dict({})], skill_level: bad };
+      const { mod } = loadApi({ getMapped: (url, params, map) => Promise.resolve(map(payload)) });
+      const groups = await mod.getAllCredentialsApi();
+      expect(`${label}:${groups.map((g) => g.category).join(',')}`).toBe(`${label}:special_operation`);
+    }
+  });
+
   test('空桶不出组（后端空集也回 []，不能渲染出空分组头）', async () => {
     const payload = { skill_level: [], special_operation: [dict({})] };
     const { mod } = loadApi({ getMapped: (url, params, map) => Promise.resolve(map(payload)) });
