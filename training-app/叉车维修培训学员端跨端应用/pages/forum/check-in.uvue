@@ -85,14 +85,18 @@
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
 import { goBack } from '../../utils/navigation'
     import { checkInApi, getCheckInCalendarApi } from '../../api/checkin'
+    import { businessDate, businessTodayKey, businessMonthKey } from '../../utils/businessTime'
     import type { CheckInCalendarDay } from '../../types/index'
 
     const windowHeight = uni.getSystemInfoSync().windowHeight
 
     const weekDays : string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
-    const displayYear = ref<number>(new Date().getFullYear())
-    const displayMonth = ref<number>(new Date().getMonth() + 1)
+    // 初值跟业务时区（Asia/Shanghai）走，不读设备时区（#3034 决策 3/7）：
+    // 卡片与这里的 banner 必须是同一个月份，否则同一件事两处显示两种月份
+    const initialBusinessDate = businessDate(Date.now())
+    const displayYear = ref<number>(initialBusinessDate.year)
+    const displayMonth = ref<number>(initialBusinessDate.month)
     const consecutiveDays = ref<number>(0)
     const totalDays = ref<number>(0)
     const calendarDays = ref<CheckInCalendarDay[]>([])
@@ -132,15 +136,19 @@ import { goBack } from '../../utils/navigation'
         const cells : CalendarCell[] = []
         const year = displayYear.value
         const month = displayMonth.value
-        const today = new Date()
-        const todayStr = dateKey(today)
-        const todayMonthKey = today.getFullYear() + '-' + padZero(today.getMonth() + 1)
+        // 「今天」按业务时区（Asia/Shanghai）算，不读设备时区（#3034 决策 3/7/11）——
+        // 否则跨零点会出现「banner 已是 11 月、今天还高亮在 10-31」的自相矛盾。
+        // 网格本身仍用本地分量构造自洽的公历（年/月/日都来自 displayYear/Month），与设备时区无关。
+        const todayMs = Date.now()
+        const todayDate = businessDate(todayMs)
+        const todayStr = businessTodayKey(todayMs)
+        const todayMonthKey = businessMonthKey(todayMs)
         // 当前连续签到窗口：今天已打卡则从今天往前数，未打卡则从昨天往前数（streak 由 API 给）
         const streak = consecutiveDays.value
         let streakStartStr = ''
         let streakEndStr = ''
         if (streak > 0) {
-            const anchor = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+            const anchor = new Date(todayDate.year, todayDate.month - 1, todayDate.day)
             if (!todayChecked.value) anchor.setDate(anchor.getDate() - 1)
             const start = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate())
             start.setDate(start.getDate() - (streak - 1))
@@ -207,9 +215,10 @@ import { goBack } from '../../utils/navigation'
     })
 
     // 打卡是针对「今天」的动作：仅浏览当月时可操作，历史/未来月份为只读回看
+    // 当月口径同业务时区（#3034 决策 3/7/11）：翻月仍是纯本地状态，不被时钟拉回
     const isViewingCurrentMonth = computed<boolean>(() : boolean => {
-        const now = new Date()
-        return displayYear.value == now.getFullYear() && displayMonth.value == now.getMonth() + 1
+        const now = businessDate(Date.now())
+        return displayYear.value == now.year && displayMonth.value == now.month
     })
 
     /** 所有瓦片数字位一律显示日号；连续签到状态只由黄底（cell-streak）+ 蓝底白勾徽章表达，不再占用数字位 */
@@ -250,9 +259,8 @@ import { goBack } from '../../utils/navigation'
             totalDays.value = result.total
             calendarDays.value = result.days
             console.log('[check-in] days count:', result.days.length, 'streak:', result.streak)
-            // 从 days 数组中查找今日签到状态
-            const today = new Date()
-            const todayStr = today.getFullYear() + '-' + padZero(today.getMonth() + 1) + '-' + padZero(today.getDate())
+            // 从 days 数组中查找今日签到状态（今日按业务时区取，与日历格子同一口径）
+            const todayStr = businessTodayKey(Date.now())
             todayChecked.value = false
             for (let i = 0; i < result.days.length; i++) {
                 if (result.days[i].date == todayStr && result.days[i].checked) {
@@ -309,9 +317,10 @@ import { goBack } from '../../utils/navigation'
     }
 
     function onNextMonth() : void {
-        const now = new Date()
-        if (displayYear.value == now.getFullYear() && displayMonth.value >= now.getMonth() + 1) return
-        if (displayYear.value > now.getFullYear()) return
+        // 上限判定同业务时区（#3034 决策 3/7/11）
+        const now = businessDate(Date.now())
+        if (displayYear.value == now.year && displayMonth.value >= now.month) return
+        if (displayYear.value > now.year) return
         if (displayMonth.value == 12) {
             displayMonth.value = 1
             displayYear.value = displayYear.value + 1
