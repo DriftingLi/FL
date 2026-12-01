@@ -1,6 +1,8 @@
 # 发布流程（push / PR / merge）
 
 > push / PR / merge 前必读。从 AGENTS.md 拆出（2026-09-09），内容为权威版本。
+>
+> **冲突裁决**：tstack 六件套（`/full-send` `/full-stop` `/file-pr` `/babysit-pr` `/modernize` `/takeover`）被唤起时也读本文件，**冲突处一律以本文件为准**。原 `fl-release` 技能承载的让位规则于 #3037 并入本行——该技能是本文的手抄副本，因停更而漂移（合并命令、`BEHIND` 处理、合并门条目），已退役。
 
 master 有仓库 ruleset「protect master」保护（直接 push 会被拒，`push declined due to repository rule violations`），且限定 squash 合并。发布必须走分支 + PR：
 
