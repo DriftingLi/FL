@@ -1186,6 +1186,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/publicscope.Eligibility'
         x-optional: true
+      public_state:
+        allOf:
+        - $ref: '#/definitions/publicscope.PublicState'
+        x-optional: true
       sort_order:
         type: integer
       specialty:
@@ -1571,6 +1575,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/publicscope.Eligibility'
         x-optional: true
+      public_state:
+        allOf:
+        - $ref: '#/definitions/publicscope.PublicState'
+        x-optional: true
       sort_order:
         type: integer
       specialty:
@@ -1610,18 +1618,49 @@ definitions:
       progress:
         type: number
     type: object
+  course.CourseFacetCount:
+    properties:
+      category_id:
+        type: integer
+      total:
+        type: integer
+    type: object
+  course.CourseFacets:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/course.CourseFacetCount'
+        type: array
+      legacy:
+        type: integer
+      total:
+        type: integer
+    type: object
   course.CoursePageResult:
     properties:
       courses:
         items:
           $ref: '#/definitions/course.CourseDTO'
         type: array
+      facets:
+        allOf:
+        - $ref: '#/definitions/course.CourseFacets'
+        x-optional: true
       page:
         type: integer
       pages:
         type: integer
       total:
         type: integer
+    type: object
+  course.CourseSortNeighbors:
+    properties:
+      next_id:
+        type: integer
+        x-nullable: true
+      previous_id:
+        type: integer
+        x-nullable: true
     type: object
   course.CredentialBriefDTO:
     properties:
@@ -1842,6 +1881,62 @@ definitions:
       study_duration:
         type: integer
     type: object
+  course.TutorChapterDetailDTO:
+    properties:
+      chapter_id:
+        type: integer
+      content:
+        type: string
+      content_type:
+        type: string
+      course_id:
+        type: integer
+      created_at:
+        type: string
+      description:
+        type: string
+      duration:
+        type: integer
+      file_url:
+        type: string
+      files:
+        items:
+          $ref: '#/definitions/course.ChapterFileDTO'
+        type: array
+      next_chapter_id:
+        type: integer
+        x-nullable: true
+      order_num:
+        type: integer
+      previous_chapter_id:
+        type: integer
+        x-nullable: true
+      reject_reason:
+        type: string
+        x-optional: true
+      resume_position:
+        description: |-
+          ResumePosition 该学员在本章节的最后播放位置（秒，契约只增不改 —— ADR-0048）。
+          ADR-0062 决策 11：断点续播的位置由后端下发。旧形状是前端在章节详情装载里同步读
+          另一条并发请求填的 map，谁先回来全凭运气 ⇒ 多半读到 0，每次从片头重播
+          （词表「学习位置」的承诺在最常用的入口上不成立）。
+        type: integer
+      review_snapshot:
+        allOf:
+        - $ref: '#/definitions/course.ChapterReviewSnapshotDTO'
+        x-optional: true
+      review_status:
+        description: |-
+          ReviewStatus/RejectReason 章节审核状态机（#2498 C1）：draft/pending/published + 驳回理由。
+          只在管理读面/导师编辑面有意义，学生读面省略（x-optional）。
+        type: string
+        x-optional: true
+      study_status:
+        type: string
+        x-optional: true
+      title:
+        type: string
+    type: object
   course.TutorCourseChaptersDTO:
     properties:
       chapters:
@@ -2014,6 +2109,15 @@ definitions:
       tag_name:
         type: string
     type: object
+  featured.DocxBlocks:
+    properties:
+      blocks:
+        items:
+          type: object
+        type: array
+      version:
+        type: integer
+    type: object
   featured.FeaturedContentAdminDetailDTO:
     properties:
       category:
@@ -2030,7 +2134,20 @@ definitions:
         type: string
       created_at:
         type: string
+      docx_blocks:
+        allOf:
+        - $ref: '#/definitions/featured.DocxBlocks'
+        x-nullable: true
+      docx_convert_attempted_at:
+        type: string
+        x-nullable: true
+      docx_convert_error:
+        type: string
+      docx_convert_status:
+        type: string
       docx_url:
+        type: string
+      language:
         type: string
       published_at:
         type: string
@@ -2066,6 +2183,15 @@ definitions:
       cover_image:
         type: string
       created_at:
+        type: string
+      docx_convert_attempted_at:
+        type: string
+        x-nullable: true
+      docx_convert_error:
+        type: string
+      docx_convert_status:
+        type: string
+      language:
         type: string
       published_at:
         type: string
@@ -2113,6 +2239,8 @@ definitions:
         type: string
       created_at:
         type: string
+      language:
+        type: string
       published_at:
         type: string
         x-nullable: true
@@ -2147,7 +2275,15 @@ definitions:
         type: string
       created_at:
         type: string
+      docx_blocks:
+        allOf:
+        - $ref: '#/definitions/featured.DocxBlocks'
+        x-nullable: true
+      docx_convert_status:
+        type: string
       docx_url:
+        type: string
+      language:
         type: string
       next:
         $ref: '#/definitions/featured.FeaturedNavDTO'
@@ -2195,6 +2331,10 @@ definitions:
     type: object
   featured.FeaturedDocxUploadResult:
     properties:
+      docx_convert_error:
+        type: string
+      docx_convert_status:
+        type: string
       docx_url:
         type: string
       file_name:
@@ -2210,10 +2350,28 @@ definitions:
         type: string
       content_id:
         type: integer
+      language:
+        type: string
       published_at:
         type: string
       title:
         type: string
+    type: object
+  featured.FeaturedReconvertItemDTO:
+    properties:
+      content_id:
+        type: integer
+      docx_convert_error:
+        type: string
+      docx_convert_status:
+        type: string
+    type: object
+  featured.FeaturedReconvertResult:
+    properties:
+      results:
+        items:
+          $ref: '#/definitions/featured.FeaturedReconvertItemDTO'
+        type: array
     type: object
   feedback.FeedbackDTO:
     properties:
@@ -3499,6 +3657,17 @@ definitions:
           $ref: '#/definitions/publicscope.Reason'
         type: array
     type: object
+  publicscope.PublicState:
+    properties:
+      category:
+        allOf:
+        - $ref: '#/definitions/publicscope.CategoryRef'
+        x-optional: true
+      eligibility:
+        $ref: '#/definitions/publicscope.Eligibility'
+      public_visibility:
+        type: boolean
+    type: object
   publicscope.Reason:
     enum:
     - manually_hidden
@@ -3585,6 +3754,10 @@ definitions:
       public_eligibility:
         allOf:
         - $ref: '#/definitions/publicscope.Eligibility'
+        x-optional: true
+      public_state:
+        allOf:
+        - $ref: '#/definitions/publicscope.PublicState'
         x-optional: true
       reference_answer:
         type: string
@@ -4664,18 +4837,22 @@ definitions:
         items:
           $ref: '#/definitions/valuation.Brand'
         type: array
+        x-nullable: true
       coefficients:
         items:
           $ref: '#/definitions/valuation.CoefficientConfig'
         type: array
+        x-nullable: true
       condition_ratings:
         items:
           $ref: '#/definitions/valuation.ConditionRating'
         type: array
+        x-nullable: true
       region_coefficients:
         items:
           $ref: '#/definitions/valuation.RegionCoefficient'
         type: array
+        x-nullable: true
     type: object
   valuation.BatteryEvaluation:
     properties:
@@ -4800,6 +4977,69 @@ definitions:
       name:
         type: string
     type: object
+  valuation.ConversationOperation:
+    properties:
+      base_version:
+        type: integer
+        x-optional: true
+      card_key:
+        type: string
+        x-optional: true
+      card_kind:
+        description: |-
+          CardKind / CardKey 记录解释操作引用的卡片：draft 卡为草稿 ID（旧卡为 草稿 ID@版本），
+          formal 卡为正式 operation ID，trial 卡为试算 request ID。
+        type: string
+        x-optional: true
+      created_at:
+        type: string
+      draft_id:
+        type: string
+      draft_version:
+        type: integer
+      error_code:
+        type: string
+        x-optional: true
+      evaluation:
+        allOf:
+        - $ref: '#/definitions/valuation.EvaluationDetail'
+        x-optional: true
+      evaluation_id:
+        type: integer
+        x-optional: true
+      explanation:
+        allOf:
+        - $ref: '#/definitions/valuation.ValuationExplanationResult'
+        x-optional: true
+      first_accepted_user_id:
+        type: integer
+        x-nullable: true
+      id:
+        type: string
+      kind:
+        type: string
+      operation_id:
+        type: string
+      result:
+        allOf:
+        - $ref: '#/definitions/valuation.ValuationSuggestionResult'
+        x-optional: true
+      status:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  valuation.ConversationOperationRequest:
+    properties:
+      draft_id:
+        type: string
+      draft_version:
+        type: integer
+      operation_id:
+        type: string
+      request:
+        $ref: '#/definitions/valuation.EvaluationRequest'
+    type: object
   valuation.CreateBatteryRequest:
     properties:
       battery_model:
@@ -4842,6 +5082,16 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  valuation.CreateDraftRequest:
+    properties:
+      fields:
+        additionalProperties:
+          $ref: '#/definitions/valuation.DraftField'
+        type: object
+      supplemental:
+        additionalProperties: {}
+        type: object
     type: object
   valuation.CycleData:
     properties:
@@ -4893,6 +5143,68 @@ definitions:
       value:
         type: number
     type: object
+  valuation.DraftCandidate:
+    properties:
+      evidence:
+        x-optional: true
+      id:
+        type: string
+        x-optional: true
+      label:
+        type: string
+        x-optional: true
+      source:
+        type: string
+        x-optional: true
+      value: {}
+    type: object
+  valuation.DraftField:
+    properties:
+      candidates:
+        items:
+          $ref: '#/definitions/valuation.DraftCandidate'
+        type: array
+        x-optional: true
+      evidence:
+        x-optional: true
+      range:
+        allOf:
+        - $ref: '#/definitions/valuation.DraftRange'
+        x-optional: true
+      source:
+        type: string
+        x-optional: true
+      state:
+        $ref: '#/definitions/valuation.DraftFieldState'
+      value:
+        x-optional: true
+    type: object
+  valuation.DraftFieldState:
+    enum:
+    - missing
+    - unknown
+    - value
+    - range
+    - candidate
+    type: string
+    x-enum-varnames:
+    - DraftFieldMissing
+    - DraftFieldUnknown
+    - DraftFieldValue
+    - DraftFieldRange
+    - DraftFieldCandidate
+  valuation.DraftRange:
+    properties:
+      max:
+        type: number
+      min:
+        type: number
+    type: object
+  valuation.DraftUndoRequest:
+    properties:
+      base_version:
+        type: integer
+    type: object
   valuation.EngineType:
     properties:
       id:
@@ -4928,6 +5240,9 @@ definitions:
         type: number
       factory_year:
         type: integer
+      formula_version:
+        description: 结果字段
+        type: string
       has_license_plate:
         type: boolean
       has_maintenance_records:
@@ -4960,7 +5275,6 @@ definitions:
       original_paint:
         type: boolean
       original_price:
-        description: 结果字段
         type: number
       province:
         type: string
@@ -5078,6 +5392,9 @@ definitions:
         type: number
       factory_year:
         type: integer
+      formula_version:
+        description: 计算结果
+        type: string
       has_license_plate:
         type: boolean
       has_maintenance_records:
@@ -5110,7 +5427,6 @@ definitions:
       original_paint:
         type: boolean
       original_price:
-        description: 计算结果
         type: number
       province:
         type: string
@@ -5128,6 +5444,59 @@ definitions:
         type: integer
       vehicle_type:
         type: string
+    type: object
+  valuation.ExplainCardRequest:
+    properties:
+      card:
+        $ref: '#/definitions/valuation.ExplanationCard'
+      draft_version:
+        type: integer
+      operation_id:
+        type: string
+      question:
+        type: string
+    type: object
+  valuation.ExplanationCard:
+    properties:
+      draft_id:
+        description: DraftID 草稿能力 ID，仅 draft 卡使用。
+        type: string
+        x-optional: true
+      evaluation_id:
+        description: EvaluationID 正式卡绑定的评估 ID，仅 formal 卡使用（登录 owner 可附带，用于确认卡片仍是同一评估）。
+        type: integer
+        x-optional: true
+      kind:
+        description: Kind 只取 draft / formal / trial，决定下方引用字段与事实来源。
+        type: string
+      operation_id:
+        description: OperationID 正式卡的创建 operation ID，仅 formal 卡使用。
+        type: string
+        x-optional: true
+      request_id:
+        description: RequestID 试算请求 ID，仅 trial 卡使用。
+        type: string
+        x-optional: true
+      snapshot:
+        additionalProperties:
+          $ref: '#/definitions/valuation.DraftField'
+        description: |-
+          Snapshot 草稿卡锁定的字段事实（键与 ValuationDraft.Fields 相同），仅 draft 卡使用。
+          携带时按快照解释、不再读取当前草稿，因此已纠错的旧草稿卡仍可解释；未携带时要求 draft_version 与当前草稿一致。
+        type: object
+        x-optional: true
+      snapshot_id:
+        description: SnapshotID 试算快照哈希（完整值或 7 位短哈希），仅 trial 卡使用。
+        type: string
+        x-optional: true
+    type: object
+  valuation.ExplanationFact:
+    properties:
+      id:
+        type: string
+      label:
+        type: string
+      value: {}
     type: object
   valuation.FeatureImportance:
     properties:
@@ -5191,6 +5560,18 @@ definitions:
       vehicle_type:
         type: string
     type: object
+  valuation.PatchDraftRequest:
+    properties:
+      base_version:
+        type: integer
+      fields:
+        additionalProperties:
+          $ref: '#/definitions/valuation.DraftField'
+        type: object
+      supplemental:
+        additionalProperties: {}
+        type: object
+    type: object
   valuation.RawStats:
     properties:
       capacity:
@@ -5244,14 +5625,26 @@ definitions:
         items:
           type: string
         type: array
+        x-nullable: true
       engine:
         items:
           type: string
         type: array
+        x-nullable: true
       transmission:
         items:
           type: string
         type: array
+        x-nullable: true
+    type: object
+  valuation.SuggestDraftRequest:
+    properties:
+      base_version:
+        type: integer
+      operation_id:
+        type: string
+      text:
+        type: string
     type: object
   valuation.Tonnage:
     properties:
@@ -5266,6 +5659,429 @@ definitions:
         type: integer
       name:
         type: string
+    type: object
+  valuation.TrialCandidate:
+    properties:
+      brand:
+        type: string
+      config_type:
+        type: string
+      earliest_factory_year:
+        type: integer
+      id:
+        type: integer
+      mast_height_mm:
+        type: integer
+      mast_type:
+        type: string
+      original_price:
+        type: number
+      series:
+        type: string
+      tonnage:
+        type: number
+      updated_at:
+        type: string
+      vehicle_type:
+        type: string
+    type: object
+  valuation.TrialControlRequest:
+    properties:
+      enabled:
+        type: boolean
+    type: object
+  valuation.TrialControlResponse:
+    properties:
+      enabled:
+        type: boolean
+      readiness:
+        $ref: '#/definitions/valuation.TrialReadiness'
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  valuation.TrialInterval:
+    properties:
+      max:
+        type: number
+      mid:
+        type: number
+      min:
+        type: number
+      width:
+        type: number
+      width_ratio:
+        type: number
+    type: object
+  valuation.TrialMetricSummary:
+    properties:
+      brand:
+        type: string
+      completion_tokens:
+        type: integer
+      cost_micros:
+        type: integer
+      covered:
+        type: integer
+      denominator:
+        type: integer
+      duration_sum_ms:
+        type: integer
+      follow_up_count:
+        type: integer
+      formula_hash:
+        type: string
+      formula_version:
+        type: string
+      policy_name:
+        type: string
+      policy_version:
+        type: string
+      priced:
+        type: integer
+      prompt_tokens:
+        type: integer
+      scenario:
+        type: string
+      tonnage:
+        type: number
+      too_wide:
+        type: integer
+      unpriced_reasons:
+        additionalProperties:
+          type: integer
+        type: object
+      vehicle_type:
+        type: string
+    type: object
+  valuation.TrialMetricsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/valuation.TrialMetricSummary'
+        type: array
+    type: object
+  valuation.TrialPoliciesRequest:
+    properties:
+      policies:
+        items:
+          $ref: '#/definitions/valuation.TrialPolicyInput'
+        type: array
+    type: object
+  valuation.TrialPoliciesResponse:
+    properties:
+      policies:
+        items:
+          $ref: '#/definitions/valuation.TrialPolicy'
+        type: array
+    type: object
+  valuation.TrialPolicy:
+    properties:
+      brand:
+        type: string
+      condition_ratings:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      has_license_plate_values:
+        items:
+          type: boolean
+        type: array
+      has_maintenance_records_values:
+        items:
+          type: boolean
+        type: array
+      has_registration_certificate_values:
+        items:
+          type: boolean
+        type: array
+      id:
+        type: integer
+        x-optional: true
+      max_width_ratio:
+        type: number
+      original_paint_values:
+        items:
+          type: boolean
+        type: array
+      policy_name:
+        type: string
+      tonnage:
+        type: number
+      usage_hour_ratios:
+        items:
+          type: number
+        type: array
+      vehicle_type:
+        type: string
+      version:
+        type: integer
+    type: object
+  valuation.TrialPolicyInput:
+    properties:
+      brand:
+        type: string
+      condition_ratings:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      has_license_plate_values:
+        items:
+          type: boolean
+        type: array
+      has_maintenance_records_values:
+        items:
+          type: boolean
+        type: array
+      has_registration_certificate_values:
+        items:
+          type: boolean
+        type: array
+      max_width_ratio:
+        type: number
+      original_paint_values:
+        items:
+          type: boolean
+        type: array
+      policy_name:
+        type: string
+      tonnage:
+        type: number
+      usage_hour_ratios:
+        items:
+          type: number
+        type: array
+      vehicle_type:
+        type: string
+    required:
+    - brand
+    - condition_ratings
+    - has_license_plate_values
+    - has_maintenance_records_values
+    - has_registration_certificate_values
+    - max_width_ratio
+    - original_paint_values
+    - policy_name
+    - tonnage
+    - usage_hour_ratios
+    - vehicle_type
+    type: object
+  valuation.TrialReadiness:
+    properties:
+      blockers:
+        items:
+          $ref: '#/definitions/valuation.TrialReadinessBlocker'
+        type: array
+      ready:
+        type: boolean
+    type: object
+  valuation.TrialReadinessBlocker:
+    properties:
+      approved:
+        type: boolean
+      detail:
+        type: string
+      evidence:
+        type: string
+      key:
+        type: string
+    type: object
+  valuation.TrialRequest:
+    properties:
+      brand:
+        type: string
+      city:
+        type: string
+        x-optional: true
+      condition_rating:
+        type: string
+        x-optional: true
+      config_type:
+        type: string
+        x-optional: true
+      factory_year:
+        type: integer
+        x-optional: true
+      factory_year_max:
+        type: integer
+        x-optional: true
+      factory_year_min:
+        type: integer
+        x-optional: true
+      has_license_plate:
+        type: boolean
+        x-optional: true
+      has_maintenance_records:
+        type: boolean
+        x-optional: true
+      has_registration_certificate:
+        type: boolean
+        x-optional: true
+      mast_height_mm:
+        type: integer
+        x-optional: true
+      mast_type:
+        type: string
+        x-optional: true
+      original_paint:
+        type: boolean
+        x-optional: true
+      policy:
+        type: string
+      province:
+        type: string
+        x-optional: true
+      request_id:
+        type: string
+      sale_year:
+        type: integer
+        x-optional: true
+      series:
+        type: string
+        x-optional: true
+      snapshot_id:
+        type: string
+        x-optional: true
+      tonnage:
+        type: number
+      usage_hours:
+        type: integer
+        x-optional: true
+      vehicle_type:
+        type: string
+    type: object
+  valuation.TrialResponse:
+    properties:
+      assumptions:
+        items:
+          type: string
+        type: array
+      candidates:
+        items:
+          $ref: '#/definitions/valuation.TrialCandidate'
+        type: array
+      input:
+        $ref: '#/definitions/valuation.TrialRequest'
+      interval:
+        allOf:
+        - $ref: '#/definitions/valuation.TrialInterval'
+        x-optional: true
+      message:
+        type: string
+        x-optional: true
+      missing_fields:
+        items:
+          type: string
+        type: array
+      next_action:
+        type: string
+        x-optional: true
+      reason_code:
+        type: string
+        x-optional: true
+      request_id:
+        type: string
+      snapshot:
+        $ref: '#/definitions/valuation.TrialSnapshotMeta'
+      snapshot_id:
+        type: string
+        x-optional: true
+      status:
+        type: string
+      width_ratio:
+        type: number
+        x-optional: true
+    type: object
+  valuation.TrialSnapshotMeta:
+    properties:
+      formula_hash:
+        type: string
+      formula_version:
+        type: string
+      hash:
+        type: string
+      policy:
+        type: string
+      policy_version:
+        type: string
+      sha7:
+        type: string
+    type: object
+  valuation.ValuationDraft:
+    properties:
+      can_submit:
+        type: boolean
+      can_undo:
+        type: boolean
+      expires_at:
+        type: string
+      fields:
+        additionalProperties:
+          $ref: '#/definitions/valuation.DraftField'
+        type: object
+      id:
+        type: string
+      status:
+        type: string
+      supplemental:
+        additionalProperties: {}
+        type: object
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  valuation.ValuationExplanationResult:
+    properties:
+      action:
+        type: string
+      card_version:
+        type: integer
+      evidence_ids:
+        items:
+          type: string
+        type: array
+      facts:
+        items:
+          $ref: '#/definitions/valuation.ExplanationFact'
+        type: array
+      formula_version:
+        type: string
+      requires_user_action:
+        type: boolean
+      schema_version:
+        type: integer
+      snapshot_id:
+        type: string
+        x-optional: true
+      template:
+        type: string
+      template_key:
+        type: string
+    type: object
+  valuation.ValuationSuggestionResult:
+    properties:
+      draft_version:
+        type: integer
+      patches:
+        additionalProperties:
+          $ref: '#/definitions/valuation.DraftField'
+        type: object
+      questions:
+        items:
+          type: string
+        type: array
+      schema_version:
+        type: integer
+      supplements:
+        additionalProperties:
+          type: string
+        type: object
     type: object
   valuation.VehicleType:
     properties:
@@ -6887,6 +7703,44 @@ paths:
       summary: 交换课程排序
       tags:
       - 管理端-课程
+  /admin/course/{course_id}/sort-neighbors:
+    get:
+      description: 返回同分类全局排序中的前后邻居 ID，供服务端分页列表跨页移动
+      parameters:
+      - description: 课程 ID
+        in: path
+        name: course_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/course.CourseSortNeighbors'
+              type: object
+        "400":
+          description: 课程ID无效或课程未分类
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: 未认证
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 课程不存在
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 管理端课程排序邻居
+      tags:
+      - 管理端-课程
   /admin/course/generate-content:
     post:
       consumes:
@@ -7527,7 +8381,7 @@ paths:
       - application/json
       description: 管理员创建内容（status 缺省为草稿）
       parameters:
-      - description: 内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
+      - description: 内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
         in: body
         name: body
         schema:
@@ -7639,7 +8493,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: 内容输入 {title,category,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
+      - description: 内容输入 {title,category,language,summary,cover_image,content,content_type,docx_url,source,status,sort_order,published_at}
         in: body
         name: body
         schema:
@@ -7722,6 +8576,43 @@ paths:
       summary: 发布精选内容
       tags:
       - 管理端-精选内容
+  /admin/featured-content/reconvert:
+    post:
+      consumes:
+      - application/json
+      description: 按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids（去重后最多 200 个），逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。
+      parameters:
+      - description: 内容 ID 列表 {content_ids:[1,2,3]}（去重后 ≤ 200）
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 已排队重转
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/featured.FeaturedReconvertResult'
+              type: object
+        "400":
+          description: 请求数据无效 / content_ids 为空 / content_ids 超过 200 个
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: 未认证
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 重转精选内容的 Word 正文
+      tags:
+      - 管理端-精选内容
   /admin/featured-content/upload-docx:
     post:
       consumes:
@@ -7790,7 +8681,8 @@ paths:
       - 管理端-精选内容
   /admin/featured-contents:
     get:
-      description: 管理端列表（含草稿与定时中），支持分类与状态过滤（state = draft/scheduled/published）
+      description: 管理端列表（含草稿与定时中），支持语言、分类、状态与转换状态过滤（state = draft/scheduled/published，docx_convert_status
+        = pending/ready/failed）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru
       parameters:
       - default: 1
         description: 页码
@@ -7802,13 +8694,22 @@ paths:
         in: query
         name: page_size
         type: integer
-      - description: 分类 company|industry|product|news|exam|notice（省略=全部）
+      - description: 分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）
         in: query
         name: category
+        type: string
+      - description: 语言 zh|en|ru（默认 zh）
+        in: query
+        name: language
         type: string
       - description: 状态：draft 草稿 / scheduled 定时中 / published 已发布（空 = 全部）
         in: query
         name: state
+        type: string
+      - description: Word 转换状态：pending 转换中 / ready 已就绪 / failed 转换失败（空 = 全部；markdown
+          文章不会命中任何一档）
+        in: query
+        name: docx_convert_status
         type: string
       produces:
       - application/json
@@ -7823,7 +8724,7 @@ paths:
                   $ref: '#/definitions/featured.FeaturedContentAdminPageResult'
               type: object
         "400":
-          description: 状态过滤无效
+          description: 状态过滤无效 / 转换状态过滤无效
           schema:
             $ref: '#/definitions/response.R'
         "401":
@@ -13223,7 +14124,8 @@ paths:
     get:
       consumes:
       - application/json
-      description: 仅已发布内容，支持按分类与排序（latest 按时间/hot 按浏览量）过滤
+      description: 仅已发布内容，支持按语言、分类与排序（latest 按时间/hot 按浏览量）过滤；默认 language=zh，英文内容使用
+        language=en，俄文内容使用 language=ru
       parameters:
       - default: 1
         description: 页码
@@ -13235,9 +14137,13 @@ paths:
         in: query
         name: page_size
         type: integer
-      - description: 分类 company|industry|product|news|exam|notice（省略=全部）
+      - description: 分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）
         in: query
         name: category
+        type: string
+      - description: 语言 zh|en|ru（默认 zh）
+        in: query
+        name: language
         type: string
       - default: latest
         description: 排序 latest|hot
@@ -18365,7 +19271,7 @@ paths:
             - $ref: '#/definitions/response.R'
             - properties:
                 data:
-                  $ref: '#/definitions/course.ChapterDetailDTO'
+                  $ref: '#/definitions/course.TutorChapterDetailDTO'
               type: object
         "401":
           description: 未认证
@@ -19212,8 +20118,8 @@ paths:
     post:
       consumes:
       - multipart/form-data
-      description: Vditor 编辑器内嵌图上传（需讲师能力）；chapter_id 支持 query（Vditor 走 URL）与 form（直接
-        multipart）两种传递方式，用于按章节分目录存储。返回 Vditor 约定的**非统一信封**响应 {msg,code,data:{errFiles,succMap}}（code=0
+      description: Vditor 编辑器内嵌图上传（需讲师能力与章节认领）；chapter_id 支持 query（Vditor 走 URL）与
+        form（直接 multipart）两种传递方式，且必填。返回 Vditor 约定的**非统一信封**响应 {msg,code,data:{errFiles,succMap}}（code=0
         表示成功），与 /admin/featured-content/upload-image 同一适配器
       parameters:
       - description: 图片文件
@@ -19221,9 +20127,10 @@ paths:
         name: file
         required: true
         type: file
-      - description: 章节ID（可选，按章节分目录存储 images/chapters/<id>）
+      - description: 章节ID（query 或 form 必填，按章节分目录存储 images/chapters/<id>）
         in: query
         name: chapter_id
+        required: true
         type: integer
       produces:
       - application/json
@@ -19233,8 +20140,24 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "400":
+          description: 章节ID无效
+          schema:
+            $ref: '#/definitions/response.R'
         "401":
           description: 未认证
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: 未认领章节所属课程
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 章节不存在
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 图片落盘后章节写入失败
           schema:
             $ref: '#/definitions/response.R'
       security:
@@ -20583,6 +21506,327 @@ paths:
       summary: 删除传动系统类型
       tags:
       - 估值-管理端
+  /valuation/admin/trials/control:
+    get:
+      description: 独立全局开关默认关闭；记录缺失或读取失败时按关闭处理。响应同时给出上线准备度（readiness），存在未批准项时开关不可开启。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.TrialControlResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 读取试算全局开关
+      tags:
+      - 估值-管理
+    put:
+      consumes:
+      - application/json
+      description: 仅影响 trials，不影响草稿、建议、手动或正式评估；enabled 缺省为 false。上线准备度未通过时拒绝开启（409）。
+      parameters:
+      - description: 全局开关
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.TrialControlRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.TrialControlResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.R'
+        "409":
+          description: 上线准备度未通过，开关不可开启
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 更新试算全局开关
+      tags:
+      - 估值-管理
+  /valuation/admin/trials/metrics:
+    get:
+      parameters:
+      - description: RFC3339 开始时间
+        in: query
+        name: from
+        type: string
+      - description: RFC3339 结束时间
+        in: query
+        name: to
+        type: string
+      - description: 策略名
+        in: query
+        name: policy_name
+        type: string
+      - description: 品牌
+        in: query
+        name: brand
+        type: string
+      - description: 车型
+        in: query
+        name: vehicle_type
+        type: string
+      - description: 吨位
+        in: query
+        name: tonnage
+        type: number
+      - description: complete、masked 或 year_range
+        in: query
+        name: scenario
+        type: string
+      - description: 公式哈希
+        in: query
+        name: formula_hash
+        type: string
+      - description: 策略版本
+        in: query
+        name: policy_version
+        type: string
+      - description: 返回组数，1-1000，默认 200
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.TrialMetricsResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 查询试算观测指标
+      tags:
+      - 估值-管理
+  /valuation/admin/trials/metrics/export:
+    get:
+      parameters:
+      - description: RFC3339 开始时间
+        in: query
+        name: from
+        type: string
+      - description: RFC3339 结束时间
+        in: query
+        name: to
+        type: string
+      - description: 策略名
+        in: query
+        name: policy_name
+        type: string
+      - description: 品牌
+        in: query
+        name: brand
+        type: string
+      - description: 车型
+        in: query
+        name: vehicle_type
+        type: string
+      - description: 吨位
+        in: query
+        name: tonnage
+        type: number
+      - description: complete、masked 或 year_range
+        in: query
+        name: scenario
+        type: string
+      - description: 公式哈希
+        in: query
+        name: formula_hash
+        type: string
+      - description: 策略版本
+        in: query
+        name: policy_version
+        type: string
+      - description: 返回组数，1-1000，默认 200
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: JSON 附件
+          schema:
+            items:
+              $ref: '#/definitions/valuation.TrialMetricSummary'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 导出试算观测指标 JSON
+      tags:
+      - 估值-管理
+  /valuation/admin/trials/policies:
+    get:
+      parameters:
+      - description: demo 或 pilot
+        in: query
+        name: policy_name
+        type: string
+      - description: 品牌
+        in: query
+        name: brand
+        type: string
+      - description: 车型
+        in: query
+        name: vehicle_type
+        type: string
+      - description: 吨位
+        in: query
+        name: tonnage
+        type: number
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.TrialPoliciesResponse'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 查询试算获批策略
+      tags:
+      - 估值-管理
+    put:
+      consumes:
+      - application/json
+      description: 空列表清空 allowlist；策略版本按替换内容重新计算并生成策略哈希。
+      parameters:
+      - description: 获批品牌×车型×吨位组合与情景
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.TrialPoliciesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.TrialPoliciesResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 全量更新试算获批策略
+      tags:
+      - 估值-管理
   /valuation/admin/vehicle-types:
     post:
       consumes:
@@ -21001,6 +22245,394 @@ paths:
       summary: 生成电池报告
       tags:
       - 估值-报告
+  /valuation/conversation/drafts:
+    post:
+      consumes:
+      - application/json
+      description: 创建 30 分钟闲置过期的匿名可用草稿；value 状态保留真实 0/false 与来源依据。
+      parameters:
+      - description: 初始字段与补充资料
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/valuation.CreateDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ValuationDraft'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 创建估值草稿
+      tags:
+      - 估值-对话
+  /valuation/conversation/drafts/{id}:
+    delete:
+      description: 主动清除草稿；重复删除保持幂等。
+      parameters:
+      - description: 草稿能力 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: success
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 删除估值草稿
+      tags:
+      - 估值-对话
+    get:
+      description: 按随机能力 ID 读取未过期草稿；读取不延长闲置有效期。
+      parameters:
+      - description: 草稿能力 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ValuationDraft'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 草稿不存在或已过期
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 读取估值草稿
+      tags:
+      - 估值-对话
+    patch:
+      consumes:
+      - application/json
+      description: 按 base_version 执行 CAS；过期版本返回 409。成功修改生成新版本并刷新闲置 TTL。
+      parameters:
+      - description: 草稿能力 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 基准版本与字段变更
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.PatchDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ValuationDraft'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 草稿不存在或已过期
+          schema:
+            $ref: '#/definitions/response.R'
+        "409":
+          description: 版本冲突或草稿不可编辑
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 修改估值草稿
+      tags:
+      - 估值-对话
+  /valuation/conversation/drafts/{id}/suggestions:
+    post:
+      consumes:
+      - application/json
+      description: 按 base_version 受理一次结构化模型建议；同键同负载恢复、不同负载 409。模型结果仅预填可靠唯一值，多候选与冲突留给用户，晚响应判
+        stale。匿名与登录共享草稿 8 次实际调用上限，另有可信 IP 与全站预算。
+      parameters:
+      - description: 草稿能力 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 操作标识、基准版本与待整理资料
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.SuggestDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "202":
+          description: 已受理
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "400":
+          description: 参数错误或 IP 不可解析
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 草稿不存在或已过期
+          schema:
+            $ref: '#/definitions/response.R'
+        "409":
+          description: 版本冲突或幂等负载冲突
+          schema:
+            $ref: '#/definitions/response.R'
+        "429":
+          description: 草稿、IP 或全站预算耗尽
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 异步生成估值草稿建议
+      tags:
+      - 估值-对话
+  /valuation/conversation/drafts/{id}/undo:
+    post:
+      consumes:
+      - application/json
+      description: 恢复上一版字段与依据，生成新版本并回到 editing；仅支持一级撤回。
+      parameters:
+      - description: 草稿能力 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 可选基准版本；省略时使用当前版本
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/valuation.DraftUndoRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ValuationDraft'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 草稿不存在或已过期
+          schema:
+            $ref: '#/definitions/response.R'
+        "409":
+          description: 版本冲突或无可撤回修改
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 撤回最近一次草稿修改
+      tags:
+      - 估值-对话
+  /valuation/conversation/explanations:
+    post:
+      consumes:
+      - application/json
+      description: 仅允许草稿能力 ID、匿名正式 operation 或登录 owner、试算 request/snapshot 能力对。模型只选模板键与证据
+        ID，事实由原快照回填；草稿卡携带 snapshot 时按卡内锁定事实解释，当前草稿已变更也不返回 409，未携带快照才要求 draft_version
+        与当前草稿一致。工时反事实返回 recalculate，由用户触发重算。建议与解释共享草稿/IP/全站额度。
+      parameters:
+      - description: 操作标识、卡片版本、原卡片（草稿可附字段快照）与问题
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.ExplainCardRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "202":
+          description: 已受理
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 卡片不存在或无权访问
+          schema:
+            $ref: '#/definitions/response.R'
+        "409":
+          description: 未携带快照的旧卡与当前草稿版本不一致，或幂等负载冲突
+          schema:
+            $ref: '#/definitions/response.R'
+        "429":
+          description: 共享额度耗尽
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 解释暂不可用或已关停
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 异步解释估值卡片
+      tags:
+      - 估值-对话
+  /valuation/conversation/operations:
+    post:
+      consumes:
+      - application/json
+      description: 仅接受已核对的完整草稿版本；operation 与 evaluation 同事务。同键同哈希重试返回首次结果，同键不同哈希返回
+        409。匿名首次受理的归属不因之后登录而改变。操作去重凭据随正式评估持久保留，不适用草稿的 30 分钟闲置 TTL。
+      parameters:
+      - description: 操作标识、草稿版本与正式评估请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.ConversationOperationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 草稿不存在或已过期
+          schema:
+            $ref: '#/definitions/response.R'
+        "409":
+          description: 草稿不完整、版本冲突或请求哈希冲突
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 确认草稿并创建正式评估
+      tags:
+      - 估值-对话
+  /valuation/conversation/operations/{id}:
+    get:
+      description: 按操作能力 ID 返回首次受理状态与正式评估结果。
+      parameters:
+      - description: 操作能力 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "404":
+          description: 操作不存在
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 读取估值操作
+      tags:
+      - 估值-对话
   /valuation/dictionaries/algorithm-parameters:
     get:
       consumes:
@@ -21924,6 +23556,46 @@ paths:
       summary: 估值子模块健康检查
       tags:
       - 估值-系统
+  /valuation/trials:
+    post:
+      consumes:
+      - application/json
+      description: 使用同一冻结目录、系数快照与 V2 公式计算参考区间。全局开关默认关闭，仅显式 demo/pilot 且组合已配置时可用；不写
+        evaluations、不生成报告。
+      parameters:
+      - description: 参考试算请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.TrialRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: success
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.TrialResponse'
+              type: object
+        "400":
+          description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "403":
+          description: 参考试算未开放；data 仍带 reason_code、missing_fields 与 next_action
+          schema:
+            $ref: '#/definitions/response.R'
+        "500":
+          description: 服务器内部错误
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 参考试算
+      tags:
+      - 估值-评估
   /wrong-questions:
     get:
       consumes:

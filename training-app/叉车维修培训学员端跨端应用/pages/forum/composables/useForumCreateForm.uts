@@ -25,6 +25,17 @@ import { goBack } from '../../../utils/navigation'
 /** 写侧模块选项（G-08 / ADR-0040：只留「广场 / 知识问答」两值） */
 export type ForumCategoryOption = { label : string, value : string }
 
+/**
+ * 输入区 expose 的工具条面（#2963）：按钮集与动作解释都在输入组件里，宿主只转发 id / 开合。
+ * 形态（full / entry）是工具条的事，故由页面上的 <ForumWysiwygToolbar> 直接给，不经本件。
+ */
+export type WysiwygInputInstance = {
+    applyAction : (id : string) => void,
+    pasteFromClipboard : () => void,
+    notifyToolbarPress : () => void,
+    setToolOpen : (open : boolean) => void,
+}
+
 export type UseForumCreateFormResult = {
     categories : ForumCategoryOption[]
     isEdit : Ref<boolean>
@@ -64,6 +75,14 @@ export type UseForumCreateFormResult = {
     onAddImage : () => void
     onRemoveImage : (index : number) => void
     onPreviewImage : (index : number) => void
+    wysiwygRef : Ref<WysiwygInputInstance | null>
+    wysiwygActiveIds : Ref<string[]>
+    wysiwygToolOpen : Ref<boolean>
+    onWysiwygActiveIds : (ids : string[]) => void
+    onWysiwygToolOpen : (open : boolean) => void
+    onWysiwygAction : (id : string) => void
+    onWysiwygPress : () => void
+    onWysiwygToggle : (open : boolean) => void
     onSubmit : () => Promise<void>
     onSubmitFeedback : () => Promise<void>
     onBack : () => void
@@ -140,6 +159,36 @@ export function useForumCreateForm() : UseForumCreateFormResult {
 
     function onKeyboardHeight(height : number) : void {
         keyboardHeight.value = height
+    }
+
+    // ===== 工具条承载面（#2963）=====
+    const wysiwygRef = ref<WysiwygInputInstance | null>(null)
+    /** 工具条受控面：开合与点亮都是输入区的**投影**（事实源在输入组件），本件只存镜像供宿主受控渲染 */
+    const wysiwygActiveIds = ref<string[]>([])
+    const wysiwygToolOpen = ref<boolean>(false)
+
+    function onWysiwygActiveIds(ids : string[]) : void {
+        wysiwygActiveIds.value = ids
+    }
+
+    function onWysiwygToolOpen(open : boolean) : void {
+        wysiwygToolOpen.value = open
+    }
+
+    /** 工具条动作 → 输入区 expose（本层不解释 id） */
+    function onWysiwygAction(id : string) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.applyAction(id)
+    }
+
+    function onWysiwygPress() : void {
+        const w = wysiwygRef.value
+        if (w != null) w.notifyToolbarPress()
+    }
+
+    function onWysiwygToggle(open : boolean) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.setToolOpen(open)
     }
 
     /** 资源投稿模式（#760）：由 URL scope=resource 进入；编辑态永不进资源（帖子无 resource 类别） */
@@ -428,6 +477,14 @@ export function useForumCreateForm() : UseForumCreateFormResult {
         onAddImage: () => onAddImage(),
         onRemoveImage: (index : number) => onRemoveImage(index),
         onPreviewImage: (index : number) => onPreviewImage(index),
+        wysiwygRef: wysiwygRef,
+        wysiwygActiveIds: wysiwygActiveIds,
+        wysiwygToolOpen: wysiwygToolOpen,
+        onWysiwygActiveIds: (ids : string[]) => onWysiwygActiveIds(ids),
+        onWysiwygToolOpen: (open : boolean) => onWysiwygToolOpen(open),
+        onWysiwygAction: (id : string) => onWysiwygAction(id),
+        onWysiwygPress: () => onWysiwygPress(),
+        onWysiwygToggle: (open : boolean) => onWysiwygToggle(open),
         onSubmit: () => onSubmit(),
         onSubmitFeedback: () => onSubmitFeedback(),
         onBack: () => onBack(),

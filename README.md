@@ -2,7 +2,7 @@
 
 面向叉车维修培训、学员就业对接与叉车残值评估的全栈系统：在线培训与考试练习、论坛问答、资料投稿、积分激励、AI 助手、企业招聘对接，以及整机残值与电池剩余寿命（RUL）评估。系统按角色划分工作区（学员 / 讲师 / 管理员 / 企业招聘者），前端以子域名承载。
 
-领域术语以 [`CONTEXT.md`](./CONTEXT.md) 为准，架构决策记录在 [`docs/adr/`](./docs/adr/)（当前 104 篇）。
+领域术语以 [`CONTEXT.md`](./CONTEXT.md) 为准，架构决策记录在 [`docs/adr/`](./docs/adr/)（当前 112 篇）。
 
 ## 功能特性
 
@@ -30,7 +30,7 @@
 > 公开界面（填报 / 历史 / 报告）已北迁到门户仓的 Nuxt 应用（`valuation.hrwai.cn/valuation`）；本仓保留后端与数据、管理端的「残值配置」。旧子域现在只是一条 301。
 
 - **整机残值**：按品牌、车型、吨位、出厂年份、工时、车况、区域等参数输出残值估算、置信区间与多维系数雷达图
-- **评估公式**：`残值 = 原价 × Kt_adj × Kc × Km`，其中 `Kt_adj = Kt^(Kh/Kb)`；五维系数为出厂时间 Kt、使用强度 Kh、品牌价值 Kb、车况 Kc、市场需求 Km
+- **评估公式**：`残值 = 原价 × Kt_adj × Kc × Km`；新评估使用 `Kt_adj = Kt^(1/(Kh×Kb))`，无版本历史记录沿用 `Kt^(Kh/Kb)`；五维系数为出厂时间 Kt、使用强度 Kh、品牌价值 Kb、车况 Kc、市场需求 Km
 - **电池 RUL**：基于特征提取与混合神经网络的锂电池剩余寿命预测（含 SOH、置信区间与建议）
 - **PDF 报告**：评估结果一键生成可下载的中文 PDF
 
@@ -249,6 +249,7 @@ make dev-up / dev-down / dev-reset   # 起停依赖容器 / 清卷重建（数�
 ```
 
 也可直接用 Go 运行迁移 CLI：`cd backend && go run ./cmd/migrate up|down|version|force|check-columns`。
+授权环境可用完整参数、目录与系数快照离线复算：`cd backend && go run ./cmd/replay-valuation -input replay.json`；加 `-trials trials.jsonl` 可让全批共享同一冻结快照，输出 20/30/40% 分组的给价、覆盖、过宽与无价原因指标（`-details` 附带逐条结果）。该命令不连接数据库，也不创建正式评估记录。
 
 ### 前端（在仓库根目录）
 
@@ -326,7 +327,7 @@ python3 deploy/deploy.py down                  # 停栈（testing 冒烟收尾�
 | [`CONTEXT.md`](./CONTEXT.md) | 领域词汇表（canonical 术语与 Avoid 清单） |
 | [`API.md`](./API.md) | API 清单 |
 | [`AGENTS.md`](./AGENTS.md) | AI / agent 工作约定、验收门与发布流程 |
-| [`docs/adr/`](./docs/adr/) | 架构决策记录 ADR-0001 ~ ADR-0102（104 篇） |
+| [`docs/adr/`](./docs/adr/) | 架构决策记录 ADR-0001 ~ ADR-0113（112 篇） |
 | [`docs/agents/`](./docs/agents/) | agent 工作约定（**checks.md** 为测试与检查权威版本，**release.md** 为发布流程） |
 | [`docs/README.md`](./docs/README.md) | `docs/` 索引与入库 / 本地分层规则 |
 | [`deploy/README.md`](deploy/README.md) | 部署面：CLI、编排、数据库升级 runbook、域名 / 回源 / 诊断 |

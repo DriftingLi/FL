@@ -57,12 +57,31 @@ describe('⑪-1/⑪-2 面板 bottom 与 60% 上限', () => {
     expect(panelTop).toBeGreaterThanOrEqual(0);
   });
 
-  it('面板高度上限 = 视口 60%（向下取整，不越过窗口六成）', () => {
+  it('面板高度上限 = 视口 75%（向下取整，不越过窗口七成半）', () => {
     const { panelMaxHeightPx } = layout();
-    expect(panelMaxHeightPx(800)).toBe(480);
-    expect(panelMaxHeightPx(801)).toBe(480);   // 480.6 向下取整
-    expect(panelMaxHeightPx(667)).toBe(400);   // 400.2 向下取整
-    expect(panelMaxHeightPx(1000)).toBe(600);
+    // #2959：60%（480@800）装不下「引文 + 200px 编辑区 + 工具行」，放到 75%
+    expect(panelMaxHeightPx(800)).toBe(600);
+    expect(panelMaxHeightPx(801)).toBe(600);   // 600.75 向下取整
+    expect(panelMaxHeightPx(667)).toBe(500);   // 500.25 向下取整
+    expect(panelMaxHeightPx(1000)).toBe(750);
+  });
+});
+
+describe('面板主体上限：主体可滚，发送键常驻（P0 截断修复）', () => {
+  it('主体上限 = 面板上限 − 非滚动部分（头部 + 底部操作区）', () => {
+    const { panelMaxHeightPx, panelBodyMaxHeightPx, REPLY_PANEL_CHROME_PX } = layout();
+    const panel = panelMaxHeightPx(800);          // 600
+    expect(panelBodyMaxHeightPx(panel)).toBe(panel - REPLY_PANEL_CHROME_PX);
+    // 主体 + 非滚动部分 == 面板上限：整体不越界，发送键不会落到面板外
+    expect(panelBodyMaxHeightPx(panel) + REPLY_PANEL_CHROME_PX).toBe(panel);
+  });
+
+  it('面板上限很小时主体收回下限，不把输入区压成零高', () => {
+    const { panelBodyMaxHeightPx, REPLY_PANEL_MIN_BODY_PX } = layout();
+    expect(panelBodyMaxHeightPx(200)).toBe(REPLY_PANEL_MIN_BODY_PX);
+    expect(panelBodyMaxHeightPx(0)).toBe(REPLY_PANEL_MIN_BODY_PX);
+    // 下限本身也要能看见：不小于一行工具键的高度（88rpx ≈ 44px）
+    expect(REPLY_PANEL_MIN_BODY_PX).toBeGreaterThan(88);
   });
 });
 
@@ -75,5 +94,124 @@ describe('成对取证：去抖判据有牙（坏实现必红）', () => {
     // 真判据要求 driven === [280]；坏实现给出 [280,280,280] ⇒ 证明判据能区分好坏
     expect(driven).not.toEqual([280]);
     expect(driven).toEqual([280, 280, 280]);
+  });
+});
+
+describe('工具区下限与 peek 箭头状态机（#2963 第二段）', () => {
+  it('工具区下限 200：入口行 44 + 视口约 155，扣 peek 24 仍装得下一整组工具（实测每组 73.22）', () => {
+    const { REPLY_TOOLBAR_HEAD_PX, REPLY_TOOLS_MIN_PX } = layout();
+    expect(REPLY_TOOLBAR_HEAD_PX).toBe(44);
+    // #2963 第四段：96 在 667 档只剩 35.02px 视口，末项中心落到视口外 ⇒ 提到 200
+    expect(REPLY_TOOLS_MIN_PX).toBeGreaterThanOrEqual(200);
+    // 视口 = 下限 − 入口行 44，须先超过一行工具键（88rpx ≈ 44px 的两倍）
+    expect(REPLY_TOOLS_MIN_PX - REPLY_TOOLBAR_HEAD_PX).toBeGreaterThan(88);
+    // 判据要能保证「末项可点」：视口扣掉 peek 24px 后仍容得下一整组工具（实测 667 档每组 73.22）
+    expect(REPLY_TOOLS_MIN_PX - REPLY_TOOLBAR_HEAD_PX - 24).toBeGreaterThanOrEqual(73.22);
+  });
+
+  it('reducer 全转移表：open→down、lower→up、upper→down、close→none、未知事件保持', () => {
+    const { nextPeekDirection } = layout();
+    expect(nextPeekDirection('none', 'open')).toBe('down');
+    expect(nextPeekDirection('down', 'lower')).toBe('up');
+    expect(nextPeekDirection('up', 'upper')).toBe('down');
+    expect(nextPeekDirection('down', 'close')).toBe('none');
+    // 未识别事件保持当前（初始化 / 事件名拼错都不该改方向）
+    expect(nextPeekDirection('down', 'noop')).toBe('down');
+    expect(nextPeekDirection('none', 'bogus')).toBe('none');
+    // 真实序列：展开 → 滚到底 → 回到顶 → 收起
+    let dir = 'none';
+    for (const event of ['open', 'lower', 'upper', 'close']) dir = nextPeekDirection(dir, event);
+    expect(dir).toBe('none');
+    // 中间态也要对（不是只看终点）
+    const afterOpen = nextPeekDirection('none', 'open');
+    const afterLower = nextPeekDirection(afterOpen, 'lower');
+    expect([afterOpen, afterLower]).toEqual(['down', 'up']);
+  });
+});
+
+describe('两态高度分工的数值推演（#2963 第三段）', () => {
+  it('667 视口：工具态面板定高 500，头尾 160 + 工具区下限 200 ⇒ 主体预算上界 140（实测收口后约 211）', () => {
+    const { panelMaxHeightPx, panelBodyMaxHeightPx, REPLY_PANEL_CHROME_PX, REPLY_TOOLS_MIN_PX } = layout();
+    const panel = panelMaxHeightPx(667);
+    expect(panel).toBe(500);
+    // 工具态：面板 height = 上限（确定高度，flex 列才有 free space 可分配给工具区）
+    expect(panel - REPLY_PANEL_CHROME_PX - REPLY_TOOLS_MIN_PX).toBe(140);
+    // 代价口径：预算 140 < 主体下限 240 ⇒ 667 展开态主体必然被压到下限之外，
+    // 「引文 99.83 + 编辑区 207.99 = 307.82」装不下，只能靠主体自身滚动（#2963 第四段取舍）
+    expect(panel - REPLY_PANEL_CHROME_PX - REPLY_TOOLS_MIN_PX).toBeLessThan(240);
+    // 工具区拿到可用视口后，扣掉 peek 24 仍容得下一整组工具（实测每组 73.22）⇒ 末项可滚进视口
+    expect(REPLY_TOOLS_MIN_PX - 44 - 24).toBeGreaterThanOrEqual(73.22);
+    // 输入态：面板只有 maxHeight，主体仍按「上限 − 头尾」定高（第一段口径原样保留）
+    expect(panelBodyMaxHeightPx(panel)).toBe(panel - REPLY_PANEL_CHROME_PX);
+    expect(panelBodyMaxHeightPx(panel)).toBe(340);
+  });
+});
+
+describe('成对取证：peek 判据有牙（坏实现必红）', () => {
+  it('把 lower 也返回 down 的坏 reducer ⇒ 上面 lower→up 那条断言抓得到', () => {
+    // 坏实现：滚到底仍显示「还有更多」（up 永远出不来）
+    const brokenReducer = (current, event) => {
+      if (event === 'close') return 'none';
+      if (event === 'open') return 'down';
+      if (event === 'upper') return 'down';
+      if (event === 'lower') return 'down';
+      return current;
+    };
+    expect(brokenReducer('down', 'lower')).toBe('down');
+    // 真判据要求 lower ⇒ up；坏实现给出 down ⇒ 证明判据能区分好坏
+    const { nextPeekDirection } = layout();
+    expect(nextPeekDirection('down', 'lower')).toBe('up');
+    expect(brokenReducer('down', 'lower')).not.toBe(nextPeekDirection('down', 'lower'));
+    // 完整序列里坏实现停在 down，真实现到底后是 up
+    let brokenDir = 'none';
+    for (const event of ['open', 'lower']) brokenDir = brokenReducer(brokenDir, event);
+    expect(brokenDir).toBe('down');
+  });
+});
+
+describe('展开态上限与工具区可视高（#2964 几何口径）', () => {
+  it('展开态上限 = 窗口高 − 顶部安全区 − 48（两条屏档：844/667，安全区 24）', () => {
+    const { expandedPanelMaxHeightPx, REPLY_PANEL_TOP_GAP_PX, panelMaxHeightPx } = layout();
+    expect(REPLY_PANEL_TOP_GAP_PX).toBe(48);
+    expect(expandedPanelMaxHeightPx(844, 24)).toBe(772);
+    expect(expandedPanelMaxHeightPx(667, 24)).toBe(595);
+    // 展开态上限必须高于收起态 75%，否则「展开」反而更矮
+    expect(expandedPanelMaxHeightPx(844, 24)).toBeGreaterThan(panelMaxHeightPx(844));
+    expect(expandedPanelMaxHeightPx(667, 24)).toBeGreaterThan(panelMaxHeightPx(667));
+    // 安全区越大上限越小；窗口过小时不产出负数
+    expect(expandedPanelMaxHeightPx(844, 47)).toBe(749);
+    expect(expandedPanelMaxHeightPx(40, 24)).toBe(0);
+  });
+
+  it('工具区可视高 = 面板上限 − 422，两档都装不下 403 的内容高', () => {
+    const { expandedPanelMaxHeightPx, replyToolZoneVisiblePx, REPLY_PANEL_TOOL_RESERVED_PX } = layout();
+    expect(REPLY_PANEL_TOOL_RESERVED_PX).toBe(422);
+    const cap844 = expandedPanelMaxHeightPx(844, 24);
+    const cap667 = expandedPanelMaxHeightPx(667, 24);
+    expect(replyToolZoneVisiblePx(cap844)).toBe(350);
+    expect(replyToolZoneVisiblePx(cap667)).toBe(173);
+    // 原型 CSS 模型内容高 403：两档都需滚，844 约 53、667 约 230
+    expect(403 - replyToolZoneVisiblePx(cap844)).toBe(53);
+    expect(403 - replyToolZoneVisiblePx(cap667)).toBe(230);
+    // 负预算收口到 0，不产出负数高度
+    expect(replyToolZoneVisiblePx(0)).toBe(0);
+  });
+
+  it('工具区 min-height：可视高够时保持 200，667 档退到 173 不越过面板上限', () => {
+    const { expandedPanelMaxHeightPx, replyToolZoneMinHeightPx } = layout();
+    expect(replyToolZoneMinHeightPx(expandedPanelMaxHeightPx(844, 24))).toBe(200);
+    expect(replyToolZoneMinHeightPx(expandedPanelMaxHeightPx(667, 24))).toBe(173);
+    // 173 仍容得下一整组工具（实测 73.22）+ peek 24
+    expect(replyToolZoneMinHeightPx(expandedPanelMaxHeightPx(667, 24)) - 24).toBeGreaterThanOrEqual(73.22);
+  });
+});
+
+describe('成对取证：展开态上限判据有牙（坏实现必红）', () => {
+  it('沿用 75% 当展开态上限的坏实现 ⇒ 844 档只有 633（低于真值 772）', () => {
+    const { expandedPanelMaxHeightPx, panelMaxHeightPx } = layout();
+    const broken = (windowHeight) => panelMaxHeightPx(windowHeight);
+    expect(broken(844)).toBe(633);
+    expect(expandedPanelMaxHeightPx(844, 24)).toBe(772);
+    expect(broken(844)).not.toBe(expandedPanelMaxHeightPx(844, 24));
   });
 });

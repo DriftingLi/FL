@@ -39,12 +39,155 @@ export function panelBottomPx(
 }
 
 /**
- * 面板高度上限（px）：视口 60%（向下取整），超出走面板内滚动（⑪-2）。
+ * 面板高度上限（px）：视口 75%（向下取整），超出走面板内滚动（⑪-2）。
  *
  * #2691：原为 `windowHeight / 2`（半屏）。回复浮层加了头部与图片带后，半屏装不下
- * 「编辑器 + 工具栏 + 图片带 + 提示带 + 底部操作区」，故放到 60%；键盘避让链路
- * （`createKeyboardHeightTracker` / `panelBottomPx`）不动 —— 只改这一个系数。
+ * 「编辑器 + 工具栏 + 图片带 + 提示带 + 底部操作区」，故放到 60%。
+ *
+ * #2959：60% 仍不够 —— 微信小程序的 `<editor>` 实测恒为 200px 高（内联 `height` 与动态 class 都不生效），
+ * 60% 下主体只有 346px，正好被「引文 125 + 编辑区 200 + 字数行 22」吃满，B/I/S/≡/⋯ 工具行落在折叠线以下。
+ * 放到 75%（844px 视口 ⇒ 633px）后主体 473px 装得下引文 + 编辑区 + 工具行，发送键仍常驻底部；
+ * 键盘避让链路（`createKeyboardHeightTracker` / `panelBottomPx`）不动 —— 只改这一个系数。
  */
 export function panelMaxHeightPx(windowHeightPx : number) : number {
-	return Math.floor(windowHeightPx * 0.6)
+	return Math.floor(windowHeightPx * 0.75)
+}
+
+/**
+ * 面板里**非滚动部分**占的高度（px）：头部（标题行）+ 底部操作区（发送键）+ 面板内边距。
+ * 实测口径：88rpx 头部 ≈ 44px + 88rpx 发送键 ≈ 44px + 上下内边距 ≈ 24px，向上取整留 48px 余量。
+ * 数字的意义只有一个：让「主体可滚」时面板整体不越过 `panelMaxHeightPx`，发送键永远在面板内可见。
+ */
+export const REPLY_PANEL_CHROME_PX : number = 160
+
+/** 主体高度下限（px）：再挤也要留出「编辑区 + 一行工具」的可视高度，别把输入区压成一条缝。 */
+export const REPLY_PANEL_MIN_BODY_PX : number = 240
+
+/**
+ * 浮层**主体**（输入区 + 工具条 + 提示带）的高度（px，定高可滚）：面板上限减去非滚动部分，且不低于下限。
+ *
+ * 为什么需要它：面板内改成「主体滚动 + 底部操作区常驻」后，主体必须拿到一个**确定高度**才会滚
+ * （uvue 的 `scroll-view` 在高度为 auto 时不收口，先例 pages/courses/courses.uvue 的 flex:1 + height:0）；
+ * 下限则保证窄屏 / 键盘弹起、面板上限被压到很小时输入区仍可用 —— 那一点溢出由主体自己的滚动消化，
+ * 不把发送键挤出屏幕。
+ */
+export function panelBodyMaxHeightPx(panelMaxHeightPx : number) : number {
+	const body = panelMaxHeightPx - REPLY_PANEL_CHROME_PX
+	if (body < REPLY_PANEL_MIN_BODY_PX) return REPLY_PANEL_MIN_BODY_PX
+	return body
+}
+
+/**
+ * 常驻入口行高度（px，约 88rpx）：
+ * entry 形态的「格式 ›」入口行 —— 工具区最小高度的计算基线。
+ */
+export const REPLY_TOOLBAR_HEAD_PX : number = 44
+
+/**
+ * 工具区最小高度（px）：常驻入口行 44 + 面板视口约 155（≈ 两组工具键），取 200。
+ *
+ * 为什么有下限：面板展开时工具区吃剩余高度并自己滚；键盘弹起、面板被压扁时它最多退到这里，
+ * 不再继续抢编辑区的高度（编辑区由 .reply-panel-body 的 flex:1 + height:0 自己收口）。
+ *
+ * #2963 第四段：96 在小屏档位不成立 —— 667 档面板 500，扣掉头部 44.99 + 主体 325.06 + 底部操作区
+ * 44.99 之后工具区正好落在这个下限 96 上，再扣掉常驻入口行 44.99，`.panel` 视口只剩 35.02px；
+ * peek 浮层（24px）盖掉其中 68.5%，滚到底「操作」组末项 top 721.53 / bottom 766.53 相对视口
+ * 748.26..783.28，中心落在视口外 ⇒「能点到操作组末尾」这条主验收在小屏直接不成立（实测见票 #2963）。
+ * 200 = 44.99 入口行 + 155.01 视口：扣掉 peek 24px 仍余约 131px，装得下一整组工具（实测每组 73.22），
+ * 末项可完整滚进视口并点中。
+ *
+ * 代价（实测数值支撑的取舍）：667 档展开态主体会被压到约 211px，而「引文 99.83 + 编辑区 207.99」
+ * 共 307.82px 装不下，主体 scroll-view 收口后要滚动才能看全编辑区。500px 的面板里「编辑区全显」
+ * 与「工具区可用」物理上不能同时成立，这里取后者（工具区不可用 = 功能不可达）。
+ */
+export const REPLY_TOOLS_MIN_PX : number = 200
+
+/**
+ * peek 箭头方向纯 reducer（#2963 第二段）：当前方向（none / down / up）× 事件（open / close / lower / upper）。
+ *
+ * 为什么是状态机而不是测量：票面已裁定不引入 createSelectorQuery / boundingClientRect 去判断
+ * 「面板还有没有更多」—— 内容不足一屏时 scrolltolower 不触发，箭头会一直停在 down（还有更多），
+ * 这是允许的退化代价（写进 PR），不是缺陷。
+ *
+ * 语义：
+ *  - open   刚展开面板 ⇒ 还有更多（down）
+ *  - close  收起面板 ⇒ 不显示（none）
+ *  - lower  滚到底 ⇒ 上面还有（up）
+ *  - upper  回到顶 ⇒ 还有更多（down）
+ *  - 其余事件保持当前方向（状态机不猜）
+ */
+export function nextPeekDirection(current : string, event : string) : string {
+	if (event == 'close') return 'none'
+	if (event == 'open') return 'down'
+	if (event == 'lower') return 'up'
+	if (event == 'upper') return 'down'
+	return current
+}
+/**
+ * 展开态顶部留给背景的固定留白（px）：约 5% 屏高，让浮层仍有视觉锚点（#2964 拍板 48）。
+ * 代价是工具区少 32px 可用高 —— 落在 #2963 已接受「工具区可滚」的容量里。
+ */
+export const REPLY_PANEL_TOP_GAP_PX : number = 48
+
+/**
+ * 展开态（工具态）面板上限（px）：窗口高 − 顶部安全区 − 48（#2964）。
+ *
+ * 为什么不用 75%：75% 是「收起态不遮阅读」的量；展开态要尽量多给工具区，按窗口绝对口径取高。
+ * 面板同时用 max-height，内容短时只长到需要的尺寸，不撑满。
+ *
+ * @param windowHeightPx 窗口可用高（uni.getSystemInfoSync().windowHeight）
+ * @param safeAreaTopPx 顶部安全区（状态栏高度，来自 useSafeArea）
+ */
+export function expandedPanelMaxHeightPx(windowHeightPx : number, safeAreaTopPx : number) : number {
+	const cap = windowHeightPx - safeAreaTopPx - REPLY_PANEL_TOP_GAP_PX
+	return cap > 0 ? Math.floor(cap) : 0
+}
+
+/** 展开态引文一行的高度（px，约 80rpx）：收起态完整引文块折叠成「回复 @昵称 · 查看原帖」。 */
+export const REPLY_PANEL_QUOTE_ROW_PX : number = 40
+
+/** 编辑区实测高度（px）：微信端富文本编辑器恒为 200，压不动（#2959/#2961 实测）。 */
+export const REPLY_PANEL_EDITOR_PX : number = 200
+
+/** 字数行高度（px，约 44rpx）：编辑区下方那一行，必须从工具区可视高里扣掉。 */
+export const REPLY_PANEL_COUNT_ROW_PX : number = 22
+
+/**
+ * 外壳之外、工具区之上的固定项（px）：引文一行 40 + 编辑区 200 + 字数行 22 = 262（#2964 合成口径）。
+ *
+ * 与 REPLY_PANEL_CHROME_PX（160）合起来才是「面板上限 → 工具区可视高」的完整扣减：
+ *   工具区可视高 = 面板上限 − 160 − 262 = 面板上限 − 422
+ *
+ * 作废两笔旧账（#2964 票面，2026-11-28 Q21=a）：
+ *  - 356（原型 prototypes/reply-format-entry-q6.prototype.html 的 44+40+200+56+16）少减了字数行 22
+ *    与外壳余量 44，比实际乐观 66px；
+ *  - 644（200+44+240+160）记的是「面板总高需求」，与「工具区可视高」不是同一个量，不能相互替代。
+ */
+export const REPLY_PANEL_FIXED_OUTSIDE_SHELL_PX : number = 262
+
+/** 面板上限之外、工具区之上的全部固定扣减（px）：外壳 160 + 引文/编辑区/字数行 262 = 422。 */
+export const REPLY_PANEL_TOOL_RESERVED_PX : number =
+	REPLY_PANEL_CHROME_PX + REPLY_PANEL_FIXED_OUTSIDE_SHELL_PX
+
+/**
+ * 工具区可视高（px）= 面板上限 − 422（不小于 0）。
+ *
+ * #2964 推论：844 档上限 772 ⇒ 可视 350，仍装不下 403 的内容高（需滚约 53）；
+ * 667 档上限 595 ⇒ 可视 173（需滚约 230）。两档都依赖 #2963 的独立滚 + 箭头，「844 不滚」作废。
+ */
+export function replyToolZoneVisiblePx(panelMaxHeightPx : number) : number {
+	const visible = panelMaxHeightPx - REPLY_PANEL_TOOL_RESERVED_PX
+	return visible > 0 ? visible : 0
+}
+
+/**
+ * 工具区 min-height（px）：优先 200，但不得超过当前档位的可视高。
+ *
+ * #2964 的两档算术把 667 档工具区压到 173 < 200 —— 若继续把 200 写死成 min-height，
+ * flex 会把主体再压 27px、编辑器要多滚一截，与票面「可视 173」的读数对不上。
+ * 可视高够时保持 #2963 的 200（一整组工具 + peek 余量），不够时退到可视高，不越出面板上限。
+ */
+export function replyToolZoneMinHeightPx(panelMaxHeightPx : number) : number {
+	const visible = replyToolZoneVisiblePx(panelMaxHeightPx)
+	return visible < REPLY_TOOLS_MIN_PX ? visible : REPLY_TOOLS_MIN_PX
 }

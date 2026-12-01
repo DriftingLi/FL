@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"forklift-training/internal/course"
+	"forklift-training/internal/featured"
 	"forklift-training/internal/model"
 	"forklift-training/internal/questionbank"
 	"forklift-training/internal/textx"
@@ -172,7 +173,7 @@ var contentPartition = partitionSpec[model.FeaturedContent]{
 		if p.category.Narrowed() {
 			return q.Where("1 = 0")
 		}
-		return q.Where("status = 1")
+		return featured.ChineseFeaturedScope(q.Where("status = 1"))
 	},
 	selects:   "content_id, title, cover_image, summary, content",
 	titleHit:  searchContentTitleHit,

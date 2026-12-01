@@ -5,7 +5,7 @@
 > 与 **「agent 判读纪律（慢≠卡死 / 机检行 / 重跑半径）」**（一条命令在跑 / 跑完 / 跑红之后的读数判据，#1656 立；**不复述门脚本细节**）。
 > **引用本文件时引小节名，不引行号。**内容从常驻层逐字搬入，口径未变。
 >
-> **2026-11-05（#2320）：② 微信开发者工具门整体退役。** 本文件凡讲 ② 必跑、② 截图取证、② 读数行的段落均已成**历史账**；日常 PR 不再跑 ②、不开 devtools，证据只需 ④ 等仍存门的读数行。保留下来的运行时兜底是发版前真机冒烟（ADR-0043）与 ③ 两腿。
+> **2026-11-05（#2320）：② 微信开发者工具门整体退役。** 本文件凡讲 ② 必跑、② 截图取证、② 读数行的段落均已成**历史账**；日常 PR 不再跑 ②、不为凑证据开 devtools，证据只需 ④ 等仍存门的读数行。保留下来的运行时兜底是发版前真机冒烟（ADR-0043）与 ③ 两腿。
 
 # 开发内循环与工作树边界（按需层）
 
@@ -230,7 +230,7 @@ L 系列钉 `-Mode` / `-Leg` 两维的机检可判读性（L1a–L1c 成对腿�
 
 处置（**拼接读数**，如实标注）：列出已完成套件清单 → 未跑到的尾段打包单跑 → 两份拼合 = 完整覆盖读数，PR/报告写明「全量 N 绿 + 尾段 M 套件批补 M 绿，合并覆盖 N+M、0 失败」。死亡本身（loadUts 累积？内存？）**值得调查票但别在交付票里恋战**——先拼接收口，调查另开票。
 
-**2026-11-26 复测（#2876 retro）：本机三次写法都跑不完两腿全量**——隐藏窗口（`Start-Process -WindowStyle Hidden`）在 `utils/autoScreenshotFullRepoBehavior.test.js` 卡 26 分钟无心跳（该套件单跑 2.0 s 绿，15 tests）；重定向到文件在 i=65 `utils/kotlinAllProcessCaptureBehavior.test.js`、i=66 `utils/mpWeixinBuildOnlyBehavior.test.js` 报 `An error occurred trying to start process 'C:\WINDOWS\system32\cmd.exe' with working directory …: 参数错误`（收尾行 `TEST_BEHAVIOR_RESULT exit=1 … missing=suites|tests|time`）；最小化真控制台停在 i=1。⇒ **本机不追 ③ 全量**，读数交给 CI 的 `ci-summary`，判据 `.github/scripts/lib/gate-validator.mjs:339`「正文无 changed 读数行（A1 下 ③ 不入正文，常态即此）」；单套件直跑仍是有效入口（`npx jest --config jest.config.behavior.js -i --runTestsByPath utils/<x>Behavior.test.js`）。
+**2026-11-26 复测（#2988 事实修正：原括注 #2876 系误引——该票是 dev-close 取 PR 头 ref 的假红修复，与本条无关）：本机三次写法都跑不完两腿全量**——隐藏窗口（`Start-Process -WindowStyle Hidden`）在 `utils/autoScreenshotFullRepoBehavior.test.js` 卡 26 分钟无心跳（该套件单跑 2.0 s 绿，15 tests）；重定向到文件在 i=65 `utils/kotlinAllProcessCaptureBehavior.test.js`、i=66 `utils/mpWeixinBuildOnlyBehavior.test.js` 报 `An error occurred trying to start process 'C:\WINDOWS\system32\cmd.exe' with working directory …: 参数错误`（收尾行 `TEST_BEHAVIOR_RESULT exit=1 … missing=suites|tests|time`）；最小化真控制台停在 i=1。⇒ **本机不追 ③ 全量**，读数交给 CI 的 `ci-summary`，判据 `.github/scripts/lib/gate-validator.mjs:339`「正文无 changed 读数行（A1 下 ③ 不入正文，常态即此）」；单套件直跑仍是有效入口（`npx jest --config jest.config.behavior.js -i --runTestsByPath utils/<x>Behavior.test.js`）。
 
 
 ## agent 判读纪律（慢≠卡死 / 机检行 / 重跑半径）（#1656，2026-10-14 立）
@@ -512,6 +512,8 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 
 **取证口径**：日常不要求截图、图不作验收证据（#2320）；要留就留**读数行与操作步骤**（设备序列号、页面路径、点了什么、看到了什么），截图只作那一帧的旁证、不能证明交互。**页面段里不许出现 ④ 编译行**——它是编译段的，抄过来就是拿编译冒充观测。
 
+**2026-12-01 补记：② 退役禁的是自动化验收门，不是「不许开微信开发者工具」。** 日常禁的只有两件——为 PR 判绿跑 ② 门、为凑证据跑自动截图；**不禁**手动打开微信开发者工具在模拟器里看页面。mp-weixin 的 UI 改动仍按本节 **B 档** 取证（`cli.bat auto` → `connect` → `mp.evaluate`，判据见上）；自动化端点（`--auto-port` / WSS）只服务于 B 档取证，**不再作任何门的就绪判据**。人要亲自确认页面时的「手动开工具、点进去看」属本节『人工验收四态』，不是 ② 门；截图仍按『取证口径』——按需一张、不作证据。
+
 **人工验收四态（2026-11-26 立，用户要求；Agent 自己不能写「通过」）**
 
 | 状态 | 谁写 | 含义与下一步 |
@@ -524,6 +526,8 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 **截图是可选呈现物**（2026-11-26 用户裁定）：不是每个 PR 的必备材料、不作机器验收证据、不进任何自动化门禁；需要时**一次改动最多一张关键页**，够人看就行（实测 `mp.screenshot` 461×997 px、约 70–85 KB，正文与间距可读；原生抓窗口抓不到模拟器渲染层，别走那条）。
 
 **目标运行端**：本次改动实际要交付并验证的平台（android 真机 / mp-weixin 运行时 / H5 等）。**按改动涉及的运行端选对应环境，不得用一个平台的观测结果代替另一个平台的验证**——只能在 B 档验的改动，就写「PASS(B，非真机)」，不要写成「真机通过」。
+
+**观测与代码状态绑定（2026-11-27 立）**：`页面观测：PASS` 对应的是**观测那一刻的代码状态**。观测 PASS 之后，若又改了会影响该页面、其组件状态或交互的代码，必须对**最终版本**重新观测、更新读数行与状态；与本次观测无关的改动（无关文件 / 无关模块）不触发重复观测。
 
 硬线：Agent 不得自写「通过」、不得把「待确认」当通过去合并；**没有 UI 可见面的 PR（纯文档 / 脚本 / 测试）不适用本表**，页面段写「无 UI 可见面」即可。**本机现状（2026-11-26 实测，写在这里避免下一轮重犯）**：`adb devices` **无设备** ⇒ **A 档不可用**，非 `-CompileOnly` 的 `hx:run` 会先撞设备判定、直接 exit 2（走不到锁）。**B 档可用**（实测：`connect` 30ms → `currentPage().path=pages/dashboard/dashboard`、`$vm.$children` 4 个实例、`$scope.data` 42 键、`mp.screenshot` 落地 198 KB）；所以「没接手机」不等于页面观测 BLOCKED——先走 B 档，别直接写 `BLOCKED`。`style:loop` 在 `.ci-verify` 里零真实运行记录，先跑一次 `-DryRun` 验脚本、真跑属 A 档（要设备）。
 

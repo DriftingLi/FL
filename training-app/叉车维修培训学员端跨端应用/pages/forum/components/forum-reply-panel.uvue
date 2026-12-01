@@ -11,7 +11,11 @@
          「不挡页面点击」，文字 / 图片 / @ 态都留在本件内。 -->
     <view v-if="mounted" class="reply-panel-mask"
         :class="{ 'reply-panel-mask-hidden': !expanded }" @click="onCollapse">
-        <view class="reply-panel" :style="{ marginBottom: panelBottom + 'px', maxHeight: panelMaxHeight + 'px' }"
+        <!-- 两态都用 max-height（#2964）：面板只封顶、不撑满，内容短时自然收短。
+             工具态上限 = 窗口高 − 顶部安全区 − 48（expandedPanelMaxHeight），收起态仍是视口 75%；
+             主体在收起态由 :style 定高可滚，工具态不定高、余量归工具区（#2963 第三段）。 -->
+        <view class="reply-panel"
+            :style="{ marginBottom: panelBottom + 'px', maxHeight: (toolOpen ? expandedMaxHeight : panelMaxHeight) + 'px' }"
             @click.stop>
             <!-- 头部（#2691）：有 @ 时「回复 @昵称」，右上 X 关闭 -->
             <view class="reply-panel-header">
@@ -20,21 +24,55 @@
                     <text class="reply-panel-close-text">×</text>
                 </view>
             </view>
-            <!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->
-            <ForumWysiwygInput v-if="useWysiwyg" ref="wysiwygRef" :preview-images="previewImages"
-                :image-count="images.length" variant="reply" :max-images="maxImages"
-                :maxlength="10000" placeholder="写下你的回复..." :uploading="uploading"
-                @update:markdown="onContentChange"
-                @add-image="onAddImage" @remove-image="onRemoveImage"
-                @preview-image="onPreviewImage" @keyboard-height="onKeyboardHeight" />
-            <!-- #endif -->
-            <ForumMarkdownInput v-if="!useWysiwyg" :content="content" :preview-images="previewImages"
-                :image-count="images.length" variant="reply" :max-images="maxImages"
-                :maxlength="10000" placeholder="写下你的回复..." :uploading="uploading"
-                @update:content="onContentChange"
-                @add-image="onAddImage" @remove-image="onRemoveImage"
-                @preview-image="onPreviewImage" />
-            <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「回复」主按钮（替代原「收起 / 发送」）。
+            <!-- 原讨论内容引文：回复哪条就把那条压成一行放这儿（摘录与截断在 utils/forumReplyQuote）。
+                 没有引文时整块不渲染 —— 直接回复帖子也能有（取帖子正文），弱端同形。
+                 #2964 两态分工：工具态折成一行「回复 @昵称 · 查看原帖」常驻在滚动区**外**（不得随内容
+                 上滚消失，高度按 40px 记账）；收起态保持完整引文块、仍放在滚动区里随正文滚。 -->
+            <view v-if="quoteText.length > 0 && toolOpen" class="reply-quote-compact">
+                <text class="reply-quote-compact-label">{{ headerText }}</text>
+                <text class="reply-quote-compact-sep">·</text>
+                <view class="reply-quote-link reply-quote-compact-link" @click="onViewOriginal">
+                    <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                </view>
+            </view>
+            <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：
+                 工具态 —— 面板已定高，本块不定高、CSS flex: 0 1 auto 按内容高可缩（编辑区先拿高度，
+                 被压时由 scroll-view 收口滚动）；输入态 —— 恢复第一段的 :style 定高（bodyHeight），
+                 面板只有 maxHeight、按内容高，与第一段之后完全一致。 -->
+            <scroll-view class="reply-panel-body" scroll-y="true" :style="bodyStyle">
+                <view v-if="quoteText.length > 0 && !toolOpen" class="reply-quote">
+                    <text class="reply-quote-label">{{ quoteLabel }}</text>
+                    <text class="reply-quote-text">{{ quoteText }}</text>
+                    <view class="reply-quote-link" @click="onViewOriginal">
+                        <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                    </view>
+                </view>
+                <!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->
+                <ForumWysiwygInput v-if="useWysiwyg" ref="wysiwygRef" :preview-images="previewImages"
+                    :image-count="images.length" variant="reply" :max-images="maxImages"
+                    :maxlength="10000" placeholder="写下你的回复..." :uploading="uploading"
+                    @update:markdown="onContentChange"
+                    @update:active-ids="onActiveIdsChange" @update:tool-open="onToolOpenChange"
+                    @add-image="onAddImage" @remove-image="onRemoveImage"
+                    @preview-image="onPreviewImage" @keyboard-height="onKeyboardHeight" />
+                <!-- #endif -->
+                <ForumMarkdownInput v-if="!useWysiwyg" :content="content" :preview-images="previewImages"
+                    :image-count="images.length" variant="reply" :max-images="maxImages"
+                    :maxlength="10000" placeholder="写下你的回复..." :uploading="uploading"
+                    @update:content="onContentChange"
+                    @add-image="onAddImage" @remove-image="onRemoveImage"
+                    @preview-image="onPreviewImage" />
+            </scroll-view>
+            <!-- 工具区（#2963 第二段）：工具条从输入区里搬出来后**改由宿主常驻在滚动区之外** ——
+                 面板展开时它吃面板剩余高度并自己滚（panel-scroll），收起时只剩常驻入口行，
+                 不凭空撑出空白；底部操作区仍是 flex-shrink:0，发送键永远在面板内（安全阀）。
+                 开合与点亮由输入区经 update: 投影上来；动作一律转发回输入区 expose，编辑器上下文只在那边。 -->
+            <view v-if="useWysiwyg" class="reply-tool-zone" :style="toolZoneStyle">
+                <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" toolbar-variant="entry" panel-scroll
+                    @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
+            </view>
+            <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
+                 它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
             <view class="reply-actions">
                 <view class="reply-actions-left">
@@ -42,8 +80,11 @@
                         <text class="reply-add-image-text">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
                     </view>
                 </view>
-                <view class="reply-btn" :class="{ disabled: !canSubmit }" @click="onSubmit">
-                    <text class="reply-btn-text">{{ submitting ? '发送中' : '回复' }}</text>
+                <!-- 发送三态（#2969）：发送中不算禁用，故 disabled 绑 !canSubmit && !submitting；
+                     分组理由与旋转指示见 .reply-btn 段注释。 -->
+                <view class="reply-btn" :class="{ disabled: !canSubmit && !submitting }" @click="onSubmit">
+                    <view v-if="submitting" class="reply-btn-spinner" :style="spinnerStyle"></view>
+                    <text class="reply-btn-text">{{ submitting ? '发送中' : '发送回复' }}</text>
                 </view>
             </view>
         </view>
@@ -51,16 +92,27 @@
 </template>
 
 <script setup lang="uts">
-    import { ref } from 'vue'
+    import { ref, computed, watch, onUnmounted } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
+    import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
+    import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
+    import { useSafeArea } from '../../../utils/system'
+    // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
+    // 平台分叉块里；条件编译棘轮对模板/import 各 2 行只减不增）
+    import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
     // #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
     import ForumWysiwygInput from '../../../components/forum-wysiwyg-input.uvue'
     // #endif
 
-    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文 */
+    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文；
+        #2963 工具条搬出后，动作与开合一律经这里的四条转回输入区（编辑器上下文只在输入组件里） */
     type ReplyInputInstance = {
         insertMention : (name : string) => void,
         clear : () => void,
+        applyAction : (id : string) => void,
+        pasteFromClipboard : () => void,
+        notifyToolbarPress : () => void,
+        setToolOpen : (open : boolean) => void,
     }
 
     const props = withDefaults(defineProps<{
@@ -70,10 +122,12 @@
         expanded?: boolean,
         /** 面板 bottom（px）：贴键盘上沿，由宿主按平台算好 */
         panelBottom?: number,
-        /** 面板高度上限（px）：视口 60%，超出走面板内滚动 */
+        /** 收起态面板高度上限（px）：视口 75%，超出走面板内滚动 */
         panelMaxHeight?: number,
         /** 头部标题：有 @ 时「回复 @昵称」，否则「回复」 */
         headerText?: string,
+        /** 原讨论内容引文（宿主已摘录成一行；空串 = 整块不渲染，不占位） */
+        quoteText?: string,
         /** 输入区形态：能力端 WYSIWYG，平台例外恒 false */
         useWysiwyg?: boolean,
         /** 草稿正文（弱端受控 :content；能力端只作回流镜像） */
@@ -97,7 +151,8 @@
         expanded: false,
         panelBottom: 0,
         panelMaxHeight: 0,
-        headerText: '回复',
+        headerText: '回复帖子',
+        quoteText: '',
         useWysiwyg: false,
         content: '',
         images: () => [] as string[],
@@ -116,9 +171,114 @@
         (e: 'preview-image', index: number): void
         (e: 'keyboard-height', height: number): void
         (e: 'submit'): void
+        /** 「查看原帖」：收起浮层回到正文（本件不持有滚动位置，跳转由宿主决定） */
+        (e: 'view-original'): void
     }>()
 
+    /** 引文块两条文案单点在 utils/forumReplyQuote（模板不硬编码中文） */
+    const quoteLabel : string = REPLY_QUOTE_LABEL
+    const viewOriginalLabel : string = REPLY_VIEW_ORIGINAL
+
     const wysiwygRef = ref<ReplyInputInstance | null>(null)
+    /** 工具条受控面（#2963）：形态/开合/点亮都是输入区的投影，本件只做镜像（事实源仍在输入组件） */
+    const activeIds = ref<string[]>([])
+    const toolOpen = ref<boolean>(false)
+
+    /**
+     * 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。
+     * 视口与宿主同源（都是 getSystemInfoSync 一次性取值、非响应式）——为一行上限再加一个 prop
+     * 会把 forum-detail 顶出 600 行预算；窗口过小时退回收起态上限，不把面板压成 0 高。
+     */
+    const safeArea = useSafeArea()
+    const viewportHeight = uni.getSystemInfoSync().windowHeight
+    const expandedMaxHeight = computed<number>(() : number => {
+        const cap = expandedPanelMaxHeightPx(viewportHeight, safeArea.value.statusBarHeight)
+        return cap > 0 ? cap : props.panelMaxHeight
+    })
+
+    /**
+     * 工具区展开态的 flex 撑高（#2963 第二段方案 B + #2964）：面板内多出一块独立滚动区。
+     * 下限取「200 与当前可视高的较小者」—— 667 档可视只有 173，写死 200 会反过来把主体多压 27px。
+     * 收起态给空串，不让它凭空撑出空白。
+     */
+    const toolZoneStyle = computed<string>(() : string => {
+        if (!toolOpen.value) return ''
+        return 'flex:1;min-height:' + replyToolZoneMinHeightPx(expandedMaxHeight.value).toString() + 'px'
+    })
+
+    /**
+     * 主体定高（输入态，#2963 第三段回接第一段口径）：面板上限减去头部与底部操作区。
+     * 工具态不用它 —— 面板已定高，flex 列把余量分给工具区，主体按内容高可缩。
+     */
+    const bodyHeight = computed<number>(() : number => panelBodyMaxHeightPx(props.panelMaxHeight))
+
+    /**
+     * 输入态（工具收起）：恢复第一段的 :style 定高可滚（面板 auto 高度下 scroll-view 不定高不滚）；
+     * 工具态（工具展开）：空串 ⇒ 不定高，由 CSS flex: 0 1 auto 按内容高收缩。
+     */
+    const bodyStyle = computed<string>(() : string => {
+        if (toolOpen.value) return ''
+        return 'height:' + bodyHeight.value.toString() + 'px'
+    })
+
+    /**
+     * 发送中旋转指示（#2969 B1）：原生端不支持 CSS animation / transition（docs/agents/uvue-css.md），
+     * 没有任何声明式动画可用，只能靠定时器逐帧改 :style 的 transform —— 本仓首次动态旋转
+     * （既有 transform: rotate 全是静态图标）；小程序端已观测到逐帧角度变化（Android 未观测）。
+     * 30° / 80ms ⇒ 约 0.96s 转一圈；定时器只跟随 submitting 存在：转假、卸载都收
+     * （照 ai-assistant 的收旧计时器写法，别让上一轮的 interval 串到下一轮）。
+     */
+    const SPINNER_STEP_DEG : number = 30
+    const SPINNER_INTERVAL_MS : number = 80
+    const spinnerDeg = ref<number>(0)
+    let spinnerTimer : number | null = null
+
+    const spinnerStyle = computed<string>(() : string => 'transform:rotate(' + spinnerDeg.value.toString() + 'deg)')
+
+    function stopSpinner() : void {
+        const t = spinnerTimer
+        if (t != null) {
+            clearInterval(t)
+            spinnerTimer = null
+        }
+        spinnerDeg.value = 0
+    }
+
+    watch((): boolean => props.submitting, (active : boolean) : void => {
+        stopSpinner()
+        if (!active) return
+        spinnerTimer = setInterval(() : void => {
+            spinnerDeg.value = (spinnerDeg.value + SPINNER_STEP_DEG) % 360
+        }, SPINNER_INTERVAL_MS)
+    })
+
+    onUnmounted(() : void => {
+        stopSpinner()
+    })
+
+    function onActiveIdsChange(ids : string[]) : void {
+        activeIds.value = ids
+    }
+
+    function onToolOpenChange(open : boolean) : void {
+        toolOpen.value = open
+    }
+
+    /** 工具条动作 → 输入区 expose（编辑器上下文只在输入组件里，本层不解释 id） */
+    function onToolAction(id : string) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.applyAction(id)
+    }
+
+    function onToolPress() : void {
+        const w = wysiwygRef.value
+        if (w != null) w.notifyToolbarPress()
+    }
+
+    function onToolToggle(open : boolean) : void {
+        const w = wysiwygRef.value
+        if (w != null) w.setToolOpen(open)
+    }
 
     function onCollapse() : void {
         emit('collapse')
@@ -146,6 +306,11 @@
 
     function onSubmit() : void {
         emit('submit')
+    }
+
+    /** 「查看原帖」：本件不滚正文（宿主持有 scroll-view），只把「要看原帖」这件事交出去 */
+    function onViewOriginal() : void {
+        emit('view-original')
     }
 
     /** 宿主写入通道（#2642 @某人）：转给能力端输入区，弱端由宿主直接改草稿 */
@@ -179,11 +344,15 @@
     /* 面板是遮罩的普通 flex 子（**不做 fixed**），靠 mask 的 flex-end 落到底、用 margin-bottom 抬到
        键盘上沿 —— 照 practice-do .answer-card-sheet 的可用形态。旧写法把面板也做成 fixed，会被
        fixed 遮罩在 z 序上盖住 ⇒ 点输入先命中遮罩而收起（①a 真机抓获）。 */
+    /* #2963 第二段（方案 B）：面板是 flex 列 —— 头部 / 主体 / 工具区 / 操作区自上而下分配高度。
+       #2963 第三段补上确定高度：工具态 :style 给 height、输入态只给 maxHeight；超出时由主体与
+       工具区各自收口并滚动，发送键留在面板内（flex-shrink:0 的安全阀）。 */
     .reply-panel {
+        display: flex;
+        flex-direction: column;
         background-color: $card-bg;
         border-radius: 20rpx 20rpx 0 0;
         padding: 24rpx;
-        flex-direction: column;
     }
 
     /* 收起态（#2691）：常驻挂载但整块 display:none —— 同时满足「不响应编辑器事件」与
@@ -194,6 +363,7 @@
 
     /* 浮层头部（#2691）：左标题（有 @ 时「回复 @昵称」）、右关闭 X */
     .reply-panel-header {
+        flex-shrink: 0;
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
@@ -220,14 +390,97 @@
         line-height: 1;
     }
 
+    /* 原讨论内容引文块：一行小标题 + 一行引文 + 跳转文字。
+       底色沿用提示带一档的浅灰（不用品牌色），与编辑区白底区分开。 */
+    .reply-quote {
+        flex-direction: column;
+        padding: 16rpx;
+        border-radius: 12rpx;
+        background-color: $bg-color;
+        border: 1rpx solid $border-color;
+        margin-bottom: 16rpx;
+    }
+
+    .reply-quote-label {
+        font-size: 22rpx;
+        color: #999999;
+    }
+
+    .reply-quote-text {
+        font-size: 26rpx;
+        color: $text-color-secondary;
+        line-height: 1.5;
+        margin-top: 4rpx;
+    }
+
+    /* 「查看原帖」：整行高 88rpx 的可点区（触摸目标 R2），文字左对齐不居中 */
+    .reply-quote-link {
+        min-height: 88rpx;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .reply-quote-link-text {
+        font-size: 26rpx;
+        color: $primary-color;
+    }
+
+    /* 展开态常驻引文一行（#2964）：高度按 80rpx（40px）记账 —— 折叠后不再吃掉滚动区高度，
+       且始终在滚动区外可见。文字与「查看原帖」同一行，不做 gap（原生端不支持）。 */
+    .reply-quote-compact {
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        height: 80rpx;
+        margin-bottom: 16rpx;
+    }
+
+    /* 文本只有「回复 @昵称」这么长（headerText 有界），不写 white-space: nowrap ——
+       原生端它只支持 <text> / <button> 且要进 LEGAL_CARRIER_SITES 登记（#1113），这里不需要。 */
+    .reply-quote-compact-label {
+        flex-shrink: 1;
+        font-size: 26rpx;
+        color: $text-color-secondary;
+    }
+
+    .reply-quote-compact-sep {
+        flex-shrink: 0;
+        font-size: 26rpx;
+        color: $text-color-placeholder;
+        margin: 0 8rpx;
+    }
+
+    .reply-quote-compact-link {
+        flex-shrink: 0;
+        min-height: 80rpx;
+    }
+
+    /* 主体滚动区（#2963 第三段两态分工）：flex: 0 1 auto —— 基准取内容高、允许被工具区压缩；
+       工具态不定高（面板已定高，余量归工具区），输入态由 :style 的 bodyHeight 给确定高度。
+       不写 flex:1 + height:0：那要求父容器有确定高度，输入态面板是 auto 高度会把它压成 0。 */
+    .reply-panel-body {
+        flex-grow: 0;
+        flex-shrink: 1;
+        flex-basis: auto;
+        flex-direction: column;
+    }
+
+    /* 工具区（#2963 第二段）：收起时只剩常驻入口行（flex-shrink:0 不撑空白）；
+       展开态的高度由 :style 下发 flex:1 + min-height 常量，内部面板自己滚。 */
+    .reply-tool-zone {
+        flex-shrink: 0;
+        flex-direction: column;
+    }
+
     .reply-actions {
+        flex-shrink: 0;
         flex-direction: row;
         justify-content: space-between;
         align-items: center;
         margin-top: 8rpx;
     }
 
-    /* 左侧占满剩余宽度：添加入口选满消失后，「回复」仍贴右（不靠 auto margin） */
+    /* 左侧占满剩余宽度：添加入口选满消失后，「发送回复」仍贴右（不靠 auto margin） */
     .reply-actions-left {
         flex: 1;
         flex-direction: row;
@@ -246,17 +499,31 @@
         color: $text-color-secondary;
     }
 
+    /* 三态底（#2969）：可发与发送中同为**深主色**（原型里的 #8fb0f5 已作废，不再靠淡化表达「在发」），
+       只在文案与旋转指示上区分；只有「不可发送」落到 $text-disabled。 */
     .reply-btn {
         background-color: $primary-color;
         min-height: 88rpx;
         padding: 0 32rpx;
         border-radius: 16rpx;
+        flex-direction: row;
         align-items: center;
         justify-content: center;
     }
 
     .reply-btn.disabled {
         background-color: $text-disabled;
+    }
+
+    /* 旋转指示（#2969 B1）：28rpx 圆环，只有上弧是实白、其余三边半透明白 —— 转动才看得见。
+       transform 由 :style 逐帧下发（原生端无 CSS animation），故这里只写静态形状。 */
+    .reply-btn-spinner {
+        width: 28rpx;
+        height: 28rpx;
+        border-radius: 14rpx;
+        border: 4rpx solid rgba(255, 255, 255, 0.35);
+        border-top-color: $text-color-inverse;
+        margin-right: 12rpx;
     }
 
     .reply-btn-text {

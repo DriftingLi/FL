@@ -91,6 +91,10 @@ services:
     image: ${LIBREOFFICE_IMAGE:-forklift-libreoffice:latest}
     container_name: forklift-libreoffice-prod
     restart: unless-stopped
+    # soffice 启动依赖匿名 Unix socket；docker-default 在当前 PVE AppArmor
+    # feature ABI 下会拒绝它。profile 由 deploy.py 在 up 前安装。
+    security_opt:
+      - apparmor=docker-libreoffice
     # profile "full"：默认不启用（testing 部署无需 500MB 大镜像，提速）；
     # production 部署时 COMPOSE_PROFILES=full 才会拉起本服务
     profiles: ["full"]

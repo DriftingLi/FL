@@ -20,8 +20,19 @@
 
 /** 正文形态：Markdown 正文可渲染 */
 export const BODY_KIND_MARKDOWN : string = 'markdown'
-/** 正文形态：docx 文章且文件地址可用 —— 走「下载后交系统打开」 */
+/** 正文形态：docx 文章且文件地址可用 —— 走「下载后交系统打开」（转换未就绪 / 转换失败也归这里） */
 export const BODY_KIND_DOCX : string = 'docx'
+/**
+ * 正文形态：docx 且**正文块已就绪** —— 手机直接渲染正文，末尾给「下载原文」入口（#2977）
+ *
+ * 判据是「块数 > 0」而不是「状态字符串 == ready」：块是读者要的东西，状态只是它的元数据。
+ * 老后端 / 老缓存没有这两个字段时块数为 0、状态为空串，行为退回 {@link BODY_KIND_DOCX}。
+ */
+export const BODY_KIND_DOCX_BLOCKS : string = 'docx-blocks'
+/** 正文形态：docx 正在转换 —— 给说明 + 下载卡，不空白（#2977 / 父 spec #2974） */
+export const BODY_KIND_DOCX_PENDING : string = 'docx-pending'
+/** 正文形态：docx 转换失败 —— 给失败说明 + 下载卡，不空白（失败时原文仍可下载） */
+export const BODY_KIND_DOCX_FAILED : string = 'docx-failed'
 /** 正文形态：docx 文章但文件地址缺失 —— 数据不完整，给可见提示而不是空白 */
 export const BODY_KIND_DOCX_MISSING : string = 'docx-missing'
 /** 正文形态：既非 docx 也没有 Markdown 正文 —— 给可见提示而不是空白 */
@@ -31,13 +42,21 @@ export const BODY_KIND_EMPTY : string = 'empty'
 export const ISSUE_DOCX_URL_MISSING : string = '正文类型为 docx，但缺少文档地址'
 export const ISSUE_DOCX_HAS_CONTENT : string = 'docx 文章仍带 Markdown 正文（写侧不变量被破坏）'
 export const ISSUE_CONTENT_EMPTY : string = '正文为空：既不是 docx，也没有 Markdown 内容'
+/** 转换声称成功却没块：读者拿到的仍是下载卡，这是后端解析侧的回退信号 */
+export const ISSUE_DOCX_BLOCKS_MISSING : string = 'docx 转换状态为 ready，但正文块为空（按未就绪处理）'
 
-/** 读者可见的兜底提示文案（两种「读不出来」的形态各一句；唯一处） */
+/** 读者可见的说明文案（唯一处；页面只直出，不再各写一份） */
 export const HINT_DOCX_MISSING : string = '本文档的附件暂不可用，请联系管理员'
 export const HINT_EMPTY : string = '正文暂不可用'
+/** 转换中：说清「为什么现在只有下载卡」，并给出此刻能做的事 */
+export const HINT_DOCX_PENDING : string = '正文正在转换中，稍后刷新即可阅读；也可先下载原文查看'
+/** 转换失败：明确失败，同时保留原文出路（失败时 docx_url 照旧可下载） */
+export const HINT_DOCX_FAILED : string = '正文转换失败，可下载原文查看'
+/** 下载卡的口径说明（从详情页字面量搬来此处，文案唯一处） */
+export const TIP_DOCX_DOWNLOAD : string = '该文章为导入的原始 Word 文档，将下载后由系统应用打开'
 
 /**
- * 异常形态的可见提示：空串 = 不需要提示（markdown / docx 各自有正文出路）。
+ * 形态对应的可见说明：空串 = 这一形态没有要额外解释的（正文块态由正文自己说话）。
  *
  * 与 {@link featuredBodyIssue} 分工：那个给日志 / 运维看「哪里坏了」，这个给读者看
  * 「现在能做什么」。两者都以形态判定的结论为输入，页面不各写一份。
@@ -45,6 +64,10 @@ export const HINT_EMPTY : string = '正文暂不可用'
 export function featuredBodyHint(kind : string) : string {
 	if (kind == BODY_KIND_DOCX_MISSING) return HINT_DOCX_MISSING
 	if (kind == BODY_KIND_EMPTY) return HINT_EMPTY
+	if (kind == BODY_KIND_DOCX_PENDING) return HINT_DOCX_PENDING
+	if (kind == BODY_KIND_DOCX_FAILED) return HINT_DOCX_FAILED
+	// 下载卡：解释「点下去会发生什么」（原来写在页面模板里）
+	if (kind == BODY_KIND_DOCX) return TIP_DOCX_DOWNLOAD
 	return ''
 }
 
@@ -56,17 +79,25 @@ export function isFeaturedDocx(contentType : string) : boolean {
 /**
  * 该文章正文该走哪条渲染路径。
  *
- * 判据只看**类型 + 两个字段的非空性**，不看内容长度是否「像正文」——
+ * 判据只看**类型 + 字段的非空性**，不看内容长度是否「像正文」——
  * 一篇文章的正文可以是单字符，长度不是判据，类型才是。
  *
- * @param contentType 后端 `content_type`（缺省已由 api 层归一为 `markdown`）
- * @param content     Markdown 正文（docx 文章恒为空串）
- * @param docxUrl     原始 Word 地址（markdown 文章恒为空串）
+ * docx 的四档顺序是有意的：先看「有没有正文块」（读者要的是正文），再看转换状态；
+ * 块与状态都缺 ⇒ 退回既有的下载卡（老后端 / 老缓存的行为不变）。
+ *
+ * @param contentType   后端 `content_type`（缺省已由 api 层归一为 `markdown`）
+ * @param content       Markdown 正文（docx 文章恒为空串）
+ * @param docxUrl       原始 Word 地址（markdown 文章恒为空串）
+ * @param convertStatus docx 转换状态：`pending` / `ready` / `failed`；非 docx 或未转换时为空串
+ * @param blockCount    已下发的正文块数（`docx_blocks.blocks` 的长度；无块为 0）
  */
-export function featuredBodyKind(contentType : string, content : string, docxUrl : string) : string {
+export function featuredBodyKind(contentType : string, content : string, docxUrl : string, convertStatus : string = '', blockCount : number = 0) : string {
 	if (isFeaturedDocx(contentType)) {
-		if (docxUrl.length > 0) return BODY_KIND_DOCX
-		return BODY_KIND_DOCX_MISSING
+		if (docxUrl.length == 0) return BODY_KIND_DOCX_MISSING
+		if (blockCount > 0) return BODY_KIND_DOCX_BLOCKS
+		if (convertStatus == 'pending') return BODY_KIND_DOCX_PENDING
+		if (convertStatus == 'failed') return BODY_KIND_DOCX_FAILED
+		return BODY_KIND_DOCX
 	}
 	if (content.length > 0) return BODY_KIND_MARKDOWN
 	return BODY_KIND_EMPTY
@@ -82,10 +113,12 @@ export function featuredBodyKind(contentType : string, content : string, docxUrl
  * `docx 文章仍带 Markdown 正文` 是写侧不变量（service.featuredContentBody）被绕过的信号：
  * 阅读端仍按 docx 渲染（类型优先），但这条要能被日志抓到。
  */
-export function featuredBodyIssue(contentType : string, content : string, docxUrl : string) : string {
+export function featuredBodyIssue(contentType : string, content : string, docxUrl : string, convertStatus : string = '', blockCount : number = 0) : string {
 	if (isFeaturedDocx(contentType)) {
 		if (docxUrl.length == 0) return ISSUE_DOCX_URL_MISSING
 		if (content.length > 0) return ISSUE_DOCX_HAS_CONTENT
+		// 声称转换成功却没块：读者仍停在下载卡，日志要能看出是解析侧回退而不是「本来就没正文」
+		if (convertStatus == 'ready' && blockCount == 0) return ISSUE_DOCX_BLOCKS_MISSING
 		return ''
 	}
 	if (content.length == 0) return ISSUE_CONTENT_EMPTY

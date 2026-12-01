@@ -1,18 +1,18 @@
 <template>
   <div class="featured-edit-page">
     <div class="page-header">
-      <h2>{{ isEdit ? '编辑内容' : '新建内容' }}</h2>
+      <h2>{{ pageTitle }}</h2>
       <UiButton @click="goBack">返回列表</UiButton>
     </div>
 
     <div class="edit-card" v-loading="loading">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="标题" prop="title">
-          <UiInput v-model="form.title" placeholder="请输入文章标题" :maxlength="200" show-word-limit  />
+          <UiInput v-model="form.title" :placeholder="titlePlaceholder" :maxlength="200" show-word-limit  />
         </el-form-item>
 
         <el-form-item label="分类" prop="category">
-          <UiSelect v-model="form.category" placeholder="请选择分类" style="width: 100%" :options="(featuredCategoryOptions).map((opt) => ({ label: opt.label, value: opt.value }))" />
+          <UiSelect v-model="form.category" placeholder="请选择分类" style="width: 100%" :options="categoryOptions" />
         </el-form-item>
 
         <el-form-item label="来源">
@@ -20,7 +20,7 @@
         </el-form-item>
 
         <el-form-item label="摘要">
-          <UiInput v-model="form.summary" type="textarea" :rows="3" placeholder="请输入文章摘要（最多500字，将展示在首页卡片）" :maxlength="500" show-word-limit  />
+          <UiInput v-model="form.summary" type="textarea" :rows="3" :placeholder="summaryPlaceholder" :maxlength="500" show-word-limit  />
         </el-form-item>
 
         <el-form-item label="封面图">
@@ -70,6 +70,14 @@
                   <span class="docx-name">{{ docxFileName }}</span>
                   <UiButton variant="danger" link @click="clearDocx">移除</UiButton>
                 </div>
+                <!--
+                  Word 转换状态（#2976）：上传是「落原文 + 起转换」两件事，状态必须当场可见 ——
+                  否则作者会以为正文没转出来就是上传失败，而原文其实已经能下载。
+                -->
+                <div v-if="docxConvertBadge" class="docx-convert">
+                  <UiTag :tone="docxConvertBadge.tone" size="small">{{ docxConvertBadge.label }}</UiTag>
+                  <span v-if="docxConvertBadgeError" class="docx-convert-error">{{ docxConvertBadgeError }}</span>
+                </div>
                 <div class="docx-hint">
                   上传后读者端按 Word 原样排版渲染（不经 Markdown）。改内容请改 Word 后重新上传；
                   单文件不超过 50MB，仅支持 .docx。
@@ -102,7 +110,7 @@
                 :height="560"
                 :upload-url="uploadUrl"
                 content-styles
-                placeholder="请输入正文内容（支持 Markdown 语法，可直接粘贴图片）..."
+                :placeholder="contentPlaceholder"
               />
               <div class="mt-2 flex justify-end">
                 <UiButton size="small" @click="openPreview">发布端预览</UiButton>
@@ -174,14 +182,17 @@ import MarkdownEditor from '@/components/tutor/MarkdownEditor.vue'
 import PublishPreviewDialog from '@/components/render/PublishPreviewDialog.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { detectOutsideSubset, outsideSubsetNotice } from '@/utils/publishMarkdown'
-import { adminFeaturedApi, featuredCategoryOptions } from '@/api/featured'
+import { adminFeaturedApi, FEATURED_ENGLISH_CATEGORY, FEATURED_LANGUAGE_CHINESE, FEATURED_LANGUAGE_ENGLISH, FEATURED_LANGUAGE_RUSSIAN, featuredCategoryOptions, featuredEnglishCategoryOptions, featuredRussianCategoryOptions } from '@/api/featured'
 // #1748：发布时间的三条规则（行 → 状态、表单 → 请求体、提示文案）都是纯函数，单测在 __tests__/FeaturedSchedule.spec.ts
 import { buildFeaturedPayload, describePublishTime, editorStatusOf } from './featuredSchedule'
+// #2976：转换状态的三档文案与上传提示是纯函数（单测见 __tests__/FeaturedDocxConversion.spec.ts）
+import { describeDocxUploadResult, docxConvertMeta } from './featuredDocxConversion'
 import { resolveFileUrl } from '@/utils/fileUrl'
 import { useAsyncPage } from '@/composables/useAsyncPage'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiUpload from '@/components/ui/UiUpload.vue'
 import UiRadioGroup from '@/components/ui/UiRadioGroup.vue'
+import UiTag from '@/components/ui/UiTag.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
@@ -197,10 +208,15 @@ const { loading, run: loadDetail } = useAsyncPage(
   async () => {
     if (!isEdit.value) return null
     try {
-      return await adminFeaturedApi.getDetail(editId.value)
+      const detail = await adminFeaturedApi.getDetail(editId.value)
+      if (detail.language !== activeLanguage.value) {
+        router.replace(listRoute())
+        return null
+      }
+      return detail
     } catch (e) {
       // 错误已由全局拦截器提示；行为冻结：失败回列表（导航是取数轮的后果，留在 loader）
-      router.push({ name: 'AdminFeaturedContentList' })
+      router.push(listRoute())
       return null
     }
   },
@@ -210,6 +226,7 @@ const { loading, run: loadDetail } = useAsyncPage(
       if (!d) return
       form.title = d.title || ''
       form.category = d.category || ''
+      form.language = d.language || activeLanguage.value
       form.source = d.source || ''
       form.summary = d.summary || ''
       form.cover_image = d.cover_image || ''
@@ -226,8 +243,29 @@ const { loading, run: loadDetail } = useAsyncPage(
   }
 )
 
+type FeaturedSection = 'chinese' | 'english' | 'russian'
+
 const isEdit = computed(() => !!route.params.id)
 const editId = computed(() => Number(route.params.id))
+const section = computed<FeaturedSection>(() => {
+  const value = route.query?.section
+  return value === 'english' || value === 'russian' ? value : 'chinese'
+})
+const isEnglish = computed(() => section.value === 'english')
+const isRussian = computed(() => section.value === 'russian')
+const activeLanguage = computed(() => isRussian.value ? FEATURED_LANGUAGE_RUSSIAN : isEnglish.value ? FEATURED_LANGUAGE_ENGLISH : FEATURED_LANGUAGE_CHINESE)
+const languageName = computed(() => isRussian.value ? '俄文' : isEnglish.value ? '英文' : '')
+const pageTitle = computed(() => `${isEdit.value ? '编辑' : '新建'}${languageName.value}内容`)
+const titlePlaceholder = computed(() => isRussian.value ? '请输入俄文文章标题' : isEnglish.value ? '请输入英文文章标题' : '请输入文章标题')
+const summaryPlaceholder = computed(() => isRussian.value ? '请输入俄文摘要（最多500字，将展示在首页卡片）' : isEnglish.value ? '请输入英文摘要（最多500字，将展示在首页卡片）' : '请输入文章摘要（最多500字，将展示在首页卡片）')
+const contentPlaceholder = computed(() => isRussian.value ? '请输入俄文正文内容（支持 Markdown 语法，可直接粘贴图片）...' : isEnglish.value ? '请输入英文正文内容（支持 Markdown 语法，可直接粘贴图片）...' : '请输入正文内容（支持 Markdown 语法，可直接粘贴图片）...')
+
+function listRoute() {
+  return {
+    name: 'AdminFeaturedContentList' as const,
+    query: section.value === 'chinese' ? {} : { section: section.value }
+  }
+}
 
 // Vditor 不走 axios，需要带 /api 前缀的完整相对路径
 const uploadUrl = '/api/admin/featured-content/upload-image'
@@ -235,6 +273,7 @@ const uploadUrl = '/api/admin/featured-content/upload-image'
 const form = reactive({
   title: '',
   category: '',
+  language: activeLanguage.value,
   source: '',
   summary: '',
   cover_image: '',
@@ -248,6 +287,14 @@ const form = reactive({
   published_at: null as Date | null
 })
 
+const categoryOptions = computed(() => {
+  const options = isRussian.value ? featuredRussianCategoryOptions : isEnglish.value ? featuredEnglishCategoryOptions : featuredCategoryOptions
+  if (isEnglish.value && form.category === FEATURED_ENGLISH_CATEGORY) {
+    return [{ value: FEATURED_ENGLISH_CATEGORY, label: 'Uncategorized' }, ...options]
+  }
+  return options
+})
+
 /** docx 文件名（从 URL 末段还原：<原名>_<毫秒时间戳>.docx） */
 const docxFileName = computed(() => {
   if (!form.docx_url) return ''
@@ -256,6 +303,18 @@ const docxFileName = computed(() => {
 })
 
 const docxUploading = ref(false)
+
+// 上传返回的转换状态（不是 form 字段：它描述「这一次上传的转换」，不随文章保存提交）
+const docxConvertStatus = ref('')
+const docxConvertErrorText = ref('')
+
+/** 面板上的状态徽标：只有上传过、有状态时才出现 */
+const docxConvertBadge = computed(() =>
+  docxConvertStatus.value
+    ? docxConvertMeta({ content_type: 'docx', docx_convert_status: docxConvertStatus.value })
+    : null
+)
+const docxConvertBadgeError = computed(() => (docxConvertStatus.value === 'failed' ? docxConvertErrorText.value : ''))
 
 /** 上传 .docx：成功后落 docx_url 并切到 docx 形态（免得作者传完了还停在 Markdown 页签） */
 async function handleDocxUpload(option: any) {
@@ -270,7 +329,12 @@ async function handleDocxUpload(option: any) {
     const res = await adminFeaturedApi.uploadDocx(file)
     form.docx_url = res?.docx_url || ''
     form.content_type = 'docx'
-    ElMessage.success('文档上传成功')
+    docxConvertStatus.value = res?.docx_convert_status || ''
+    docxConvertErrorText.value = res?.docx_convert_error || ''
+    // 上传落盘成功 ≠ 正文转换成功：转换中/失败用不同措辞，别把「正文还没好」说成「上传失败」
+    const hint = describeDocxUploadResult(res)
+    if (hint.type === 'warning') ElMessage.warning(hint.message)
+    else ElMessage.success(hint.message)
   } catch (e: any) {
     // 错误已由全局拦截器提示（400 会带后端文案，如「文档超过 50MB」）
   } finally {
@@ -280,6 +344,8 @@ async function handleDocxUpload(option: any) {
 
 function clearDocx() {
   form.docx_url = ''
+  docxConvertStatus.value = ''
+  docxConvertErrorText.value = ''
 }
 
 /** 提示文案（规则单点在 describePublishTime，与提交面的语义矩阵同源） */
@@ -383,11 +449,11 @@ async function handleSave() {
     if (isEdit.value) {
       await adminFeaturedApi.update(editId.value, payload)
       ElMessage.success(savedMessage('已保存'))
-      router.push({ name: 'AdminFeaturedContentList' })
+      router.push(listRoute())
     } else {
       await adminFeaturedApi.create(payload)
       ElMessage.success(savedMessage('已创建'))
-      router.push({ name: 'AdminFeaturedContentList' })
+      router.push(listRoute())
     }
   } catch (e: any) {
     // 错误已由全局拦截器提示
@@ -404,7 +470,7 @@ function savedMessage(prefix: string): string {
 }
 
 function goBack() {
-  router.push({ name: 'AdminFeaturedContentList' })
+  router.push(listRoute())
 }
 
 onMounted(() => {
@@ -524,6 +590,19 @@ onMounted(() => {
 }
 
 .docx-name {
+  word-break: break-all;
+}
+
+.docx-convert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+}
+
+.docx-convert-error {
+  color: var(--color-danger);
   word-break: break-all;
 }
 

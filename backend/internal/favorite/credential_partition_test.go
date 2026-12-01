@@ -1,11 +1,13 @@
 package favorite
 
 import (
+	"errors"
 	"testing"
 
 	"go.uber.org/zap"
 
 	"forklift-training/internal/model"
+	"forklift-training/internal/questionbank"
 	"forklift-training/internal/scope"
 	"forklift-training/internal/testutil"
 )
@@ -27,6 +29,43 @@ func TestFavoriteTargetSubqueryShape(t *testing.T) {
 	}
 	if sub, args := favoriteTargetSubquery(FavoriteTargetCourse, nil); sub != "" || len(args) != 0 {
 		t.Fatalf("nil 应整支跳过，got %q %v", sub, args)
+	}
+}
+
+func TestFavoriteFeaturedExcludesEnglish(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	svc := NewService(db, zap.NewNop())
+	zh := model.FeaturedContent{Title: "中文精选", Category: "industry", Language: "zh", Status: 1, CreatedAt: testutil.Now()}
+	en := model.FeaturedContent{Title: "English featured", Category: "company", Language: "en", Status: 1, CreatedAt: testutil.Now()}
+	for _, item := range []*model.FeaturedContent{&zh, &en} {
+		if err := db.Create(item).Error; err != nil {
+			t.Fatalf("创建精选内容失败: %v", err)
+		}
+	}
+
+	if _, err := svc.Add(1, FavoriteTargetFeatured, zh.ContentID, questionbank.NewQuestionReadScope(nil)); err != nil {
+		t.Fatalf("中文精选应可收藏: %v", err)
+	}
+	if _, err := svc.Add(1, FavoriteTargetFeatured, en.ContentID, questionbank.NewQuestionReadScope(nil)); !errors.Is(err, ErrFavTargetFeaturedRejected) {
+		t.Fatalf("英文精选不应进入中文收藏, got %v", err)
+	}
+	if err := db.Create(&model.Favorite{
+		UserID: 1, TargetType: FavoriteTargetFeatured, TargetID: en.ContentID, CreatedAt: testutil.Now(),
+	}).Error; err != nil {
+		t.Fatalf("构造存量英文收藏失败: %v", err)
+	}
+
+	check, err := svc.Check(1, FavoriteTargetFeatured, en.ContentID)
+	if err != nil || check.Favorited {
+		t.Fatalf("存量英文收藏不应在中文收藏态中报已收藏: %+v err=%v", check, err)
+	}
+
+	list, err := svc.List(1, FavoriteTargetFeatured, 1, 20, nil, nil)
+	if err != nil {
+		t.Fatalf("收藏列表失败: %v", err)
+	}
+	if list.Total != 1 || len(list.Favorites) != 1 || list.Favorites[0].TargetID != zh.ContentID {
+		t.Fatalf("收藏列表应只含中文精选: %+v", list.Favorites)
 	}
 }
 

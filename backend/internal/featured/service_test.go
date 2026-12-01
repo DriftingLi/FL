@@ -1,6 +1,7 @@
 package featured
 
 import (
+	"encoding/json"
 	"testing"
 
 	"go.uber.org/zap"
@@ -11,11 +12,25 @@ import (
 )
 
 // newFeaturedTestSvc 构造内容精选服务 + 内存数据库。
+// 转换走同步替身：:memory: sqlite 每连接一个库，后台 goroutine 拿到的是空库；
+// 真 Sidecar 也不在单测环境里（见 withStubDocxConversion）。
 func newFeaturedTestSvc(t *testing.T) (*Service, *gorm.DB) {
 	t.Helper()
 	db := testutil.NewMemoryDB(t)
-	svc := NewService(db, nil, zap.NewNop())
-	return svc, db
+	return NewService(db, nil, zap.NewNop(), withStubDocxConversion()), db
+}
+
+// withStubDocxConversion 让转换同步跑完、产物固定，去掉时序与外部依赖。
+func withStubDocxConversion() Option {
+	return func(s *Service) {
+		s.docxConvert = stubDocxConverter
+		s.runAsync = func(f func()) { f() }
+	}
+}
+
+// stubDocxConverter 测试替身：固定一节正文块，不产图片。
+func stubDocxConverter(string, []byte) (json.RawMessage, []string, error) {
+	return json.RawMessage(`[{"type":"paragraph","runs":[{"text":"转换产物"}]}]`), nil, nil
 }
 
 // seedPublishedFeatured 插入一篇已发布文章，返回其 ID。

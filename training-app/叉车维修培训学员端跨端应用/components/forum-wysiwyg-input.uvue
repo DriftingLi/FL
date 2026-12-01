@@ -7,24 +7,23 @@
            · 保真提示 = 本组件把 issues 并进提示带（不是 toast）。
          图片只有下方单一 `＋` 入口：编辑器侧不提供插入入口，粘进正文的图片在序列化时丢弃并提示（R3）。 -->
     <view class="wysiwyg-input">
-        <view class="editor-box">
+        <!-- 工具态（面板展开）里点编辑区 = 回输入态（#2962 / 父规格 #2961）：touchstart 早于这次点击的
+             聚焦判定，先放开只读、收起面板，于是这一下点击本身就能聚焦、键盘弹起、光标落在原处。
+             平台没有 focus() 也没有 setSelection，这是唯一能「一下点回键盘态」的时机。 -->
+        <view class="editor-box" @touchstart="onEditorTouchStart">
             <!-- 重建（showEditor=false → true）只用于一条**显式**的恢复路径：粘贴写入失败且正文为空时
                  重建一次编辑器再写（#2658「失败后不可再聚焦」）。其余情况不重建 —— editor 的初始化
                  属性只在挂载时生效，把重建变成隐式副作用会丢正文。 -->
             <editor v-if="showEditor" id="forum-wysiwyg-editor" class="rich-editor"
-                :class="isReply ? 'rich-editor-reply' : ''" :read-only="readOnly"
+                :read-only="readOnly"
                 :placeholder="placeholder" :show-img-size="false" :show-img-toolbar="false"
                 :show-img-resize="false" @ready="onEditorReady" @focus="onEditorFocus"
                 @blur="onEditorBlur" @input="onEditorInput" @statuschange="onStatusChange" />
         </view>
 
-        <!-- 格式工具条（常驻四键 + 更多面板）拆成独立件：它只渲染并 emit 动作，
-             怎么落地由本组件按 editorCtx 决定（#2658 拆分，行数预算 ADR-0023）。 -->
-        <ForumWysiwygToolbar :active-ids="activeIds" @action="onActionTap" @paste="onPasteTap"
-            @press="onToolbarPress" />
-
-        <!-- 字数：正文右下（#2689 决策 5）。上限仍由 maxlength 决定（发帖 10000 / 回复 10000）。 -->
-        <text v-if="!isReply" class="counter-text">{{ counterText }}</text>
+        <!-- 字数：正文右下（#2689 决策 5），紧贴编辑区、在工具条之前 —— 它说的是「这段正文」。回复面原先是
+             隐藏的（`!isReply` 闸门），浮层里作者更需要知道还剩多少 ⇒ 两面都显示。 -->
+        <text class="counter-text">{{ counterText }}</text>
 
         <!-- 图片区两态（#2689 决策 3）拆成独立展示件：本组件只把列表与计数递下去，动作原样 emit 回宿主。 -->
         <ForumWysiwygImageArea v-if="showImages" :preview-images="previewImages" :image-count="imageCount"
@@ -43,9 +42,9 @@
 
 <script setup lang="uts">
     import { ref, computed, getCurrentInstance, onUnmounted } from 'vue'
-    import { buildMarker, serializeDelta, settleMarkerInsert } from '../utils/forumDeltaMarkdown'
+    import { serializeDelta } from '../utils/forumDeltaMarkdown'
+    import { useWysiwygToolState } from '../composables/useWysiwygToolState'
     import { FORUM_MARKDOWN_BOUNDARY_NOTICE, FORUM_REGION_NOTICE } from '../utils/forumDisplay'
-    import ForumWysiwygToolbar from './forum-wysiwyg-toolbar.uvue'
     import ForumWysiwygImageArea from './forum-wysiwyg-image-area.uvue'
     import {
         PASTE_HINT_AFTER_DROP,
@@ -58,14 +57,7 @@
         shouldClearPasteNotice,
         shouldOfferPasteHint,
     } from '../utils/forumPaste'
-    import {
-        RICH_KIND_DIVIDER,
-        RICH_KIND_MARKER,
-        richActionById,
-        richActiveFromDelta,
-        richFidelityNotice,
-    } from '../utils/forumWysiwygInput'
-    import type { RichAction } from '../utils/forumWysiwygInput'
+    import { PASTE_ACTION_ID, richActiveFromDelta, richFidelityNotice } from '../utils/forumWysiwygInput'
 
     /** editor 的 id 与 createEditorContextAsync 的 id 必须同值；一页只挂一个本组件（发帖页 / 回复浮层各一页）。 */
     const EDITOR_ID : string = 'forum-wysiwyg-editor'
@@ -127,10 +119,7 @@
         uploading: false
     })
 
-    /**
-     * 对外只吐两样：序列化后的 markdown 与保真检查结果（票面判据）。
-     * 编辑态（delta / 选区 / 点亮）**不出组件** —— 那是输入法的内部状态，不是内容格式。
-     */
+    /** 内容侧只吐 markdown 与保真结果；#2963 另加两条只读投影（工具态开合 / 点亮集合），供宿主受控渲染工具条。 */
     const emit = defineEmits<{
         (e: 'update:markdown', value: string): void
         (e: 'update:issues', value: string[]): void
@@ -139,6 +128,9 @@
         (e: 'preview-image', index: number): void
         /** 键盘高度（px）。宿主据此重定位（回复浮层的面板 bottom）；组件自身不加偏移，避免双重位移。 */
         (e: 'keyboard-height', height: number): void
+        /** #2963：工具态开合（值变化才上抛）/ 点亮集合（事实源仍是 refreshFromEditor 的 delta 推导） */
+        (e: 'update:toolOpen', open: boolean): void
+        (e: 'update:activeIds', ids: string[]): void
     }>()
 
     const showEditor = ref<boolean>(true)
@@ -174,7 +166,6 @@
     /** 重建编辑器只试一次，避免 insertText 持续失败时来回重建 */
     let pasteRebuildTried : boolean = false
 
-    const isReply = computed<boolean>(() : boolean => props.variant == 'reply')
     const fidelityNotice = computed<string>(() : string => richFidelityNotice(issues.value))
     const counterText = computed<string>(() : string => markdownLength.value.toString() + '/' + props.maxlength.toString())
 
@@ -208,11 +199,27 @@
                 markdownLength.value = result.markdown.length
                 issues.value = result.issues
                 activeIds.value = richActiveFromDelta(deltaJson)
+                emit('update:activeIds', activeIds.value)
                 emit('update:markdown', result.markdown)
                 emit('update:issues', result.issues)
             }
         })
     }
+
+    /**
+     * 工具态与动作分发（#2962）：实现落在 composables/useWysiwygToolState.uts（行数预算 + 单一事实源）。
+     * 本组件只注入依赖：编辑器上下文、只读位、提示位、刷新点，以及记号动作要用的 delta 快照。
+     */
+    const tool = useWysiwygToolState({
+        getContext: () : EditorContext | null => editorCtx,
+        getLastDelta: () : string => lastDeltaJson,
+        setReadOnly: (value : boolean) : void => { readOnly.value = value },
+        isReadOnly: () : boolean => readOnly.value,
+        setHint: (text : string) : void => { pasteHint.value = text },
+        refresh: () : void => { refreshFromEditor() },
+    })
+    /** 工具态开关（模板 v-if / :open 用）：面板开合的唯一权威，取代旧的 800ms 定时窗口 */
+    const toolOpen = tool.toolOpen
 
     /** 拿到 ctx 后把暂存串写进去（onEditorReady 的 success 回调里调用） */
     function ctx_insertMentionText(ctx : EditorContext, text : string) : void {
@@ -244,6 +251,10 @@
             setTimeout(() => {
                 readOnly.value = false
                 insertPastedText(text)
+                // 工具态内粘贴：写完立刻收回只读，否则「保持选区」会在这里被永久打破（#2962）
+                if (toolOpen.value) {
+                    setTimeout(() => { if (toolOpen.value) readOnly.value = true }, 0)
+                }
             }, 0)
             return
         }
@@ -369,7 +380,13 @@
      */
     function onEditorBlur() : void {
         readOnly.value = true
-        setTimeout(() => { readOnly.value = false }, READONLY_HOLD_MS)
+        // 工具态内**不**定时放开（#2962）：面板可能开很久，一放开设区就没了 —— 而平台没有 setSelection，
+        // 丢了就再也「恢复」不回来。只读只在三处被放开：点编辑区、收起面板、执行动作的那一拍。
+        if (!toolOpen.value) {
+            setTimeout(() => {
+                if (!toolOpen.value) readOnly.value = false
+            }, READONLY_HOLD_MS)
+        }
         // 等一拍再判：点工具条时 touchstart 可能晚于 blur（#2709），立刻判会把「点键」误当「粘贴被丢弃」
         setTimeout(() => { detectDroppedPaste() }, BLUR_SETTLE_MS)
     }
@@ -377,6 +394,20 @@
     /** 工具条按下（touchstart 早于 blur）：记下时刻，供失焦检测区分「点键」与「粘贴被丢弃」（#2709） */
     function onToolbarPress() : void {
         toolbarPressAt = Date.now()
+    }
+
+    /** 工具态开合（#2962 实现在 composable；#2963 起由宿主经 expose 触发）：事实源仍是 tool.toolOpen，只在值实际变化时上抛 */
+    function onToolbarToggle(open : boolean) : void {
+        const wasOpen : boolean = toolOpen.value
+        tool.onToggle(open)
+        if (wasOpen != toolOpen.value) emit('update:toolOpen', toolOpen.value)
+    }
+
+    /** 点编辑区退出工具态（#2962）：同样只在值实际变化时上抛 */
+    function onEditorTouchStart() : void {
+        const wasOpen : boolean = toolOpen.value
+        tool.onEditorTouchStart()
+        if (wasOpen != toolOpen.value) emit('update:toolOpen', toolOpen.value)
     }
 
     function onEditorInput(_event : UniEditorInputEvent) : void {
@@ -397,48 +428,17 @@
         refreshFromEditor()
     }
 
-    function applyAction(action : RichAction) : void {
-        const ctx = editorCtx
-        if (ctx == null) return
-        if (action.kind == RICH_KIND_DIVIDER) {
-            ctx.insertDivider({
-                success: () => { refreshFromEditor() }
-            })
-            return
-        }
-        if (action.kind == RICH_KIND_MARKER) {
-            // 记号逃生舱：有选区包裹选区、无选区插可替换模板；一律 insertText，不经 editor 的 link/code 属性。
-            // 写之前先把文档快照下来 —— 收敛要靠它反推落点（insertText 不删选区，见 settleMarkerInsert）。
-            const preDelta = lastDeltaJson
-            ctx.getSelectionText({
-                success: (res) => {
-                    const selected = res.text
-                    const text = buildMarker(action.id, selected)
-                    if (text.length == 0) return
-                    ctx.insertText({
-                        text: text,
-                        success: () => { settleMarkerInsert(ctx, preDelta, selected, text, refreshFromEditor) }
-                    })
-                }
-            })
-            return
-        }
-        // format(name, null) 是切换语义（对已应用样式的选区设置会取消样式）
-        ctx.format(action.formatName, action.formatValue)
-        setTimeout(() => { refreshFromEditor() }, 0)
-    }
-
+    /**
+     * 模板接线（实现在 composable）：工具态内走选区闸门，非工具态走旧的失焦保活绕行。
+     * #2967：粘贴已收进数据层的「操作」组（kind = paste），与格式动作同一条 action 通道 ——
+     * 在这里分叉，因为它要读剪贴板、写 insertText，与 format/marker 的落地方式不同。
+     */
     function onActionTap(id : string) : void {
-        const action = richActionById(id)
-        if (action == null) return
-        if (readOnly.value) {
-            setTimeout(() => {
-                applyAction(action)
-                readOnly.value = false
-            }, 0)
+        if (id == PASTE_ACTION_ID) {
+            onPasteTap()
             return
         }
-        applyAction(action)
+        tool.onActionTap(id)
     }
 
     function onAddImage() : void {
@@ -488,11 +488,9 @@
     }
 
     /**
-     * 清空编辑器正文（#2691：宿主在「发送成功」后调用）。
-     *
-     * 为什么必须由组件自己清：正文的**事实源**是 editor 的 delta，宿主只持有序列化产物；
-     * 只把 `replyContent` 置空不会动编辑器 —— 浮层改成常驻挂载后，下次展开会看到已发送的旧正文。
-     * 未 ready 时把待写串一并清掉，避免 ready 后把旧内容补写回来。
+     * 清空编辑器正文（#2691：宿主「发送成功」后调用）。正文**事实源**是 editor 的 delta，宿主只持序列化产物 ——
+     * 只把 `replyContent` 置空不动编辑器，浮层常驻后下次展开会看到已发送的旧正文；未 ready 时把待写串一并清掉，
+     * 避免 ready 后补写回旧内容。
      */
     function clear() : void {
         pendingMention = ''
@@ -507,6 +505,7 @@
                 const noActive : string[] = []
                 issues.value = noIssues
                 activeIds.value = noActive
+                emit('update:activeIds', noActive)
                 pasteNotice.value = ''
                 pasteNoticeAt.value = 0
                 pasteHint.value = ''
@@ -516,7 +515,13 @@
         })
     }
 
-    defineExpose({ insertMention, clear })
+    /** 宿主转发面（#2963）：工具条搬到宿主后新增的四条，全部只转给上面的已有内部函数 —— 编辑器上下文只在这里 */
+    function applyAction(id : string) : void { onActionTap(id) }
+    function pasteFromClipboard() : void { onPasteTap() }
+    function notifyToolbarPress() : void { onToolbarPress() }
+    function setToolOpen(open : boolean) : void { onToolbarToggle(open) }
+
+    defineExpose({ insertMention, clear, applyAction, pasteFromClipboard, notifyToolbarPress, setToolOpen })
 
     /**
      * 键盘弹起：只**上报**高度，不在组件内加偏移 —— 回复浮层的面板 bottom 由宿主按同一个值驱动
@@ -549,16 +554,13 @@
        （机检 utils/uvueFontCarrierContract.test.js）。 */
     .rich-editor {
         height: 400rpx;
-        background-color: $bg-color;
+        /* 白底 + 更浅描边（#2969 A1）：灰底会读成禁用/只读（$bg-color 是未选中/被动底色，且与提示带
+           同色 1.00:1）；Q22「去描边 + 改底色」在既有 token 下没有可换的淡底，故只弱化描边 ——
+           $border-color-light 对白 1.14:1（原 #e0e0e0 1.32:1），白底仍读作「可写」。 */
+        background-color: $card-bg;
         border-radius: 12rpx;
         padding: 24rpx;
-        border: 1rpx solid #e0e0e0;
-    }
-
-    /* 回复栏里比发帖矮一档，别把回复栏顶到半屏 */
-    .rich-editor-reply {
-        height: 220rpx;
-        padding: 16rpx;
+        border: 1rpx solid $border-color-light;
     }
 
     /* ===== 提示带（#2689 决策 4）：保真 / 粘贴 / 属地 / 边界合并成一行 ===== */

@@ -9,7 +9,7 @@
  *
  * 根因形态与 #1071 那批「图标槽位形同虚设」同族：**槽位在某个状态下合法地什么都不渲染**。
  * 本仓已有先例都用**成对字形**表达两态，本页是唯一一个未收藏态渲染空串的收藏位：
- *   - `pages/featured/featured-detail.uvue`   → `{{ isFavorited ? '⭐' : '☆' }}`
+ *   - `pages/featured/featured-detail.uvue`   → `{{ isFavorited ? '★' : '☆' }}`（#3025 起在元信息行右列）
  *   - `pages/forum/components/forum-reply-list.uvue`   → `{{ item.liked ? '♥' : '♡' }}`
  *   - `pages/forum/components/forum-topic-header.uvue` → `{{ liked ? '♥' : '♡' }}`
  *   - `pages/courses/course-detail.uvue`       → `{{ isFavorited ? '❤️' : '' }}`  ← 空串

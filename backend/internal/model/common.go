@@ -83,6 +83,7 @@ type FeaturedContent struct {
 	// DocxURL 原始 .docx 文件的访问 URL（仅 content_type=docx 时非空，存 featured/docx/ 子目录）。
 	DocxURL     string     `gorm:"column:docx_url" json:"docx_url"`
 	Category    string     `gorm:"column:category;default:industry" json:"category"`
+	Language    string     `gorm:"column:language;default:zh" json:"language"`
 	Source      string     `gorm:"column:source" json:"source"`
 	Status      int16      `gorm:"column:status;default:0" json:"status"`
 	ViewCount   int        `gorm:"column:view_count;default:0" json:"view_count"`
@@ -95,6 +96,26 @@ type FeaturedContent struct {
 }
 
 func (FeaturedContent) TableName() string { return "featured_content" }
+
+// FeaturedDocxConversion docx 正文块转换状态（#2976 / ADR-0114）：键是 docx 原文 URL。
+// 每次上传生成不可变的新 URL，转换是「这个文件」的函数；而上传发生在文章建行之前，
+// 状态若挂在 featured_content 上就得在上传处凭空造一行，且两份状态会各自漂移。
+type FeaturedDocxConversion struct {
+	DocxURL string `gorm:"column:docx_url;primaryKey" json:"docx_url"`
+	// Status 转换状态：pending 转换中 / ready 已就绪 / failed 失败（原因见 Error）。
+	Status string `gorm:"column:status;default:pending" json:"status"`
+	Error  string `gorm:"column:error" json:"error"`
+	// Blocks 正文块载体 {version,blocks}（已把图片 src 回填成公开 URL，不再含 base64）。
+	Blocks JSONB `gorm:"column:blocks;type:jsonb" json:"blocks,omitempty"`
+	// Media 本次转换落盘的图片公开 URL（重转与删除清理用）。
+	Media JSONB `gorm:"column:media;type:jsonb;default:'[]'" json:"media,omitempty"`
+	// AttemptedAt 最近一次转换尝试时间（失败时也更新，作者据此看出「多久没成」）。
+	AttemptedAt *time.Time `gorm:"column:attempted_at" json:"attempted_at,omitempty"`
+	CreatedAt   time.Time  `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updated_at"`
+}
+
+func (FeaturedDocxConversion) TableName() string { return "featured_docx_conversion" }
 
 // ===== 21. 系统设置 =====
 

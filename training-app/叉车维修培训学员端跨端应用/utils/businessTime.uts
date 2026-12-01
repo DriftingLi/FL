@@ -1,0 +1,102 @@
+/**
+ * 业务时区（Asia/Shanghai）的「今天 / 本月」单点（#3034）
+ *
+ * ## 为什么要这个文件
+ *
+ * 打卡卡与打卡页原先各自 `new Date().getFullYear()` 取年月 —— 读的是**设备时区**，
+ * 而打卡事实（哪天算今天、哪天算本月）由后端按 `Asia/Shanghai` 自然日裁定
+ * （`backend/internal/clock/clock.go`，ADR-0027 / ADR-0043）。设备时区一旦不是
+ * UTC+8（出差改时区、海外机、模拟器默认值），同一个自然日会出现两种读法：
+ * 卡片写「11月学习打卡」而页面查的是 10 月的签到记录。
+ *
+ * 这里把「业务时区的年月日」收成**唯一一份**判定，消费面只做投影。
+ *
+ * ## 为什么是纯整数算术，而不是 `getUTC*`
+ *
+ * 两条仓内约束：
+ *   ① UTS 侧只保证 `Math.floor` 有仓内先例（`utils/format.uts`）—— `getUTCFullYear`
+ *      / `getUTC*` 全仓**零先例**，跨端行为不可预期（同 `utils/recruitDisplay.uts`
+ *      文件头「为什么不用 `new Date(isoString)` 解析」）。
+ *   ② 本模块要能被 `utils/utsHarness.js` 的 `loadUts` 直接执行，用 `utils/businessTimeBehavior.test.js`
+ *      逐例真跑 —— 而不是只断言源码文本。
+ *
+ * ⇒ 只用「毫秒数 + 固定偏移 → 天数 → 公历年月日」的整数算术，**不读设备时区、
+ *    不依赖 `Intl`、不调用任何 `new Date()`**（`civilFromDays` 是 Howard Hinnant
+ *    的标准 `civil_from_days`，与本仓 `recruitDisplay.daysFromCivil` 互逆）。
+ *
+ * @note 本模块**零 import 依赖**：页面可直接消费，`loadUts` 也不需要注入任何绑定。
+ */
+
+/** 业务时区固定偏移：Asia/Shanghai = UTC+8（1991 年后无夏令时，见 ADR-0027 时区口径） */
+const BUSINESS_OFFSET_MS = 28800000
+
+/** 一天毫秒数 */
+const MS_PER_DAY = 86400000
+
+/** 业务时区下的一个自然日（年 / 月 / 日都是**业务时区**的分量，不是设备时区的） */
+export type BusinessDate = {
+    year : number
+    month : number
+    day : number
+}
+
+/** 不足两位补零（本模块私有：保持零依赖，故不与 `checkinCalendar.padZero` 相互 import） */
+function pad2(n : number) : string {
+    if (n < 10) return '0' + n
+    return '' + n
+}
+
+/**
+ * 自 1970-01-01 起的天数 → 公历年月日（`civil_from_days`，纯整数）
+ * @note 只用 `Math.floor`：负天数（1970 年之前）也走 floor 分支，不用 `%` 截断语义
+ */
+function civilFromDays(days : number) : BusinessDate {
+    const z = days + 719468
+    const era = Math.floor(z / 146097)
+    const doe = z - era * 146097
+    const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365)
+    const y = yoe + era * 400
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100))
+    const mp = Math.floor((5 * doy + 2) / 153)
+    const d = doy - Math.floor((153 * mp + 2) / 5) + 1
+    const m = mp < 10 ? mp + 3 : mp - 9
+    const year = m <= 2 ? y + 1 : y
+    return { year: year, month: m, day: d } as BusinessDate
+}
+
+/**
+ * 毫秒时刻 → 业务时区的年月日
+ * @param nowMs 当前毫秒（调用方传 `Date.now()`；测试注入固定时刻）
+ */
+export function businessDate(nowMs : number) : BusinessDate {
+    return civilFromDays(Math.floor((nowMs + BUSINESS_OFFSET_MS) / MS_PER_DAY))
+}
+
+/** 业务时区今天的日期键 `YYYY-MM-DD`（与后端 `days[].date` 同格式） */
+export function businessTodayKey(nowMs : number) : string {
+    const d = businessDate(nowMs)
+    return d.year + '-' + pad2(d.month) + '-' + pad2(d.day)
+}
+
+/** 业务时区本月键 `YYYY-MM`（用于「是否在看当月」与「是否未到」） */
+export function businessMonthKey(nowMs : number) : string {
+    const d = businessDate(nowMs)
+    return d.year + '-' + pad2(d.month)
+}
+
+/**
+ * 打卡卡标题：`<月>月学习打卡`（**不带年份**，跨年也如此 —— 年份由日期行承担）
+ * @note 这是全仓唯一产出「N月学习打卡」的地方；消费面不得再写字面量（契约测试钉）
+ */
+export function checkinMonthTitle(nowMs : number) : string {
+    return businessDate(nowMs).month.toString() + '月学习打卡'
+}
+
+/**
+ * 打卡卡日期行：本月 1 号，格式 `YYYY.MM.01`（点分隔、零填充，版式沿用原样）
+ * @note 是本月的 1 号，**不是**活动起始日、也不随日变化 —— 见 #3034 决策 2
+ */
+export function checkinMonthStartLabel(nowMs : number) : string {
+    const d = businessDate(nowMs)
+    return d.year + '.' + pad2(d.month) + '.' + '01'
+}

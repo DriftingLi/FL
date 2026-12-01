@@ -67,7 +67,7 @@ function expandBrace(token) {
  * 目录写法（docs/adr/）去尾斜杠判目录；花括号简写先展开、逐项判存在。
  * 同一文件重复引用只报一次（seen）。
  */
-function lintPaths(text, deps) {
+function lintPaths(text, deps, notes = []) {
   const reds = [];
   const seen = new Set();
   for (const m of text.matchAll(/\`([^\`\n]+)\`/g)) {
@@ -77,16 +77,33 @@ function lintPaths(text, deps) {
     if (!stripped || PLACEHOLDER.test(stripped) || seen.has(stripped)) continue;
     seen.add(stripped);
     for (const exp of expandBrace(stripped)) {
-      if (!deps.existsPath(exp)) {
-        const isShorthand = exp !== stripped;
-        reds.push({
-          category: 'missing-file',
-          ref: exp,
-          message: isShorthand
-            ? '反引号花括号简写展开后不存在于仓：' + exp + '（简写原文：' + stripped + '）'
-            : '反引号路径不存在于仓：' + exp,
-        });
+      // 证据分级（#2995）：classifyPath 优先，缺省回落 existsPath（测试注桩面保持兼容）。
+      const verdict = deps.classifyPath
+        ? deps.classifyPath(exp)
+        : deps.existsPath(exp)
+          ? 'here'
+          : 'absent';
+      if (verdict === 'target-only') {
+        notes.push(
+          '「' + exp + '」只在目标分支存在（本地 ' + (deps.targetRef || 'origin/master') +
+            ' 的跟踪状态，非远端实时）：当前树可能落后，确认后再引用',
+        );
+        continue;
       }
+      if (verdict === 'here') continue;
+      const isShorthand = exp !== stripped;
+      const reason = verdict === 'deleted-here'
+        ? '反引号路径在本批改动中被删除，但仍被引用：' + exp
+        : '反引号路径不存在于仓：' + exp;
+      reds.push({
+        category: 'missing-file',
+        ref: exp,
+        message: isShorthand
+          ? (verdict === 'deleted-here'
+              ? '反引号花括号简写展开后在本批改动中被删除，但仍被引用：' + exp + '（简写原文：' + stripped + '）'
+              : '反引号花括号简写展开后不存在于仓：' + exp + '（简写原文：' + stripped + '）')
+          : reason,
+      });
     }
   }
   return reds;
@@ -147,7 +164,7 @@ export async function lintIssueReferences(body, deps = {}) {
   const text = cleanBody(body);
   const notes = [];
   const reds = [];
-  if (deps.existsPath) reds.push(...lintPaths(text, deps));
+  if (deps.classifyPath || deps.existsPath) reds.push(...lintPaths(text, deps, notes));
   else notes.push('未注入 existsPath，跳过路径存在性判据');
   if (deps.adrNumbers) reds.push(...lintAdr(text, deps));
   else notes.push('未注入 adrNumbers，跳过 ADR 号位判据');
@@ -171,7 +188,7 @@ const ADR_DIRS = {
  * （评审轴实证：移动端票高频写移动端根相对路径，单根判会把在库文件假红一片）。
  * adrNumbers 扫目录取号位（缓存；目录缺失 ⇒ 空集，fail-closed）。
  */
-export function makeFsFacts(repoRoot) {
+export function makeFsFacts(repoRoot, { targetRef = 'origin/master', git } = {}) {
   const adrCache = new Map();
   function adrNumbers(scope) {
     if (adrCache.has(scope)) return adrCache.get(scope);
@@ -188,11 +205,77 @@ export function makeFsFacts(repoRoot) {
     adrCache.set(scope, set);
     return set;
   }
+
+  // —— 证据分级（#2995）：工作区 / 目标分支 / merge-base 三处分开查 ————————————
+  // 只读 git 元数据，不打网络；`origin/master` 是**本地最近一次 fetch 的跟踪状态**，
+  // 查不到不能假定存在（fail-closed 维持红）。git 不可用（非仓 / 无 git）时退化为工作区单源。
+  const runGit =
+    git ||
+    ((args) =>
+      execFileSync('git', args, {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }));
+  let gitOk;
+  const gitUsable = () => {
+    if (gitOk === undefined) {
+      try {
+        runGit(['rev-parse', '--git-dir']);
+        gitOk = true;
+      } catch {
+        gitOk = false;
+      }
+    }
+    return gitOk;
+  };
+  const normRel = (rel) => String(rel).replace(/^\.\//, '');
+  const hereExists = (rel) => {
+    const t = normRel(rel);
+    const tail = t.split('/').join(sep);
+    return existsSync(join(repoRoot, tail)) || existsSync(join(repoRoot, MOBILE_ROOT, tail));
+  };
+  const atRef = (ref, rel) => {
+    const t = normRel(rel);
+    for (const p of [t, MOBILE_ROOT + '/' + t]) {
+      try {
+        runGit(['cat-file', '-e', ref + ':' + p]);
+        return true;
+      } catch {
+        /* 该承载面没有，继续试下一个 */
+      }
+    }
+    return false;
+  };
+  let baseSha;
+  const mergeBase = () => {
+    if (baseSha === undefined) {
+      try {
+        baseSha = String(runGit(['merge-base', targetRef, 'HEAD'])).trim() || null;
+      } catch {
+        baseSha = null;
+      }
+    }
+    return baseSha;
+  };
+  const classifyPath = (rel) => {
+    if (hereExists(rel)) return 'here';
+    if (!gitUsable()) return 'absent';
+    if (atRef(targetRef, rel)) {
+      const mb = mergeBase();
+      // merge-base 里已有、工作区却没有 ⇒ 是本批改动删掉的（仍红）；
+      // merge-base 没有、目标分支有 ⇒ 是目标分支后加的（本树落后，只提示）。
+      if (mb && atRef(mb, rel)) return 'deleted-here';
+      return 'target-only';
+    }
+    if (mergeBase() && atRef(mergeBase(), rel)) return 'deleted-here';
+    return 'absent';
+  };
+
   return {
-    existsPath: (rel) => {
-      const tail = String(rel).replace(/^\.\//, '').split('/').join(sep);
-      return existsSync(join(repoRoot, tail)) || existsSync(join(repoRoot, MOBILE_ROOT, tail));
-    },
+    targetRef,
+    existsPath: (rel) => hereExists(rel) || (gitUsable() && atRef(targetRef, rel)),
+    classifyPath,
     adrNumbers,
   };
 }

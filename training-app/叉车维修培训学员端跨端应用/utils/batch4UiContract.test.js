@@ -120,7 +120,7 @@ describe('B3 页头随原型迁移（#2519：favorites/notebook 自 N01 蓝底�
   }
 });
 
-describe('批4 特殊页动作落点（#2761 起统一在 #toolbar 第二行；forum-detail 自 #2771 例外，收进「···」菜单）', () => {
+describe('批4 特殊页动作落点（#2761 起统一在 #toolbar 第二行；forum-detail 自 #2771 例外，收进「···」菜单；featured-detail 自 #3025 例外，收进元信息行右列）', () => {
   it('course-detail/chapter-view 保留 toggleFavorite 收藏入口', () => {
     for (const p of ['pages/courses/course-detail.uvue', 'pages/courses/chapter-view.uvue']) {
       expect(read(p)).toMatch(/<template #toolbar>[\s\S]*?toggleFavorite[\s\S]*?<\/template>/);
@@ -163,8 +163,18 @@ describe('批4 特殊页动作落点（#2761 起统一在 #toolbar 第二行；f
     expect(menu).toContain('v-if="!canDelete && !canEdit"');
   });
 
-  it('featured-detail 保留收藏 ⭐/☆ 切换', () => {
-    expect(read('pages/featured/featured-detail.uvue')).toMatch(/<template #toolbar>[\s\S]*?onToggleFavorite[\s\S]*?<\/template>/);
+  it('featured-detail 收藏在元信息行右列（#3025：页头工具栏整行关闭，页头只剩标题行）', () => {
+    const src = read('pages/featured/featured-detail.uvue');
+    // 页头只剩标题行：不再有第二行工具栏，也不再留空行（先例 forum-detail #2771）
+    expect(src).not.toMatch(/<template #toolbar>/);
+    expect(src).not.toContain(':show-toolbar');
+    // 收藏仍走共享命中盒（88×88 不缩），两态都出字形
+    expect(src).toMatch(/<app-icon-button @click="onToggleFavorite">/);
+    expect(src).toMatch(/isFavorited \? '★' : '☆'/);
+    // 落位是元信息行右列：左段 flex:1 内部居中，右列真占位（禁绝对定位/负 margin 抢位）
+    expect(src).toMatch(/\.meta-items\s*\{[^}]*flex:\s*1/);
+    expect(src).not.toContain('position: absolute');
+    expect(src).not.toContain('margin-left: -');
   });
 });
 

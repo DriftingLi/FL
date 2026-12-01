@@ -1,0 +1,319 @@
+/**
+ * Word（docx）正文块 → 移动端渲染行（#2977，父 spec #2974）
+ *
+ * 数据面：后端在**上传即转**时把 docx 正文解析成块（`docx_blocks = { version, blocks }`），
+ * 随公开详情一次下发；读者端不再为正文多发一次请求（与「详情的其余字段」同一份响应）。
+ *
+ * 本模块只做**形状归一**：把带嵌套数组（`runs`）的原始块压成渲染行，供
+ * `components/docx/docx-blocks.uvue` 逐行渲染。块类型只认 `heading` / `paragraph`——
+ * 列表 / 图片 / 表格的渲染归 #2979，本票遇到就跳过（宁可少一块，也不把 JSON 原样吐给读者）。
+ *
+ * ⚠️ 形状纪律（#905 血账，见 `types/common.uts:42`）：UTS 会给「自定义类型的数组字段」在
+ * 编译期改名（`MarkdownTableRow__1` vs `MarkdownTableRow`）⇒ kotlinc 整模块 unresolved reference。
+ * 所以渲染行**不能**持有 `runs : DocxRun[]`，而是拆成三条**与 runs 等长**的原始类型数组：
+ * 下标 i 的三个值合起来就是一个 run。返回类型里没有嵌套的自定义类型数组。
+ *
+ * @note 纯函数、零运行期依赖（不碰 uni API、不读样式），App / 小程序 / H5 与 Node 测试同源
+ */
+import { inlineLinkSafe } from './markdownInline'
+import { resolveFileUrl } from './format'
+
+/** 块类型：标题（带层级） */
+export const DOCX_BLOCK_HEADING : string = 'heading'
+/** 块类型：段落 */
+export const DOCX_BLOCK_PARAGRAPH : string = 'paragraph'
+/** 块类型：列表（#2979；每项一行，marker 带编号 / 符号） */
+export const DOCX_BLOCK_LIST : string = 'list'
+/** 块类型：图片（#2979；src / alt / 尺寸落字段，点按预览） */
+export const DOCX_BLOCK_IMAGE : string = 'image'
+/** 块类型：表格（#2979；cell 以三条原始类型数组表达，避免 #905 嵌套改名） */
+export const DOCX_BLOCK_TABLE : string = 'table'
+
+/**
+ * 一行渲染数据（一个块 = 一行）。
+ *
+ * `texts` / `styles` / `hrefs` 三者**等长**，下标 i 合起来是一条 run：
+ * - `texts[i]`：该 run 的可见文字；
+ * - `styles[i]`：样式位令牌，`''` / `'b'`（粗） / `'i'`（斜） / `'bi'`（粗斜），顺序固定；
+ * - `hrefs[i]`：已过协议闸的链接（空串 = 不可点）。
+ *
+ * `level`：标题层级 1–6；段落恒为 0（渲染层对 0/null 都按正文处理）。
+ */
+export type DocxBodyRow = {
+    kind : string
+    level : number
+    texts : string[]
+    styles : string[]
+    hrefs : string[]
+    /** 列表项前缀（有序取 `1.` 由渲染层按需换真序号，无序取 `•`）；非列表恒空串 */
+    marker : string
+    /** 图片地址（已过协议闸）；表格行与文字行恒空串 */
+    src : string
+    /** 图片原始宽高（px，0 = 后端未给 ⇒ 渲染层按宽度自适应）；其余行恒 0 */
+    width : number
+    height : number
+    /**
+     * 表格行专用：一格一条的**平行原始类型数组**（#905 血账，不放嵌套自定义类型数组）。
+     * - `cellTexts[i]`：格内文字（多 run 拼接）；`cellHeads[i]`：是否表头；
+     * - `cellSpans[i]`：跨列数（colspan）；`cellRows[i]`：跨行数（rowspan，仅作属性回显）；
+     * - `cellPlaceholders[i]`：是否纵向合并占位（真内容在上方格，本格渲染空白）。
+     */
+    cellTexts : string[]
+    cellHeads : boolean[]
+    cellSpans : number[]
+    cellRows : number[]
+    cellPlaceholders : boolean[]
+    /** 该表格的总列数（渲染层据此算每格宽度）；非表格行恒 0 */
+    columns : number
+}
+
+/** 缺省宽松转换：utils 不反向依赖 `api/helpers`（那是网络层），比照其模板字符串口径 */
+function asStr(v : any | null) : string {
+    if (v == null) return ''
+    return `${v}`
+}
+
+function asNum(v : any | null, fallback : number) : number {
+    if (v == null) return fallback
+    const n = parseFloat(`${v}`)
+    if (isNaN(n)) return fallback
+    return n
+}
+
+function asBool(v : any | null) : boolean {
+    if (v == null) return false
+    return v === true
+}
+
+/** 样式位令牌：顺序固定 `b` → `i`（渲染层按位叠类，不解析组合） */
+function styleTokenOf(run : UTSJSONObject) : string {
+    let s = ''
+    if (asBool(run['bold'])) s = s + 'b'
+    if (asBool(run['italic'])) s = s + 'i'
+    return s
+}
+
+/** 一行空壳：所有新字段补齐（渲染层按 kind 读，读到的都是确定值，不会 undefined） */
+function emptyRow(kind : string, level : number) : DocxBodyRow {
+    return {
+        kind: kind,
+        level: level,
+        texts: [] as string[],
+        styles: [] as string[],
+        hrefs: [] as string[],
+        marker: '',
+        src: '',
+        width: 0,
+        height: 0,
+        cellTexts: [] as string[],
+        cellHeads: [] as boolean[],
+        cellSpans: [] as number[],
+        cellRows: [] as number[],
+        cellPlaceholders: [] as boolean[],
+        columns: 0,
+    } as DocxBodyRow
+}
+
+/**
+ * 图片 src 的协议闸：只放 http(s) 与以 `/` 开头的站内相对路径；
+ * javascript:/data:/file:/mailto: 等危险协议一律判否（不交给 resolveFileUrl 补域名）。
+ */
+function docxImageSrcSafe(src : string) : boolean {
+    const s = src.replace(/^\s+|\s+$/g, '').toLowerCase()
+    return s.indexOf('http://') == 0 || s.indexOf('https://') == 0 || s.indexOf('/') == 0
+}
+
+/** run 数组 → 三等长原始类型数组（heading / paragraph / list item / 表格 cell 内文共用） */
+function pushRuns(runs : UTSJSONObject[], texts : string[], styles : string[], hrefs : string[]) : void {
+    for (let i = 0; i < runs.length; i++) {
+        const run = runs[i]
+        const text = asStr(run['text'])
+        if (text.length == 0) continue
+        const href = asStr(run['href'])
+        texts.push(text)
+        styles.push(styleTokenOf(run))
+        hrefs.push(inlineLinkSafe(href) ? href : '')
+    }
+}
+
+function runsOf(v : any | null) : UTSJSONObject[] {
+    return v != null ? v as UTSJSONObject[] : ([] as UTSJSONObject[])
+}
+
+/** 单块归一 → 一行（表格一块展开成多行，由调用方 append）；空块返回 texts 为空的行，由调用方丢弃 */
+function docxRowOf(block : UTSJSONObject) : DocxBodyRow {
+    const kind = asStr(block['type'])
+    if (kind == DOCX_BLOCK_HEADING || kind == DOCX_BLOCK_PARAGRAPH) {
+        const row = emptyRow(kind, kind == DOCX_BLOCK_HEADING ? asNum(block['level'], 1) : 0)
+        pushRuns(runsOf(block['runs']), row.texts, row.styles, row.hrefs)
+        return row
+    }
+    if (kind == DOCX_BLOCK_LIST) {
+        const itemsRaw = block['items']
+        const items : UTSJSONObject[] = itemsRaw != null ? itemsRaw as UTSJSONObject[] : ([] as UTSJSONObject[])
+        // 列表块自身不产生行；每个 item 由 docxBodyRows 展开成一行（见下）
+        return emptyRow(kind, 0)
+    }
+    if (kind == DOCX_BLOCK_IMAGE) {
+        const row = emptyRow(kind, 0)
+        const alt = asStr(block['alt'])
+        const src = asStr(block['src'])
+        if (alt.length > 0) row.texts.push(alt)
+        // 图片 src 走 resolveFileUrl（与 forum 图片显示同一条 URL 口径）：http(s) 直通，
+        // /static/uploads/... 相对路径补静态域名；危险协议（javascript:/data:/file:）不补。
+        // 这里**不**用 inlineLinkSafe 的 http(s)-only 白名单 —— 那会把后端 LocalStorage 的
+        // 相对 URL 全过滤成占位（后端回填口径见 filestore.SaveDocxMedia / R2Storage.Save）。
+        if (src.length > 0 && docxImageSrcSafe(src)) row.src = resolveFileUrl(src)
+        row.width = asNum(block['width'], 0)
+        row.height = asNum(block['height'], 0)
+        return row
+    }
+    if (kind == DOCX_BLOCK_TABLE) {
+        return emptyRow(kind, 0) // 表格展开在 docxBodyRows
+    }
+    return emptyRow(kind, 0) // 未知类型：保持空，被丢弃
+}
+
+/** 列表项 → 一行（marker 随 item.ordered：真编号由渲染层按 level 计数，这里给令牌 `•` / `1.`） */
+function docxListItemRow(item : UTSJSONObject) : DocxBodyRow {
+    const row = emptyRow(DOCX_BLOCK_LIST, asNum(item['level'], 1))
+    row.marker = asBool(item['ordered']) ? '1.' : '•'
+    pushRuns(runsOf(item['runs']), row.texts, row.styles, row.hrefs)
+    return row
+}
+
+/** 表格某行的 cell 展开：sidecar 的稀疏行 + occupied 集合 → 满列网格（占位空 cell 不错位） */
+function docxTableRow(cells : UTSJSONObject[], columns : number, occupied : number[]) : DocxBodyRow {
+    const row = emptyRow(DOCX_BLOCK_TABLE, 0)
+    row.columns = columns
+    let col = 0
+    for (let ci = 0; ci < cells.length; ci++) {
+        while (col < columns && occupied.indexOf(col) >= 0) {
+            addCell(row, '', false, 1, 0, true)
+            row.texts.push('')
+            row.styles.push('')
+            row.hrefs.push('')
+            col++
+        }
+        if (col >= columns) break
+        const cell = cells[ci]
+        const span = Math.max(1, asNum(cell['colspan'], 1))
+        const rowspan = Math.max(1, asNum(cell['rowspan'], 1))
+        const head = asBool(cell['header'])
+        const inner : string[] = []
+        const cellTexts : string[] = []
+        const cellStyles : string[] = []
+        const cellHrefs : string[] = []
+        pushRuns(runsOf(cell['runs']), cellTexts, cellStyles, cellHrefs)
+        for (let ti = 0; ti < cellTexts.length; ti++) inner.push(cellTexts[ti])
+        // 单元格内 blocks 里的 paragraph 也并进文字（图片 cell 暂以 alt 占位；图片块本身仍独立渲染）
+        const blocksRaw = cell['blocks']
+        const blocks : UTSJSONObject[] = blocksRaw != null ? blocksRaw as UTSJSONObject[] : ([] as UTSJSONObject[])
+        for (let bi = 0; bi < blocks.length; bi++) {
+            const b = blocks[bi]
+            const t : string[] = []
+            const s : string[] = []
+            const h : string[] = []
+            if (asStr(b['type']) == DOCX_BLOCK_IMAGE) {
+                t.push(asStr(b['alt']))
+                s.push('')
+                h.push('')
+            } else {
+                pushRuns(runsOf(b['runs']), t, s, h)
+            }
+            for (let ti = 0; ti < t.length; ti++) inner.push(t[ti])
+        }
+        const text = inner.join('')
+        addCell(row, text, head, span, rowspan, false)
+        // row.texts / styles / hrefs 也按 cell 平铺（渲染层与测试读同一份）
+        row.texts.push(text)
+        row.styles.push(head ? 'b' : '')
+        row.hrefs.push('')
+        for (let k = 1; k < span; k++) {
+            occupied.push(col + k) // colspan 的后续列也占用
+            addCell(row, '', head, 0, 0, true)
+            row.texts.push('')
+            row.styles.push('')
+            row.hrefs.push('')
+        }
+        if (rowspan > 1) {
+            for (let dr = 1; dr < rowspan; dr++) occupied.push(col) // 由 docxBodyRows 带入下一行
+        }
+        col += span
+    }
+    while (col < columns) {
+        addCell(row, '', false, 1, 0, true)
+        row.texts.push('')
+        row.styles.push('')
+        row.hrefs.push('')
+        col++
+    }
+    return row
+}
+
+function addCell(row : DocxBodyRow, text : string, head : boolean, span : number, rowspan : number, placeholder : boolean) : void {
+    row.cellTexts.push(text)
+    row.cellHeads.push(head)
+    row.cellSpans.push(span)
+    row.cellRows.push(rowspan)
+    row.cellPlaceholders.push(placeholder)
+}
+
+/**
+ * 正文块数组 → 渲染行数组。
+ *
+ * 丢块规则：不支持的类型、空列表 / 空图 / 空表 —— 渲染空行只会平白多一段间距。
+ * 列表一块展开 N 行，表格一块展开 M 行（含 rowspan 占位），顺序与原文一致。
+ */
+export function docxBodyRows(blocks : UTSJSONObject[]) : DocxBodyRow[] {
+    const rows : DocxBodyRow[] = []
+    for (let i = 0; i < blocks.length; i++) {
+        const block = blocks[i]
+        const kind = asStr(block['type'])
+        if (kind == DOCX_BLOCK_LIST) {
+            const itemsRaw = block['items']
+            const items : UTSJSONObject[] = itemsRaw != null ? itemsRaw as UTSJSONObject[] : ([] as UTSJSONObject[])
+            for (let k = 0; k < items.length; k++) {
+                const item = docxListItemRow(items[k])
+                if (item.texts.length > 0) rows.push(item)
+            }
+            continue
+        }
+        if (kind == DOCX_BLOCK_TABLE) {
+            const tableRowsRaw = block['rows']
+            const tableRows : UTSJSONObject[][] = tableRowsRaw != null ? tableRowsRaw as UTSJSONObject[][] : ([] as UTSJSONObject[][])
+            if (tableRows.length == 0) continue
+            const columns = Math.max(1, asNum(block['columns'], 1))
+            // 每行独立 occupied：rowspan 跨行时在对应列插占位（sidecar 稀疏行本身不插）
+            const rowOccupied : number[][] = []
+            for (let r = 0; r < tableRows.length; r++) rowOccupied.push([] as number[])
+            let maxColumns = columns
+            for (let r = 0; r < tableRows.length; r++) {
+                const cells = tableRows[r]
+                let col = 0
+                for (let ci = 0; ci < cells.length; ci++) {
+                    while (col < maxColumns && rowOccupied[r].indexOf(col) >= 0) col++
+                    const span = Math.max(1, asNum(cells[ci]['colspan'], 1))
+                    const rowspan = Math.max(1, asNum(cells[ci]['rowspan'], 1))
+                    for (let dr = 1; dr < rowspan && r + dr < tableRows.length; dr++) {
+                        if (rowOccupied[r + dr].indexOf(col) < 0) rowOccupied[r + dr].push(col)
+                    }
+                    for (let k = 1; k < span; k++) {
+                        if (rowOccupied[r].indexOf(col + k) < 0) rowOccupied[r].push(col + k)
+                    }
+                    col += span
+                }
+                if (col > maxColumns) maxColumns = col
+            }
+            for (let r = 0; r < tableRows.length; r++) {
+                const row = docxTableRow(tableRows[r], maxColumns, rowOccupied[r])
+                if (row.texts.length > 0) rows.push(row)
+            }
+            continue
+        }
+        const row = docxRowOf(block)
+        // 图片协议闸失败仍保留行（src 空串 ⇒ 渲染层显示占位），只要 alt 非空就有内容
+        if (row.texts.length > 0) rows.push(row)
+    }
+    return rows
+}

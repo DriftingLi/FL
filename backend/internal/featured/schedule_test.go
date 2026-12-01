@@ -284,7 +284,7 @@ func TestScheduledContentInvisibleToPublic(t *testing.T) {
 		t.Fatalf("创建定时内容应回 status=0 且带 scheduled_at，got status=%d scheduled=%v", created.Status, created.ScheduledAt)
 	}
 
-	if list, err := svc.GetPublicList(1, 20, ""); err != nil {
+	if list, err := svc.GetPublicList(1, 20, "", ""); err != nil {
 		t.Fatalf("公开列表失败: %v", err)
 	} else if list.Total != 0 {
 		t.Fatalf("公开列表含定时内容：total = %d", list.Total)
@@ -297,7 +297,7 @@ func TestScheduledContentInvisibleToPublic(t *testing.T) {
 	}
 
 	// 管理端能按 scheduled 筛出来（同一行的两副面孔）
-	page, err := svc.AdminList(1, 20, "", featuredStateScheduled)
+	page, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: featuredStateScheduled})
 	if err != nil {
 		t.Fatalf("管理端 scheduled 过滤失败: %v", err)
 	}
@@ -318,7 +318,7 @@ func TestScheduledContentInvisibleToPublic(t *testing.T) {
 	if row.Status != 1 || row.ScheduledAt != nil || row.PublishedAt == nil {
 		t.Fatalf("补发后形状不对：status=%d scheduled=%v published=%v", row.Status, row.ScheduledAt, row.PublishedAt)
 	}
-	if list, err := svc.GetPublicList(1, 20, ""); err != nil || list.Total != 1 {
+	if list, err := svc.GetPublicList(1, 20, "", ""); err != nil || list.Total != 1 {
 		t.Fatalf("补发后公开列表应含该篇：err=%v total=%v", err, list.Total)
 	}
 }
@@ -418,7 +418,7 @@ func TestAdminListStateFilter(t *testing.T) {
 		{featuredStatePublished, 1},
 	}
 	for _, c := range cases {
-		page, err := svc.AdminList(1, 20, "", c.state)
+		page, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: c.state})
 		if err != nil {
 			t.Fatalf("state=%q 过滤失败: %v", c.state, err)
 		}
@@ -428,7 +428,7 @@ func TestAdminListStateFilter(t *testing.T) {
 	}
 
 	// 非法的 state 取值 → 具名事实（由 handler 落 400，不静默当「全部」）
-	if _, err := svc.AdminList(1, 20, "", "bogus"); !errors.Is(err, ErrFeaturedStateInvalid) {
+	if _, err := svc.AdminList(1, 20, FeaturedAdminListQuery{State: "bogus"}); !errors.Is(err, ErrFeaturedStateInvalid) {
 		t.Fatalf("非法 state 应返回 ErrFeaturedStateInvalid，got %v", err)
 	}
 }

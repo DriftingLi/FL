@@ -11,7 +11,8 @@ import type {
   FeaturedContentDTO,
   FeaturedContentPageResult,
   FeaturedDeleteResult,
-  FeaturedDocxUploadResult
+  FeaturedDocxUploadResult,
+  FeaturedReconvertResult
 } from './generated/featured'
 
 // 响应类型**不再手写**：唯一事实源是后端注解 → backend/docs/swagger.json →
@@ -22,7 +23,12 @@ import type {
 // 全可选 interface（凭空多出 content 字段、可选性全面放宽），与注解产物不一一对应，
 // 归类②「手写类型过时」→ 删旧名，列表用 FeaturedContentDTO、详情用 FeaturedContentAdminDetailDTO。
 // #1748 起管理端列表单独一份行类型（多一列 scheduled_at）：公开 DTO 一行未动。
-export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAdminDetailDTO, FeaturedContentAdminPageResult, FeaturedContentPageResult, FeaturedDeleteResult, FeaturedDocxUploadResult }
+export type { FeaturedContentDTO, FeaturedContentAdminListDTO, FeaturedContentAdminDetailDTO, FeaturedContentAdminPageResult, FeaturedContentPageResult, FeaturedDeleteResult, FeaturedDocxUploadResult, FeaturedReconvertResult }
+
+export const FEATURED_ENGLISH_CATEGORY = 'english'
+export const FEATURED_LANGUAGE_CHINESE = 'zh'
+export const FEATURED_LANGUAGE_ENGLISH = 'en'
+export const FEATURED_LANGUAGE_RUSSIAN = 'ru'
 
 /** 内容精选分类标签映射 */
 export const featuredCategoryLabels: Record<string, string> = {
@@ -31,7 +37,8 @@ export const featuredCategoryLabels: Record<string, string> = {
   product: '产品资讯',
   news: '政策法规',
   exam: '考情',
-  notice: '公告'
+  notice: '公告',
+  [FEATURED_ENGLISH_CATEGORY]: '英文内容'
 }
 
 /** 内容精选分类选项（管理端表单下拉用） */
@@ -44,8 +51,37 @@ export const featuredCategoryOptions = [
   { value: 'notice', label: '公告' }
 ]
 
-/** 获取分类中文标签 */
-export function categoryLabel(category: string): string {
+export const featuredEnglishCategoryOptions = [
+  { value: 'company', label: 'Company News' },
+  { value: 'industry', label: 'Industry News' },
+  { value: 'product', label: 'Product Updates' },
+  { value: 'news', label: 'Policies & Regulations' }
+]
+
+export const featuredRussianCategoryOptions = [
+  { value: 'company', label: 'Новости компании' },
+  { value: 'industry', label: 'Новости отрасли' },
+  { value: 'product', label: 'Обновления продуктов' },
+  { value: 'news', label: 'Правила и нормативы' }
+]
+
+const featuredEnglishCategoryLabels: Record<string, string> = Object.fromEntries(
+  featuredEnglishCategoryOptions.map((option) => [option.value, option.label])
+)
+
+const featuredRussianCategoryLabels: Record<string, string> = Object.fromEntries(
+  featuredRussianCategoryOptions.map((option) => [option.value, option.label])
+)
+
+/** 获取分类标签 */
+export function categoryLabel(category: string, language?: string): string {
+  if (language === FEATURED_LANGUAGE_ENGLISH) {
+    if (category === FEATURED_ENGLISH_CATEGORY) return 'Uncategorized'
+    return featuredEnglishCategoryLabels[category] ?? category
+  }
+  if (language === FEATURED_LANGUAGE_RUSSIAN) {
+    return featuredRussianCategoryLabels[category] ?? category
+  }
   // 未知类别回落成**原值**，不再静默冒充「政策法规」（#2063）：字典会继续扩、后端也可能先行
   // 上线新类别，此时把不认识的值显示成别的一类等于静默错标——错标不报错，比原值更糟。
   return featuredCategoryLabels[category] ?? category
@@ -68,8 +104,10 @@ export const adminFeaturedApi = {
    * 管理端列表（含草稿与定时中；后端行键 = `items`）。
    * `state`（#1748）：draft 草稿 / scheduled 定时中 / published 已发布；空 = 全部。
    * 旧的 `status`（0/1）已由后端移除 —— 它表达不了「定时中」，而三态是这次要看清的东西。
+   * `docx_convert_status`（#2980）：pending 转换中 / ready 已就绪 / failed 转换失败；空 = 全部。
+   *   markdown 文章不会命中任何一档（后端过滤同时要求 content_type=docx）。
    */
-  async getList(params: { page?: number; page_size?: number; category?: string; state?: string } = {}): Promise<Page<FeaturedContentAdminListDTO>> {
+  async getList(params: { page?: number; page_size?: number; category?: string; state?: string; language?: string; docx_convert_status?: string } = {}): Promise<Page<FeaturedContentAdminListDTO>> {
     const res = await unwrappedRequest.get<FeaturedContentAdminPageResult>('/admin/featured-contents', { params })
     return toPage(res?.items, res?.total)
   },
@@ -84,6 +122,7 @@ export const adminFeaturedApi = {
   create(data: {
     title: string
     category: string
+    language?: string
     summary?: string
     cover_image?: string
     content?: string
@@ -101,6 +140,7 @@ export const adminFeaturedApi = {
   update(id: number, data: {
     title?: string
     category?: string
+    language?: string
     summary?: string
     cover_image?: string
     content?: string
@@ -164,6 +204,18 @@ export const adminFeaturedApi = {
     fd.append('file', file)
     return unwrappedRequest.post<FeaturedDocxUploadResult>('/admin/featured-content/upload-docx', fd, {
       headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+
+  /**
+   * 按 id 重转 Word 正文（#2980）：单篇与批量是**同一个端点** —— 单篇就是只传一个 id。
+   * 转换异步进行，回执里逐篇给出此刻的状态与失败原因（一篇失败不影响其余）。
+   *
+   * 去重后最多 200 个 id（后端上限）：再多就分批发。超限由拦截器统一提示，页面不必自己判。
+   */
+  reconvert(contentIds: number[]) {
+    return unwrappedRequest.post<FeaturedReconvertResult>('/admin/featured-content/reconvert', {
+      content_ids: contentIds
     })
   }
 }

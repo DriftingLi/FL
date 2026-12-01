@@ -226,6 +226,13 @@ node_modules.broken/
 # SDD 台账 / 任务报告（会话本地记录，不入库）
 .superpowers/
 
+# ===== 本地设计资产库（含原始交付，按 design-slices/tools/README.md 的零 commit 裁定不入仓）=====
+# 锚定仓根：全仓只有仓根一处 design-slices（36.8 MB 原始切图，无法从 webp 反推），
+# 放宽到任意层级只会误伤子工程。
+/design-slices/
+# ===== 本地原型（活参照，不入仓）=====
+training-app/叉车维修培训学员端跨端应用/prototypes/
+
 # ===== Windows 本机全量测试的路径粘连垃圾件（仓根，不入库）=====
 # internal/deploy 的 TestDeployEnvChainPreservesProvidedValues 在本机失败时会把 temp 路径的分隔符
 # 吞掉、在仓根落成「C：Users…deploy-env.sh」（那个「：」是 U+F03A）。这类文件已被误提交过一次

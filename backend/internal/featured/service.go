@@ -20,21 +20,106 @@ type Service struct {
 	fileSvc *filestore.FileStore
 
 	logger *zap.Logger
+
+	// docxConvert docx → 正文块转换实现；nil 时走 Sidecar（见 docx_conversion.go）。
+	docxConvert DocxConversionRunner
+	// runAsync 转换的调度方式；nil 时起 goroutine。测试注入同步实现以去掉时序不确定。
+	runAsync func(func())
 }
 
 // NewService 创建内容精选服务实例。
-func NewService(db *gorm.DB, fileSvc *filestore.FileStore, logger *zap.Logger) *Service {
-	return &Service{db: db, fileSvc: fileSvc, logger: logger}
+func NewService(db *gorm.DB, fileSvc *filestore.FileStore, logger *zap.Logger, opts ...Option) *Service {
+	s := &Service{db: db, fileSvc: fileSvc, logger: logger}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
-// featuredCategoryLabels 分类中文标签映射。
+const (
+	FeaturedLanguageChinese = "zh"
+	FeaturedLanguageEnglish = "en"
+	FeaturedLanguageRussian = "ru"
+	FeaturedCategoryEnglish = "english"
+)
+
 var featuredCategoryLabels = map[string]string{
-	"company":  "公司动态",
-	"industry": "行业新闻",
-	"product":  "产品资讯",
-	"news":     "政策法规",
-	"exam":     "考情",
-	"notice":   "公告",
+	"company":               "公司动态",
+	"industry":              "行业新闻",
+	"product":               "产品资讯",
+	"news":                  "政策法规",
+	"exam":                  "考情",
+	"notice":                "公告",
+	FeaturedCategoryEnglish: "英文内容",
+}
+
+var featuredCategoryLabelsEnglish = map[string]string{
+	"company":  "Company News",
+	"industry": "Industry News",
+	"product":  "Product Updates",
+	"news":     "Policies & Regulations",
+}
+
+var featuredCategoryLabelsRussian = map[string]string{
+	"company":  "Новости компании",
+	"industry": "Новости отрасли",
+	"product":  "Обновления продуктов",
+	"news":     "Правила и нормативы",
+}
+
+// ChineseFeaturedScope 限定中文内容分区，英文和俄文文章不进入中文读面。
+func ChineseFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("language = ?", FeaturedLanguageChinese)
+}
+
+func EnglishFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("language = ?", FeaturedLanguageEnglish)
+}
+
+func RussianFeaturedScope(db *gorm.DB) *gorm.DB {
+	return db.Where("language = ?", FeaturedLanguageRussian)
+}
+
+func featuredLanguageScope(db *gorm.DB, language string) *gorm.DB {
+	switch language {
+	case FeaturedLanguageEnglish:
+		return EnglishFeaturedScope(db)
+	case FeaturedLanguageRussian:
+		return RussianFeaturedScope(db)
+	default:
+		return ChineseFeaturedScope(db)
+	}
+}
+
+func featuredNavigationScope(db *gorm.DB, language string) *gorm.DB {
+	return db.Where("language = ?", language)
+}
+
+func normalizeFeaturedLanguage(raw string) (string, error) {
+	switch raw {
+	case "", FeaturedLanguageChinese:
+		return FeaturedLanguageChinese, nil
+	case FeaturedLanguageEnglish:
+		return FeaturedLanguageEnglish, nil
+	case FeaturedLanguageRussian:
+		return FeaturedLanguageRussian, nil
+	default:
+		return "", ErrFeaturedLanguageInvalid
+	}
+}
+
+func (s *Service) validCategoryForLanguage(category, language string) bool {
+	switch language {
+	case FeaturedLanguageEnglish:
+		_, ok := featuredCategoryLabelsEnglish[category]
+		return ok || category == FeaturedCategoryEnglish
+	case FeaturedLanguageRussian:
+		_, ok := featuredCategoryLabelsRussian[category]
+		return ok
+	default:
+		_, ok := featuredCategoryLabels[category]
+		return ok && category != FeaturedCategoryEnglish
+	}
 }
 
 // ErrFeaturedContentNotFound 「精选内容行不存在」的唯一载体（ADR-0064 决策 1/2）：
@@ -47,6 +132,7 @@ var ErrFeaturedContentNotFound = errors.New("内容不存在")
 var (
 	ErrFeaturedTitleRequired   = errors.New("标题不能为空")
 	ErrFeaturedCategoryInvalid = errors.New("分类无效")
+	ErrFeaturedLanguageInvalid = errors.New("语言无效（仅支持 zh / en / ru）")
 	ErrFeaturedImageInvalid    = errors.New("图片地址无效（仅支持本站上传的精选图片）")
 )
 
@@ -121,7 +207,11 @@ func featuredDocxURL(contentType, docxURL string) string {
 
 // CategoryLabel 返回分类的中文标签。
 func (s *Service) CategoryLabel(category string) string {
-	return featuredCategoryLabel(category)
+	return featuredCategoryLabel(category, FeaturedLanguageChinese)
+}
+
+func (s *Service) CategoryLabelForLanguage(category, language string) string {
+	return featuredCategoryLabel(category, language)
 }
 
 // IsValidCategory 校验分类是否合法。
@@ -131,7 +221,14 @@ func (s *Service) IsValidCategory(category string) bool {
 }
 
 // GetPublicList 公开列表（仅已发布），支持排序：latest（按时间，默认）/ hot（按浏览量）。
-func (s *Service) GetPublicList(page, pageSize int, category string, sort ...string) (FeaturedContentPageResult, error) {
+func (s *Service) GetPublicList(page, pageSize int, category, language string, sort ...string) (FeaturedContentPageResult, error) {
+	lang, err := normalizeFeaturedLanguage(language)
+	if err != nil {
+		return FeaturedContentPageResult{}, err
+	}
+	if language == "" && category == FeaturedCategoryEnglish {
+		lang = FeaturedLanguageEnglish
+	}
 	sorted := ""
 	if len(sort) > 0 && sort[0] == "hot" {
 		sorted = "view_count DESC, published_at DESC, content_id DESC"
@@ -140,6 +237,7 @@ func (s *Service) GetPublicList(page, pageSize int, category string, sort ...str
 	}
 	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, sorted, func(q *gorm.DB) *gorm.DB {
 		q = q.Where("status = ?", 1)
+		q = featuredLanguageScope(q, lang)
 		if category != "" {
 			q = q.Where("category = ?", category)
 		}
@@ -183,10 +281,12 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 	}
 
 	detail := featuredContentDetailDTO(&item)
+	// 正文块随详情一次带回（AC2）；这里只读不转，读者请求路径上永远不触发转换（AC8）。
+	applyDocxConversion(&detail, s.docxConversion(item.DocxURL))
 
 	// 相关资讯：同分类最新 5 篇（排除自身）
 	var related []model.FeaturedContent
-	s.db.Where("status = ? AND category = ? AND content_id <> ?", 1, item.Category, id).
+	s.db.Where("status = ? AND language = ? AND category = ? AND content_id <> ?", 1, item.Language, item.Category, id).
 		Order("published_at DESC, content_id DESC").Limit(5).Find(&related)
 	relatedList := make([]FeaturedContentDTO, 0, len(related))
 	for i := range related {
@@ -196,18 +296,18 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 
 	// 上一篇：发布时间晚于当前（更近期）
 	var prev model.FeaturedContent
-	if err := s.db.Where("status = ? AND content_id <> ? AND (published_at > ? OR (published_at = ? AND content_id < ?))",
-		1, id, item.PublishedAt, item.PublishedAt, id).
-		Order("published_at ASC, content_id ASC").First(&prev).Error; err == nil {
+	prevQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Language).
+		Where("(published_at > ? OR (published_at = ? AND content_id < ?))", item.PublishedAt, item.PublishedAt, id)
+	if err := prevQuery.Order("published_at ASC, content_id ASC").First(&prev).Error; err == nil {
 		dto := featuredNavDTO(&prev)
 		detail.Prev = &dto
 	}
 
 	// 下一篇：发布时间早于当前（更早期）
 	var next model.FeaturedContent
-	if err := s.db.Where("status = ? AND content_id <> ? AND (published_at < ? OR (published_at = ? AND content_id > ?))",
-		1, id, item.PublishedAt, item.PublishedAt, id).
-		Order("published_at DESC, content_id DESC").First(&next).Error; err == nil {
+	nextQuery := featuredNavigationScope(s.db.Where("status = ? AND content_id <> ?", 1, id), item.Language).
+		Where("(published_at < ? OR (published_at = ? AND content_id > ?))", item.PublishedAt, item.PublishedAt, id)
+	if err := nextQuery.Order("published_at DESC, content_id DESC").First(&next).Error; err == nil {
 		dto := featuredNavDTO(&next)
 		detail.Next = &dto
 	}
@@ -216,25 +316,41 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 }
 
 // AdminList 管理端列表（含草稿与定时中）。
-// state 过滤（#1748）：空 = 全部 / draft 草稿 / scheduled 定时中 / published 已发布。
-// 「定时中」不是一个 status 取值，而是「status = 0 且 scheduled_at 非空」的组合，故按组合筛。
-func (s *Service) AdminList(page, pageSize int, category, state string) (FeaturedContentAdminPageResult, error) {
-	if err := validateFeaturedState(state); err != nil {
+//
+// 三条过滤轴各归一个字段（空串 = 全部）：category 分类、state 发布态、docxConvertStatus 转换状态。
+// 「定时中」不是一个 status 取值，而是「status = 0 且 scheduled_at 非空」的组合，故按组合筛（#1748）。
+// 转换状态要读另一张表（见 featuredDocxConvertStatusScope），是本域第一条跨表过滤轴（#2980）。
+func (s *Service) AdminList(page, pageSize int, q FeaturedAdminListQuery) (FeaturedContentAdminPageResult, error) {
+	if err := validateFeaturedState(q.State); err != nil {
 		return FeaturedContentAdminPageResult{}, err
 	}
-	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(q *gorm.DB) *gorm.DB {
-		if category != "" {
-			q = q.Where("category = ?", category)
+	if err := validateDocxConvertStatus(q.DocxConvertStatus); err != nil {
+		return FeaturedContentAdminPageResult{}, err
+	}
+	lang, err := normalizeFeaturedLanguage(q.Language)
+	if err != nil {
+		return FeaturedContentAdminPageResult{}, err
+	}
+	if q.Language == "" && q.Category == FeaturedCategoryEnglish {
+		lang = FeaturedLanguageEnglish
+	}
+	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(db *gorm.DB) *gorm.DB {
+		db = featuredLanguageScope(db, lang)
+		if q.Category != "" {
+			db = db.Where("category = ?", q.Category)
 		}
-		switch state {
+		switch q.State {
 		case featuredStateDraft:
-			q = q.Where("status = ? AND scheduled_at IS NULL", 0)
+			db = db.Where("status = ? AND scheduled_at IS NULL", 0)
 		case featuredStateScheduled:
-			q = q.Where("status = ? AND scheduled_at IS NOT NULL", 0)
+			db = db.Where("status = ? AND scheduled_at IS NOT NULL", 0)
 		case featuredStatePublished:
-			q = q.Where("status = ?", 1)
+			db = db.Where("status = ?", 1)
 		}
-		return q
+		if q.DocxConvertStatus != "" {
+			db = featuredDocxConvertStatusScope(db, q.DocxConvertStatus)
+		}
+		return db
 	})
 	if err != nil {
 		return FeaturedContentAdminPageResult{}, err
@@ -243,6 +359,7 @@ func (s *Service) AdminList(page, pageSize int, category, state string) (Feature
 	for i := range items {
 		list = append(list, featuredContentAdminListDTO(&items[i]))
 	}
+	s.attachDocxConversions(list, items)
 	return FeaturedContentAdminPageResult{
 		Items: list,
 		Page:  page,
@@ -261,6 +378,7 @@ func (s *Service) AdminDetail(id int) (*FeaturedContentAdminDetailDTO, error) {
 		return nil, err // 查不动不得被读成「不存在」（ADR-0064 决策 1）
 	}
 	dto := featuredContentAdminDetailDTO(&item)
+	applyDocxConversionAdminDetail(&dto, s.docxConversion(item.DocxURL))
 	return &dto, nil
 }
 
@@ -270,7 +388,11 @@ func (s *Service) Create(in FeaturedContentInput) (*FeaturedContentAdminDetailDT
 	if in.Title == "" {
 		return nil, ErrFeaturedTitleRequired
 	}
-	if in.Category == "" || !s.IsValidCategory(in.Category) {
+	language, err := normalizeFeaturedLanguage(in.Language)
+	if err != nil {
+		return nil, err
+	}
+	if in.Category == "" || !s.validCategoryForLanguage(in.Category, language) {
 		return nil, ErrFeaturedCategoryInvalid
 	}
 	contentType, err := normalizeContentType(in.ContentType)
@@ -315,6 +437,7 @@ func (s *Service) Create(in FeaturedContentInput) (*FeaturedContentAdminDetailDT
 		ContentType: contentType,
 		DocxURL:     featuredDocxURL(contentType, in.DocxURL),
 		Category:    in.Category,
+		Language:    language,
 		Source:      in.Source,
 		Status:      plan.Status,
 		SortOrder:   sortOrder,
@@ -326,7 +449,10 @@ func (s *Service) Create(in FeaturedContentInput) (*FeaturedContentAdminDetailDT
 	if err := s.db.Create(&item).Error; err != nil {
 		return nil, err
 	}
+	// 存量文件（或直接贴本站 URL）没有转换记录时补转一次；已有记录一律不动（AC4）。
+	s.ensureDocxConversion(item.DocxURL)
 	dto := featuredContentAdminDetailDTO(&item)
+	applyDocxConversionAdminDetail(&dto, s.docxConversion(item.DocxURL))
 	return &dto, nil
 }
 
@@ -342,6 +468,7 @@ func (s *Service) Update(id int, in FeaturedContentUpdateInput) (*FeaturedConten
 		}
 		return nil, err // 查不动不得被读成「不存在」（ADR-0064 决策 1）
 	}
+	oldDocxURL := item.DocxURL
 	newCover, newContent := item.CoverImage, item.Content
 	if in.CoverImage != nil {
 		newCover = *in.CoverImage
@@ -373,15 +500,23 @@ func (s *Service) Update(id int, in FeaturedContentUpdateInput) (*FeaturedConten
 	if in.Title != nil && *in.Title != "" {
 		item.Title = *in.Title
 	}
-	if in.Category != nil {
-		cat := *in.Category
-		if cat != "" {
-			if !s.IsValidCategory(cat) {
-				return nil, ErrFeaturedCategoryInvalid
-			}
-			item.Category = cat
+	newLanguage := item.Language
+	if in.Language != nil {
+		normalized, err := normalizeFeaturedLanguage(*in.Language)
+		if err != nil {
+			return nil, err
 		}
+		newLanguage = normalized
 	}
+	newCategory := item.Category
+	if in.Category != nil && *in.Category != "" {
+		newCategory = *in.Category
+	}
+	if !s.validCategoryForLanguage(newCategory, newLanguage) {
+		return nil, ErrFeaturedCategoryInvalid
+	}
+	item.Language = newLanguage
+	item.Category = newCategory
 	if in.Summary != nil {
 		item.Summary = *in.Summary
 	}
@@ -440,7 +575,14 @@ func (s *Service) Update(id int, in FeaturedContentUpdateInput) (*FeaturedConten
 	if err := s.db.Save(&item).Error; err != nil {
 		return nil, err
 	}
+	// 只带新文件才重转（AC5）：URL 变了先丢掉旧文件的转换记录，再给新文件补一次。
+	// 只改标题时新旧 URL 相同，ensure 看到已有记录即原样保留（AC4）。
+	if oldDocxURL != item.DocxURL {
+		s.dropDocxConversion(oldDocxURL)
+	}
+	s.ensureDocxConversion(item.DocxURL)
 	dto := featuredContentAdminDetailDTO(&item)
+	applyDocxConversionAdminDetail(&dto, s.docxConversion(item.DocxURL))
 	return &dto, nil
 }
 
@@ -456,6 +598,7 @@ func (s *Service) Delete(id int) (*FeaturedDeleteResult, error) {
 	if err := s.db.Delete(&item).Error; err != nil {
 		return nil, err
 	}
+	s.dropDocxConversion(item.DocxURL)
 	// 清理封面、正文图片与 docx 文件（仅清理本站 featured 前缀下的文件，外部链接不动）
 	s.deleteFeaturedImages(item.CoverImage, item.Content, item.DocxURL)
 	return &FeaturedDeleteResult{ContentID: id}, nil
@@ -504,6 +647,7 @@ func (s *Service) Publish(id int, publishedAt *string) (*FeaturedContentAdminDet
 		plan = applied
 	} else if item.Status == 1 {
 		dto := featuredContentAdminDetailDTO(&item)
+		applyDocxConversionAdminDetail(&dto, s.docxConversion(item.DocxURL))
 		return &dto, nil
 	}
 	if err := s.db.Model(&item).Updates(map[string]any{
@@ -518,7 +662,10 @@ func (s *Service) Publish(id int, publishedAt *string) (*FeaturedContentAdminDet
 	item.PublishedAt = plan.PublishedAt
 	item.ScheduledAt = plan.ScheduledAt
 	item.UpdatedAt = now
+	// 发布只是翻转状态、不做转换（ADR-0114 决定 2）；缺记录的存量文章在这里补一次。
+	s.ensureDocxConversion(item.DocxURL)
 	dto := featuredContentAdminDetailDTO(&item)
+	applyDocxConversionAdminDetail(&dto, s.docxConversion(item.DocxURL))
 	return &dto, nil
 }
 
@@ -607,10 +754,26 @@ func featuredImageGate(oldCover, oldContent, newCover, newContent string) error 
 	return nil
 }
 
-// featuredCategoryLabel 返回分类中文标签。
-func featuredCategoryLabel(category string) string {
-	if label, ok := featuredCategoryLabels[category]; ok {
-		return label
+// featuredCategoryLabel 返回分类标签。
+func featuredCategoryLabel(category, language string) string {
+	switch language {
+	case FeaturedLanguageEnglish:
+		if category == FeaturedCategoryEnglish {
+			return "Uncategorized"
+		}
+		if label, ok := featuredCategoryLabelsEnglish[category]; ok {
+			return label
+		}
+		return category
+	case FeaturedLanguageRussian:
+		if label, ok := featuredCategoryLabelsRussian[category]; ok {
+			return label
+		}
+		return category
+	default:
+		if label, ok := featuredCategoryLabels[category]; ok {
+			return label
+		}
+		return "政策法规"
 	}
-	return "政策法规"
 }

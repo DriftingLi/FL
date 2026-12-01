@@ -432,6 +432,7 @@ var Domains = []Domain{
 			"tutor.BatchDeleteFilesResult",
 			"course.ChapterDTO",
 			"course.ChapterDetailDTO",
+			"course.TutorChapterDetailDTO",
 			"course.ChapterFileDTO",
 			"course.CoursePageResult",
 			// #2596：课程认领的名单与动作回执（名单页/卡片认领直接消费）。
@@ -698,6 +699,7 @@ var Domains = []Domain{
 			"core.GenerateContentResultDTO",
 			"core.GenTaskStatus",
 			"course.CoursePageResult",
+			"course.CourseSortNeighbors",
 			"course.AdminCourseDetailDTO",
 			"course.ChapterDTO",
 			"course.DeleteCourseResult",
@@ -753,6 +755,7 @@ var Domains = []Domain{
 			{Method: "GET", Path: "/admin/course/generate-content/{task_id}"},
 			{Method: "GET", Path: "/admin/courses"},
 			{Method: "GET", Path: "/admin/course/{course_id}"},
+			{Method: "GET", Path: "/admin/course/{course_id}/sort-neighbors"},
 			{Method: "POST", Path: "/admin/course"},
 			{Method: "PUT", Path: "/admin/course/{course_id}"},
 			{Method: "PUT", Path: "/admin/course/{course_id}/public-visibility"},
@@ -812,7 +815,7 @@ var Domains = []Domain{
 
 	{
 		Name:  "featured",
-		Title: "内容精选管理端（/api/admin/featured-content*：列表 / 详情 / 增删改 / 发布 / 图片上传 / docx 导入）",
+		Title: "内容精选管理端（/api/admin/featured-content*：列表 / 详情 / 增删改 / 发布 / 图片上传 / docx 导入 / 按 id 重转）",
 		// 公开精选端点（/featured-contents、/featured-content/{id}、/featured-content/{id}/view）
 		// 的主要消费者是独立 Nuxt 门户仓（ADR-0001）；**详情**自 ADR-0049 决策 4 起多了一个
 		// 消费者：训练域 Web 的「内容精选详情页」（搜索结果落点），故详情类型与端点在此登记。
@@ -823,6 +826,7 @@ var Domains = []Domain{
 			"featured.FeaturedContentDetailDTO",
 			"featured.FeaturedDeleteResult",
 			"featured.FeaturedDocxUploadResult", // docx 导入（2026-11）
+			"featured.FeaturedReconvertResult",  // 按 id 重转（#2980，单篇与批量同一入口）
 		},
 		Endpoints: []Endpoint{
 			{Method: "GET", Path: "/featured-contents"},
@@ -835,6 +839,7 @@ var Domains = []Domain{
 			{Method: "POST", Path: "/admin/featured-content/{id}/publish"},
 			{Method: "POST", Path: "/admin/featured-content/upload-image", NoData: true},
 			{Method: "POST", Path: "/admin/featured-content/upload-docx"},
+			{Method: "POST", Path: "/admin/featured-content/reconvert"},
 		},
 	},
 
@@ -888,6 +893,13 @@ var Domains = []Domain{
 		Roots: []string{
 			"valuation.EvaluationResponse",
 			"valuation.EvaluationDetail",
+			"valuation.ValuationDraft",
+			"valuation.ConversationOperation",
+			"valuation.ValuationSuggestionResult",
+			"valuation.TrialResponse",
+			"valuation.TrialControlResponse",
+			"valuation.TrialPoliciesResponse",
+			"valuation.TrialMetricsResponse",
 			"valuation.DimensionScore",
 			"valuation.CreateBatteryResponse",
 			"valuation.ListBatteryResponse",
@@ -948,15 +960,35 @@ var Domains = []Domain{
 			{Method: "GET", Path: "/valuation/battery/evaluations/{id}/report", NoData: true},
 			// 公开组：估值登出（有意无载荷）
 			{Method: "POST", Path: "/valuation/auth/logout", NoData: true},
+			// 公开组：参考试算（匿名可调、不读写用户资源；全局开关默认关闭，显式 demo/pilot
+			// 仍须命中服务端冻结的组合 allowlist，生产禁止 demo）——不是 CapValuationUse 鉴权组。
+			{Method: "POST", Path: "/valuation/trials"},
 			// 可选认证组：匿名可提交（登录则记录 user_id）
 			{Method: "POST", Path: "/valuation/evaluations"},
 			{Method: "POST", Path: "/valuation/battery/evaluations"},
+			{Method: "POST", Path: "/valuation/conversation/drafts"},
+			{Method: "GET", Path: "/valuation/conversation/drafts/{id}"},
+			{Method: "PATCH", Path: "/valuation/conversation/drafts/{id}"},
+			{Method: "DELETE", Path: "/valuation/conversation/drafts/{id}", NoData: true},
+			{Method: "POST", Path: "/valuation/conversation/drafts/{id}/undo"},
+			{Method: "POST", Path: "/valuation/conversation/drafts/{id}/suggestions"},
+			{Method: "POST", Path: "/valuation/conversation/operations"},
+			{Method: "GET", Path: "/valuation/conversation/operations/{id}"},
+			{Method: "POST", Path: "/valuation/conversation/explanations"},
 			// 估值鉴权组（JWTAuth + CapValuationUse）
 			{Method: "GET", Path: "/valuation/evaluations"},
 			{Method: "GET", Path: "/valuation/evaluations/{id}"},
 			{Method: "GET", Path: "/valuation/battery/evaluations"},
 			{Method: "GET", Path: "/valuation/battery/evaluations/{id}"},
 			{Method: "GET", Path: "/valuation/auth/me"},
+			// 管理端试算控制面（JWTAuth + CapValuationConfig + AuditLog；开关/allowlist/观测，
+			// 与下面同前缀的写面同一道门，读接口也走该组）
+			{Method: "GET", Path: "/valuation/admin/trials/control"},
+			{Method: "PUT", Path: "/valuation/admin/trials/control"},
+			{Method: "GET", Path: "/valuation/admin/trials/policies"},
+			{Method: "PUT", Path: "/valuation/admin/trials/policies"},
+			{Method: "GET", Path: "/valuation/admin/trials/metrics"},
+			{Method: "GET", Path: "/valuation/admin/trials/metrics/export", NoData: true},
 			// 管理端写面（JWTAuth + CapValuationConfig + AuditLog；描述符注册表驱动）
 			{Method: "POST", Path: "/valuation/admin/original-prices"},
 			{Method: "PUT", Path: "/valuation/admin/original-prices/{id}"},

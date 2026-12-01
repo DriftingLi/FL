@@ -1,13 +1,9 @@
 <template>
     <view class="container" :style="{ height: windowHeight + 'px' }">
-        <app-nav-bar title="文章详情" variant="inverse" @left-click="onBack" :show-toolbar="true">
-            <template #toolbar>
-                <!-- #2761：右槽恒空（侧槽脱流后右槽内容会盖在居中标题上），收藏下沉第二行。 -->
-                <view class="fav-btn" @click="onToggleFavorite">
-                    <text class="fav-icon">{{ isFavorited ? '⭐' : '☆' }}</text>
-                </view>
-            </template>
-        </app-nav-bar>
+        <!-- 本页不开第二行工具栏（#3025）：该行全宽 88rpx 只放一颗收藏星，观感是一条空带。
+             #2761 的「右槽恒空」仍然成立（右槽内容会盖在居中标题上），所以收藏不进页头、
+             也不动共享件，而是落在元信息行右列（88×88 命中区由 app-icon-button 承担）。 -->
+        <app-nav-bar title="文章详情" variant="inverse" @left-click="onBack"></app-nav-bar>
 
         <scroll-view class="content-scroll" scroll-y="true">
             <view v-if="loading" class="loading-wrap">
@@ -16,21 +12,34 @@
             <view v-else-if="detail != null" class="article-wrap">
                 <!-- 标题 -->
                 <text class="page-heading">{{ detail!.title }}</text>
-                <!-- 元信息 -->
+                <!-- 摘要（#3025）：独立引导块，左对齐，不参与标题/元信息的居中同轴规则。
+                     空值整块不渲染 —— 不摆一个空段落占位。 -->
+                <text v-if="detail!.summary.length > 0" class="page-summary">{{ detail!.summary }}</text>
+                <!-- 元信息（#3025 起两段式）：左段 flex:1 内部居中，右段收藏列固定 88rpx。
+                     不用绝对定位、不用负 margin —— 侧列必须真占位，命中区才不会被下一行盖住。 -->
                 <view class="page-meta">
-                    <text v-if="detail!.category_label.length > 0" class="meta-category">{{ detail!.category_label }}</text>
-                    <text v-if="detail!.source.length > 0" class="meta-text">{{ detail!.source }}</text>
-                    <text v-if="detail!.published_at.length > 0" class="meta-text">{{ displayTime(detail!.published_at) }}</text>
-                    <text class="meta-text">{{ detail!.view_count }} 阅读</text>
+                    <view class="meta-items">
+                        <text v-if="detail!.category_label.length > 0" class="meta-category">{{ detail!.category_label }}</text>
+                        <text v-if="detail!.source.length > 0" class="meta-text">{{ detail!.source }}</text>
+                        <text v-if="detail!.published_at.length > 0" class="meta-text">{{ displayTime(detail!.published_at) }}</text>
+                        <text class="meta-text">{{ detail!.view_count }} 阅读</text>
+                    </view>
+                    <!-- 收藏两态都出字形（☆ 未收藏 / ★ 已收藏），靠字形与颜色区分 ——
+                         与 course-detail 的 ♡/♥ 同一套先例：未收藏态不许渲染空串。 -->
+                    <app-icon-button @click="onToggleFavorite">
+                        <text class="meta-fav-icon" :class="{ 'meta-fav-icon--on': isFavorited }">{{ isFavorited ? '★' : '☆' }}</text>
+                    </app-icon-button>
                 </view>
                 <!-- 封面图 -->
                 <view v-if="detail!.cover_image.length > 0" class="cover-wrap">
                     <image class="cover-img" :src="detail!.cover_image" mode="widthFix" :webp="true"></image>
                 </view>
-                <!-- 正文按形态分叉（2026-11，对接后端 content_type / docx_url）：
+                <!-- 正文按形态分叉（2026-11 起对接 content_type / docx_url；#2977 / ADR-0114 加「正文块」档）：
                      · markdown ⇒ 走四面共用的公共块渲染件（既有路径，逐字不动）；
-                     · docx ⇒ 正文由写侧置空、原文件在 docx_url，移动端没有 docx-preview，
-                       出路是「下载原文件 → 交系统打开」（下载动作收在 api 层）；
+                     · docx-blocks ⇒ 后端已把 Word 解析成块并随详情一次下发，手机**直接渲染正文**，
+                       不必先下载；正文末尾给「下载原文」入口；
+                     · docx / docx-pending / docx-failed ⇒ 下载卡：转换中与转换失败各有说明，
+                       不空白（失败时原文照旧可下载；下载动作收在 api 层）；
                      · 异常形态（docx 缺地址 / 正文为空）⇒ 给可见提示，**不许退回空白**
                        （根 CONTEXT.md「会让内容读不出来的降级必须补齐」）。
                      判定收在 `utils/featuredBody.uts`，本页只消费结论，不自己比字符串。 -->
@@ -38,13 +47,20 @@
                     <MarkdownBlocks :blocks="contentBlocks" :caps="FEATURED_CAPS" inline-axis="plain"
                         @link-click="onRunLink" />
                 </view>
-                <view v-else-if="bodyKind == 'docx'" class="docx-card">
+                <view v-else-if="bodyKind == 'docx-blocks'" class="article-body">
+                    <DocxBlocks :rows="docxRows" @link-click="onRunLink" @image-click="onDocxImageClick" />
+                    <view class="docx-download" @click="onOpenDocx">
+                        <text class="docx-download-link">{{ docxOpening ? '正在准备原文...' : '下载原文' }}</text>
+                        <text class="docx-download-file">{{ docxFileName }}</text>
+                    </view>
+                </view>
+                <view v-else-if="bodyKind == 'docx' || bodyKind == 'docx-pending' || bodyKind == 'docx-failed'" class="docx-card">
                     <text class="docx-badge">Word 文档</text>
                     <text class="docx-file">{{ docxFileName }}</text>
                     <view class="docx-btn" @click="onOpenDocx">
                         <text class="docx-btn-text">{{ docxOpening ? '正在打开...' : '打开文档' }}</text>
                     </view>
-                    <text class="docx-tip">该文章为导入的原始 Word 文档，将下载后由系统应用打开</text>
+                    <text class="docx-tip">{{ bodyHint }}</text>
                 </view>
                 <view v-else class="body-hint">
                     <text class="body-hint-text">{{ bodyHint }}</text>
@@ -90,7 +106,11 @@
     import { collectFeaturedLinks } from '../../utils/featuredLinks'
     import type { FeaturedLink } from '../../utils/featuredLinks'
     import { dispatchExternalLinkTap } from '../../utils/externalLinkDispatch'
+    import { previewImages } from '../../utils/forumDetailDisplay'
     import MarkdownBlocks from '../../components/markdown/markdown-blocks.uvue'
+    import DocxBlocks from '../../components/docx/docx-blocks.uvue'
+    import { docxBodyRows } from '../../utils/docxBody'
+    import type { DocxBodyRow } from '../../utils/docxBody'
 
     /**
      * 内容精选面的能力位（#2355 决议 D2 / #2354 D2 同形：常量写在页面脚本里，不散进模板字面量）。
@@ -128,14 +148,25 @@
     })
 
     /**
-     * 正文形态（2026-11）：`markdown` / `docx` / `docx-missing` / `empty`。
+     * docx 正文块 → 渲染行（#2977）。**随详情一次到位**：不为此再发请求；
+     * 未就绪（`docx_blocks == null`）时为空数组，形态判定据此退回下载卡。
+     */
+    const docxRows = computed<DocxBodyRow[]>(() : DocxBodyRow[] => {
+        const d = detail.value
+        if (d == null || d!.docx_blocks == null) return [] as DocxBodyRow[]
+        return docxBodyRows(d!.docx_blocks!.blocks)
+    })
+
+    /**
+     * 正文形态（2026-11 / #2977 扩到六档）：`markdown` / `docx-blocks` / `docx` /
+     * `docx-pending` / `docx-failed` / `docx-missing` / `empty`。
      * 判定收在 `utils/featuredBody.uts`（纯函数、行为腿真执行）—— 本页不自己做字符串比较，
      * 否则「什么算 docx」会在模板里长成第二处事实。
      */
     const bodyKind = computed<string>(() : string => {
         const d = detail.value
         if (d == null) return ''
-        return featuredBodyKind(d!.content_type, d!.content, d!.docx_url)
+        return featuredBodyKind(d!.content_type, d!.content, d!.docx_url, d!.docx_convert_status, docxRows.value.length)
     })
 
     /** docx 卡片的文件名（只做展示；空地址由 `bodyKind` 先拦成 docx-missing） */
@@ -186,6 +217,21 @@
         dispatchExternalLinkTap(url)
     }
 
+    /**
+     * docx 正文图片点按看大图（#2979）：从渲染行里现取有效图片 src、保持正文顺序，
+     * 把「点的是哪张」交给 previewImages 单点口径。列表是即时派生、非自持状态，
+     * 故就地算而不在页壳新增 computed（页面壳层零自持状态）。
+     */
+    function onDocxImageClick(src : string) : void {
+        const all : string[] = []
+        for (let i = 0; i < docxRows.value.length; i++) {
+            const row = docxRows.value[i]
+            if (row.kind == 'image' && row.src.length > 0) all.push(row.src)
+        }
+        const idx = all.indexOf(src)
+        previewImages(all, idx >= 0 ? idx : 0)
+    }
+
     async function loadDetail() : Promise<void> {
         // 缺 id / id 非法（脏链接、外部直达）⇒ 直接落「内容不存在」态（模板 v-else）。
         // 不能就这么 return：loading 会永远停在 true，页面卡在「加载中…」——
@@ -200,7 +246,7 @@
             detail.value = result
             // 正文完整性预警（本票需求 5）：异常只记录 + 已在正文区给可见提示，不阻断阅读
             // （标题 / 元信息 / 收藏仍可用）。文案的唯一处在 `utils/featuredBody.uts` 的 ISSUE_*。
-            const issue = featuredBodyIssue(result.content_type, result.content, result.docx_url)
+            const issue = featuredBodyIssue(result.content_type, result.content, result.docx_url, result.docx_convert_status, docxRows.value.length)
             if (issue.length > 0) {
                 console.warn('[featured-detail] 正文完整性异常:', issue, 'content_id=', contentId.value)
             }
@@ -271,14 +317,6 @@
         flex-direction: column;
     }
 
-    .fav-btn {
-        padding: 8rpx;
-    }
-
-    .fav-icon {
-        font-size: $font-size-2xl;
-    }
-
     .content-scroll {
         flex: 1;
     }
@@ -312,19 +350,50 @@
         text-align: center;
         lines: 3;
         text-overflow: ellipsis;
+        margin-bottom: 12rpx;
+    }
+
+    /* 摘要（#3025）：正文的引导块，左对齐 —— 刻意不参与标题与元信息的居中同轴规则，
+       与 #2357 的标题对齐决议并存（那条只管标题）。两行封顶：摘要过长会把正文推下一屏，
+       lines 超出的部分走省略号（UCSS 无 -webkit-line-clamp，本仓统一走 lines 属性）。 */
+    .page-summary {
+        font-size: $md-size-h4;
+        line-height: $md-line-h4;
+        color: $text-color-secondary;
+        text-align: left;
+        lines: 2;
+        text-overflow: ellipsis;
+        overflow: hidden;
         margin-bottom: 16rpx;
     }
 
-    /* 元信息行与标题同轴（justify-content 整行居中）；flex-wrap 本页已有，超宽时换行不溢出 */
+    /* 元信息两段式（#3025）：左段 flex:1 内部居中（保住标题同轴），右段收藏列固定 88rpx
+       （= app-icon-button 命中盒宽度，flex-shrink: 0 让它不被长来源挤压）。
+       代价是元信息组中心比正文中轴左移 44rpx，实测见本票截图。 */
     .page-meta {
         flex-direction: row;
         align-items: center;
-        justify-content: center;
-        flex-wrap: wrap;
         margin-bottom: 24rpx;
         padding-bottom: 20rpx;
         border-bottom-width: 1rpx;
         border-bottom-color: $border-color-light;
+    }
+
+    .meta-items {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .meta-fav-icon {
+        font-size: $font-size-2xl;
+        color: $text-color-placeholder;
+    }
+
+    .meta-fav-icon--on {
+        color: $primary-color;
     }
 
     .meta-category {
@@ -404,6 +473,31 @@
         margin-top: 20rpx;
         text-align: center;
         lines: 2;
+    }
+
+    /* 正文块态末尾的原文入口（#2977 AC③）：正文读完仍要能拿到原 Word，不必回顶部找卡。
+       命中区 ≥88rpx（44px）—— 这是整行可点，不要缩小。文字样式落 <text>（C1）。 */
+    .docx-download {
+        margin-top: 40rpx;
+        padding: 28rpx 0;
+        min-height: 88rpx;
+        border-top-width: 1rpx;
+        border-top-color: $border-color-light;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .docx-download-link {
+        font-size: 28rpx;
+        color: $primary-color;
+    }
+
+    .docx-download-file {
+        font-size: 22rpx;
+        color: $text-color-placeholder;
+        margin-top: 8rpx;
+        lines: 1;
+        text-overflow: ellipsis;
     }
 
     /* 异常正文的可见提示（不许空白）：与空态同色阶，但不占满屏 */

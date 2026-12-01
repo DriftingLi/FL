@@ -447,10 +447,17 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(detailPage).not.toContain('v-model="replyContent"');
     expect(replyPanel).toContain(':image-count="images.length"');
     expect(detailPage).toContain(':max-images="replyImageLimit"');
-    // #2691：主按钮文案由「发送」改「回复」（底部左「＋ 添加图片」右「回复」）
-    expect(replyPanel).toContain("{{ submitting ? '发送中' : '回复' }}");
+    // #2691：主按钮文案由「发送」改「回复」，形态对齐后为「发送回复」（底部左「＋ 添加图片」右「发送回复」）
+    expect(replyPanel).toContain("{{ submitting ? '发送中' : '发送回复' }}");
     // 发送闸门与 `onSubmitReply` 的 trim 口径一致（纯空白不许亮着按钮却静默 return）
-    expect(replyPanel).toContain(':class="{ disabled: !canSubmit }"');
+    // #2969：发送中**不算禁用** —— 宿主把 canSubmit 写成「非空且不在提交中」，照旧绑 !canSubmit
+    // 会让「发送中」掉进 .disabled 的禁用灰，与「不可发送」同色（弱网下分不清「点了没回」还是「不能点」）
+    expect(replyPanel).toContain(':class="{ disabled: !canSubmit && !submitting }"');
+    // #2969 发送中必须有独立指示：旋转环 + 逐帧 transform（原生端无 CSS animation，只能定时器驱动）
+    expect(replyPanel).toContain('class="reply-btn-spinner"');
+    expect(replyPanel).toContain(':style="spinnerStyle"');
+    expect(replyPanel).toContain('SPINNER_INTERVAL_MS');
+    expect(replyPanel).toContain('stopSpinner()');
     expect(detailPage).toContain(':can-submit="canSubmitReply"');
   });
 
@@ -483,7 +490,13 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(replyPanel).toMatch(/class="reply-panel-mask"/);
     expect(replyPanel).toMatch(/@click="onCollapse"/);
     expect(detailPage).toMatch(/@collapse="onCollapseReply"/);
-    expect(replyPanel).toMatch(/:style="\{ marginBottom: panelBottom \+ 'px', maxHeight: panelMaxHeight \+ 'px' \}"/);
+    // #2964：两态都用 max-height（内容短时自然收短，不撑满）；展开态用「窗口高 − 安全区 − 48」的
+    // 独立上限（expandedPanelMaxHeight），收起态仍是 75%（panelMaxHeight）
+    expect(replyPanel).toMatch(/:style="\{ marginBottom: panelBottom \+ 'px', maxHeight: \(toolOpen \? expandedMaxHeight : panelMaxHeight\) \+ 'px' \}"/);
+    // 展开态引文折一行常驻在滚动区外：compact 块在 scroll-view 之前，完整引文块只在 !toolOpen 时渲染
+    expect(replyPanel).toContain('class="reply-quote-compact"');
+    expect(replyPanel).toContain('quoteText.length > 0 && toolOpen');
+    expect(replyPanel).toContain('quoteText.length > 0 && !toolOpen');
     expect(replyPanel).toMatch(/@click\.stop/);
     // ⑪-3：#1300 的下滑收起整条删除（onContentScroll 函数与 @scroll 绑定都不再存在；注释里提及不算）
     expect(detailPage).not.toMatch(/function onContentScroll/);
@@ -509,6 +522,45 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(replyPanel).toMatch(/\.reply-panel-mask-hidden\s*\{[^}]*display:\s*none/);
     // 发送成功清编辑器正文（图片与 @ 态由 composable 清）
     expect(detailPage).toContain('.clear()');
+  });
+
+  it('回复浮层两态高度分工：工具态定高、输入态定高主体，工具区独立滚、发送键常驻、原讨论内容引文（#2963 第三段）', () => {
+    // 主体（输入区 + 提示带）自己滚，两态各由一方定高（#2963 第三段）：
+    // 工具态面板定高、主体 flex: 0 1 auto（不定高、按内容高可缩）；输入态恢复第一段 :style 定高
+    expect(replyPanel).toContain('class="reply-panel-body"');
+    expect(replyPanel).toContain('bodyHeight');
+    expect(replyPanel).toContain('panelBodyMaxHeightPx');
+    expect(replyPanel).toMatch(/\.reply-panel-body\s*\{[^}]*flex-grow:\s*0;[^}]*flex-shrink:\s*1;[^}]*flex-basis:\s*auto/);
+    // 输入态回接定高（与第一段之后一致）：:style 由 bodyStyle 下发，工具态返回空串（不定高）
+    expect(replyPanel).toContain(':style="bodyStyle"');
+    expect(replyPanel).toMatch(/if \(toolOpen\.value\) return ''/);
+    expect(replyPanel).toContain("height:' + bodyHeight.value.toString() + 'px'");
+    // 工具区两态：展开态吃剩余高度（flex:1）且下限走 utils 函数；收起态不撑空白（空串）
+    // #2964：下限不是常量 200，而是 min(200, 当前档位可视高) —— 667 档可视只有 173
+    expect(replyPanel).toMatch(/return 'flex:1;min-height:' \+ replyToolZoneMinHeightPx\(expandedMaxHeight\.value\)\.toString\(\) \+ 'px'/);
+    // 工具区（#2963 第二段）：在滚动区之外、底部操作区之前，展开态吃剩余高度且下限走 utils
+    expect(replyPanel).toContain('class="reply-tool-zone"');
+    expect(replyPanel).toContain('panel-scroll');
+    expect(replyPanel).toContain('replyToolZoneMinHeightPx');
+    // 底部操作区在滚动区之外 ⇒ 主体 / 工具区滚到哪，发送键都在面板内可见
+    const bodyAt = replyPanel.indexOf('class="reply-panel-body"');
+    const bodyCloseAt = replyPanel.indexOf('</scroll-view>', bodyAt);
+    const zoneAt = replyPanel.indexOf('class="reply-tool-zone"');
+    const actionsAt = replyPanel.indexOf('class="reply-actions"');
+    expect(bodyAt).toBeGreaterThan(-1);
+    expect(bodyCloseAt).toBeGreaterThan(bodyAt);
+    expect(zoneAt).toBeGreaterThan(bodyCloseAt);
+    expect(actionsAt).toBeGreaterThan(zoneAt);
+    // 引文：回复谁就展示谁的正文摘录（摘录口径见 utils/forumReplyQuoteBehavior.test.js）
+    // #2964 起引文有两态：收起态完整块，展开态折一行常驻（v-if 条件都带 quoteText.length > 0）
+    expect(replyPanel).toContain('quoteText.length > 0');
+    expect(replyPanel).toContain('{{ quoteText }}');
+    expect(replyPanel).toContain('@click="onViewOriginal"');
+    expect(detailPage).toContain(':quote-text="replyQuoteText"');
+    expect(detailPage).toContain('@view-original="onViewOriginal"');
+    // 引文来源两条入口都在：点某条回复的「回复」取那条正文，点常驻触发条取帖子正文
+    expect(detailPage).toContain('replyQuoteExcerpt(r.content)');
+    expect(detailPage).toMatch(/onOpenReply\(\)[\s\S]*?replyQuoteExcerpt\(t != null \? t\.content : ''\)/);
   });
 });
 
@@ -832,8 +884,8 @@ describe('断言分类登记（#2332：接线 / 自称行为 两分法与 1:1 �
     }
   });
 
-  it('读数锁：声明单元 81 条（77 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 89 个运行时用例）', () => {
-    expect(cases.length).toBe(81);
+  it('读数锁：声明单元 82 条（78 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 90 个运行时用例）', () => {
+    expect(cases.length).toBe(82);
     expect(cases.filter((c) => c.kind === 'each').length).toBe(4);
     expect(AUDIT.filter((r) => r.kind === 'behavior-claim').length).toBe(13);
   });
