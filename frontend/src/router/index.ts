@@ -91,6 +91,7 @@ const legacyRedirects: RouteRecordRaw[] = [
   },
 
   { path: '/training/onboarding/credential', redirect: href('StudentDashboard') },
+  { path: '/valuation/conversation', redirect: href('ValuationConversation') },
 
   // ========== 兼容旧路由 /dashboard/* ==========
   {

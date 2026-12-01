@@ -39,6 +39,12 @@ describe('getRoleForSubdomain', () => {
 })
 
 describe('getDefaultWorkspaceBySubdomain', () => {
+  it('估值子域打开公开估值对话', () => {
+    mockHostname('valuation.gdyidao.cn')
+    expect(getSubdomain()).toBe('valuation')
+    expect(getDefaultWorkspaceBySubdomain()).toBe('/valuation')
+  })
+
   it('recruit 子域默认工作区为 /recruit', () => {
     mockHostname('recruit.example.com')
     expect(getDefaultWorkspaceBySubdomain()).toBe('/recruit')

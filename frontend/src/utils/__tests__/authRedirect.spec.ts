@@ -11,10 +11,11 @@ describe('PATH_AUTH_ENTRIES 单点表（路径前缀 → 允许身份）', () =>
     expect(prefixes).toEqual(expectedDesc)
   })
 
-  it('内含全部五条路径前缀规约', () => {
+  it('包含所有工作区路径前缀', () => {
     expect(PATH_AUTH_ENTRIES.map(e => e.prefix)).toEqual([
       '/training/tutor',
       '/ai-assistant',
+      '/valuation',
       '/training',
       '/recruit',
       '/admin'
@@ -28,6 +29,7 @@ describe('PATH_AUTH_ENTRIES 单点表（路径前缀 → 允许身份）', () =>
       '/training/tutor': 'tutor',
       '/admin': 'admin',
       '/training': 'hrwai_user',
+      '/valuation': 'hrwai_user',
       '/ai-assistant': 'hrwai_user'
     })
   })
