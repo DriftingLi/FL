@@ -20,6 +20,8 @@ import {
 } from '../api/forum'
 import { checkFavoriteApi, addFavoriteApi, removeFavoriteApi } from '../api/favorite'
 import type { ForumTopicDetail, ForumReply } from '../types/index'
+import { buildMentionCandidates } from '../utils/forumMention'
+import type { ForumMentionCandidate } from '../utils/forumMention'
 
 export type UseTopicDetailResult = {
     topicId : Ref<number>
@@ -42,6 +44,8 @@ export type UseTopicDetailResult = {
     canDelete : ComputedRef<boolean>
     canEdit : ComputedRef<boolean>
     currentUserId : ComputedRef<number>
+    /** 「@ 提及」候选集（#2973）：楼主 + 已加载回复页的作者，已去自己 / 匿名 / 重复 id */
+    mentionCandidates : ComputedRef<ForumMentionCandidate[]>
     loadDetail : () => Promise<void>
     onReplySortFieldChange : (field : string) => void
     onReplySortOrderChange : (order : string) => void
@@ -94,6 +98,24 @@ export function useTopicDetail() : UseTopicDetailResult {
         const u = authStore.user.value
         if (u != null) return u.user_id
         return 0
+    })
+
+    /**
+     * 「@ 提及」候选集（#2973 裁定：只取楼主 + 已加载回复页，不加「更早回复未加载」提示行）。
+     *
+     * 为什么按 id 去重而不是按名字：用户名只保证 UNIQUE、不保证互不为前缀（`张三` / `张三丰` 可以
+     * 同时存在），按名字去重会吞掉一个真实的人；而同一作者的多个回复只该出现一次。
+     * 楼主放最前：回复楼主是最常见的意图。匿名（author_name 为空）不进候选。
+     */
+    const mentionCandidates = computed<ForumMentionCandidate[]>(() : ForumMentionCandidate[] => {
+        const people : ForumMentionCandidate[] = []
+        const t = topic.value
+        if (t != null) people.push({ userId: t.author_id, name: t.author_name } as ForumMentionCandidate)
+        const list = replies.value
+        for (let i = 0; i < list.length; i++) {
+            people.push({ userId: list[i].author_id, name: list[i].author_name } as ForumMentionCandidate)
+        }
+        return buildMentionCandidates(people, currentUserId.value)
     })
 
     /** 是否可删除帖子（后端 can_delete 或作者本人） */
@@ -472,6 +494,7 @@ export function useTopicDetail() : UseTopicDetailResult {
         canDelete: canDelete,
         canEdit: canEdit,
         currentUserId: currentUserId,
+        mentionCandidates: mentionCandidates,
         loadDetail: () => loadDetail(),
         onReplySortFieldChange: (field : string) => onReplySortFieldChange(field),
         onReplySortOrderChange: (order : string) => onReplySortOrderChange(order),

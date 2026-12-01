@@ -1,0 +1,122 @@
+/**
+ * 回复 / 发帖的 「@ 提及」判据（纯函数；#2973）
+ *
+ * 为什么单独成文件：浮层只负责把列表摆出来，「谁是候选、正文里到底 @ 了谁」是纯逻辑 ——
+ * 放进纯函数才能由 utils/forumMentionBehavior.test.js 经 utsHarness 真执行（③ 门不解析 .uvue）。
+ *
+ * 口径三条（来自票 2973 的裁定，改判据前先读票）：
+ * - **右边界**：`@张三` 是 `@张三丰` 的前缀（用户名只保证唯一、不保证互不为前缀），
+ *   裸 `indexOf('@' + name)` 会把「只 @ 了张三丰」的回复算成也 @ 了张三 —— 判据必须看
+ *   `@昵称` 后面紧跟的字符是不是分隔符 / 行尾。
+ * - **候选集 = 楼主 + 已加载回复页**：分页后前端只拿得到一页，候选自然只覆盖已加载的人；
+ *   不加「还有更早的回复未加载」这类提示行（票面裁定）。
+ * - **匿名不进候选**：`author_name` 为空时显示成「匿名学员」，同名的匿名者无法与 id 对应，
+ *   放进去只会让 `mentioned_user_ids` 变得随机。
+ */
+
+/** 候选里的一位可提及的人（id 是**后端 user_id**，不解析昵称） */
+export type ForumMentionCandidate = {
+    userId : number,
+    name : string,
+}
+
+/** 底部操作区里的 @ 入口文案（与「＋ 添加图片」同档） */
+export const MENTION_ENTRY_TEXT : string = '@ 提及'
+
+/** 候选列表的小标题 */
+export const MENTION_LIST_TITLE : string = '选择要提及的人'
+
+/** 候选列表的收起文案 */
+export const MENTION_LIST_CLOSE : string = '收起'
+
+/**
+ * 判定「`@昵称` 后面这一拍算不算说完」的分隔符。
+ *
+ * 含中文标点：回复里 `@张三，` / `@张三。` 是最常见的收尾写法，漏了它们会让「@张三，」这种
+ * 明明点过人的回复被判成「没 @」（发的回复里有人、正文却认不出）。
+ */
+const MENTION_BOUNDARY_CHARS : string = ' \t\n\r，,。.、！!？?；;：:）)】」』\"\'…'
+
+function isMentionBoundary(ch : string) : boolean {
+    return ch.length > 0 && MENTION_BOUNDARY_CHARS.indexOf(ch) >= 0
+}
+
+/** 一次 @ 写入的文本形态（末尾带空格：紧接着还能打字，不被吞进昵称） */
+export function formatMentionText(name : string) : string {
+    return '@' + name + ' '
+}
+
+/**
+ * 正文里是否**完整**出现过 `@昵称`（带右边界）。
+ *
+ * 逐次前移而不是只看第一处：同一个人可能先被前缀命中一次（`@张三丰`），真正的 `@张三` 在后文。
+ */
+export function textContainsMention(text : string, name : string) : boolean {
+    if (name.length == 0) return false
+    const needle = '@' + name
+    let offset = 0
+    while (offset <= text.length) {
+        const rest = text.substring(offset)
+        const idx = rest.indexOf(needle)
+        if (idx < 0) return false
+        const end = offset + idx + needle.length
+        if (end >= text.length) return true
+        if (isMentionBoundary(text.substring(end, end + 1))) return true
+        offset = offset + idx + 1
+    }
+    return false
+}
+
+/**
+ * 弱端（支付宝 / 百度 / 头条）追加一次 @：没有 editor 就没有光标，只能落到正文末尾。
+ *
+ * **追加不是覆盖**（票面裁定）：旧分支 `replyContent = '@' + name + ' '` 会把用户已经写好的
+ * 正文整段冲掉。已以空白结尾时不再补空格，避免「@张三  」这种双空格。
+ */
+export function appendMention(text : string, name : string) : string {
+    const mention = formatMentionText(name)
+    if (text.length == 0) return mention
+    const last = text.substring(text.length - 1)
+    if (last == ' ' || last == '\n') return text + mention
+    return text + ' ' + mention
+}
+
+/**
+ * 候选集：去掉自己、匿名（空名）与重复 id，保持「楼主在前、回复按页面顺序」。
+ *
+ * 不按名字去重：同名不同人是合法数据（用户名只保证 UNIQUE），按名字去重会吞掉一个真实的人。
+ */
+export function buildMentionCandidates(people : ForumMentionCandidate[], currentUserId : number) : ForumMentionCandidate[] {
+    const out : ForumMentionCandidate[] = []
+    for (let i = 0; i < people.length; i++) {
+        const p = people[i]
+        if (p.userId <= 0) continue
+        if (p.name.length == 0) continue
+        if (currentUserId > 0 && p.userId == currentUserId) continue
+        let dup = false
+        for (let j = 0; j < out.length; j++) {
+            if (out[j].userId == p.userId) {
+                dup = true
+                break
+            }
+        }
+        if (dup) continue
+        out.push(p)
+    }
+    return out
+}
+
+/**
+ * 提交时把正文里**真实 @ 到**的候选换成 id 列表（后端据此落 forum_mentions 并发通知）。
+ *
+ * 与 `buildMentionCandidates` 同一份候选集：正文里删掉 `@某人` 后就不再带他的 id，
+ * 头部「回复 @昵称」也按同一条判据回落 —— 三处口径同源，才不会出现「通知发了、正文没 @」。
+ */
+export function collectMentionIds(text : string, candidates : ForumMentionCandidate[]) : number[] {
+    const ids : number[] = []
+    for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i]
+        if (textContainsMention(text, c.name)) ids.push(c.userId)
+    }
+    return ids
+}

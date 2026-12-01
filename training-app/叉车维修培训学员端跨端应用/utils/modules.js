@@ -361,6 +361,9 @@ const MODULES = {
       'pages/forum/components/forum-featured-filter.uvue',
       'pages/forum/components/forum-markdown-blocks.uvue',
       'pages/forum/components/forum-markdown-input.uvue',
+      // #2973：@ 提及候选列表（只被 forum-reply-panel 消费）。判据与候选集在 utils/forumMention，
+      // 本件只摆列表与置灰；落 pages/forum/components/ 是因为它只服务回复浮层、不是跨页共享件。
+      'pages/forum/components/forum-mention-list.uvue',
       // 票 2767：导航栏「···」菜单（触发按钮 + 遮罩 + 浮层）从详情页拆出（详情页 633 行撞上
       // 600 预算，按 ADR-0023 ③「拆而不覆盖」处理）。只被 forum-detail 消费。
       'pages/forum/components/forum-more-menu.uvue',

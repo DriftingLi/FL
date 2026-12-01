@@ -1,0 +1,117 @@
+<template>
+    <!-- 「@ 提及」候选列表（#2973）：楼主 + 已加载回复页的作者。
+         行为按票面裁定：点一行 ⇒ 插入「@昵称 」并**保持列表打开**（可连续 @ 多人）；
+         同一人已 @ 过的那行置灰不再可点（集合去重，避免同一人两段 @ 错位）。
+         本件只是摆出来的列表，候选集与「已 @ 了谁」都由宿主经 props 给（判据在 utils/forumMention）。 -->
+    <view class="mention-list">
+        <view class="mention-list-head">
+            <text class="mention-list-title">{{ title }}</text>
+            <view class="mention-list-close" @click="onClose">
+                <text class="mention-list-close-text">{{ closeText }}</text>
+            </view>
+        </view>
+        <scroll-view class="mention-list-scroll" scroll-y="true">
+            <view v-for="c in candidates" :key="c.userId" class="mention-row"
+                :class="{ 'mention-row-disabled': isSelected(c.userId) }" @click="onPick(c)">
+                <text class="mention-row-text" :class="{ 'mention-row-text-disabled': isSelected(c.userId) }">@{{ c.name }}</text>
+            </view>
+        </scroll-view>
+    </view>
+</template>
+
+<script setup lang="uts">
+    import { MENTION_LIST_TITLE, MENTION_LIST_CLOSE } from '../../../utils/forumMention'
+    import type { ForumMentionCandidate } from '../../../utils/forumMention'
+
+    const props = withDefaults(defineProps<{
+        /** 候选集（宿主已去自己 / 匿名 / 重复 id；空数组时宿主不渲染本件） */
+        candidates?: ForumMentionCandidate[],
+        /** 正文里已经 @ 到的人 —— 这些行置灰，不再可点 */
+        selectedIds?: number[],
+    }>(), {
+        candidates: () => [] as ForumMentionCandidate[],
+        selectedIds: () => [] as number[],
+    })
+
+    const emit = defineEmits<{
+        (e: 'pick', name: string): void
+        (e: 'close'): void
+    }>()
+
+    /** 两条文案单点在 utils/forumMention（模板不硬编码中文，同引文块先例） */
+    const title : string = MENTION_LIST_TITLE
+    const closeText : string = MENTION_LIST_CLOSE
+
+    function isSelected(userId : number) : boolean {
+        return props.selectedIds.indexOf(userId) >= 0
+    }
+
+    function onPick(c : ForumMentionCandidate) : void {
+        // 已 @ 过的人不再写第二遍：重复插入会让正文出现两段同名的 @，而后端只记一个人
+        if (isSelected(c.userId)) return
+        emit('pick', c.name)
+    }
+
+    function onClose() : void {
+        emit('close')
+    }
+</script>
+
+<style lang="scss">
+    /* 列表贴着底部操作区上方（#2973）：高度封顶、自己滚 —— 候选人多时不把发送键挤出面板。 */
+    .mention-list {
+        flex-shrink: 0;
+        flex-direction: column;
+        border-top: 1rpx solid $border-color;
+        padding-top: 8rpx;
+        margin-top: 8rpx;
+    }
+
+    .mention-list-head {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .mention-list-title {
+        font-size: 24rpx;
+        color: $text-color-secondary;
+    }
+
+    /* 收起：88rpx 命中区（触摸目标 ≥44×44） */
+    .mention-list-close {
+        min-width: 88rpx;
+        height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mention-list-close-text {
+        font-size: 24rpx;
+        color: $primary-color;
+    }
+
+    /* 264rpx ≈ 3 行（每行 88rpx）：再多就滚，面板主体与发送键不会被列表吃掉 */
+    .mention-list-scroll {
+        height: 264rpx;
+    }
+
+    .mention-row {
+        min-height: 88rpx;
+        padding: 0 8rpx;
+        justify-content: center;
+    }
+
+    .mention-row-disabled {
+        background-color: $bg-color;
+    }
+
+    .mention-row-text {
+        font-size: 28rpx;
+        color: $text-color;
+    }
+
+    .mention-row-text-disabled {
+        color: $text-disabled;
+    }
+</style>

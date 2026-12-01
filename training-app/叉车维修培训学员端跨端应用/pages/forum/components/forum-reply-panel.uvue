@@ -71,11 +71,21 @@
                 <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" toolbar-variant="entry" panel-scroll
                     @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
             </view>
+            <!-- 「@ 提及」候选列表（#2973）：放在滚动区与操作区之间，列表自己滚（264rpx ≈ 3 行封顶）。
+                 点选即插入并保持打开（可连续 @ 多人），已 @ 过的那行由 mentionedIds 置灰。 -->
+            <ForumMentionList v-if="mentionOpen && mentionCandidates.length > 0" :candidates="mentionCandidates"
+                :selected-ids="mentionedIds" @pick="onPickMention" @close="onToggleMention" />
             <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
             <view class="reply-actions">
                 <view class="reply-actions-left">
+                    <!-- @入口（#2973）：touchstart 早于 editor 的 blur —— 先告诉输入区「作者在操作」，
+                         否则正文还空着点它会被判成「粘贴被丢弃」弹出提示行（现场约束二）。 -->
+                    <view v-if="mentionCandidates.length > 0" class="reply-add-image"
+                        @touchstart="onMentionPress" @click="onToggleMention">
+                        <text class="reply-add-image-text">{{ mentionEntryText }}</text>
+                    </view>
                     <view v-if="showAddImage" class="reply-add-image" @click="onAddImage">
                         <text class="reply-add-image-text">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
                     </view>
@@ -95,6 +105,9 @@
     import { ref, computed, watch, onUnmounted } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
     import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
+    import ForumMentionList from './forum-mention-list.uvue'
+    import { MENTION_ENTRY_TEXT, appendMention, collectMentionIds } from '../../../utils/forumMention'
+    import type { ForumMentionCandidate } from '../../../utils/forumMention'
     import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
     import { useSafeArea } from '../../../utils/system'
     // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
@@ -146,6 +159,8 @@
         maxImages: number,
         /** 底部「＋ 添加图片」是否出现（能力端且未选满） */
         showAddImage?: boolean,
+        /** 「@ 提及」候选集（#2973）：空数组时入口整块不出现（候选 = 楼主 + 已加载回复页） */
+        mentionCandidates?: ForumMentionCandidate[],
     }>(), {
         mounted: false,
         expanded: false,
@@ -161,6 +176,7 @@
         submitting: false,
         canSubmit: false,
         showAddImage: false,
+        mentionCandidates: () => [] as ForumMentionCandidate[],
     })
 
     const emit = defineEmits<{
@@ -170,7 +186,10 @@
         (e: 'remove-image', index: number): void
         (e: 'preview-image', index: number): void
         (e: 'keyboard-height', height: number): void
-        (e: 'submit'): void
+        /** 提交：带上正文里**真实 @ 到**的人（浮层按右边界判据收集，见 utils/forumMention） */
+        (e: 'submit', mentionedUserIds: number[]): void
+        /** 成功插入一次 @（用于头部「回复 @昵称」） */
+        (e: 'mention', name: string): void
         /** 「查看原帖」：收起浮层回到正文（本件不持有滚动位置，跳转由宿主决定） */
         (e: 'view-original'): void
     }>()
@@ -183,6 +202,16 @@
     /** 工具条受控面（#2963）：形态/开合/点亮都是输入区的投影，本件只做镜像（事实源仍在输入组件） */
     const activeIds = ref<string[]>([])
     const toolOpen = ref<boolean>(false)
+    /** 「@ 提及」候选列表开合（#2973）：本地交互态，候选集与「已 @ 了谁」都是宿主的投影 */
+    const mentionOpen = ref<boolean>(false)
+    /** 入口文案单点在 utils/forumMention（与「＋ 添加图片」同档，模板不硬编码中文） */
+    const mentionEntryText : string = MENTION_ENTRY_TEXT
+
+    /**
+     * 正文里**真实 @ 到**的人（#2973）：候选行置灰与提交时的 mentioned_user_ids 同一条判据 ——
+     * 用户把 `@昵称` 删掉后该行立刻恢复可点、提交也不再带他（三处口径同源）。
+     */
+    const mentionedIds = computed<number[]>(() : number[] => collectMentionIds(props.content, props.mentionCandidates))
 
     /**
      * 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。
@@ -281,7 +310,33 @@
     }
 
     function onCollapse() : void {
+        mentionOpen.value = false
         emit('collapse')
+    }
+
+    /** @入口按下（touchstart）：同工具条口径，先告知输入区，避免被误判成「粘贴被丢弃」（#2973） */
+    function onMentionPress() : void {
+        const w = wysiwygRef.value
+        if (w != null) w.notifyToolbarPress()
+    }
+
+    function onToggleMention() : void {
+        mentionOpen.value = !mentionOpen.value
+    }
+
+    /**
+     * 点一个候选人（#2973 裁定）：插入 `@昵称 `、**保持列表打开**（可连续 @ 多人）。
+     * 能力端有光标 ⇒ 经输入区 insertMention 落在光标处；弱端没有 editor ⇒ 追加到正文末尾，
+     * 走与宿主同一条纯函数（appendMention），不覆盖已写正文。
+     */
+    function onPickMention(name : string) : void {
+        if (props.useWysiwyg) {
+            const w = wysiwygRef.value
+            if (w != null) w.insertMention(name)
+        } else {
+            emit('update:content', appendMention(props.content, name))
+        }
+        emit('mention', name)
     }
 
     function onContentChange(value : string) : void {
@@ -305,7 +360,7 @@
     }
 
     function onSubmit() : void {
-        emit('submit')
+        emit('submit', mentionedIds.value)
     }
 
     /** 「查看原帖」：本件不滚正文（宿主持有 scroll-view），只把「要看原帖」这件事交出去 */

@@ -18,6 +18,8 @@ const { loadUts, readText } = require('./utsHarness');
 const { forumBodyModule } = require('./forumChainHarness');
 
 const COMPOSER = path.join(__dirname, '..', 'composables', 'useReplyComposer.uts');
+// #2973：composer 的 @ 判据也来自纯函数件，注入**真件**（不重写一份，否则测的是替身）
+const MENTION = path.join(__dirname, 'forumMention.uts');
 
 const vueStub = () => ({
     ref: (v) => ({ value: v }),
@@ -41,6 +43,7 @@ function harness(opts = {}) {
         FORUM_MAX_REPLY_IMAGES: 3,
         FORMAT_MARKDOWN: body.FORMAT_MARKDOWN,
         FORMAT_TEXT: body.FORMAT_TEXT,
+        ...loadUts(MENTION, {}),
         uni,
     });
     return { api: composer.useReplyComposer(), rec };
@@ -109,6 +112,7 @@ describe('成对取证：判据有牙', () => {
             }),
             FORUM_MAX_REPLY_IMAGES: 3,
             FORMAT_TEXT: body.FORMAT_TEXT,
+            ...loadUts(MENTION, {}),
             uni: { showToast: () => {} },
         });
         const api = bad.useReplyComposer();

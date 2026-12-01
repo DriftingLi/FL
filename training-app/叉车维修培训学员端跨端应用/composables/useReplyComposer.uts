@@ -16,6 +16,7 @@ import { replyForumTopicApi } from '../api/forum'
 import { useForumImagePicker } from './useForumImagePicker'
 import { FORUM_MAX_REPLY_IMAGES } from '../constants/app'
 import { FORMAT_MARKDOWN } from '../utils/forumBody'
+import { textContainsMention, appendMention } from '../utils/forumMention'
 import type { ForumReply } from '../types/index'
 
 export type UseReplyComposerResult = {
@@ -44,7 +45,16 @@ export type UseReplyComposerResult = {
     replyHeaderText : ComputedRef<string>
     /** 记下本次 `@` 的目标（`@某人` 唤起时由页面写入，正文由输入区自己插） */
     onReplyToUser : (name : string) => void
-    onSubmitReply : (topicId : number, onPosted : (reply : ForumReply) => void) => Promise<void>
+    /**
+     * 弱端（支付宝/百度/头条）追加一次 `@昵称`：没有 editor 就没有光标，只能落到正文末尾。
+     * **追加不是覆盖**（#2973 裁定）—— 旧分支直接 `replyContent = '@' + name` 会冲掉已写正文。
+     */
+    onAppendMention : (name : string) => void
+    /**
+     * 提交回复（#2973 起带 `mentionedUserIds`）：正文里真实 @ 到的人由浮层按右边界判据收集，
+     * 后端据此落 forum_mentions 并发站内信；不传 = 正文里没有 @。
+     */
+    onSubmitReply : (topicId : number, onPosted : (reply : ForumReply) => void, mentionedUserIds : number[]) => Promise<void>
     onAddReplyImage : () => void
     onRemoveReplyImage : (index : number) => void
     onPreviewReplyImage : (index : number) => void
@@ -86,7 +96,9 @@ export function useReplyComposer() : UseReplyComposerResult {
 
     const replyHeaderText = computed<string>(() : string => {
         const name = replyMentionName.value
-        if (name.length > 0 && replyContent.value.indexOf('@' + name) >= 0) {
+        // 用带右边界的判据（utils/forumMention）：`@张三` 是 `@张三丰` 的前缀，裸 indexOf
+        // 会让「只 @ 了张三丰」的回复也顶着「回复 @张三」的头（#2973 现场约束一）。
+        if (name.length > 0 && textContainsMention(replyContent.value, name)) {
             return '回复 @' + name
         }
         return '回复帖子'
@@ -96,8 +108,14 @@ export function useReplyComposer() : UseReplyComposerResult {
         replyMentionName.value = name
     }
 
+    /** 弱端 @ 写入（#2973）：追加到正文末尾，走同一份纯函数（空串 / 已以空白结尾都不出双空格） */
+    function onAppendMention(name : string) : void {
+        replyContent.value = appendMention(replyContent.value, name)
+        replyMentionName.value = name
+    }
+
     /** 提交回复（WYSIWYG 序列化产物固定按 Markdown 落库） */
-    async function onSubmitReply(topicId : number, onPosted : (reply : ForumReply) => void) : Promise<void> {
+    async function onSubmitReply(topicId : number, onPosted : (reply : ForumReply) => void, mentionedUserIds : number[]) : Promise<void> {
         if (replyContent.value.trim().length == 0) {
             uni.showToast({ title: '请输入回复内容', icon: 'none' })
             return
@@ -105,7 +123,7 @@ export function useReplyComposer() : UseReplyComposerResult {
         if (submitting.value) return
         submitting.value = true
         try {
-            const reply = await replyForumTopicApi(topicId, replyContent.value.trim(), replyImages.value, FORMAT_MARKDOWN)
+            const reply = await replyForumTopicApi(topicId, replyContent.value.trim(), replyImages.value, FORMAT_MARKDOWN, mentionedUserIds)
             onPosted(reply)
             // 发送成功 = 本次草稿整体作废（#2691）：文字 / 图片 / `@` 态一起清，回到极简触发条。
             // 编辑器内部正文由页面在 onPosted 回调里经组件 expose 的 clear() 清（delta 的事实源在组件内）。
@@ -132,7 +150,8 @@ export function useReplyComposer() : UseReplyComposerResult {
         replyMentionName: replyMentionName,
         replyHeaderText: replyHeaderText,
         onReplyToUser: (name : string) => onReplyToUser(name),
-        onSubmitReply: (topicId : number, onPosted : (reply : ForumReply) => void) => onSubmitReply(topicId, onPosted),
+        onAppendMention: (name : string) => onAppendMention(name),
+        onSubmitReply: (topicId : number, onPosted : (reply : ForumReply) => void, mentionedUserIds : number[]) => onSubmitReply(topicId, onPosted, mentionedUserIds),
         onAddReplyImage: () => picker.onAddImage(),
         onRemoveReplyImage: (index : number) => picker.onRemoveImage(index),
         onPreviewReplyImage: (index : number) => picker.onPreviewImage(index),
