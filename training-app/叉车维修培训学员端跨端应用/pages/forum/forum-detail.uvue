@@ -74,8 +74,8 @@
             :header-text="replyHeaderText" :use-wysiwyg="useWysiwyg" :content="replyContent"
             :images="replyImages" :preview-images="replyPreviewImages" :uploading="uploadingReplyImage"
             :submitting="submitting" :can-submit="canSubmitReply" :max-images="replyImageLimit"
-            :show-add-image="showReplyAddImage"
-            @collapse="onCollapseReply" @update:content="onReplyContentChange"
+            :show-add-image="showReplyAddImage" :mention-candidates="mentionCandidates"
+            @collapse="onCollapseReply" @update:content="onReplyContentChange" @mention="onReplyToUser"
             @add-image="onAddReplyImage" @remove-image="onRemoveReplyImage"
             @preview-image="onPreviewReplyImage" @keyboard-height="keyboardTracker"
             :quote-text="replyQuoteText" @view-original="onViewOriginal"
@@ -140,13 +140,13 @@ import { goBack } from '../../utils/navigation'
         replyTotal, hasMoreReplies, loadingMore, remainingReplies, loadMoreReplies,
         canDelete, canEdit, currentUserId, onToggleLike, onToggleFavorite, onDelete, onEditTopic,
         onReplySortFieldChange, onReplySortOrderChange, onDeleteReply, afterReplyPosted, loadDetail,
-        isTopicOwner, onAcceptReply, onCancelAccept,
+        isTopicOwner, onAcceptReply, onCancelAccept, mentionCandidates,
     } = detail
     const composer = useReplyComposer()
     const {
         replyContent, replyImages, replyPreviewImages, uploadingReplyImage, submitting,
         canSubmitReply, useWysiwyg, replyHeaderText,
-        onReplyToUser, onAddReplyImage, onRemoveReplyImage, onPreviewReplyImage,
+        onReplyToUser, onAppendMention, onAddReplyImage, onRemoveReplyImage, onPreviewReplyImage,
     } = composer
 
     /** 底部回复浮层展开态（点常驻触发条 / @某人 升起半屏面板，遮罩点击或发送成功后收起） */
@@ -395,8 +395,8 @@ import { goBack } from '../../utils/navigation'
                 const w = replyPanelRef.value
                 if (w != null) w.insertMention(name)
             } else {
-                // 平台例外：记号输入区是受控 :value，直接改草稿即回显（原路径保留）
-                replyContent.value = '@' + name + ' '
+                // 平台例外：记号输入区是受控 :value，直接改草稿即回显。#2973：**追加**而非覆盖（旧写法冲掉过正文）
+                onAppendMention(name)
             }
         })
     }
@@ -423,7 +423,7 @@ import { goBack } from '../../utils/navigation'
 
     // ⑪-3：原 onContentScroll「下滑 > 60px 自动收起」整条删除 —— 全屏遮罩下面板开着时列表滚不动（#1300 判据作废）。
 
-    function onSubmitReply() : void {
+    function onSubmitReply(mentionedUserIds : number[]) : void {
         composer.onSubmitReply(topicId.value, (reply : ForumReply) => {
             afterReplyPosted(reply)
             // 发送成功：先清编辑器正文（面板仍可见、原生 clear 已发出）再收起；常驻挂载后不清会残留已发送
@@ -434,7 +434,7 @@ import { goBack } from '../../utils/navigation'
             }
             // 收起，回到极简触发条（onPosted 仅在提交成功路径触发，见 useReplyComposer）
             replyExpanded.value = false
-        })
+        }, mentionedUserIds)
     }
 
     function onReportTopicClick() : void {

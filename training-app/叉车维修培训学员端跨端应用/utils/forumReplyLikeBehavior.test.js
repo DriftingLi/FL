@@ -26,6 +26,8 @@ const path = require('path');
 const { loadUts, readText } = require('./utsHarness');
 
 const DETAIL_UTS = path.join(__dirname, '..', 'composables', 'useTopicDetail.uts');
+// #2973：候选集判据来自纯函数件，注真件（缺绑定 harness 会 fail-closed 直接红）
+const MENTION_UTS = path.join(__dirname, 'forumMention.uts');
 
 /** Vue 反应式的最小替身（node 侧解析不到 \`vue\`：它是 uni-app-x 编译期依赖） */
 const vueStub = () => ({
@@ -85,6 +87,7 @@ function harnessAt(file, storage) {
     removeFavoriteApi: notUsed,
     likeReplyApi,
     unlikeReplyApi,
+    ...loadUts(MENTION_UTS, {}),
   });
   return { api: mod.useTopicDetail(), calls };
 }

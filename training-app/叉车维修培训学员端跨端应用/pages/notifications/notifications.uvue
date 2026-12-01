@@ -160,6 +160,8 @@ import { goBack } from '../../utils/navigation'
     /** 根据类型返回图标 */
     function getTypeIcon(type : string) : string {
         if (type == 'forum_reply') return '💬'
+        // #2973：被 @ 提及（后端 NotifTypeForumMention = 'forum_mention'，与「回复我」区分开）
+        if (type == 'forum_mention') return '📢'
         if (type == 'forum_report') return '🚩'
         if (type == 'forum_topic_deleted') return '🗑️'
         if (type == 'forum_reply_deleted') return '🗑️'
@@ -170,6 +172,7 @@ import { goBack } from '../../utils/navigation'
     /** 根据类型返回背景色 */
     function getTypeColor(type : string) : string {
         if (type == 'forum_reply') return '#E8F5E9'
+        if (type == 'forum_mention') return '#FFF8E1'
         if (type == 'forum_report') return '#FFF3E0'
         if (type == 'forum_topic_deleted') return '#FFEBEE'
         if (type == 'forum_reply_deleted') return '#FFEBEE'

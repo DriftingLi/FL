@@ -5,7 +5,7 @@
 /** 通知项 */
 export type NotificationItem = {
     id : number
-    type : string       // system | profile_review | forum_reply | forum_report | forum_topic_deleted | forum_reply_deleted
+    type : string       // system | profile_review | forum_reply | forum_mention | forum_report | forum_topic_deleted | forum_reply_deleted
     title : string
     content : string
     link : string       // 跳转路径，如 /training/forum/:topic_id；帖子已删除时为空

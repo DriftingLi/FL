@@ -188,13 +188,16 @@ export function updateForumTopicApi(topicId : number, title : string, content : 
  * @param format 正文格式声明（`text` | `markdown`，缺省 `text`）。**与主题同口径**（ADR-0044）：
  *               回复也有自己的格式声明位，P3 起由回复栏的数据档位下发 —— 移动端因此不再出现
  *               「能渲染别人写的 Markdown 回复、自己写不出来」的单向畸形。
+ * @param mentionedUserIds 正文里真实 @ 到的人（#2973）。后端据此落 forum_mentions 并发站内信；
+ *               不传 = 正文里没有 @（与「传了但服务端解析为空」同义），老调用方无需改动。
  */
-export function replyForumTopicApi(topicId : number, content : string, images : string[] = [], format : string = FORMAT_TEXT) : Promise<ForumReply> {
+export function replyForumTopicApi(topicId : number, content : string, images : string[] = [], format : string = FORMAT_TEXT, mentionedUserIds : number[] = []) : Promise<ForumReply> {
     const url = '/forum/topics/' + topicId + '/replies'
     const payload : UTSJSONObject = {
         content: content,
         images: images,
         content_format: format,
+        mentioned_user_ids: mentionedUserIds,
     } as UTSJSONObject
     return postMapped<ForumReply>(url, payload, (data : UTSJSONObject) : ForumReply => {
         return buildReply(data, topicId)
