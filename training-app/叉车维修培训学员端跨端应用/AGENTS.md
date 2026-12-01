@@ -14,7 +14,7 @@
 | 2 改完自检（**含页面观测**） | ① `npm run hx:compile-only` 拿编译期诊断；② `.uvue` / 样式 / UI 状态改动 **PR 前看真实页面**，显示类看页面、交互类必须实操：按目标端选环境、不得跨平台替代；目标端不可观测才写 `页面观测：BLOCKED（原因）`，不许用编译或单测替代 | `HX_RUN mode=` 无 `ERROR`；页面观测写 `PASS / FAIL / BLOCKED`（三档见 dev-loop「页面观测三档」） | **编译成功 ≠ 页面验证成功**（#2804）；`style:loop` 本机未验证、**不作默认**；真运行 / 截图 / 只编译三者不可互替 |
 | 3 ③ 两腿 | `npm run test:unit:changed`（接线全量 + 行为**受影响子集**；全量两腿走 `npm run test:unit:gate`） | `TEST_UNIT_CHANGED_RESULT` / `TEST_BEHAVIOR_CHANGED_RESULT … mode=changed planned=N` | 子集红而 CI 绿 → 先自查，**不当 flake**；选错腿的 config = 0 套件假绿 |
 | 4 ④c（+④a） | `npm run build:kotlin-all`；命中三份 json / 新增页 / 模块手术再加 `npm run build:compile` | 退出码 0 | ④a 命中**必须清缓存**：`pages.json` 改一行不清 = 产物没更新还报编译成功 |
-| 5 可选构建面检查（② 已退役） | 需要时手动跑 `npm run build:mp-weixin-buildonly`（**不是门**、不判红、不产截图）；**发行上传目录 `unpackage/dist/build/mp-weixin`**（[ADR-0064](docs/adr/0064-小程序端发布范围仅学员端与唯一发行路径.md)，非 dev 产物） | 无门禁判据；结果行 `MP_WEIXIN_BUILDONLY_RESULT` 只作人工诊断读数 | 日常**不要**为凑证据跑 ② 或启开发者工具；真要诊断才手动启，截图只作参考、不进证据 |
+| 5 可选构建面检查（② 已退役） | 需要时手动跑 `npm run build:mp-weixin-buildonly`（**不是门**、不判红、不产截图）；**发行上传目录 `unpackage/dist/build/mp-weixin`**（[ADR-0064](docs/adr/0064-小程序端发布范围仅学员端与唯一发行路径.md)，非 dev 产物） | 无门禁判据；结果行 `MP_WEIXIN_BUILDONLY_RESULT` 只作人工诊断读数 | 日常**不要**为凑证据跑 ② 自动化验收；第 2 步页面观测与人工验收照开工具 |
 | 6 证据 | 正文 `## 验收证据` 分三段 `### 编译 / ### 测试 / ### 页面观测`（模板见根 `.github/PULL_REQUEST_TEMPLATE.md`） | 编译段一行 `- ④ 跑于 <sha7> · <读数行原样>`；测试段 ③ 读数或「见 CI `ci-summary`」；页面段 `页面观测：PASS/FAIL/BLOCKED（原因）` + `人工验收：待确认`（「通过」只有人能写） | **编译段不得替代页面段**：没观测就写 `BLOCKED`，不许留空、不许把 ④ 抄进页面段；图不作证据（#2320） |
 | 7 开 PR 与合并 | `pwsh scripts/preflight-pr.ps1`（**仓库根**跑）预检绿 → `pwsh scripts/submit-pr.ps1` 建 PR | `人工验收：通过` 才可合；`待确认`/`退回` 不合；交付状态不授权 | 观测 PASS ≠ 人工验收通过；例外通道由人合并 |
 | 8 收尾 | `pwsh scripts/dev-close.ps1 -Task <票号>`（仓库根；默认 dry-run，`-Yes` 执行）；**认树看目录 `wt-<票号>`、身份看登记分支**（`fix/…` 也认，别按 `feat/<票号>` 猜；裁定见根 `docs/adr/ADR-0092-树身份-目录为入口与登记分支为身份.md`） | `DEV_CLOSE_RESULT … verdict=ok`（dry-run 只 `verdict=planned`、无动作是 `verdict=noop`，**都别当已收尾**；`ok` 只代表工程收尾、非验收通过） | `verdict=blocked reason=pr-not-merged` = 还没合并，本就不该拆；`tree-branch-mismatch` = 目录在但判据没匹配上（必红，别当无树）；树被占用 ⇒ 关掉占用的工具再跑，别 kill |
@@ -27,7 +27,7 @@
 
 ## 验收门与合并纪律
 
-- **证据 = PR 正文一行 `跑于 <sha7>` + 门读数行原样**（A1 形态）。sha 绑定门评论 / 三候选集 / `-PostToIssue` / 展示副本**全退役**；日常 PR 不产截图、图不作证据（#2320）。判据见 [`docs/adr/0008-移动端验收门与证据.md`](docs/adr/0008-移动端验收门与证据.md)（**写全路径**）。
+- **证据 = PR 正文一行 `跑于 <sha7>` + 门读数行原样**（A1 形态）。sha 绑定门评论 / 三候选集 / `-PostToIssue` / 展示副本**全退役**；日常 PR 不要求截图、图不作证据（#2320）。判据见 [`docs/adr/0008-移动端验收门与证据.md`](docs/adr/0008-移动端验收门与证据.md)（**写全路径**）。
 - **红是「看见」不是「拦截」**：ruleset 必检只有 `ci-summary` 与 `ensure-testing-smoke` 两条，`pr-evidence` 不在必检 ⇒ 证据体系是荣誉制，没人替你兜底。
 - **① 整门退役**：①a 降为发版前一次（发版冒烟）；①b 能力面人签**整体退役**（#2103）——命中能力面的 PR **零人签**、不要设备在线，写一行 `能力面：<类别> · 已记入发版冒烟`。**退役的只是 PR 合并前的人签**；发版冒烟清单的**能力场景人工冒烟保留**（**全做、不按 diff 生成**），载体见 `docs/adr/0043-真机门降级常态化与发版冒烟（2026-10-23 裁定）.md`「发版冒烟固定人工场景清单」段；它管能力场景，决策 5 管页级视觉；清单不进本页（ADR-0048 ③）。
 - **③④ 照旧必过**；云打包按打包面触发（三份 json / `uni_modules` app-android / 新增 aar·jar），正式发版前必跑并装机自测。门脚本须**全访问权限**执行。**③ 全量本机跑不通**（本机实测）：读数由 CI 承担，见 docs/agents/dev-loop.md「全量 ③ 门该不该跑」。

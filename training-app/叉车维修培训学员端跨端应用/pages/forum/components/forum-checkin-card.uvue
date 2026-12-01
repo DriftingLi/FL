@@ -2,8 +2,8 @@
     <!-- 打卡活动卡片 -->
     <view class="checkin-card" @click="onClick">
         <view class="checkin-card-left">
-            <text class="checkin-card-title">8月学习打卡</text>
-            <text class="checkin-card-date">2026.08.01</text>
+            <text class="checkin-card-title">{{ monthTitle }}</text>
+            <text class="checkin-card-date">{{ monthStartLabel }}</text>
             <text class="checkin-card-players">{{ playersText }}</text>
         </view>
         <view class="checkin-card-btn">
@@ -15,14 +15,28 @@
 <script setup lang="uts">
     import { computed } from 'vue'
     import { formatCountCompact } from '../../../utils/format'
+    import { checkinMonthTitle, checkinMonthStartLabel } from '../../../utils/businessTime'
 
     const props = withDefaults(defineProps<{
         players? : number
+        nowMs? : number
     }>(), {
-        players: 0
+        players: 0,
+        nowMs: 0
     })
 
     const emit = defineEmits(['click'])
+
+    // 月份跟业务时区（Asia/Shanghai）走，不读设备时区：#3034 决策 1/3/7。
+    // nowMs 由壳层在 onShow 时刷新，跨月常驻后回来会跟着翻新月（决策 13）。
+    const effectiveNowMs = computed<number>(() : number => {
+        if (props.nowMs > 0) return props.nowMs
+        return Date.now()
+    })
+
+    const monthTitle = computed<string>(() : string => checkinMonthTitle(effectiveNowMs.value))
+
+    const monthStartLabel = computed<string>(() : string => checkinMonthStartLabel(effectiveNowMs.value))
 
     const playersText = computed<string>(() : string => formatCountCompact(props.players) + '人已参与打卡')
 

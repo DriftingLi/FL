@@ -11,10 +11,13 @@
                 <!-- 分组标题 -->
                 <view class="cert-selector-section-header">
                     <view class="cert-selector-section-icon-wrap"
-                        :style="{ backgroundColor: group.category === 'skill_level' ? '#E8F5E9' : '#FFF3E0' }">
-                        <!-- 票 2730 docx ①：emoji 换成设计稿 3D 图标（技能等级证=叉车，特种作业=扳手） -->
-                        <image class="cert-selector-section-icon"
-                            :src="group.category === 'skill_level' ? '/static/icons/home/cert-vehicle.png' : '/static/icons/home/cert-tool.png'"></image>
+                        :style="{ backgroundColor: sectionIconBg(group.category) }">
+                        <!-- 票 2730 docx ①：emoji 换成设计稿 3D 图标（技能等级证=叉车，特种作业=扳手）
+                             #3036：未知桶不再沿用特种作业的扳手图标（那会让新桶看着像特种作业）。
+                             未知桶没有专属 3D 图，退回后端给的 emoji 兜底（📋），不新造图。 -->
+                        <image v-if="isKnownCategory(group.category)" class="cert-selector-section-icon"
+                            :src="group.category == 'skill_level' ? '/static/icons/home/cert-vehicle.png' : '/static/icons/home/cert-tool.png'"></image>
+                        <text v-else class="cert-selector-section-icon-emoji">{{ group.icon }}</text>
                     </view>
                     <text class="cert-selector-section-title">{{ group.group_name }}</text>
                 </view>
@@ -23,8 +26,8 @@
                     <view v-for="(item, idx) in group.items" :key="idx" class="cert-selector-chip mb-16"
                         :class="{ 'cert-selector-chip--active': currentId === item.id, 'cert-selector-chip--last': idx === group.items.length - 1 }"
                         @click="onSelect(item)">
-                        <!-- 单行（特种作业证） -->
-                        <view v-if="item.level == null" class="cert-selector-chip-single">
+                        <!-- 单行（特种作业证 / 未知桶条目） -->
+                        <view v-if="!isLevelGrouped(item.level)" class="cert-selector-chip-single">
                             <text class="cert-selector-chip-text"
                                 :class="{ 'cert-selector-chip-text--active': currentId === item.id }">{{ item.name }}</text>
                         </view>
@@ -87,6 +90,27 @@
     // #2907：emit 收窄为纯选择（close / confirm / provinceTap 随浮层一并退役）
     const emit = defineEmits(['select'])
 
+    /**
+     * 分组头图标与底色（#3036）
+     *
+     * 原来是一个 `category === 'skill_level' ? A : B` 的三元 —— 「不是技能等级」就一律按特种作业
+     * 渲染（扳手 + 橙底）。后端一旦扩桶，未知桶会被画成特种作业的样子，看着像分类错了。
+     * 改成显式判据：两桶各走各的，其余一律走中性兜底（图标取 `group.icon`，
+     * 未知桶由 `api/credential.uts` 的 `UNKNOWN_CATEGORY_ICON` 填 📋；后端不提供 icon 字段）。
+     *
+     * 桶集合的**真源是后端 grouped 响应**，本件不维护白名单；`groupOrder` 的展示优先级
+     * 在 `api/credential.uts`。
+     */
+    function isKnownCategory(category : string) : boolean {
+        return category == 'skill_level' || category == 'special_operation'
+    }
+
+    function sectionIconBg(category : string) : string {
+        if (category == 'skill_level') return '#E8F5E9'
+        if (category == 'special_operation') return '#FFF3E0'
+        return '#F2F3F5'
+    }
+
     // 等级数字转中文（全仓唯一抄本，随组件从 dashboard 搬来，#1395）
     const levelNames : UTSJSONObject = {
         '5': '五级',
@@ -103,6 +127,21 @@
         '3': '高级',
         '2': '技师',
         '1': '高级技师',
+    }
+
+    /**
+     * 条目是否走「等级双行」形态（#3036）：只有 level 落在 levelNames 表里才算。
+     *
+     * 原来判据是 `item.level == null` —— 未知桶的条目若带一个不在表里的 level（比如 0 或 9），
+     * 会进双行分支，上行取出 `undefined`、下行也取出 `undefined`：胶囊变成两行空白。
+     * 判据收到「表里真有这个键」上，查不到就退回单行显示 name。
+     *
+     * 必须定义在 `levelNames` 之后：UTS 编译到 Kotlin 后 const 是顶层属性，
+     * 前置引用会得到 `unresolved reference 'levelNames'`（④c 整模块编译抓到的，#3036）。
+     */
+    function isLevelGrouped(level : number | null) : boolean {
+        if (level == null) return false
+        return levelNames[level!.toString()] != null
     }
 
     // ---- 热门考证（静态数据，全仓唯一抄本） ----
@@ -183,6 +222,16 @@
     .cert-selector-section-icon {
         width: 48rpx;
         height: 48rpx;
+    }
+
+    /* #3036：未知桶没有专属 3D 图，退回 `group.icon` 的 emoji（未知桶由
+       api/credential.uts 的 UNKNOWN_CATEGORY_ICON 填 📋，后端不提供 icon 字段）。
+       文字类样式必须落在 text 上（落 view 上静默忽略并打 error，见
+       uvue-css.md「文字类样式的合法承载」一行）。 */
+    .cert-selector-section-icon-emoji {
+        font-size: 26rpx;
+        line-height: 48rpx;
+        text-align: center;
     }
 
     .cert-selector-section-title {

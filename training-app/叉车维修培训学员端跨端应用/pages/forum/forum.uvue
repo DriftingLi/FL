@@ -41,7 +41,7 @@
 
         <!-- 广场/知识问答/备考经验 Tab 内容 -->
         <scroll-view v-if="currentTab == 'square' || currentTab == 'hot' || currentTab == 'experience'" class="content-scroll" scroll-y="true" @scrolltolower="onLoadMore">
-            <ForumCheckinCard v-if="currentTab === 'square'" :players="checkinPlayers" @click="onCheckInClick" />
+            <ForumCheckinCard v-if="currentTab === 'square'" :players="checkinPlayers" :now-ms="checkinNowMs" @click="onCheckInClick" />
             <view v-if="topics.length == 0 && !loading" class="empty-tip">
                 <text class="empty-icon">💬</text>
                 <text class="empty-text">{{ emptyText }}</text>
@@ -93,6 +93,7 @@
     import AppNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
     import { getCheckInCalendarApi } from '../../api/checkin'
     import { getUnreadCountApi } from '../../api/notification'
+    import { businessDate } from '../../utils/businessTime'
 
     const authStore = useAuthStore()
     const windowHeight = uni.getSystemInfoSync().windowHeight
@@ -119,11 +120,16 @@
 
     // ---- 打卡相关 ----
     const checkinPlayers = ref<number>(0)
+    // 打卡卡的「现在」：跨月常驻回前台要跟着翻新月，故由 onShow 刷新（#3034 决策 13）
+    const checkinNowMs = ref<number>(Date.now())
 
     async function loadCheckInStatus() : Promise<void> {
+        checkinNowMs.value = Date.now()
         try {
-            const now = new Date()
-            const result = await getCheckInCalendarApi(now.getFullYear(), now.getMonth() + 1)
+            // 查哪个月的签到记录按**业务时区**（Asia/Shanghai）取年月，不读设备时区（#3034 决策 3/7）——
+            // 否则卡片写「11月」而请求的是 10 月，页面上同一张卡两种月份
+            const now = businessDate(checkinNowMs.value)
+            const result = await getCheckInCalendarApi(now.year, now.month)
             // 统计已签到人数（简化：用连续签到天数近似参与热度）
             checkinPlayers.value = result.days.length > 0 ? result.streak * 3 + 7 : 10
         } catch (e) {
