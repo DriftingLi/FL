@@ -77,6 +77,7 @@ var ErrStatus = &httpx.ErrStatusTable{
 		{Sentinel: ErrReportReasonLength, Status: http.StatusBadRequest},
 		{Sentinel: ErrReportTarget, Status: http.StatusBadRequest},
 		{Sentinel: ErrReportStatusValue, Status: http.StatusBadRequest},
+		{Sentinel: ErrMentionNotParticipant, Status: http.StatusBadRequest},
 	},
 }
 
@@ -339,7 +340,7 @@ func (h *handler) GetTopic(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "主题ID"
-// @Param body body object true "回复" example({"content":"内容","images":[]})
+// @Param body body object true "回复" example({"content":"内容","images":[],"mentioned_user_ids":[]})
 // @Success 201 {object} response.R{data=forum.ForumReplyDTO} "success"
 // @Failure 400 {object} response.R "参数错误"
 // @Failure 401 {object} response.R "未认证"
@@ -360,6 +361,8 @@ func (h *handler) ReplyTopic(c *gin.Context) {
 				Images        []string `json:"images"`
 				// ContentFormat 正文格式声明（ADR-0044）：text | markdown，缺省 text。
 				ContentFormat string `json:"content_format"`
+				// MentionedUserIDs 本次回复 @ 的用户 id 集合（#2972）；服务端校验 ⊆ 本帖参与者。
+				MentionedUserIDs []int64 `json:"mentioned_user_ids"`
 			}
 			if err := c.ShouldBindJSON(&body); err != nil {
 				return nil, httpx.BadRequest("请求参数错误")
@@ -367,20 +370,22 @@ func (h *handler) ReplyTopic(c *gin.Context) {
 			return &replyTopicReq{
 				UserID: userID, TopicID: topicID, Content: body.Content,
 				ParentReplyID: body.ParentReplyID, Images: body.Images,
-				ContentFormat: body.ContentFormat,
+				ContentFormat:    body.ContentFormat,
+				MentionedUserIDs: body.MentionedUserIDs,
 				// 与发帖同口径：属地快照的输入走可信取 IP 单点。
 				ClientIP: middleware.ClientIP(c),
 			}, nil
 		},
 		Invoke: func(ctx context.Context, req *replyTopicReq) (*ForumReplyDTO, error) {
 			return h.svc.ReplyTopic(ReplyTopicInput{
-				UserID:        req.UserID,
-				TopicID:       req.TopicID,
-				Content:       req.Content,
-				ParentReplyID: req.ParentReplyID,
-				Images:        req.Images,
-				ContentFormat: req.ContentFormat,
-				ClientIP:      req.ClientIP,
+				UserID:           req.UserID,
+				TopicID:          req.TopicID,
+				Content:          req.Content,
+				ParentReplyID:    req.ParentReplyID,
+				Images:           req.Images,
+				ContentFormat:    req.ContentFormat,
+				ClientIP:         req.ClientIP,
+				MentionedUserIDs: req.MentionedUserIDs,
 			})
 		},
 		ErrStatus: ErrStatus,
@@ -594,6 +599,8 @@ type replyTopicReq struct {
 	ContentFormat string
 	// ClientIP 发布请求的客户端 IP（可信取 IP 单点），属地快照的输入（ADR-0045）。
 	ClientIP string
+	// MentionedUserIDs 本次回复 @ 的用户 id 集合（#2972）。
+	MentionedUserIDs []int64
 }
 
 // topicDeleteReq 删除自己主题请求。

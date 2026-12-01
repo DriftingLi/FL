@@ -89,6 +89,22 @@ type ForumReply struct {
 
 func (ForumReply) TableName() string { return "forum_replies" }
 
+// ForumMention 回复里的 @ 提及事实（#2972，父票 #2968 补充裁定）。
+//
+// 一条回复 @ 一个参与者落一行。正文保持作者写入的「@昵称 」文字，本表只固化「提到谁」，
+// 通知去重、撤回清理与以后「提及我的」聚合都按本表；提及渲染（可点 / 按 id 现查当前昵称）
+// 不在本票范围。user_id 是唯一权威——服务端不解析正文文本（昵称可含空格、显示名可能 ≠
+// username，按文本解析必失配），只校验提交的 id ⊆ 本帖参与者后落表。
+type ForumMention struct {
+	ID              int64     `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
+	ReplyID         int64     `gorm:"column:reply_id" json:"reply_id"`
+	TopicID         int64     `gorm:"column:topic_id" json:"topic_id"`
+	MentionedUserID int       `gorm:"column:mentioned_user_id" json:"mentioned_user_id"`
+	CreatedAt       time.Time `gorm:"column:created_at" json:"created_at"`
+}
+
+func (ForumMention) TableName() string { return "forum_mentions" }
+
 // ForumTopicLike 论坛主题点赞（topic_id+user_id 唯一约束保证幂等，ADR-0018）。
 type ForumTopicLike struct {
 	ID        int64     `gorm:"column:id;primaryKey;autoIncrement" json:"id"`

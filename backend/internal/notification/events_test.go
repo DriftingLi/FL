@@ -73,6 +73,44 @@ func TestForumReplyEventConstructors(t *testing.T) {
 	assertTopicPayload(t, replyeeN.Payload, 42)
 }
 
+// TestForumMentionEventContract 回复中被 @ 提及事件的 type/title/content/link/payload 逐字锁定（#2972）。
+func TestForumMentionEventContract(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	svc := NewService(db, zap.NewNop())
+	now := time.Now()
+
+	ev := NewForumMentionEvent(7, "小明", "如何更换叉车轮胎", 42, 99)
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return svc.CreateForumMentionEvent(tx, ev, now)
+	}); err != nil {
+		t.Fatalf("事务内创建提及通知失败: %v", err)
+	}
+
+	var n model.Notification
+	if err := db.Where("user_id = ?", 7).First(&n).Error; err != nil {
+		t.Fatalf("查询提及通知失败: %v", err)
+	}
+	if n.Type != NotifTypeForumMention || NotifTypeForumMention != "forum_mention" {
+		t.Fatalf("提及通知类型不符: %+v", n)
+	}
+	if n.Title != "有人在回复中提到了你" {
+		t.Fatalf("提及通知标题不符: %s", n.Title)
+	}
+	if n.Content != "小明 在帖子「如何更换叉车轮胎」中提到了你" {
+		t.Fatalf("提及通知文案不符: %s", n.Content)
+	}
+	if n.Link != "/training/forum/42" {
+		t.Fatalf("提及通知链接不符: %s", n.Link)
+	}
+	var payload map[string]int64
+	if err := json.Unmarshal([]byte(n.Payload), &payload); err != nil {
+		t.Fatalf("payload 解析失败: %v", err)
+	}
+	if payload["topic_id"] != 42 || payload["reply_id"] != 99 {
+		t.Fatalf("payload 不符: %v", payload)
+	}
+}
+
 // assertTopicPayload 断言 forum 事件 payload 为 {"topic_id": N}。
 func assertTopicPayload(t *testing.T, payload model.JSONB, topicID int64) {
 	t.Helper()
