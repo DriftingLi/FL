@@ -206,6 +206,18 @@ type FeaturedContentUpdateInput struct {
 	PublishedAt *string `json:"published_at"`
 }
 
+// FeaturedAdminListQuery 管理端列表的过滤轴（入参不是响应，故不参与 DTO key 形状锁）。
+//
+// 为什么收成一个结构体而不是继续加位置参数：三条轴全是 string，位置参数在调用处读不出
+// 「谁是谁」（`AdminList(1, 10, "", "", "", "failed")` 分不清是 state 还是转换状态），
+// 加第四条轴时还会静默改掉所有调用点的语义。与 job.JobListParams 同一形态。
+type FeaturedAdminListQuery struct {
+	Category          string
+	State             string
+	Language          string
+	DocxConvertStatus string
+}
+
 // FeaturedDocxUploadResult docx 上传结果（POST /admin/featured-content/upload-docx）。
 //
 // 不复用 Vditor 信封：那个信封是给编辑器内嵌图用的（code/msg/errFiles/succMap），
@@ -221,6 +233,23 @@ type FeaturedDocxUploadResult struct {
 // FeaturedDeleteResult 删除结果。
 type FeaturedDeleteResult struct {
 	ContentID int `json:"content_id"`
+}
+
+// FeaturedReconvertItemDTO 重转的逐篇回执（#2980）。
+//
+// 单篇与批量共用：单篇就是「一条结果」的批量，前端不必为两个端点写两套解析。
+// DocxConvertError 非空即这一篇没被触发（原因对作者可见），此时 DocxConvertStatus 为空。
+type FeaturedReconvertItemDTO struct {
+	ContentID         int    `json:"content_id"`
+	DocxConvertStatus string `json:"docx_convert_status"`
+	DocxConvertError  string `json:"docx_convert_error"`
+}
+
+// FeaturedReconvertResult 重转回执：逐篇一条，顺序与请求的 content_ids 一致（去重保序）。
+// 整批的「成功几篇 / 失败几篇」由调用方从 Results 数出来，不再单列两个计数字段
+// —— 同一个数在两处存在就会两处漂移。
+type FeaturedReconvertResult struct {
+	Results []FeaturedReconvertItemDTO `json:"results" nullability:"nonnil"`
 }
 
 // featuredDocxBlocks 把库里存的正文块 JSON 摊成响应形状；没有块时返回 nil。

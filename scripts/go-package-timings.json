@@ -28,6 +28,7 @@
     "forklift-training/internal/apitypes": 8.1,
     "forklift-training/internal/notification": 7.3,
     "forklift-training/cmd/backfill-asset-domain": 6.8,
+    "forklift-training/cmd/backfill-docx-blocks": 6.8,
     "forklift-training/internal/checkin": 5.2,
     "forklift-training/internal/testutil": 5.2,
     "forklift-training/internal/note": 4.9,

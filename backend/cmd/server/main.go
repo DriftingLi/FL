@@ -98,7 +98,7 @@ func main() {
 	}
 
 	// 4. 创建文件存储实例（local 本地磁盘 / r2 Cloudflare R2 对象存储，装配根依赖）
-	st, err := createStorage(cfg)
+	st, err := storage.NewStorageFromConfig(cfg)
 	if err != nil {
 		logger.Error("创建文件存储实例失败", zap.Error(err))
 		os.Exit(1)
@@ -286,23 +286,4 @@ func ensureUploadDirs(cfg *config.Config, logger *zap.Logger) {
 			logger.Warn("创建目录失败", zap.String("dir", d), zap.Error(err))
 		}
 	}
-}
-
-// createStorage 根据配置创建文件存储实例。
-// driver=local 时使用本地磁盘，driver=r2 时使用 Cloudflare R2 对象存储。
-func createStorage(cfg *config.Config) (storage.Storage, error) {
-	if cfg.Storage.Driver == "r2" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		return storage.NewR2Storage(ctx,
-			cfg.Storage.R2Endpoint,
-			cfg.Storage.R2AccountID,
-			cfg.Storage.R2AccessKeyID,
-			cfg.Storage.R2SecretAccessKey,
-			cfg.Storage.R2Bucket,
-			cfg.Storage.R2PublicDomain,
-		)
-	}
-	// 默认本地磁盘
-	return storage.NewLocalStorage(cfg.UploadFolder), nil
 }

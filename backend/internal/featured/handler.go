@@ -1,4 +1,6 @@
-// Package featured 内容精选 HTTP 出口（公开 3 条 + 管理端 7 条，ADR-0047 §6 域路由注册表）。
+// Package featured 内容精选 HTTP 出口（公开 + 管理端两组，ADR-0047 §6 域路由注册表）。
+// 路由清单的唯一真源是本文件的 RegisterRoutes（逐条注册），这里不重复条数：
+// 数字形式的「N 条」在加端点时不会有人来改，只会变成一句读起来像事实的谎。
 package featured
 
 import (
@@ -51,6 +53,7 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 	g.POST("/featured-content/:id/publish", h.Publish)
 	g.POST("/featured-content/upload-image", h.UploadImage)
 	g.POST("/featured-content/upload-docx", h.UploadDocx)
+	g.POST("/featured-content/reconvert", h.ReconvertDocx)
 }
 
 // GetPublicList 精选内容列表
@@ -152,7 +155,7 @@ func (h *handler) IncrementViewCount(c *gin.Context) {
 }
 
 // @Summary 精选内容列表（管理端）
-// @Description 管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru
+// @Description 管理端列表（含草稿与定时中），支持语言、分类、状态与转换状态过滤（state = draft/scheduled/published，docx_convert_status = pending/ready/failed）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru
 // @Tags 管理端-精选内容
 // @Produce json
 // @Security BearerAuth
@@ -161,8 +164,9 @@ func (h *handler) IncrementViewCount(c *gin.Context) {
 // @Param category query string false "分类 company|industry|product|news|exam|notice|english（省略=该语言全部分类）"
 // @Param language query string false "语言 zh|en|ru（默认 zh）"
 // @Param state query string false "状态：draft 草稿 / scheduled 定时中 / published 已发布（空 = 全部）"
+// @Param docx_convert_status query string false "Word 转换状态：pending 转换中 / ready 已就绪 / failed 转换失败（空 = 全部；markdown 文章不会命中任何一档）"
 // @Success 200 {object} response.R{data=featured.FeaturedContentAdminPageResult} "success"
-// @Failure 400 {object} response.R "状态过滤无效"
+// @Failure 400 {object} response.R "状态过滤无效 / 转换状态过滤无效"
 // @Failure 401 {object} response.R "未认证"
 // @Router /admin/featured-contents [get]
 // AdminList 管理端列表（含草稿与定时中）GET /api/admin/featured-contents
@@ -170,15 +174,21 @@ func (h *handler) AdminList(c *gin.Context) {
 	httpx.Endpoint[adminFeaturedListReq, FeaturedContentAdminPageResult]{
 		Parse: func(c *gin.Context) (*adminFeaturedListReq, error) {
 			return &adminFeaturedListReq{
-				Page:     httpx.QueryIntDefault(c, "page", 1),
-				PageSize: httpx.QueryIntDefault(c, "page_size", 10),
-				Category: c.Query("category"),
-				State:    c.Query("state"),
-				Language: c.Query("language"),
+				Page:              httpx.QueryIntDefault(c, "page", 1),
+				PageSize:          httpx.QueryIntDefault(c, "page_size", 10),
+				Category:          c.Query("category"),
+				State:             c.Query("state"),
+				Language:          c.Query("language"),
+				DocxConvertStatus: c.Query("docx_convert_status"),
 			}, nil
 		},
 		Invoke: func(ctx context.Context, req *adminFeaturedListReq) (*FeaturedContentAdminPageResult, error) {
-			result, err := h.svc.AdminList(req.Page, req.PageSize, req.Category, req.State, req.Language)
+			result, err := h.svc.AdminList(req.Page, req.PageSize, FeaturedAdminListQuery{
+				Category:          req.Category,
+				State:             req.State,
+				Language:          req.Language,
+				DocxConvertStatus: req.DocxConvertStatus,
+			})
 			if err != nil {
 				return nil, err
 			}
@@ -186,6 +196,7 @@ func (h *handler) AdminList(c *gin.Context) {
 		},
 	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
 		WithSentinel(ErrFeaturedStateInvalid, http.StatusBadRequest).
+		WithSentinel(ErrFeaturedDocxConvertStatusInvalid, http.StatusBadRequest).
 		WithSentinel(ErrFeaturedLanguageInvalid, http.StatusBadRequest).Handle(c)
 }
 
@@ -374,6 +385,38 @@ func (h *handler) UploadDocx(c *gin.Context) {
 		WithSentinel(ErrFeaturedDocxTooLarge, http.StatusBadRequest).Handle(c)
 }
 
+// @Summary 重转精选内容的 Word 正文
+// @Description 按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids（去重后最多 200 个），逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。
+// @Tags 管理端-精选内容
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body object true "内容 ID 列表 {content_ids:[1,2,3]}（去重后 ≤ 200）"
+// @Success 200 {object} response.R{data=featured.FeaturedReconvertResult} "已排队重转"
+// @Failure 400 {object} response.R "请求数据无效 / content_ids 为空 / content_ids 超过 200 个"
+// @Failure 401 {object} response.R "未认证"
+// @Router /admin/featured-content/reconvert [post]
+// ReconvertDocx 按 id 重转 Word 正文 POST /api/admin/featured-content/reconvert
+//
+// 单篇不另开端点：前端「单篇重转」就是只发一个 id 的批量，两条路若各写一份实现，
+// 「单篇能重转、批量里那篇却不行」这类分叉迟早出现（#2980 的票面要求就是同一个入口）。
+func (h *handler) ReconvertDocx(c *gin.Context) {
+	httpx.Endpoint[featuredReconvertReq, FeaturedReconvertResult]{
+		Parse: func(c *gin.Context) (*featuredReconvertReq, error) {
+			body, err := httpx.BindJSONMsg[featuredReconvertBody](c, "请求数据无效")
+			if err != nil {
+				return nil, err
+			}
+			return &featuredReconvertReq{ContentIDs: body.ContentIDs}, nil
+		},
+		Invoke: func(ctx context.Context, req *featuredReconvertReq) (*FeaturedReconvertResult, error) {
+			return h.svc.ReconvertDocxContents(req.ContentIDs)
+		},
+	}.WithSuccess(httpx.OkMsg("已排队重转"), http.StatusInternalServerError).
+		WithSentinel(ErrFeaturedReconvertIDsInvalid, http.StatusBadRequest).
+		WithSentinel(ErrFeaturedReconvertIDsTooMany, http.StatusBadRequest).Handle(c)
+}
+
 // featuredListReq 公开内容精选列表查询参数。
 type featuredListReq struct {
 	Page     int
@@ -385,11 +428,22 @@ type featuredListReq struct {
 
 // adminFeaturedListReq 管理端内容精选列表查询参数。
 type adminFeaturedListReq struct {
-	Page     int
-	PageSize int
-	Category string
-	State    string
-	Language string
+	Page              int
+	PageSize          int
+	Category          string
+	State             string
+	Language          string
+	DocxConvertStatus string
+}
+
+// featuredReconvertBody 重转请求体：id 列表（单篇 = 一条）。
+type featuredReconvertBody struct {
+	ContentIDs []int `json:"content_ids"`
+}
+
+// featuredReconvertReq 重转请求（解析后）。
+type featuredReconvertReq struct {
+	ContentIDs []int
 }
 
 // featuredDetailReq 内容详情请求（id + countView）。

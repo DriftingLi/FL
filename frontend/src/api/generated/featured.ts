@@ -1,5 +1,5 @@
 // 生成文件，勿手改（ADR-0019 契约 codegen 专项 / ADR-0048 按域解冻；spec #940 片五③、#952 片一）。
-// 域：内容精选管理端（/api/admin/featured-content*：列表 / 详情 / 增删改 / 发布 / 图片上传 / docx 导入）
+// 域：内容精选管理端（/api/admin/featured-content*：列表 / 详情 / 增删改 / 发布 / 图片上传 / docx 导入 / 按 id 重转）
 // 唯一事实源：后端注解 → backend/docs/swagger.json（CI 有新鲜度锁：backend-lint 的 swagger 步骤）。
 // 再生成：cd backend && go run ./cmd/gen-apitypes
 // 同步契约：backend/internal/apitypes/codegen_test.go 把本文件与注解渲染结果全等比对。
@@ -15,8 +15,9 @@
 //   POST /admin/featured-content/{id}/publish
 //   POST /admin/featured-content/upload-image
 //   POST /admin/featured-content/upload-docx
+//   POST /admin/featured-content/reconvert
 //
-// 覆盖的 Go 类型：DocxBlocks / FeaturedContentAdminDetailDTO / FeaturedContentAdminListDTO / FeaturedContentAdminPageResult / FeaturedContentDTO / FeaturedContentDetailDTO / FeaturedContentPageResult / FeaturedDeleteResult / FeaturedDocxUploadResult / FeaturedNavDTO
+// 覆盖的 Go 类型：DocxBlocks / FeaturedContentAdminDetailDTO / FeaturedContentAdminListDTO / FeaturedContentAdminPageResult / FeaturedContentDTO / FeaturedContentDetailDTO / FeaturedContentPageResult / FeaturedDeleteResult / FeaturedDocxUploadResult / FeaturedNavDTO / FeaturedReconvertItemDTO / FeaturedReconvertResult
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -155,4 +156,14 @@ export interface FeaturedNavDTO {
   language: string
   published_at: string
   title: string
+}
+
+export interface FeaturedReconvertItemDTO {
+  content_id: number
+  docx_convert_error: string
+  docx_convert_status: string
+}
+
+export interface FeaturedReconvertResult {
+  results: FeaturedReconvertItemDTO[]
 }

@@ -316,33 +316,41 @@ func (s *Service) GetPublicDetail(id int, countView bool) (*FeaturedContentDetai
 }
 
 // AdminList 管理端列表（含草稿与定时中）。
-// state 过滤（#1748）：空 = 全部 / draft 草稿 / scheduled 定时中 / published 已发布。
-// 「定时中」不是一个 status 取值，而是「status = 0 且 scheduled_at 非空」的组合，故按组合筛。
-func (s *Service) AdminList(page, pageSize int, category, state, language string) (FeaturedContentAdminPageResult, error) {
-	if err := validateFeaturedState(state); err != nil {
+//
+// 三条过滤轴各归一个字段（空串 = 全部）：category 分类、state 发布态、docxConvertStatus 转换状态。
+// 「定时中」不是一个 status 取值，而是「status = 0 且 scheduled_at 非空」的组合，故按组合筛（#1748）。
+// 转换状态要读另一张表（见 featuredDocxConvertStatusScope），是本域第一条跨表过滤轴（#2980）。
+func (s *Service) AdminList(page, pageSize int, q FeaturedAdminListQuery) (FeaturedContentAdminPageResult, error) {
+	if err := validateFeaturedState(q.State); err != nil {
 		return FeaturedContentAdminPageResult{}, err
 	}
-	lang, err := normalizeFeaturedLanguage(language)
+	if err := validateDocxConvertStatus(q.DocxConvertStatus); err != nil {
+		return FeaturedContentAdminPageResult{}, err
+	}
+	lang, err := normalizeFeaturedLanguage(q.Language)
 	if err != nil {
 		return FeaturedContentAdminPageResult{}, err
 	}
-	if language == "" && category == FeaturedCategoryEnglish {
+	if q.Language == "" && q.Category == FeaturedCategoryEnglish {
 		lang = FeaturedLanguageEnglish
 	}
-	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(q *gorm.DB) *gorm.DB {
-		q = featuredLanguageScope(q, lang)
-		if category != "" {
-			q = q.Where("category = ?", category)
+	items, total, page, pageSize, err := paging.Query[model.FeaturedContent](s.db, page, pageSize, 10, "created_at DESC, content_id DESC", func(db *gorm.DB) *gorm.DB {
+		db = featuredLanguageScope(db, lang)
+		if q.Category != "" {
+			db = db.Where("category = ?", q.Category)
 		}
-		switch state {
+		switch q.State {
 		case featuredStateDraft:
-			q = q.Where("status = ? AND scheduled_at IS NULL", 0)
+			db = db.Where("status = ? AND scheduled_at IS NULL", 0)
 		case featuredStateScheduled:
-			q = q.Where("status = ? AND scheduled_at IS NOT NULL", 0)
+			db = db.Where("status = ? AND scheduled_at IS NOT NULL", 0)
 		case featuredStatePublished:
-			q = q.Where("status = ?", 1)
+			db = db.Where("status = ?", 1)
 		}
-		return q
+		if q.DocxConvertStatus != "" {
+			db = featuredDocxConvertStatusScope(db, q.DocxConvertStatus)
+		}
+		return db
 	})
 	if err != nil {
 		return FeaturedContentAdminPageResult{}, err

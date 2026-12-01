@@ -30,6 +30,9 @@ RUN go build -trimpath -ldflags="-s -w" -o /bin/migrate ./cmd/migrate
 # 一次性运维命令（票 #1742 的资源 URL 回填）：编译进镜像，部署后可在容器里跑
 #   docker compose -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-asset-domain
 RUN go build -trimpath -buildvcs=false -ldflags="-s -w" -o /bin/backfill-asset-domain ./cmd/backfill-asset-domain
+# 一次性运维命令（票 #2981 的存量 docx 正文块补转：ADR-0114）：
+#   docker compose -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-docx-blocks
+RUN go build -trimpath -buildvcs=false -ldflags="-s -w" -o /bin/backfill-docx-blocks ./cmd/backfill-docx-blocks
 
 # ----- Runtime 阶段：轻量运行时镜像 -----
 FROM alpine:3.24
@@ -63,6 +66,7 @@ COPY --from=builder /bin/server /app/bin/server
 COPY --from=builder /bin/open-school /app/bin/open-school
 COPY --from=builder /bin/migrate /app/bin/migrate
 COPY --from=builder /bin/backfill-asset-domain /app/bin/backfill-asset-domain
+COPY --from=builder /bin/backfill-docx-blocks /app/bin/backfill-docx-blocks
 
 # 复制迁移文件（启动时自动迁移需要）
 COPY --from=builder /build/migrations /app/migrations

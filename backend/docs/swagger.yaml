@@ -2357,6 +2357,22 @@ definitions:
       title:
         type: string
     type: object
+  featured.FeaturedReconvertItemDTO:
+    properties:
+      content_id:
+        type: integer
+      docx_convert_error:
+        type: string
+      docx_convert_status:
+        type: string
+    type: object
+  featured.FeaturedReconvertResult:
+    properties:
+      results:
+        items:
+          $ref: '#/definitions/featured.FeaturedReconvertItemDTO'
+        type: array
+    type: object
   feedback.FeedbackDTO:
     properties:
       contact:
@@ -8560,6 +8576,43 @@ paths:
       summary: 发布精选内容
       tags:
       - 管理端-精选内容
+  /admin/featured-content/reconvert:
+    post:
+      consumes:
+      - application/json
+      description: 按 id 重转（单篇与批量同一入口）：请求带一个或多个 content_ids（去重后最多 200 个），逐篇回执状态与原因。转换异步执行，回执里是此刻的状态（pending）；一篇失败不影响其余。
+      parameters:
+      - description: 内容 ID 列表 {content_ids:[1,2,3]}（去重后 ≤ 200）
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 已排队重转
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/featured.FeaturedReconvertResult'
+              type: object
+        "400":
+          description: 请求数据无效 / content_ids 为空 / content_ids 超过 200 个
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: 未认证
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 重转精选内容的 Word 正文
+      tags:
+      - 管理端-精选内容
   /admin/featured-content/upload-docx:
     post:
       consumes:
@@ -8628,8 +8681,8 @@ paths:
       - 管理端-精选内容
   /admin/featured-contents:
     get:
-      description: 管理端列表（含草稿与定时中），支持语言、分类与状态过滤（state = draft/scheduled/published）；默认
-        language=zh，英文内容使用 language=en，俄文内容使用 language=ru
+      description: 管理端列表（含草稿与定时中），支持语言、分类、状态与转换状态过滤（state = draft/scheduled/published，docx_convert_status
+        = pending/ready/failed）；默认 language=zh，英文内容使用 language=en，俄文内容使用 language=ru
       parameters:
       - default: 1
         description: 页码
@@ -8653,6 +8706,11 @@ paths:
         in: query
         name: state
         type: string
+      - description: Word 转换状态：pending 转换中 / ready 已就绪 / failed 转换失败（空 = 全部；markdown
+          文章不会命中任何一档）
+        in: query
+        name: docx_convert_status
+        type: string
       produces:
       - application/json
       responses:
@@ -8666,7 +8724,7 @@ paths:
                   $ref: '#/definitions/featured.FeaturedContentAdminPageResult'
               type: object
         "400":
-          description: 状态过滤无效
+          description: 状态过滤无效 / 转换状态过滤无效
           schema:
             $ref: '#/definitions/response.R'
         "401":
