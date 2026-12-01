@@ -15,20 +15,34 @@
 
 ## 环境准备
 
-```powershell
-# 1) 启动自动化会话（--auto-port 每个项目一个端口）
-D:\软件\微信web开发者工具\cli.bat auto --project 'D:\path\to\unpackage\dist\build\mp-weixin' --auto-port 9420
-# 期望输出：√ auto
+**一条命令（2026-12-01 起）**：`scripts/mp-observe.ps1` 把六步收进一个进程——装依赖（固定安装点 + pin 版本）、`cli auto`、等真实端口、等 AppService 预热、还原被最小化的窗口、`connect` + 探针 + 截图 + `disconnect`（+ 可选 `cli close`）。读数只有一行 `MP_OBSERVE_RESULT`：
 
-# 2) automator 装到仓外临时目录，别进 node_modules、别进 package.json
-cd $env:TEMP\mpauto2709; npm i miniprogram-automator
+```powershell
+pwsh scripts/mp-observe.ps1 -Project 'D:\path\to\unpackage\dist\dev\mp-weixin' -Probe .ci-verify\probe-<票号>.cjs -Screenshot .ci-verify\<页>.png -Close
+# MP_OBSERVE_RESULT ok=1 errors=0 reason=- page=pages/dashboard/dashboard port=9420 automator=0.13.0 install=reused probe=(builtin) shot=.ci-verify\... secs=50
 ```
 
+退出码：`0` 取证完成 / `1` 取证失败（connect、探针、截图，`errors=observe`）/ `2` 环境不可用（缺 `cli.bat`、缺 `node`、装不上依赖、90 s 没等到端口）。`-DryRun` 只打一行 `MP_OBSERVE_PLAN {json}` 就退出——不装依赖、不启工具、不连端口、不写工作树，改脚本时先用它自检。
+
+**它替掉的两步**（只有要自己写探针时才需要看）：
+
+```powershell
+# 1) 起会话：--auto-port 每个项目一个端口（真实端口以监听为准，见下文陷阱 10）
+D:\软件\微信web开发者工具\cli.bat auto --project '<abs>\unpackage\dist\dev\mp-weixin' --auto-port 9420
+
+# 2) automator 装仓外固定目录 + pin 版本，别进 node_modules、别进 package.json
+npm i --prefix "$env:LOCALAPPDATA\fl-mpautomator" miniprogram-automator@0.13.0
+```
+
+旧写法 `cd $env:TEMP\mpauto<票号>; npm i miniprogram-automator` **已废**：目录名带票号 ⇒ 每会话一个新目录 ⇒ 必然重装（实测单次 13.0 s / 16.9 MB；2026-12-01 清出 12 个同版本目录、约 160 MB）。固定安装点 + pin 才让「第二次零安装」成立（实测 86 s → 50 s，`install=reused`）。
+
 ```js
-const automator = require('miniprogram-automator');
+const automator = require('<固定安装点>/node_modules/miniprogram-automator');
 const mp = await automator.connect({ wsEndpoint: 'ws://127.0.0.1:9420' });
 await mp.screenshot({ path: 'f1-empty.png' }); // 设备 iPhone 12/13 Pro 390x844，产物约 461x997
 ```
+
+**探针契约**（`-Probe` 指向的文件）：`module.exports = async (mp, ctx) => result`，`ctx = { ws, screenshot }`，返回值需可 JSON 序列化、原样进 payload 的 `probe` 段。`mp` 是连上的 MiniProgram 实例，`switchTab` / `reLaunch` / `evaluate` / `$` / `$$` 都可用。**tabBar 页面只能用 `switchTab`**，`navigateTo` 会抛 `Uncaught [object Object]`（2026-12-01 实测）。
 
 要点：
 
