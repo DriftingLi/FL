@@ -4,6 +4,7 @@ package wrongquestion
 
 import (
 	"encoding/json"
+	"forklift-training/internal/testutil"
 	"testing"
 )
 
@@ -13,7 +14,7 @@ func TestWrongQuestionStatsDTOShapeLock(t *testing.T) {
 		Total:  3,
 		ByType: map[string]int64{"single_choice": 2, "true_false": 1},
 	}
-	assertShapeLock(t, d, "total", "by_type")
+	testutil.AssertShapeLock(t, d, "total", "by_type")
 }
 
 // TestEnvelopeDTOShapeLock 信封 DTO 的 shape-lock（spec #940 片三口径）：

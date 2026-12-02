@@ -2,7 +2,6 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,18 +24,7 @@ func TestForumAcceptCapsContract(t *testing.T) {
 	t.Parallel()
 	testutil.SetTestGinMode()
 	doReq := func(r *gin.Engine, tok, method, path string, body any) *httptest.ResponseRecorder {
-		var req *http.Request
-		if body != nil {
-			b, _ := json.Marshal(body)
-			req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-			req.Header.Set("Content-Type", "application/json")
-		} else {
-			req, _ = http.NewRequest(method, path, nil)
-		}
-		req.Header.Set("Authorization", "Bearer "+tok)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return testutil.DoWithToken(t, r, tok, method, path, body)
 	}
 	issueTok := func(cfg *config.Config, u model.HrwaiUser) string {
 		tok, err := security.NewSession(cfg.JWTSecretKey, time.Hour, security.CookieConfig{}).Issue(int(u.ID), u.Account, "hrwai_user")

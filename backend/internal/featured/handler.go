@@ -129,26 +129,20 @@ func (h *handler) GetPublicDetail(c *gin.Context) {
 // @Failure 404 {object} response.R "不存在"
 // @Router /featured-content/{id}/view [post]
 func (h *handler) IncrementViewCount(c *gin.Context) {
-	httpx.Endpoint[featuredIDReq, viewCountResp]{
-		Parse: func(c *gin.Context) (*featuredIDReq, error) {
-			id, err := httpx.PathInt(c, "id", "内容ID无效")
+	httpx.Endpoint[int, viewCountResp]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "内容ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*viewCountResp, error) {
+			count, err := h.svc.IncrementViewCount(*req)
 			if err != nil {
 				return nil, err
 			}
-			return &featuredIDReq{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *featuredIDReq) (*viewCountResp, error) {
-			count, err := h.svc.IncrementViewCount(req.ID)
-			if err != nil {
-				return nil, err
-			}
-			return &viewCountResp{ID: req.ID, Count: count}, nil
+			return &viewCountResp{ID: *req, Count: count}, nil
 		},
 		ErrStatus: &httpx.ErrStatusTable{Entries: []httpx.ErrStatusEntry{
 			{Sentinel: ErrFeaturedContentNotFound, Status: http.StatusNotFound},
 			{Sentinel: nil, Status: http.StatusInternalServerError},
 		}},
-		Render: func(c *gin.Context, _ *featuredIDReq, resp *viewCountResp) {
+		Render: func(c *gin.Context, _ *int, resp *viewCountResp) {
 			response.Success(c, gin.H{"content_id": resp.ID, "view_count": resp.Count})
 		},
 	}.Handle(c)
@@ -236,9 +230,7 @@ func (h *handler) AdminDetail(c *gin.Context) {
 // Create 创建内容精选 POST /api/admin/featured-content
 func (h *handler) Create(c *gin.Context) {
 	httpx.Endpoint[FeaturedContentInput, FeaturedContentAdminDetailDTO]{
-		Parse: func(c *gin.Context) (*FeaturedContentInput, error) {
-			return httpx.BindJSONMsg[FeaturedContentInput](c, "请求数据无效")
-		},
+		Parse: httpx.BindJSONMsgFunc[FeaturedContentInput]("请求数据无效"),
 		Invoke: func(ctx context.Context, req *FeaturedContentInput) (*FeaturedContentAdminDetailDTO, error) {
 			return h.svc.Create(*req)
 		},

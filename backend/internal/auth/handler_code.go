@@ -276,10 +276,7 @@ func (h *codeChannelHandler) ResetPassword(c *gin.Context) {
 	httpx.Endpoint[codeResetReq, struct{}]{
 		Parse: h.parseResetReq,
 		Invoke: func(ctx context.Context, req *codeResetReq) (*struct{}, error) {
-			if err := h.codeSvc.ResetPasswordWithCode(ctx, h.ch, req.Target, req.Code, req.Password); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.codeSvc.ResetPasswordWithCode(ctx, h.ch, req.Target, req.Code, req.Password)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("密码已重置，请使用新密码登录"), http.StatusBadRequest).Handle(c)
 }

@@ -162,16 +162,10 @@ func (h *handler) ListCourses(c *gin.Context) {
 // @Failure 404 {object} response.R "课程不存在"
 // @Router /tutor/course/{course_id}/chapters [get]
 func (h *handler) GetCourseChapters(c *gin.Context) {
-	httpx.Endpoint[idParam, course.TutorCourseChaptersDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "course_id", "课程ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*course.TutorCourseChaptersDTO, error) {
-			return h.svc.GetCourseChapters(req.ID)
+	httpx.Endpoint[int, course.TutorCourseChaptersDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "course_id", "课程ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*course.TutorCourseChaptersDTO, error) {
+			return h.svc.GetCourseChapters(*req)
 		},
 	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
 		WithSentinel(model.ErrCourseNotFound, http.StatusNotFound).Handle(c)
@@ -190,16 +184,10 @@ func (h *handler) GetCourseChapters(c *gin.Context) {
 // @Failure 404 {object} response.R "章节不存在"
 // @Router /tutor/chapter/{chapter_id} [get]
 func (h *handler) GetChapterDetail(c *gin.Context) {
-	httpx.Endpoint[idParam, course.TutorChapterDetailDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "chapter_id", "章节ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*course.TutorChapterDetailDTO, error) {
-			return h.svc.GetChapterDetail(req.ID)
+	httpx.Endpoint[int, course.TutorChapterDetailDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "chapter_id", "章节ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*course.TutorChapterDetailDTO, error) {
+			return h.svc.GetChapterDetail(*req)
 		},
 	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
 		WithSentinel(course.ErrChapterNotFound, http.StatusNotFound).Handle(c)
@@ -340,16 +328,10 @@ func (h *handler) UpdateChapterInfo(c *gin.Context) {
 // @Router /tutor/chapter/{chapter_id}/submit-review [post]
 func (h *handler) SubmitChapterReview(c *gin.Context) {
 	uid := middleware.CurrentUserID(c)
-	httpx.Endpoint[idParam, course.ChapterDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "chapter_id", "章节ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*course.ChapterDTO, error) {
-			return h.svc.SubmitChapterReview(ctx, req.ID, uid)
+	httpx.Endpoint[int, course.ChapterDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "chapter_id", "章节ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*course.ChapterDTO, error) {
+			return h.svc.SubmitChapterReview(ctx, *req, uid)
 		},
 	}.WithSuccess(httpx.OkMsg("已提交审核"), http.StatusInternalServerError).
 		WithSentinel(course.ErrChapterNotFound, http.StatusNotFound).
@@ -370,16 +352,10 @@ func (h *handler) SubmitChapterReview(c *gin.Context) {
 // @Failure 404 {object} response.R "文件不存在"
 // @Router /tutor/file/{file_id} [delete]
 func (h *handler) DeleteChapterFile(c *gin.Context) {
-	httpx.Endpoint[idParam, DeleteFileResult]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "file_id", "文件ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*DeleteFileResult, error) {
-			return h.svc.DeleteChapterFileByID(req.ID, middleware.CurrentUserID(c))
+	httpx.Endpoint[int, DeleteFileResult]{
+		Parse: httpx.ParseParam(httpx.PathInt, "file_id", "文件ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*DeleteFileResult, error) {
+			return h.svc.DeleteChapterFileByID(*req, middleware.CurrentUserID(c))
 		},
 	}.WithSuccess(httpx.OkMsg("文件删除成功"), http.StatusInternalServerError).
 		WithSentinel(ErrChapterFileNotFound, http.StatusNotFound).
@@ -451,19 +427,13 @@ type tutorCourseListReq struct {
 // @Failure 409 {object} response.R "已认领"
 // @Router /tutor/course/{course_id}/claim [post]
 func (h *handler) ClaimCourse(c *gin.Context) {
-	httpx.Endpoint[idParam, ClaimResult]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "course_id", "课程ID无效")
-			if err != nil {
+	httpx.Endpoint[int, ClaimResult]{
+		Parse: httpx.ParseParam(httpx.PathInt, "course_id", "课程ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*ClaimResult, error) {
+			if err := h.svc.ClaimCourse(middleware.CurrentUserID(c), *req); err != nil {
 				return nil, err
 			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*ClaimResult, error) {
-			if err := h.svc.ClaimCourse(middleware.CurrentUserID(c), req.ID); err != nil {
-				return nil, err
-			}
-			return &ClaimResult{CourseID: req.ID, Claimed: true}, nil
+			return &ClaimResult{CourseID: *req, Claimed: true}, nil
 		},
 	}.WithSuccess(httpx.OkMsg("已认领，可以开始编辑章节"), http.StatusInternalServerError).
 		WithSentinel(model.ErrCourseNotFound, http.StatusNotFound).
@@ -482,19 +452,13 @@ func (h *handler) ClaimCourse(c *gin.Context) {
 // @Failure 404 {object} response.R "未认领该课程"
 // @Router /tutor/course/{course_id}/claim [delete]
 func (h *handler) ReleaseCourseClaim(c *gin.Context) {
-	httpx.Endpoint[idParam, ClaimResult]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "course_id", "课程ID无效")
-			if err != nil {
+	httpx.Endpoint[int, ClaimResult]{
+		Parse: httpx.ParseParam(httpx.PathInt, "course_id", "课程ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*ClaimResult, error) {
+			if err := h.svc.ReleaseCourseClaim(middleware.CurrentUserID(c), *req); err != nil {
 				return nil, err
 			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*ClaimResult, error) {
-			if err := h.svc.ReleaseCourseClaim(middleware.CurrentUserID(c), req.ID); err != nil {
-				return nil, err
-			}
-			return &ClaimResult{CourseID: req.ID, Claimed: false}, nil
+			return &ClaimResult{CourseID: *req, Claimed: false}, nil
 		},
 	}.WithSuccess(httpx.OkMsg("已退出认领"), http.StatusInternalServerError).
 		WithSentinel(course.ErrCourseNotClaimed, http.StatusNotFound).Handle(c)
@@ -511,16 +475,10 @@ func (h *handler) ReleaseCourseClaim(c *gin.Context) {
 // @Failure 404 {object} response.R "课程不存在"
 // @Router /tutor/course/{course_id}/claims [get]
 func (h *handler) ListCourseClaimants(c *gin.Context) {
-	httpx.Endpoint[idParam, course.CourseClaimantsResult]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "course_id", "课程ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*course.CourseClaimantsResult, error) {
-			return h.svc.ListCourseClaimants(middleware.CurrentUserID(c), req.ID)
+	httpx.Endpoint[int, course.CourseClaimantsResult]{
+		Parse: httpx.ParseParam(httpx.PathInt, "course_id", "课程ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*course.CourseClaimantsResult, error) {
+			return h.svc.ListCourseClaimants(middleware.CurrentUserID(c), *req)
 		},
 	}.WithSuccess(httpx.OkMsg("success"), http.StatusInternalServerError).
 		WithSentinel(model.ErrCourseNotFound, http.StatusNotFound).Handle(c)
@@ -528,7 +486,6 @@ func (h *handler) ListCourseClaimants(c *gin.Context) {
 
 // idParam :id 路径整型请求（原 internal/api/admin.go:878 的共享私有类型；域包不得引用装配根的私有名，
 // 故在本包落一份 1 字段副本 —— 形状与语义逐字一致）。
-type idParam struct{ ID int }
 
 // chapterIDInput 章节路径 id + 章节请求体（原 internal/api/admin.go:894 的共享私有类型，同上）。
 type chapterIDInput struct {

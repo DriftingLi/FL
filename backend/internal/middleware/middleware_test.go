@@ -3,18 +3,17 @@ package middleware
 import (
 	"context"
 	"errors"
+	"forklift-training/internal/authz"
+	"forklift-training/internal/config"
+	"forklift-training/internal/security"
+	"forklift-training/internal/testutil"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-
-	"forklift-training/internal/authz"
-	"forklift-training/internal/config"
-	"forklift-training/internal/security"
 )
 
 func init() {
@@ -257,47 +256,10 @@ func TestOptionalAuth_InvalidToken(t *testing.T) {
 	}
 }
 
-// memBlacklistStore 内存版黑名单存储（测试注入双，替代真实 kv 存储，断言确定性执行）。
-type memBlacklistStore struct {
-	mu sync.Mutex
-	m  map[string]string
-}
-
-func newMemBlacklistStore() *memBlacklistStore {
-	return &memBlacklistStore{m: map[string]string{}}
-}
-
-func (s *memBlacklistStore) Get(_ context.Context, key string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.m[key]; !ok {
-		return "", errors.New("not found")
-	}
-	return "1", nil
-}
-
-func (s *memBlacklistStore) Set(_ context.Context, key, value string, _ time.Duration) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.m[key] = value
-	return nil
-}
-
-// PutIfAbsent 原子抢占（SETNX 语义），与生产 Redis 行为对齐。
-func (s *memBlacklistStore) PutIfAbsent(_ context.Context, key, value string, _ time.Duration) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.m[key]; ok {
-		return false, nil
-	}
-	s.m[key] = value
-	return true, nil
-}
-
 // TestOptionalAuth_LogoutRevokesRefreshOnly 新世界（ADR-0016）：黑名单只管理 refresh。
 // 登出（吊销 refresh）后未过期的旧 access 照常通过可选认证；refresh 传入鉴权端点被类型分流拒绝。
 func TestOptionalAuth_LogoutRevokesRefreshOnly(t *testing.T) {
-	store := newMemBlacklistStore()
+	store := testutil.NewValueBlacklist()
 	sess := security.NewSessionWithBlacklistAndRefresh(testSecret, time.Hour, time.Hour, security.CookieConfig{Name: "hrwai_token"}, store)
 
 	access, refresh, err := sess.IssuePair(42, "optuser", "hrwai_user")
@@ -493,7 +455,7 @@ func TestCapabilityRequired_Denied(t *testing.T) {
 // TestJWTAuth_LogoutRevokesRefreshOnly 新世界（ADR-0016）：JWTAuth 只认 access、不读黑名单。
 // 登出（吊销 refresh）后旧 access 在有效期内仍可访问；refresh 作为 Bearer 传入返回 401。
 func TestJWTAuth_LogoutRevokesRefreshOnly(t *testing.T) {
-	store := newMemBlacklistStore()
+	store := testutil.NewValueBlacklist()
 	sess := security.NewSessionWithBlacklistAndRefresh(testSecret, time.Hour, time.Hour, security.CookieConfig{Name: "hrwai_token"}, store)
 
 	access, refresh, err := sess.IssuePair(42, "hrwai01", "hrwai_user")

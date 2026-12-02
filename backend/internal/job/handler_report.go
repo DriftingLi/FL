@@ -70,9 +70,7 @@ func newReportHandler(svc *ReportService, jobSvc *Service) *reportHandler {
 // @Router /jobs/{id}/report [post]
 func (h *reportHandler) Report(c *gin.Context) {
 	httpx.Endpoint[ReportInput, ReportDTO]{
-		Parse: func(c *gin.Context) (*ReportInput, error) {
-			return httpx.BindJSON[ReportInput](c)
-		},
+		Parse: httpx.BindJSON[ReportInput],
 		Invoke: func(ctx context.Context, req *ReportInput) (*ReportDTO, error) {
 			id, err := httpx.PathInt(c, "id", "职位 ID 无效")
 			if err != nil {
@@ -189,9 +187,6 @@ func (h *reportHandler) MarkHandled(c *gin.Context) {
 // body: { reason: string }。处置动作经 AuditLog 中间件自动记入审计日志。
 func (h *reportHandler) ForceOffline(c *gin.Context) {
 	httpx.Endpoint[struct{}, JobPostingDTO]{
-		Parse: func(c *gin.Context) (*struct{}, error) {
-			return &struct{}{}, nil
-		},
 		Invoke: func(ctx context.Context, _ *struct{}) (*JobPostingDTO, error) {
 			id, err := httpx.PathInt(c, "id", "职位 ID 无效")
 			if err != nil {

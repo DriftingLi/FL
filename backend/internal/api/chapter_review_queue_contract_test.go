@@ -4,10 +4,8 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -77,34 +75,17 @@ func TestChapterReviewQueueContract(t *testing.T) {
 	admin := testutil.SeedAdmin(t, db, "admin_queue", "x")
 	adminTok := sign(admin.AdminID, admin.Username, "admin")
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
-
 	// 讲师逐章提交（顺序决定队列排序）
 	// #2596：讲师面写路径前置认领谓词，夹具先让该讲师认领本课。
 	seedTutorCourseClaim(t, db, queueTutor.TutorID, c.CourseID)
 	for i := range submitted {
-		if rec := do("POST", "/api/tutor/chapter/"+itoa(submitted[i].ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
+		if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(submitted[i].ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
 			t.Fatalf("提交章节 %d 应 200, got %d: %s", submitted[i].ChapterID, rec.Code, rec.Body.String())
 		}
 	}
 
 	// C9：队列按提交时间升序，草稿章不入队
-	rec := do("GET", "/api/admin/chapter-reviews/pending", adminTok, "")
+	rec := doRawJSON(r, "GET", "/api/admin/chapter-reviews/pending", adminTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("查队列应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -137,7 +118,7 @@ func TestChapterReviewQueueContract(t *testing.T) {
 	}
 
 	// C9：快照预览与队列一致（正文 + 冻结文件清单）
-	rec = do("GET", "/api/admin/chapter-reviews/"+itoa(submitted[0].ChapterID)+"/snapshot", adminTok, "")
+	rec = doRawJSON(r, "GET", "/api/admin/chapter-reviews/"+itoa(submitted[0].ChapterID)+"/snapshot", adminTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("查快照应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -160,13 +141,13 @@ func TestChapterReviewQueueContract(t *testing.T) {
 		t.Fatalf("快照文件清单应含 q.pdf, got %+v", snap.Data.Files)
 	}
 	// 草稿章无在审版本：快照 409
-	if rec := do("GET", "/api/admin/chapter-reviews/"+itoa(draft.ChapterID)+"/snapshot", adminTok, ""); rec.Code != http.StatusConflict {
+	if rec := doRawJSON(r, "GET", "/api/admin/chapter-reviews/"+itoa(draft.ChapterID)+"/snapshot", adminTok, ""); rec.Code != http.StatusConflict {
 		t.Fatalf("无在审版本快照应 409, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// C9：批量过审——逐章落状态
 	batchBody := `{"chapter_ids":[` + itoa(submitted[0].ChapterID) + `,` + itoa(submitted[1].ChapterID) + `]}`
-	rec = do("POST", "/api/admin/chapter-reviews/batch-approve", adminTok, batchBody)
+	rec = doRawJSON(r, "POST", "/api/admin/chapter-reviews/batch-approve", adminTok, batchBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("批量过审应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -195,7 +176,7 @@ func TestChapterReviewQueueContract(t *testing.T) {
 		}
 	}
 	// 队列已空
-	rec = do("GET", "/api/admin/chapter-reviews/pending", adminTok, "")
+	rec = doRawJSON(r, "GET", "/api/admin/chapter-reviews/pending", adminTok, "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &queue); err != nil {
 		t.Fatalf("解析队列响应失败: %v", err)
 	}
@@ -230,11 +211,11 @@ func TestChapterReviewQueueContract(t *testing.T) {
 	}
 
 	// 批量驳回：先让草稿章再进队列，再批量驳回（统一理由）
-	if rec := do("POST", "/api/tutor/chapter/"+itoa(draft.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(draft.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("草稿章提交应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	rejectBody := `{"chapter_ids":[` + itoa(draft.ChapterID) + `],"reason":"正文缺少安全须知"}`
-	rec = do("POST", "/api/admin/chapter-reviews/batch-reject", adminTok, rejectBody)
+	rec = doRawJSON(r, "POST", "/api/admin/chapter-reviews/batch-reject", adminTok, rejectBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("批量驳回应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -282,14 +263,14 @@ func TestChapterReviewQueueContract(t *testing.T) {
 	}
 
 	// 批量驳回空理由 400（不给无理由驳回后门）
-	rec = do("POST", "/api/admin/chapter-reviews/batch-reject", adminTok,
+	rec = doRawJSON(r, "POST", "/api/admin/chapter-reviews/batch-reject", adminTok,
 		`{"chapter_ids":[`+itoa(draft.ChapterID)+`],"reason":"   "}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("空理由批量驳回应 400, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 权限：讲师不得访问管理端队列
-	if rec := do("GET", "/api/admin/chapter-reviews/pending", tutorTok, ""); rec.Code != http.StatusForbidden {
+	if rec := doRawJSON(r, "GET", "/api/admin/chapter-reviews/pending", tutorTok, ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("讲师访问队列应 403, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
@@ -334,29 +315,12 @@ func TestChapterReviewQueueBatchPartialFailure(t *testing.T) {
 	// #2596：讲师 21 认领本课（下面要经讲师面提交一次审核）。
 	seedTutorCourseClaim(t, db, partialTutor.TutorID, c.CourseID)
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
-
-	if rec := do("POST", "/api/tutor/chapter/"+itoa(pending.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(pending.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("提交应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	batchBody := `{"chapter_ids":[` + itoa(pending.ChapterID) + `,` + itoa(noPending.ChapterID) + `]}`
-	rec := do("POST", "/api/admin/chapter-reviews/batch-approve", adminTok, batchBody)
+	rec := doRawJSON(r, "POST", "/api/admin/chapter-reviews/batch-approve", adminTok, batchBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("批量过审应 200（部分失败不算整体失败）, got %d: %s", rec.Code, rec.Body.String())
 	}

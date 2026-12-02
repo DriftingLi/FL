@@ -5,7 +5,6 @@
 package forum
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -69,18 +68,7 @@ func TestForumPersonalListsContract(t *testing.T) {
 	meTok := issueToken(me)
 
 	do := func(tok, method, path string, body any) *httptest.ResponseRecorder {
-		var req *http.Request
-		if body != nil {
-			b, _ := json.Marshal(body)
-			req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-			req.Header.Set("Content-Type", "application/json")
-		} else {
-			req, _ = http.NewRequest(method, path, nil)
-		}
-		req.Header.Set("Authorization", "Bearer "+tok)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return testutil.DoWithToken(t, r, tok, method, path, body)
 	}
 	getList := func(path string) personalListResp {
 		rec := do(meTok, http.MethodGet, path, nil)

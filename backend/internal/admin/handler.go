@@ -209,9 +209,7 @@ func (h *adminHandler) ListHrwaiUsers(c *gin.Context) {
 // CreateHrwaiUser 新增 HRWAI 用户 POST /api/admin/hrwai-users
 func (h *adminHandler) CreateHrwaiUser(c *gin.Context) {
 	httpx.Endpoint[createHrwaiUserReq, HrwaiUserCreatedDTO]{
-		Parse: func(c *gin.Context) (*createHrwaiUserReq, error) {
-			return httpx.BindJSON[createHrwaiUserReq](c)
-		},
+		Parse: httpx.BindJSON[createHrwaiUserReq],
 		Invoke: func(ctx context.Context, req *createHrwaiUserReq) (*HrwaiUserCreatedDTO, error) {
 			u, err := h.adminSvc.CreateHrwaiUser(req.Phone, req.Password, req.Account, req.Username, req.Email, req.Company)
 			if err != nil {
@@ -258,10 +256,7 @@ func (h *adminHandler) UpdateHrwaiUser(c *gin.Context) {
 			return &updateHrwaiUserReq{ID: id, Username: body.Username, Email: body.Email, Company: body.Company, Status: body.Status}, nil
 		},
 		Invoke: func(ctx context.Context, req *updateHrwaiUserReq) (*struct{}, error) {
-			if err := h.adminSvc.UpdateHrwaiUser(req.ID, req.Username, req.Email, req.Company, req.Status); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.adminSvc.UpdateHrwaiUser(req.ID, req.Username, req.Email, req.Company, req.Status)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("用户资料已更新"), http.StatusBadRequest).Handle(c)
 }
@@ -299,10 +294,7 @@ func (h *adminHandler) ResetHrwaiUserPassword(c *gin.Context) {
 			return &resetPasswordReq{ID: id, Password: body.Password}, nil
 		},
 		Invoke: func(ctx context.Context, req *resetPasswordReq) (*struct{}, error) {
-			if err := h.adminSvc.ResetHrwaiUserPassword(ctx, req.ID, req.Password); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.adminSvc.ResetHrwaiUserPassword(ctx, req.ID, req.Password)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("密码已重置"), http.StatusInternalServerError).
 		WithSentinel(model.ErrHrwaiUserNotFound, http.StatusNotFound).
@@ -321,16 +313,10 @@ func (h *adminHandler) ResetHrwaiUserPassword(c *gin.Context) {
 // @Router /admin/hrwai-users/{id}/status [put]
 // ToggleHrwaiUserStatus 切换 HRWAI 用户启用/禁用状态 PUT /api/admin/hrwai-users/:id/status
 func (h *adminHandler) ToggleHrwaiUserStatus(c *gin.Context) {
-	httpx.Endpoint[idParam, StatusResultDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "id", "用户ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*StatusResultDTO, error) {
-			next, err := h.adminSvc.ToggleHrwaiUserStatus(ctx, req.ID)
+	httpx.Endpoint[int, StatusResultDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "用户ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*StatusResultDTO, error) {
+			next, err := h.adminSvc.ToggleHrwaiUserStatus(ctx, *req)
 			if err != nil {
 				return nil, err
 			}
@@ -341,7 +327,7 @@ func (h *adminHandler) ToggleHrwaiUserStatus(c *gin.Context) {
 			{Sentinel: ErrInvalidHrwaiUserID, Status: http.StatusBadRequest},
 			{Sentinel: nil, Status: http.StatusInternalServerError},
 		}},
-		Render: func(c *gin.Context, _ *idParam, resp *StatusResultDTO) {
+		Render: func(c *gin.Context, _ *int, resp *StatusResultDTO) {
 			msg := "用户已启用"
 			if resp.Status == 0 {
 				msg = "用户已禁用"
@@ -363,19 +349,10 @@ func (h *adminHandler) ToggleHrwaiUserStatus(c *gin.Context) {
 // @Router /admin/hrwai-users/{id} [delete]
 // DeleteHrwaiUser 删除 HRWAI 用户 DELETE /api/admin/hrwai-users/:id
 func (h *adminHandler) DeleteHrwaiUser(c *gin.Context) {
-	httpx.Endpoint[idParam, struct{}]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "id", "用户ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*struct{}, error) {
-			if err := h.adminSvc.DeleteHrwaiUser(req.ID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "用户ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*struct{}, error) {
+			return &struct{}{}, h.adminSvc.DeleteHrwaiUser(*req)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("用户删除成功"), http.StatusBadRequest).Handle(c)
 }
@@ -449,16 +426,10 @@ func (h *adminHandler) CreateTutor(c *gin.Context) {
 // @Router /admin/tutor/{tutor_id} [delete]
 // DeleteTutor 删除导师 DELETE /api/admin/tutor/:tutor_id
 func (h *adminHandler) DeleteTutor(c *gin.Context) {
-	httpx.Endpoint[idParam, TutorDeletedDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "tutor_id", "讲师ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*TutorDeletedDTO, error) {
-			return h.adminSvc.DeleteTutor(req.ID)
+	httpx.Endpoint[int, TutorDeletedDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "tutor_id", "讲师ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*TutorDeletedDTO, error) {
+			return h.adminSvc.DeleteTutor(*req)
 		},
 	}.WithSuccess(httpx.OkMsg("讲师删除成功"), http.StatusInternalServerError).
 		WithSentinel(model.ErrTutorNotFound, http.StatusNotFound).
@@ -498,10 +469,7 @@ func (h *adminHandler) ResetTutorPassword(c *gin.Context) {
 			return &resetPasswordReq{ID: id, Password: body.Password}, nil
 		},
 		Invoke: func(ctx context.Context, req *resetPasswordReq) (*struct{}, error) {
-			if err := h.adminSvc.ResetTutorPassword(ctx, req.ID, req.Password); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.adminSvc.ResetTutorPassword(ctx, req.ID, req.Password)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("密码已重置"), http.StatusInternalServerError).
 		WithSentinel(model.ErrTutorNotFound, http.StatusNotFound).
@@ -520,16 +488,10 @@ func (h *adminHandler) ResetTutorPassword(c *gin.Context) {
 // @Router /admin/tutor/{tutor_id}/status [put]
 // ToggleTutorStatus 切换导师启用/禁用状态 PUT /api/admin/tutor/:tutor_id/status
 func (h *adminHandler) ToggleTutorStatus(c *gin.Context) {
-	httpx.Endpoint[idParam, StatusResultDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "tutor_id", "讲师ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*StatusResultDTO, error) {
-			next, err := h.adminSvc.ToggleTutorStatus(ctx, req.ID)
+	httpx.Endpoint[int, StatusResultDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "tutor_id", "讲师ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*StatusResultDTO, error) {
+			next, err := h.adminSvc.ToggleTutorStatus(ctx, *req)
 			if err != nil {
 				return nil, err
 			}
@@ -542,7 +504,7 @@ func (h *adminHandler) ToggleTutorStatus(c *gin.Context) {
 			{Sentinel: ErrInvalidTutorID, Status: http.StatusBadRequest},
 			{Sentinel: nil, Status: http.StatusInternalServerError},
 		}},
-		Render: func(c *gin.Context, _ *idParam, resp *StatusResultDTO) {
+		Render: func(c *gin.Context, _ *int, resp *StatusResultDTO) {
 			msg := "讲师已启用"
 			if resp.Status == 0 {
 				msg = "讲师已禁用"
@@ -570,11 +532,6 @@ func (h *adminHandler) GetStatistics(c *gin.Context) {
 }
 
 // ===== Endpoint 请求类型（吸收原 handler 内联 struct / 路径参数） =====
-
-// idParam 路径整型 ID 请求（course_id / chapter_id / id / tutor_id / file_id 等）。
-type idParam struct {
-	ID int
-}
 
 // taskIDParam 字符串任务 ID 请求（生成任务轮询走字符串 task_id）。
 type taskIDParam struct {

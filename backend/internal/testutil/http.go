@@ -59,9 +59,6 @@ func CodeAuthRequest(r *gin.Engine, method, path string, body map[string]interfa
 }
 
 // DoWithToken 发一枚带 Bearer 头的请求：body 为 nil 时不带正文，否则按 JSON 编码。
-//
-// 与 internal/api 的 doWithToken 同一口径（那份的 441 处调用点不在本批射程，故仍留在 api；
-// 域包侧一律用这一份，避免每个域各抄一遍 —— #1445 批 4）。
 func DoWithToken(t *testing.T, r *gin.Engine, token, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var req *http.Request

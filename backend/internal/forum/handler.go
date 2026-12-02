@@ -248,8 +248,8 @@ func (h *handler) ListTopics(c *gin.Context) {
 // @Failure 404 {object} response.R "章节不存在（票5 存在性档）"
 // @Router /forum/topics [post]
 func (h *handler) CreateTopic(c *gin.Context) {
-	httpx.Endpoint[createTopicReq, ForumTopicDTO]{
-		Parse: func(c *gin.Context) (*createTopicReq, error) {
+	httpx.Endpoint[CreateTopicInput, ForumTopicDTO]{
+		Parse: func(c *gin.Context) (*CreateTopicInput, error) {
 			uid, _ := c.Get(string(middleware.CtxUserID))
 			userID, _ := uid.(int)
 			var body struct {
@@ -264,7 +264,7 @@ func (h *handler) CreateTopic(c *gin.Context) {
 			if err := c.ShouldBindJSON(&body); err != nil {
 				return nil, httpx.BadRequest("请求参数错误")
 			}
-			return &createTopicReq{
+			return &CreateTopicInput{
 				UserID: userID, ChapterID: body.ChapterID, Category: body.Category,
 				Title: body.Title, Content: body.Content, ContentFormat: body.ContentFormat,
 				Images: body.Images,
@@ -272,20 +272,11 @@ func (h *handler) CreateTopic(c *gin.Context) {
 				ClientIP: middleware.ClientIP(c),
 			}, nil
 		},
-		Invoke: func(ctx context.Context, req *createTopicReq) (*ForumTopicDTO, error) {
-			return h.svc.CreateTopic(CreateTopicInput{
-				UserID:        req.UserID,
-				ChapterID:     req.ChapterID,
-				Category:      req.Category,
-				Title:         req.Title,
-				Content:       req.Content,
-				ContentFormat: req.ContentFormat,
-				Images:        req.Images,
-				ClientIP:      req.ClientIP,
-			})
+		Invoke: func(ctx context.Context, req *CreateTopicInput) (*ForumTopicDTO, error) {
+			return h.svc.CreateTopic(*req)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *createTopicReq, resp *ForumTopicDTO) {
+		Render: func(c *gin.Context, _ *CreateTopicInput, resp *ForumTopicDTO) {
 			response.Created(c, "发布成功", resp)
 		},
 	}.Handle(c)
@@ -347,8 +338,8 @@ func (h *handler) GetTopic(c *gin.Context) {
 // @Failure 404 {object} response.R "主题/被回复的回复不存在（票5 存在性档）"
 // @Router /forum/topics/{id}/replies [post]
 func (h *handler) ReplyTopic(c *gin.Context) {
-	httpx.Endpoint[replyTopicReq, ForumReplyDTO]{
-		Parse: func(c *gin.Context) (*replyTopicReq, error) {
+	httpx.Endpoint[ReplyTopicInput, ForumReplyDTO]{
+		Parse: func(c *gin.Context) (*ReplyTopicInput, error) {
 			uid, _ := c.Get(string(middleware.CtxUserID))
 			userID, _ := uid.(int)
 			topicID, err := httpx.PathInt64(c, "id", "主题ID无效")
@@ -367,7 +358,7 @@ func (h *handler) ReplyTopic(c *gin.Context) {
 			if err := c.ShouldBindJSON(&body); err != nil {
 				return nil, httpx.BadRequest("请求参数错误")
 			}
-			return &replyTopicReq{
+			return &ReplyTopicInput{
 				UserID: userID, TopicID: topicID, Content: body.Content,
 				ParentReplyID: body.ParentReplyID, Images: body.Images,
 				ContentFormat:    body.ContentFormat,
@@ -376,20 +367,11 @@ func (h *handler) ReplyTopic(c *gin.Context) {
 				ClientIP: middleware.ClientIP(c),
 			}, nil
 		},
-		Invoke: func(ctx context.Context, req *replyTopicReq) (*ForumReplyDTO, error) {
-			return h.svc.ReplyTopic(ReplyTopicInput{
-				UserID:           req.UserID,
-				TopicID:          req.TopicID,
-				Content:          req.Content,
-				ParentReplyID:    req.ParentReplyID,
-				Images:           req.Images,
-				ContentFormat:    req.ContentFormat,
-				ClientIP:         req.ClientIP,
-				MentionedUserIDs: req.MentionedUserIDs,
-			})
+		Invoke: func(ctx context.Context, req *ReplyTopicInput) (*ForumReplyDTO, error) {
+			return h.svc.ReplyTopic(*req)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *replyTopicReq, resp *ForumReplyDTO) {
+		Render: func(c *gin.Context, _ *ReplyTopicInput, resp *ForumReplyDTO) {
 			response.Created(c, "回复成功", resp)
 		},
 	}.Handle(c)
@@ -410,8 +392,8 @@ func (h *handler) ReplyTopic(c *gin.Context) {
 // @Failure 404 {object} response.R "主题不存在"
 // @Router /forum/topics/{id} [put]
 func (h *handler) UpdateTopic(c *gin.Context) {
-	httpx.Endpoint[updateTopicReq, ForumTopicDTO]{
-		Parse: func(c *gin.Context) (*updateTopicReq, error) {
+	httpx.Endpoint[UpdateTopicInput, ForumTopicDTO]{
+		Parse: func(c *gin.Context) (*UpdateTopicInput, error) {
 			topicID, err := httpx.PathInt64(c, "id", "主题ID无效")
 			if err != nil {
 				return nil, err
@@ -425,7 +407,8 @@ func (h *handler) UpdateTopic(c *gin.Context) {
 			if err := c.ShouldBindJSON(&body); err != nil {
 				return nil, httpx.BadRequest("请求参数错误")
 			}
-			return &updateTopicReq{
+			// 编辑保留发布时的章节归属和 IP 属地。
+			return &UpdateTopicInput{
 				UserID:   middleware.CurrentUserID(c),
 				TopicID:  topicID,
 				Category: body.Category,
@@ -434,18 +417,11 @@ func (h *handler) UpdateTopic(c *gin.Context) {
 				Images:   body.Images,
 			}, nil
 		},
-		Invoke: func(ctx context.Context, req *updateTopicReq) (*ForumTopicDTO, error) {
-			return h.svc.UpdateTopic(UpdateTopicInput{
-				UserID:   req.UserID,
-				TopicID:  req.TopicID,
-				Category: req.Category,
-				Title:    req.Title,
-				Content:  req.Content,
-				Images:   req.Images,
-			})
+		Invoke: func(ctx context.Context, req *UpdateTopicInput) (*ForumTopicDTO, error) {
+			return h.svc.UpdateTopic(*req)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *updateTopicReq, resp *ForumTopicDTO) {
+		Render: func(c *gin.Context, _ *UpdateTopicInput, resp *ForumTopicDTO) {
 			response.SuccessWithMsg(c, "修改成功", resp)
 		},
 	}.Handle(c)
@@ -477,10 +453,7 @@ func (h *handler) DeleteTopic(c *gin.Context) {
 			return &topicDeleteReq{TopicID: topicID, UserID: userID}, nil
 		},
 		Invoke: func(ctx context.Context, req *topicDeleteReq) (*struct{}, error) {
-			if err := h.svc.DeleteTopic(req.UserID, req.TopicID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.DeleteTopic(req.UserID, req.TopicID)
 		},
 		ErrStatus: ErrStatus,
 		Render: func(c *gin.Context, _ *topicDeleteReq, _ *struct{}) {
@@ -515,10 +488,7 @@ func (h *handler) DeleteReply(c *gin.Context) {
 			return &replyDeleteReq{ReplyID: replyID, UserID: userID}, nil
 		},
 		Invoke: func(ctx context.Context, req *replyDeleteReq) (*struct{}, error) {
-			if err := h.svc.DeleteReply(req.UserID, req.ReplyID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.DeleteReply(req.UserID, req.ReplyID)
 		},
 		ErrStatus: ErrStatus,
 		Render: func(c *gin.Context, _ *replyDeleteReq, _ *struct{}) {
@@ -543,31 +513,6 @@ type listTopicsReq struct {
 	Order      string
 }
 
-// createTopicReq 发帖请求。
-type createTopicReq struct {
-	UserID    int
-	ChapterID *int
-	Category  string
-	Title     string
-	Content   string
-	// ContentFormat 正文格式声明（ADR-0044）。空串由 service 归一为 text。
-	ContentFormat string
-	Images        []string
-	// ClientIP 发布请求的客户端 IP（可信取 IP 单点），属地快照的输入（ADR-0045）。
-	ClientIP string
-}
-
-// updateTopicReq 编辑帖子请求（#811）：chapter_id 不在契约内（编辑不迁移章节归属）。
-// 编辑路径**不**携带 ClientIP：属地是发布那一刻的事实，编辑不写该字段。
-type updateTopicReq struct {
-	UserID   int
-	TopicID  int64
-	Category string
-	Title    string
-	Content  string
-	Images   []string
-}
-
 // topicGetReq 主题详情请求。
 type topicGetReq struct {
 	TopicID int64
@@ -588,21 +533,6 @@ func (r *topicGetReq) toDetailInput() TopicDetailInput {
 	}
 }
 
-// replyTopicReq 回复请求。
-type replyTopicReq struct {
-	UserID        int
-	TopicID       int64
-	Content       string
-	ParentReplyID *int64
-	Images        []string
-	// ContentFormat 正文格式声明（ADR-0044）。空串由 service 归一为 text。
-	ContentFormat string
-	// ClientIP 发布请求的客户端 IP（可信取 IP 单点），属地快照的输入（ADR-0045）。
-	ClientIP string
-	// MentionedUserIDs 本次回复 @ 的用户 id 集合（#2972）。
-	MentionedUserIDs []int64
-}
-
 // topicDeleteReq 删除自己主题请求。
 type topicDeleteReq struct {
 	TopicID int64
@@ -613,16 +543,6 @@ type topicDeleteReq struct {
 type replyDeleteReq struct {
 	ReplyID int64
 	UserID  int
-}
-
-// topicIDReq 管理员删除主题请求。
-type topicIDReq struct {
-	TopicID int64
-}
-
-// replyIDReq 管理员删除回复请求。
-type replyIDReq struct {
-	ReplyID int64
 }
 
 // LikeTopic 点赞帖子
