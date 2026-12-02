@@ -35,7 +35,9 @@ module.exports = {
     // '#4A9AFF' —— #2563 起 personal-info 头像兜底改走包内默认头像图（.cell-avatar-placeholder 的浅蓝底随类删除），该值无承载，条目退役
     '#FFF6E5': 'pages/profile/personal-info.uvue 提示条浅橙底——token 表无警告浅底对应（$warning-tint 是 #FFF3E0），语义相近但值不等，待真机裁',
     // '#FBE9E7' —— #2523 起 points-detail 流水图标位按原型退役（行内不再有图标底色），该浅红底无承载，条目退役
-    '#FF8F00': 'pages/forum/components/forum-topic-header.uvue 限时/状态标签橙——$warning-color(#ff9900) 近似但值不等，待真机裁',
+    // 承载随 #3059 / #3060 收敛到共享「···」收纳盒的收藏态字色（原帖子页私有件已删，全仓唯一声明位
+    // 在 components/app-more-menu；本行旧写法误记 forum-topic-header，该文件从不承载此值，一并纠正）
+    '#FF8F00': 'components/app-more-menu/app-more-menu.uvue 收纳盒收藏态橙——$warning-color(#ff9900) 近似但值不等，待真机裁',
     // '#FFA000' / '#FFD700' —— 原型 569:4532 的金币是 3D 切图本身、没有底圆，task-center 的
     // .balance-coin 渐变圆底（起色 #FFD700 / 尾色 #FFA000）随之退役，两值无承载，条目退役
     '#222222': 'batch2 ai-assistant 两页/practice-report 重文字——$text-color(#333333) 近似但值不等，历史深灰，待文字 token 收敛裁',

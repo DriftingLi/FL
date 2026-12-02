@@ -360,6 +360,10 @@ const MODULES = {
       'composables/useTopicFeed.uts',
       'pages/forum/check-in.uvue',
       'pages/forum/composables/useForumCreateForm.uts',
+      // #3060：帖子详情页的页级动作域（「···」收纳盒的菜单项推导 + 实例唤起）。收纳盒本体是共享件
+      // （INFRA 的 components/app-more-menu，#3059），本件是页面侧的推导层——照 #3059
+      // useJobDetailActions 的先例，详情页贴 600 预算按 ADR-0023 ③「拆而不覆盖」处理。
+      'pages/forum/composables/useForumDetailActions.uts',
       'pages/forum/components/forum-checkin-card.uvue',
       'pages/forum/components/forum-contribution-form.uvue',
       'pages/forum/components/forum-experience-sort-bar.uvue',
@@ -369,9 +373,6 @@ const MODULES = {
       // #2973：@ 提及候选列表（只被 forum-reply-panel 消费）。判据与候选集在 utils/forumMention，
       // 本件只摆列表与置灰；落 pages/forum/components/ 是因为它只服务回复浮层、不是跨页共享件。
       'pages/forum/components/forum-mention-list.uvue',
-      // 票 2767：导航栏「···」菜单（触发按钮 + 遮罩 + 浮层）从详情页拆出（详情页 633 行撞上
-      // 600 预算，按 ADR-0023 ③「拆而不覆盖」处理）。只被 forum-detail 消费。
-      'pages/forum/components/forum-more-menu.uvue',
       'pages/forum/components/forum-qa-header.uvue',
       'pages/forum/components/forum-reply-list.uvue',
       // 'pages/forum/components/forum-reply-panel.uvue' —— #2691：回复浮层（遮罩 + 头部 + 输入区 +
@@ -390,7 +391,9 @@ const MODULES = {
       'pages/forum/forum-detail.uvue',
       'pages/forum/forum.uvue',
     ],
-    extractDirs: ['pages/forum/components'],
+    // 'pages/forum/composables' —— #3060：帖子详情页的页级动作域落此（照 #3059 jobs 的同款先例），
+    // 入 extractDirs 让「拆出物零孤儿」也覆盖它（ADR-0023 ④）。
+    extractDirs: ['pages/forum/components', 'pages/forum/composables'],
     crossModuleConsumers: ['profile'],
     /**
      * T18 拆分（#1218）后**达标并上线执法**：请求形态 `api/forum.uts` 413 行、响应构造

@@ -3,10 +3,9 @@
         <!-- #2771：页头只留标题行，删除/编辑/举报与收藏一起收进右侧「···」菜单（不再留空行） -->
         <app-nav-bar title="帖子详情" variant="inverse" @left-click="onBack" />
 
-        <!-- 「···」菜单（票 2767；#2771 收编页头动作）：收藏 / 删除 / 编辑 / 举报；按钮在标题行右侧 -->
-        <ForumMoreMenu ref="moreMenuRef" :favorited="tFavorited" :can-delete="canDelete"
-            :can-edit="canEdit" @toggle-favorite="onToggleFavorite" @delete-topic="onDelete"
-            @edit-topic="onEditTopic" @report-topic="onReportTopicClick" />
+        <!-- 「···」收纳盒（共享件，easycom 自动注册不写 import；#3060 自帖子页私有件迁来，行为不变）：
+             项数与文案由页面侧按状态推导（useForumDetailActions），本处只接 items / 单一 select 回调 -->
+        <app-more-menu ref="moreMenuRef" :items="menuItems" @select="onMoreSelect" />
 
         <scroll-view class="content-scroll" scroll-y="true">
             <!-- 加载中 -->
@@ -96,8 +95,8 @@
     import ForumReplyList from './components/forum-reply-list.uvue'
     import ForumReportDialog from './components/forum-report-dialog.uvue'
     import ForumReplyPanel from './components/forum-reply-panel.uvue'
-    import ForumMoreMenu from './components/forum-more-menu.uvue'
     import { useTopicDetail } from '../../composables/useTopicDetail'
+    import { useForumDetailActions } from './composables/useForumDetailActions'
     import { useReplyComposer } from '../../composables/useReplyComposer'
     import { useReport } from '../../composables/useReport'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
@@ -116,17 +115,6 @@ import { goBack } from '../../utils/navigation'
 
     const windowHeight = uni.getSystemInfoSync().windowHeight
 
-    /** 「···」菜单实例（票 2767）：展开态与浮层位置都在组件内，本页只负责唤起 */
-    type MoreMenuInstance = {
-        open : () => void,
-    }
-    const moreMenuRef = ref<MoreMenuInstance | null>(null)
-
-    function onOpenMoreMenu() : void {
-        const w = moreMenuRef.value
-        if (w != null) w.open()
-    }
-
     /** 回复浮层实例：@某人 点击时经 expose 的 insertMention 写入；发送成功后经 clear 清正文 */
     type ReplyPanelInstance = {
         insertMention : (name : string) => void,
@@ -143,6 +131,12 @@ import { goBack } from '../../utils/navigation'
         onReplySortFieldChange, onReplySortOrderChange, onDeleteReply, afterReplyPosted, loadDetail,
         isTopicOwner, onAcceptReply, onCancelAccept, mentionCandidates,
     } = detail
+    /**
+     * 「···」收纳盒的页级动作域（#3060）：实例句柄、唤起与菜单项推导。
+     * 项从 useTopicDetail 的 topic / canDelete / canEdit 推导——权限分支留在页面侧（票面 AC），
+     * 浮层只渲染与回调（#3059 契约 B 组）。
+     */
+    const { moreMenuRef, menuItems, onOpenMoreMenu } = useForumDetailActions(topic, canDelete, canEdit)
     const composer = useReplyComposer()
     const {
         replyContent, replyImages, replyPreviewImages, uploadingReplyImage, submitting,
@@ -244,11 +238,6 @@ import { goBack } from '../../utils/navigation'
         const t = topic.value
         if (t == null) return false
         return t.liked
-    })
-    const tFavorited = computed<boolean>(() : boolean => {
-        const t = topic.value
-        if (t == null) return false
-        return t.favorited
     })
     const tViewsCount = computed<number>(() : number => {
         const t = topic.value
@@ -434,10 +423,22 @@ import { goBack } from '../../utils/navigation'
         }, mentionedUserIds)
     }
 
-    function onReportTopicClick() : void {
-        const t = topic.value
-        if (t == null) return
-        report.onReportTopic(t.id)
+    /**
+     * 收纳盒只回调 key，动作分派仍在本页：四条数据链路（收藏 / 删除 / 编辑 / 举报）一字不动
+     * （#3060 AC 行为不变——同 #3059 job-detail onMoreSelect 的口径）。
+     */
+    function onMoreSelect(key : string) : void {
+        if (key == 'favorite') {
+            onToggleFavorite()
+        } else if (key == 'delete') {
+            onDelete()
+        } else if (key == 'edit') {
+            onEditTopic()
+        } else if (key == 'report') {
+            const t = topic.value
+            if (t == null) return
+            report.onReportTopic(t.id)
+        }
     }
 
     function onBack() : void {
@@ -522,7 +523,7 @@ import { goBack } from '../../utils/navigation'
 
     /* 票 2782：88×88rpx（44px）透明命中盒，规范落点 ui-spec §5.11 —— 视觉件保持 48rpx，别把字形拉大来凑。
        绝对定位不进布局：上移 20rpx 让 48rpx 视觉盒在 88rpx 盒内垂直居中，故标题行高度、
-       按钮视觉底边（statusBar + 168rpx）与 forum-more-menu 的 menuTop 都不用跟改。 */
+       按钮视觉底边（statusBar + 168rpx）与 app-more-menu 的浮层顶距（默认 topOffsetRpx=176）都不用跟改。 */
     .title-more-hit {
         position: absolute;
         top: -20rpx;

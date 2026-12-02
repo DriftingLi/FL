@@ -397,8 +397,8 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
   const detailPage = read('pages/forum/forum-detail.uvue');
   /** #2691：回复浮层（遮罩 / 头部 / 输入区 / 底部操作区）已从详情页拆出（ADR-0023 ③ 拆而不覆盖） */
   const replyPanel = read('pages/forum/components/forum-reply-panel.uvue');
-  /** #2771：删除/编辑/举报三态从页头工具栏搬进「···」菜单 */
-  const moreMenu = read('pages/forum/components/forum-more-menu.uvue');
+  /** #2771 搬进「···」菜单；#3060 菜单换共享件，项与权限分支由页面侧动作域推导 */
+  const detailActions = read('pages/forum/composables/useForumDetailActions.uts');
   const detail = read('composables/useTopicDetail.uts');
   const composer = read('composables/useReplyComposer.uts');
   /** P3：图片流水线已收进共享 picker（限额闸门与文案都在那里） */
@@ -424,16 +424,21 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
   });
 
   it('详情页删除/编辑/举报按权限各自出项（#2771 起承载位在「···」菜单；作者同时见删除+编辑）', () => {
-    // 判据：页头工具栏整行删除，动作搬进 forum-more-menu
+    // 判据：页头工具栏整行删除，动作在收纳盒；#3060 起收纳盒是共享件，消费面只有 items + select
     expect(detailPage).not.toMatch(/<template #toolbar>/);
     expect(detailPage).not.toContain(':show-toolbar');
-    expect(detailPage).toMatch(/<ForumMoreMenu[\s\S]*?:can-delete="canDelete"[\s\S]*?:can-edit="canEdit"/);
+    expect(detailPage).toMatch(/<app-more-menu ref="moreMenuRef" :items="menuItems" @select="onMoreSelect" \/>/);
+    // 四项映射与顺序不变（收藏 → 删除 → 编辑 → 举报），删除项 danger、收藏项沿用收藏橙
+    expect(detailActions).toMatch(/key: 'favorite',\s*\n?\s*text: favorited \? '取消收藏' : '收藏',\s*\n?\s*tone: favorited \? 'favorite' : 'default'/);
+    expect(detailActions).toMatch(/key: 'delete', text: '删除', tone: 'danger'/);
+    expect(detailActions).toMatch(/key: 'edit', text: '编辑'/);
+    expect(detailActions).toMatch(/key: 'report', text: '举报'/);
     // 删除/编辑各自独立出项：作者 canDelete 恒真，旧 `canEdit && !canDelete` 会把编辑吃成死分支
-    expect(moreMenu).toContain('v-if="canDelete"');
-    expect(moreMenu).toContain('v-if="canEdit"');
-    expect(moreMenu).not.toMatch(/v-if="canEdit && !canDelete"/);
+    expect(detailActions).toMatch(/if \(canDelete\.value\)/);
+    expect(detailActions).toMatch(/if \(canEdit\.value\)/);
+    expect(detailActions).not.toMatch(/canEdit && !canDelete/);
     // 举报仍只给既非作者、也无后端删除权的读者
-    expect(moreMenu).toContain('v-if="!canDelete && !canEdit"');
+    expect(detailActions).toMatch(/if \(!canDelete\.value && !canEdit\.value\)/);
   });
 
   it('回复栏留壳层、草稿仍由页面持有（跨组件 v-model 属 uvue 编译风险区 ⇒ 走显式 prop + emit）', () => {
