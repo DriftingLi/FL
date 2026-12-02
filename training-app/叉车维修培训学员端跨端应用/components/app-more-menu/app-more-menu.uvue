@@ -1,0 +1,134 @@
+<template>
+    <!-- 「···」收纳盒（票 3059：自帖子页私有件抽出的共享件，一次改样式多处生效）。
+         触发按钮留在宿主页面侧（导航栏右槽是小程序胶囊区，不放内容）；
+         本件只渲染遮罩与浮层，展开态与浮层顶边自持，宿主经 expose 的 open() 唤起。 -->
+    <view class="more-root">
+        <view v-if="visible" class="more-mask" @click="onClose"></view>
+        <view v-if="visible" class="more-menu" :style="{ top: menuTop + 'px' }">
+            <!-- 项数、文案、色调、禁用态全部由宿主按状态推导：本件只负责渲染与回调 -->
+            <view v-for="item in items" :key="item.key" class="more-item" @click="onTap(item)">
+                <text :class="textClass(item)">{{ item.text }}</text>
+            </view>
+        </view>
+    </view>
+</template>
+
+<script setup lang="uts">
+    import { computed, ref } from 'vue'
+    import type { MoreMenuItem } from '../../types/index'
+    import { useSafeArea } from '../../utils/system'
+
+    const props = withDefaults(defineProps<{
+        /** 菜单项（顺序即渲染顺序）；空数组 = 打开后只有遮罩 */
+        items ?: MoreMenuItem[]
+        /**
+         * 浮层顶距（rpx）= 状态栏 + 本值。默认 176 = 导航 88rpx + 内容区上内距 32rpx
+         * + 触发按钮视觉盒 48rpx（32rpx × line-height 1.5）+ 视觉间隙 8rpx。
+         * 职位详情与帖子详情按各自的页头高度与卡内距算出来是同一个数，故两个接入方都走默认值。
+         */
+        topOffsetRpx ?: number
+    }>(), {
+        items: () => [] as MoreMenuItem[],
+        topOffsetRpx: 176
+    })
+
+    /** 单一事件：宿主拿 key 自己分派动作，浮层不持有业务语义 */
+    const emit = defineEmits(['select'])
+
+    const visible = ref<boolean>(false)
+    const safeArea = useSafeArea()
+    const windowWidth = uni.getSystemInfoSync().windowWidth
+
+    /**
+     * 浮层顶边（px）= 状态栏 + topOffsetRpx 换算。
+     * 与 app-nav-bar 同源换算：页头只剩标题行后，触发按钮的下一次点击就该落在浮层第一项上。
+     */
+    const menuTop = computed<number>(() : number => {
+        return safeArea.value.statusBarHeight + Math.round(props.topOffsetRpx * windowWidth / 750)
+    })
+
+    function open() : void {
+        visible.value = true
+    }
+
+    function onClose() : void {
+        visible.value = false
+    }
+
+    /** 禁用项不响应（已举报不许重复提交），其余先收起再回调 key */
+    function onTap(item : MoreMenuItem) : void {
+        if (item.disabled == true) return
+        visible.value = false
+        emit('select', item.key)
+    }
+
+    /** 字色三态 + 禁用态（禁用优先：已举报的项即使带收藏色调也不该显得可点） */
+    function textClass(item : MoreMenuItem) : string {
+        if (item.disabled == true) return 'more-item-text more-item-text-disabled'
+        const tone = item.tone ?? 'default'
+        if (tone == 'favorite') return 'more-item-text more-item-text-favorited'
+        if (tone == 'danger') return 'more-item-text more-item-text-danger'
+        return 'more-item-text'
+    }
+
+    defineExpose({ open })
+</script>
+
+<style lang="scss">
+    /* 零尺寸锚点：两个子节点都是 fixed，不参与页面布局 */
+    .more-root {
+        width: 0;
+        height: 0;
+    }
+
+    /* 全屏透明遮罩：点空白处收起；层级低于浮层、高于页面内容 */
+    .more-mask {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 90;
+    }
+
+    /* 视觉件沿用帖子页现值（#2775 再收一档）：宽度按最长文案「取消收藏」反算；
+       行高 27*2 + 文字行高 34 = 88rpx = 44px，守 ui-spec §5.11 触摸目标下限
+       （视觉靠宽度与字号收，命中高度不动 —— 收矮会让每项掉到 44px 以下）。 */
+    .more-menu {
+        position: fixed;
+        right: 24rpx;
+        z-index: 91;
+        min-width: 130rpx;
+        background-color: $card-bg;
+        border-radius: $radius-base;
+        padding: 6rpx 0;
+        box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.12);
+    }
+
+    .more-item {
+        padding: 27rpx 16rpx;
+        align-items: center;
+    }
+
+    .more-item-text {
+        font-size: $font-size-sm;
+        line-height: 34rpx;
+        color: $text-color;
+    }
+
+    /* 已收藏：沿用收藏橙（§1.6 白名单 #FF8F00 的承载点，自论坛私有件迁来） */
+    .more-item-text-favorited {
+        color: #ff8f00;
+        font-weight: bold;
+    }
+
+    /* 删除：白卡上走危险色 token */
+    .more-item-text-danger {
+        color: $danger-color;
+    }
+
+    /* 禁用（已举报）：弱化到不可点观感，项不消失（避免菜单项数随状态跳变） */
+    .more-item-text-disabled {
+        color: $text-disabled;
+    }
+</style>

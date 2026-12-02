@@ -1,10 +1,12 @@
 /**
- * 共享件层值面契约（#2865，T3 判据落地）—— components/** 25 件自身合规 + 逐文件棘轮
+ * 共享件层值面契约（#2865，T3 判据落地）—— components/** 26 件自身合规 + 逐文件棘轮
  *
  * 判据源：docs/design/20261125-共享件层判据.md 第 6 / 10 节（X.1-X.7）。
- * 层 = components 目录下所有 .uvue（25 件），是资产库，不是「全站标准件」。
+ * 层 = components 目录下所有 .uvue（26 件），是资产库，不是「全站标准件」。
  * 件数随 #2912 清零引用件（app-card / app-badge / app-list-item）从 27 收到 24；
- * #2977 新增 components/docx/docx-blocks.uvue（精选详情页私有拆出物）到 25 —— 增删件同批改此处与基线。
+ * #2977 新增 components/docx/docx-blocks.uvue（精选详情页私有拆出物）到 25；
+ * #3059 新增 components/app-more-menu/app-more-menu.uvue（帖子页私有件抽成共享件）到 26
+ * —— 增删件同批改此处与基线。
  *
  * 三条值面判据（只判自身合规，不判引用率）：
  *  1. style 块内声明位裸 hex 属于 uni.scss token 值集合或 utils/uiHexWhitelist.js；
@@ -91,7 +93,7 @@ function scanCountsFromSources(sources) {
   return counts;
 }
 
-/** 现测：components/** 25 件的逐文件违规处数。 */
+/** 现测：components/** 26 件的逐文件违规处数。 */
 function scanCounts() {
   const sources = {};
   for (const rel of COMPONENTS) sources[rel] = read(rel);
@@ -146,10 +148,10 @@ function primaryLiterals(src) {
   return n;
 }
 
-describe('共享件层值面契约（#2865，components/** 25 件）', () => {
+describe('共享件层值面契约（#2865，components/** 26 件）', () => {
   describe('① 扫描面完整性', () => {
-    it('层 = components 目录下所有 .uvue，25 件（增删件须同步本套件与基线，不得静默漂移）', () => {
-      expect(COMPONENTS.length).toBe(25);
+    it('层 = components 目录下所有 .uvue，26 件（增删件须同步本套件与基线，不得静默漂移）', () => {
+      expect(COMPONENTS.length).toBe(26);
     });
 
     it('具名钉住：页头件 / 违规存量件都在扫描面内', () => {
@@ -256,7 +258,7 @@ describe('共享件层值面契约（#2865，components/** 25 件）', () => {
     });
   });
 
-  describe('④ 真实文件（components/** 25 件）', () => {
+  describe('④ 真实文件（components/** 26 件）', () => {
     it('lang="scss" 100%（有 style 块则每个块都要 lang="scss"）', () => {
       const bad = COMPONENTS
         .map((rel) => [rel, styleTagProblems(read(rel))])
