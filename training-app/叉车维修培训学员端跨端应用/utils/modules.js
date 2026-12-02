@@ -76,6 +76,11 @@ const INFRA = {
     // `components/app-*` 整族口径登记为 INFRA。
     'components/app-icon-button',
     'components/app-level-badge',
+    // 'components/app-more-menu' —— #3059：「···」收纳盒（遮罩 + 浮层 + 共享件自持的展开态），
+    // 由 jobs（职位详情）与 forum（帖子详情）两模块消费，无单一主消费方 ⇒ 照 `components/app-*`
+    // 整族口径登记为 INFRA。登记为 INFRA 而非某模块私有，是为了让另一侧 import 它时
+    // **不构成跨模块私有件消费**（同 login-agreement / markdown 的口径）。
+    'components/app-more-menu',
     'components/app-nav-bar',
     'components/app-tabs',
     // 'components/login-agreement' —— #1478：协议勾选 + 注册引导的展示件，被 index（着陆页）与
@@ -433,10 +438,13 @@ const MODULES = {
     files: [
       'api/job.uts',
       'pages/jobs/components/notice-panel.uvue',
+      // #3059：职位详情页的页级动作域（收藏往返 + 「···」收纳盒的菜单项推导）从 600 行预算的
+      // 详情页拆出（ADR-0023 ③「拆而不覆盖」），只被 job-detail 消费 ⇒ 归 jobs 模块私有件。
+      'pages/jobs/composables/useJobDetailActions.uts',
       'pages/jobs/job-detail.uvue',
       'pages/jobs/job-list.uvue',
     ],
-    extractDirs: ['pages/jobs/components'],
+    extractDirs: ['pages/jobs/components', 'pages/jobs/composables'],
     /** 消费 `courses` 的 `api/course.uts`（登记在 courses 的消费者面） */
     crossModuleConsumers: [],
     budget: BUDGET,
