@@ -1,15 +1,7 @@
 <template>
     <view class="container" :style="{ height: windowHeight + 'px' }">
-        <app-nav-bar :title="detail != null ? detail!.title : '章节学习'" variant="inverse" @left-click="onBack"
-            :show-toolbar="true">
-            <template #toolbar>
-                <!-- 收藏 / 取消（#1140）：与课程详情同形；两态都必须有可见字形（空串观感上等于没有收藏功能）。
-                     #2761：右槽恒空（侧槽脱流后右槽内容会盖在居中标题上），动作下沉第二行。 -->
-                <app-icon-button @click="toggleFavorite">
-                    <text class="favorite-icon">{{ isFavorited ? '♥' : '♡' }}</text>
-                </app-icon-button>
-            </template>
-        </app-nav-bar>
+        <!-- #3058：页头只留标题行——收藏随内容滚动，落元信息行右列，88rpx 工具栏整行关闭。 -->
+        <app-nav-bar :title="detail != null ? detail!.title : '章节学习'" variant="inverse" @left-click="onBack"></app-nav-bar>
 
         <!-- 加载中 -->
         <view v-if="loading" class="loading-wrap">
@@ -39,10 +31,21 @@
             <!-- 章节标题区 -->
             <view class="chapter-header">
                 <text class="page-heading">{{ detail!.title }}</text>
+                <!-- 元信息两段式（#3058 照 #3025 featured-detail）：左段 flex:1 内部居中，右列固定 88rpx 真占位。
+                     不用绝对定位 / 负 margin —— 收藏随内容滚动，命中区不会被下一行盖住。 -->
                 <view class="page-meta">
-                    <text v-if="detail!.study_status == 'completed'" class="status-tag completed">已完成</text>
-                    <text v-else class="status-tag studying">学习中</text>
-                    <text class="chapter-duration">预计 {{ formatDuration(detail!.duration) }}</text>
+                    <view class="meta-items">
+                        <text v-if="detail!.study_status == 'completed'" class="status-tag completed">已完成</text>
+                        <text v-else class="status-tag studying">学习中</text>
+                        <text class="chapter-duration">预计 {{ formatDuration(detail!.duration) }}</text>
+                    </view>
+                    <!-- 收藏 / 取消（#1140）：两态都必须有可见字形（空串观感上等于没有收藏功能），
+                         承重注释随 markup 从工具栏落到元信息行右列（#3058）。 -->
+                    <view class="meta-fav-col">
+                        <app-icon-button @click="toggleFavorite">
+                            <text class="meta-fav-icon" :class="{ 'meta-fav-icon--on': isFavorited }">{{ isFavorited ? '♥' : '♡' }}</text>
+                        </app-icon-button>
+                    </view>
                 </view>
             </view>
 
@@ -377,11 +380,22 @@ import { goBack } from '../../utils/navigation'
     }
 
     /* 票 2730 第 1 项：88rpx 命中盒 / 64rpx 承载面由 components/app-icon-button 承担，本处只留字形。 */
-    /* 收藏位字形（#1140）：与 course-detail.uvue 的 .favorite-icon 同值（40rpx / 白），
-       未收藏态渲染 '♡' 而不是空串 —— 空串观感上等于「这页没有收藏功能」（#1087 的教训） */
-    .favorite-icon {
+    /* 收藏位字形（#1140）：未收藏态渲染 '♡' 而不是空串 —— 空串观感上等于「这页没有收藏功能」（#1087 的教训）。
+       #3058：随收藏落进白卡元信息行右列，配色改为灰 → 主色蓝（页头专用反白色随工具栏删除）。 */
+    .meta-fav-col {
+        width: 88rpx;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .meta-fav-icon {
         font-size: $font-size-2xl;
-        color: $text-color-inverse;
+        color: $text-color-placeholder;
+    }
+
+    .meta-fav-icon--on {
+        color: $primary-color;
     }
 
     .content-scroll {
@@ -409,8 +423,15 @@ import { goBack } from '../../utils/navigation'
         margin-bottom: 16rpx;
     }
 
-    /* 元信息行与标题同轴：justify-content 让整行居中，flex-wrap 让超宽时换行而不是溢出 */
+    /* 元信息两段式（#3058 照 #3025）：左段 flex:1 内部居中（保住标题同轴），右列固定 88rpx 真占位 */
     .page-meta {
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .meta-items {
+        flex: 1;
         flex-direction: row;
         align-items: center;
         justify-content: center;
