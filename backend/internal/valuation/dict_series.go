@@ -25,11 +25,11 @@ func (r *DictionaryRepository) ListSeriesConfigOptions(ctx context.Context, bran
 		dimension  string
 		optionName string
 	}
-	rows, err := listRows(r, ctx, "查询系列配置选项",
+	rows, err := listRows(r.pool, ctx, "查询系列配置选项",
 		`SELECT dimension, option_name FROM series_config_options
 		 WHERE brand = $1 AND series = $2
 		 ORDER BY dimension ASC, id ASC`,
-		func(rows pgx.Rows) (scoRow, error) {
+		func(rows pgx.Row) (scoRow, error) {
 			var d scoRow
 			err := rows.Scan(&d.dimension, &d.optionName)
 			return d, err

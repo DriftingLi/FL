@@ -13,9 +13,9 @@ import (
 )
 
 // listRows 列表查询通用骨架：Query + 行扫描循环。
-func listRows[T any](r *DictionaryRepository, ctx context.Context, what, query string,
-	scan func(pgx.Rows) (T, error), args ...any) ([]T, error) {
-	rows, err := r.pool.Query(ctx, query, args...)
+func listRows[T any](q rowsQuerier, ctx context.Context, what, query string,
+	scan func(pgx.Row) (T, error), args ...any) ([]T, error) {
+	rows, err := q.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%s失败: %w", what, err)
 	}

@@ -6,7 +6,6 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"forklift-training/internal/student"
@@ -70,18 +69,7 @@ func TestLearningPositionContract(t *testing.T) {
 	}
 
 	do := func(method, path string, body any) *httptest.ResponseRecorder {
-		var req *http.Request
-		if body != nil {
-			b, _ := json.Marshal(body)
-			req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-			req.Header.Set("Content-Type", "application/json")
-		} else {
-			req, _ = http.NewRequest(method, path, nil)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return testutil.DoWithToken(t, r, token, method, path, body)
 	}
 	progressPath := fmt.Sprintf("/api/course/%d/progress", c.CourseID)
 

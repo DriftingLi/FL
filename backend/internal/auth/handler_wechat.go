@@ -52,9 +52,7 @@ func RegisterWechatAuthRoutes(rg *gin.RouterGroup, svc *WechatService) {
 // @Router /auth/wx-login [post]
 func (h *wechatHandler) MiniProgramLogin(c *gin.Context) {
 	httpx.Endpoint[wechatLoginReq, WxLoginResult]{
-		Parse: func(c *gin.Context) (*wechatLoginReq, error) {
-			return httpx.BindJSON[wechatLoginReq](c)
-		},
+		Parse: httpx.BindJSON[wechatLoginReq],
 		Invoke: func(ctx context.Context, req *wechatLoginReq) (*WxLoginResult, error) {
 			return h.svc.MiniProgramLogin(ctx, req.Code)
 		},
@@ -89,9 +87,7 @@ func (h *wechatHandler) GetQRCodeInfo(c *gin.Context) {
 // @Router /auth/wechat/login [post]
 func (h *wechatHandler) LoginWithQRCode(c *gin.Context) {
 	httpx.Endpoint[wechatLoginReq, LoginResult]{
-		Parse: func(c *gin.Context) (*wechatLoginReq, error) {
-			return httpx.BindJSON[wechatLoginReq](c)
-		},
+		Parse: httpx.BindJSON[wechatLoginReq],
 		Invoke: func(ctx context.Context, req *wechatLoginReq) (*LoginResult, error) {
 			return h.svc.LoginWithQRCode(req.Code)
 		},

@@ -100,22 +100,13 @@ func (h *handler) AdminGetTopic(c *gin.Context) {
 // @Failure 404 {object} response.R "主题不存在（票5 存在性档）"
 // @Router /admin/forum/topics/{id} [delete]
 func (h *handler) AdminDeleteTopic(c *gin.Context) {
-	httpx.Endpoint[topicIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*topicIDReq, error) {
-			topicID, err := httpx.PathInt64(c, "id", "主题ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &topicIDReq{TopicID: topicID}, nil
-		},
-		Invoke: func(ctx context.Context, req *topicIDReq) (*struct{}, error) {
-			if err := h.modSvc.AdminDeleteTopic(req.TopicID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+	httpx.Endpoint[int64, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt64, "id", "主题ID无效"),
+		Invoke: func(ctx context.Context, req *int64) (*struct{}, error) {
+			return &struct{}{}, h.modSvc.AdminDeleteTopic(*req)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *topicIDReq, _ *struct{}) {
+		Render: func(c *gin.Context, _ *int64, _ *struct{}) {
 			response.SuccessWithMsg(c, "已删除", nil)
 		},
 	}.Handle(c)
@@ -191,22 +182,16 @@ func (h *handler) AdminRevokeExperience(c *gin.Context) {
 
 // handleExperience 认定/取消经验共用管线（ADR-0040）：权限由路由组的 CapabilityRequired(authz.CapForumModerate) 收口。
 func (h *handler) handleExperience(c *gin.Context, designate bool) {
-	httpx.Endpoint[topicIDReq, ForumTopicDTO]{
-		Parse: func(c *gin.Context) (*topicIDReq, error) {
-			topicID, err := httpx.PathInt64(c, "id", "主题ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &topicIDReq{TopicID: topicID}, nil
-		},
-		Invoke: func(ctx context.Context, req *topicIDReq) (*ForumTopicDTO, error) {
+	httpx.Endpoint[int64, ForumTopicDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt64, "id", "主题ID无效"),
+		Invoke: func(ctx context.Context, req *int64) (*ForumTopicDTO, error) {
 			if designate {
-				return h.modSvc.DesignateExperience(req.TopicID)
+				return h.modSvc.DesignateExperience(*req)
 			}
-			return h.modSvc.RevokeExperience(req.TopicID)
+			return h.modSvc.RevokeExperience(*req)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *topicIDReq, resp *ForumTopicDTO) {
+		Render: func(c *gin.Context, _ *int64, resp *ForumTopicDTO) {
 			if designate {
 				response.SuccessWithMsg(c, "已认定为备考经验", resp)
 			} else {
@@ -218,19 +203,13 @@ func (h *handler) handleExperience(c *gin.Context, designate bool) {
 
 // handleSetFeatured 加精/取消精选共用管线（#742）：状态迁移 + 首次加精发分在同一服务方法内。
 func (h *handler) handleSetFeatured(c *gin.Context, featured bool) {
-	httpx.Endpoint[topicIDReq, ForumTopicDTO]{
-		Parse: func(c *gin.Context) (*topicIDReq, error) {
-			topicID, err := httpx.PathInt64(c, "id", "主题ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &topicIDReq{TopicID: topicID}, nil
-		},
-		Invoke: func(ctx context.Context, req *topicIDReq) (*ForumTopicDTO, error) {
-			return h.modSvc.SetFeatured(req.TopicID, featured)
+	httpx.Endpoint[int64, ForumTopicDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt64, "id", "主题ID无效"),
+		Invoke: func(ctx context.Context, req *int64) (*ForumTopicDTO, error) {
+			return h.modSvc.SetFeatured(*req, featured)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *topicIDReq, resp *ForumTopicDTO) {
+		Render: func(c *gin.Context, _ *int64, resp *ForumTopicDTO) {
 			if featured {
 				response.SuccessWithMsg(c, "加精成功", resp)
 			} else {
@@ -254,22 +233,13 @@ func (h *handler) handleSetFeatured(c *gin.Context, featured bool) {
 // @Failure 404 {object} response.R "回复不存在（票5 存在性档）"
 // @Router /admin/forum/replies/{id} [delete]
 func (h *handler) AdminDeleteReply(c *gin.Context) {
-	httpx.Endpoint[replyIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*replyIDReq, error) {
-			replyID, err := httpx.PathInt64(c, "id", "回复ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &replyIDReq{ReplyID: replyID}, nil
-		},
-		Invoke: func(ctx context.Context, req *replyIDReq) (*struct{}, error) {
-			if err := h.modSvc.AdminDeleteReply(req.ReplyID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+	httpx.Endpoint[int64, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt64, "id", "回复ID无效"),
+		Invoke: func(ctx context.Context, req *int64) (*struct{}, error) {
+			return &struct{}{}, h.modSvc.AdminDeleteReply(*req)
 		},
 		ErrStatus: ErrStatus,
-		Render: func(c *gin.Context, _ *replyIDReq, _ *struct{}) {
+		Render: func(c *gin.Context, _ *int64, _ *struct{}) {
 			response.SuccessWithMsg(c, "已删除", nil)
 		},
 	}.Handle(c)

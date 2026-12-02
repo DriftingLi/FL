@@ -490,10 +490,7 @@ func (h *handler) DeleteQuestion(c *gin.Context) {
 			return &questionIDReq{ID: id, ActorID: actorID, ActorType: actorType}, nil
 		},
 		Invoke: func(ctx context.Context, req *questionIDReq) (*struct{}, error) {
-			if err := h.svc.DeleteQuestion(req.ID, req.ActorID, req.ActorType); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.DeleteQuestion(req.ID, req.ActorID, req.ActorType)
 		},
 		ErrStatus: ErrStatus,
 		Render: func(c *gin.Context, _ *questionIDReq, resp *struct{}) {

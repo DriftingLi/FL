@@ -115,9 +115,7 @@ func (h *handler) ListAdminCategories(c *gin.Context) {
 // @Router /admin/catalog/categories [post]
 func (h *handler) CreateCategory(c *gin.Context) {
 	httpx.Endpoint[TrainingCategoryInput, AdminTrainingCategoryDTO]{
-		Parse: func(c *gin.Context) (*TrainingCategoryInput, error) {
-			return httpx.BindJSONMsg[TrainingCategoryInput](c, "请求数据无效")
-		},
+		Parse: httpx.BindJSONMsgFunc[TrainingCategoryInput]("请求数据无效"),
 		Invoke: func(ctx context.Context, input *TrainingCategoryInput) (*AdminTrainingCategoryDTO, error) {
 			return h.svc.saveCategory(ctx, 0, *input)
 		},
@@ -449,11 +447,6 @@ func (h *handler) UpdateQuestionTag(c *gin.Context) {
 		WithSentinel(ErrQuestionTagNotFound, http.StatusNotFound).Handle(c)
 }
 
-// specialtyIDReq ID 路径参数请求。
-type specialtyIDReq struct {
-	ID int
-}
-
 // DeleteSpecialty 删除专业方向
 // @Summary 删除专业方向
 // @Description 管理员删除专业方向字典项；无返回载荷
@@ -466,24 +459,13 @@ type specialtyIDReq struct {
 // @Failure 404 {object} response.R "专业方向不存在"
 // @Router /admin/specialty/{specialty_id} [delete]
 func (h *handler) DeleteSpecialty(c *gin.Context) {
-	httpx.Endpoint[specialtyIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*specialtyIDReq, error) {
-			id, err := httpx.PathInt(c, "specialty_id", "专业方向ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &specialtyIDReq{ID: id}, nil
-		},
-		Invoke: httpx.Invoke(func(req specialtyIDReq) (struct{}, error) {
-			return struct{}{}, h.svc.DeleteSpecialty(req.ID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "specialty_id", "专业方向ID无效"),
+		Invoke: httpx.Invoke(func(id int) (struct{}, error) {
+			return struct{}{}, h.svc.DeleteSpecialty(id)
 		}),
 	}.WithSuccess(httpx.OkMsgNoData("专业方向删除成功"), http.StatusInternalServerError).
 		WithSentinel(model.ErrSpecialtyNotFound, http.StatusNotFound).Handle(c)
-}
-
-// levelIDReq ID 路径参数请求。
-type levelIDReq struct {
-	ID int
 }
 
 // DeleteLevel 删除课程等级
@@ -498,24 +480,13 @@ type levelIDReq struct {
 // @Failure 404 {object} response.R "课程等级不存在"
 // @Router /admin/level/{level_id} [delete]
 func (h *handler) DeleteLevel(c *gin.Context) {
-	httpx.Endpoint[levelIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*levelIDReq, error) {
-			id, err := httpx.PathInt(c, "level_id", "课程等级ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &levelIDReq{ID: id}, nil
-		},
-		Invoke: httpx.Invoke(func(req levelIDReq) (struct{}, error) {
-			return struct{}{}, h.svc.DeleteLevel(req.ID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "level_id", "课程等级ID无效"),
+		Invoke: httpx.Invoke(func(id int) (struct{}, error) {
+			return struct{}{}, h.svc.DeleteLevel(id)
 		}),
 	}.WithSuccess(httpx.OkMsgNoData("课程等级删除成功"), http.StatusInternalServerError).
 		WithSentinel(model.ErrCourseLevelNotFound, http.StatusNotFound).Handle(c)
-}
-
-// certificateTemplateIDReq ID 路径参数请求。
-type certificateTemplateIDReq struct {
-	ID int
 }
 
 // DeleteCertificateTemplate 删除证书模板
@@ -530,24 +501,13 @@ type certificateTemplateIDReq struct {
 // @Failure 404 {object} response.R "证书模板不存在"
 // @Router /admin/certificate-template/{id} [delete]
 func (h *handler) DeleteCertificateTemplate(c *gin.Context) {
-	httpx.Endpoint[certificateTemplateIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*certificateTemplateIDReq, error) {
-			id, err := httpx.PathInt(c, "id", "证书模板ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &certificateTemplateIDReq{ID: id}, nil
-		},
-		Invoke: httpx.Invoke(func(req certificateTemplateIDReq) (struct{}, error) {
-			return struct{}{}, h.svc.DeleteCertificateTemplate(req.ID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "证书模板ID无效"),
+		Invoke: httpx.Invoke(func(id int) (struct{}, error) {
+			return struct{}{}, h.svc.DeleteCertificateTemplate(id)
 		}),
 	}.WithSuccess(httpx.OkMsgNoData("证书模板删除成功"), http.StatusInternalServerError).
 		WithSentinel(model.ErrCertificateTemplateNotFound, http.StatusNotFound).Handle(c)
-}
-
-// questionTagIDReq ID 路径参数请求。
-type questionTagIDReq struct {
-	ID int
 }
 
 // DeleteQuestionTag 删除题库标签
@@ -562,16 +522,10 @@ type questionTagIDReq struct {
 // @Failure 404 {object} response.R "题库标签不存在"
 // @Router /admin/question-tag/{id} [delete]
 func (h *handler) DeleteQuestionTag(c *gin.Context) {
-	httpx.Endpoint[questionTagIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*questionTagIDReq, error) {
-			id, err := httpx.PathInt(c, "id", "题库标签ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &questionTagIDReq{ID: id}, nil
-		},
-		Invoke: httpx.Invoke(func(req questionTagIDReq) (struct{}, error) {
-			return struct{}{}, h.svc.DeleteQuestionTag(req.ID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "题库标签ID无效"),
+		Invoke: httpx.Invoke(func(id int) (struct{}, error) {
+			return struct{}{}, h.svc.DeleteQuestionTag(id)
 		}),
 	}.WithSuccess(httpx.OkMsgNoData("题库标签删除成功"), http.StatusInternalServerError).
 		WithSentinel(ErrQuestionTagNotFound, http.StatusNotFound).Handle(c)
@@ -832,21 +786,10 @@ type positionSwapSortReqBody struct {
 // @Failure 401 {object} response.R "未认证"
 // @Router /admin/position/{position_id} [delete]
 func (h *handler) DeletePosition(c *gin.Context) {
-	httpx.Endpoint[positionIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*positionIDReq, error) {
-			id, err := httpx.PathInt(c, "position_id", "岗位 ID 无效")
-			if err != nil {
-				return nil, err
-			}
-			return &positionIDReq{ID: id}, nil
-		},
-		Invoke: httpx.Invoke(func(req positionIDReq) (struct{}, error) {
-			return struct{}{}, h.svc.DeletePosition(req.ID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "position_id", "岗位 ID 无效"),
+		Invoke: httpx.Invoke(func(id int) (struct{}, error) {
+			return struct{}{}, h.svc.DeletePosition(id)
 		}),
 	}.WithSuccess(httpx.OkMsgNoData("岗位已删除"), http.StatusBadRequest).Handle(c)
-}
-
-// positionIDReq 岗位 ID 路径参数请求。
-type positionIDReq struct {
-	ID int
 }

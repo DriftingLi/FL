@@ -17,35 +17,11 @@ import (
 	"forklift-training/internal/testutil"
 )
 
-// valueBlacklist 保留写入值并实现 SETNX 语义（吊销标记的**值**是时间戳，
-// 只记 key 的 spyBlacklist 会把标记读成 1970 年，测不出「已吊销」）。
-type valueBlacklist struct{ m map[string]string }
-
-func (s *valueBlacklist) Get(_ context.Context, k string) (string, error) {
-	if v, ok := s.m[k]; ok {
-		return v, nil
-	}
-	return "", errors.New("not found")
-}
-
-func (s *valueBlacklist) Set(_ context.Context, k, v string, _ time.Duration) error {
-	s.m[k] = v
-	return nil
-}
-
-func (s *valueBlacklist) PutIfAbsent(_ context.Context, k, v string, _ time.Duration) (bool, error) {
-	if _, ok := s.m[k]; ok {
-		return false, nil
-	}
-	s.m[k] = v
-	return true, nil
-}
-
 func newRecruiterFixture(t *testing.T) (*Service, *security.Session, int) {
 	t.Helper()
 	db := testutil.NewMemoryDB(t)
 	sess := security.NewSessionWithBlacklistAndRefresh("test-secret", time.Hour, 7*time.Hour,
-		security.CookieConfig{Name: "recruiter_token"}, &valueBlacklist{m: map[string]string{}})
+		security.CookieConfig{Name: "recruiter_token"}, testutil.NewValueBlacklist())
 	svc := NewService(db, sess, core.NewForumCounter(), "admin", "tutor", "student", zap.NewNop())
 	r := model.RecruiterUser{Username: "rec1", Password: "x", CompanyName: "禁用测试企业", Status: 1}
 	if err := db.Create(&r).Error; err != nil {

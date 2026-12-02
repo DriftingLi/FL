@@ -2,16 +2,18 @@
 // 断言 JSON key 集合与 B6 前的 map 契约逐字一致——前端契约零改动是最高优先级约束。
 package mockexam
 
-import "forklift-training/internal/questionbank"
-
-import "testing"
+import (
+	"forklift-training/internal/questionbank"
+	"forklift-training/internal/testutil"
+	"testing"
+)
 
 func TestMockExamDTOShapeLock(t *testing.T) {
 	start := MockExamStartDTO{
 		MockExamID: 1, Duration: 90, TotalScore: 100, TotalQuestions: 40,
 		RemainingTime: 5400, Questions: []questionbank.QuestionDTO{{ID: 1}},
 	}
-	assertShapeLock(t, start,
+	testutil.AssertShapeLock(t, start,
 		"mock_exam_id", "duration", "total_score", "total_questions", "remaining_time", "questions",
 	)
 
@@ -19,7 +21,7 @@ func TestMockExamDTOShapeLock(t *testing.T) {
 		MockExamID: 1, Duration: 90, RemainingTime: 5000,
 		Questions: []questionbank.QuestionDTO{}, Answers: map[string]any{}, StartTime: "2026-08-01T10:00:00",
 	}
-	assertShapeLock(t, resume,
+	testutil.AssertShapeLock(t, resume,
 		"mock_exam_id", "duration", "remaining_time", "questions", "answers", "start_time",
 	)
 
@@ -29,7 +31,7 @@ func TestMockExamDTOShapeLock(t *testing.T) {
 		CorrectAnswer: "A", Score: 3, MaxScore: 3, Explanation: "解析",
 		Options: nil, IsCorrect: nil,
 	}
-	assertShapeLock(t, detail,
+	testutil.AssertShapeLock(t, detail,
 		"question_id", "type", "content", "user_answer", "correct_answer",
 		"score", "max_score", "explanation", "options", "is_correct",
 	)
@@ -38,14 +40,14 @@ func TestMockExamDTOShapeLock(t *testing.T) {
 	comment := "AI 评分"
 	detail.AIScore = &score
 	detail.AIComment = &comment
-	assertShapeLock(t, detail,
+	testutil.AssertShapeLock(t, detail,
 		"question_id", "type", "content", "user_answer", "correct_answer",
 		"score", "max_score", "explanation", "options", "is_correct",
 		"ai_score", "ai_comment",
 	)
 	fallback := true
 	detail.AIFallback = &fallback
-	assertShapeLock(t, detail,
+	testutil.AssertShapeLock(t, detail,
 		"question_id", "type", "content", "user_answer", "correct_answer",
 		"score", "max_score", "explanation", "options", "is_correct",
 		"ai_score", "ai_comment", "ai_fallback",
@@ -55,7 +57,7 @@ func TestMockExamDTOShapeLock(t *testing.T) {
 		TotalScore: 60, MaxScore: 100, CorrectCount: 20, TotalQuestions: 40,
 		Accuracy: 50, Details: []MockExamAnswerDetailDTO{detail},
 	}
-	assertShapeLock(t, submit,
+	testutil.AssertShapeLock(t, submit,
 		"total_score", "max_score", "correct_count", "total_questions", "accuracy", "details",
 	)
 
@@ -64,7 +66,7 @@ func TestMockExamDTOShapeLock(t *testing.T) {
 		MockExamID:        1,
 		SubmitTime:        "2026-08-01T10:30:00",
 	}
-	assertShapeLock(t, result,
+	testutil.AssertShapeLock(t, result,
 		"total_score", "max_score", "correct_count", "total_questions", "accuracy", "details",
 		"mock_exam_id", "submit_time",
 	)
@@ -74,11 +76,11 @@ func TestMockExamDTOShapeLock(t *testing.T) {
 		ID: 1, StudentID: 42, RemainingTime: 5000, Duration: 90,
 		Status: "in_progress", CreatedAt: "2026-08-01T10:00:00", Score: nil,
 	}
-	assertShapeLock(t, item,
+	testutil.AssertShapeLock(t, item,
 		"id", "student_id", "question_ids", "answers", "start_time", "submit_time",
 		"remaining_time", "duration", "status", "result", "created_at", "score",
 	)
 
 	history := MockExamHistoryDTO{Total: 1, Page: 1, PageSize: 10, Exams: []MockExamHistoryItemDTO{item}}
-	assertShapeLock(t, history, "total", "page", "page_size", "exams")
+	testutil.AssertShapeLock(t, history, "total", "page", "page_size", "exams")
 }

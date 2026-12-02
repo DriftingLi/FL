@@ -105,7 +105,6 @@ func (h *handler) GetBalance(c *gin.Context) {
 // @Router /points/ledger [get]
 func (h *handler) GetLedger(c *gin.Context) {
 	httpx.Endpoint[struct{}, PointsLedgerResult]{
-		Parse: func(c *gin.Context) (*struct{}, error) { return &struct{}{}, nil },
 		Invoke: func(ctx context.Context, _ *struct{}) (*PointsLedgerResult, error) {
 			page := httpx.QueryIntDefault(c, "page", 1)
 			pageSize := httpx.QueryIntDefault(c, "page_size", 20)

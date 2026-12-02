@@ -235,10 +235,7 @@ func (h *handler) Delete(c *gin.Context) {
 			return &deleteNoteReq{UserID: middleware.CurrentUserID(c), ID: id}, nil
 		},
 		Invoke: func(ctx context.Context, req *deleteNoteReq) (*struct{}, error) {
-			if err := h.svc.Delete(req.ID, req.UserID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.Delete(req.ID, req.UserID)
 		},
 		ErrStatus: ErrStatus,
 	}.Handle(c)

@@ -3,9 +3,9 @@
 package course
 
 import (
-	"testing"
-
 	"forklift-training/internal/coerce"
+	"forklift-training/internal/testutil"
+	"testing"
 )
 
 func sampleCourseDTO() CourseDTO {
@@ -31,7 +31,7 @@ func sampleCourseDTO() CourseDTO {
 func TestCourseDTOShapeLock(t *testing.T) {
 	c := sampleCourseDTO()
 	// 未填充的可选字段（chapter_count 等）省略；created_at 等必填字段恒在（is_hot/is_featured 恒在，不 omitempty）
-	assertShapeLock(t, c,
+	testutil.AssertShapeLock(t, c,
 		"course_id", "name", "course_type", "description", "cover_image", "credential_id", "duration",
 		"is_featured", "is_hot",
 		"specialty_id", "level_id", "theory_hours", "practice_hours",
@@ -43,7 +43,7 @@ func TestCourseDTOShapeLock(t *testing.T) {
 	c.ChapterCount = &zero
 	ids := []int{}
 	c.PrerequisiteCourseIDs = &ids
-	assertShapeLock(t, c,
+	testutil.AssertShapeLock(t, c,
 		"course_id", "name", "course_type", "description", "cover_image", "credential_id", "duration",
 		"is_featured", "is_hot",
 		"specialty_id", "level_id", "theory_hours", "practice_hours",
@@ -63,7 +63,7 @@ func TestCourseDTOShapeLock(t *testing.T) {
 	c.StudentCount = &zero
 	chs := []ChapterDTO{}
 	c.Chapters = &chs
-	assertShapeLock(t, c,
+	testutil.AssertShapeLock(t, c,
 		"course_id", "name", "course_type", "description", "cover_image", "credential_id", "duration",
 		"is_featured", "is_hot",
 		"specialty_id", "level_id", "theory_hours", "practice_hours",
@@ -80,7 +80,7 @@ func TestChapterDTOShapeLock(t *testing.T) {
 		ContentType: "text", FileURL: "", Description: "", Duration: 30, OrderNum: 1,
 		CreatedAt: "2026-08-01T10:00:00",
 	}
-	assertShapeLock(t, ch,
+	testutil.AssertShapeLock(t, ch,
 		"chapter_id", "course_id", "title", "content",
 		"content_type", "file_url", "description", "duration", "order_num", "created_at",
 	)
@@ -94,7 +94,7 @@ func TestChapterDTOShapeLock(t *testing.T) {
 		NextChapterID:     nil,
 		StudyStatus:       "not_started",
 	}
-	assertShapeLock(t, detail,
+	testutil.AssertShapeLock(t, detail,
 		"chapter_id", "course_id", "title", "content",
 		"content_type", "file_url", "description", "duration", "order_num", "created_at",
 		"files", "previous_chapter_id", "next_chapter_id", "study_status", "resume_position",
@@ -107,7 +107,7 @@ func TestChapterFileDTOShapeLock(t *testing.T) {
 		ChapterID: coerce.IntPtr(1), ContentType: "document", CreatedAt: "2026-08-01T10:00:00",
 		FileID: 0, FileName: "a.pdf", FileSize: 0, FileURL: "/static/uploads/chapters/a.pdf",
 	}
-	assertShapeLock(t, legacy,
+	testutil.AssertShapeLock(t, legacy,
 		"chapter_id", "content_type", "created_at", "file_id", "file_name", "file_size", "file_url",
 	)
 
@@ -116,7 +116,7 @@ func TestChapterFileDTOShapeLock(t *testing.T) {
 		ContentType: "ppt", CreatedAt: "2026-08-01T10:00:00",
 		FileID: 2, FileName: "b.ppt", FileSize: 1024, FileURL: "/static/uploads/chapters/b.ppt",
 	}
-	assertShapeLock(t, noChapter,
+	testutil.AssertShapeLock(t, noChapter,
 		"chapter_id", "content_type", "created_at", "file_id", "file_name", "file_size", "file_url",
 	)
 	if b, _ := marshalJSON(t, noChapter); string(b) != `{"chapter_id":null,"content_type":"ppt","created_at":"2026-08-01T10:00:00","file_id":2,"file_name":"b.ppt","file_size":1024,"file_url":"/static/uploads/chapters/b.ppt"}` {
@@ -127,11 +127,11 @@ func TestChapterFileDTOShapeLock(t *testing.T) {
 func TestCourseEnvelopeDTOShapeLock(t *testing.T) {
 	detail := CourseDetailDTO{CourseInfo: sampleCourseDTO(), Chapters: []ChapterDTO{}, Progress: 0}
 	// ADR-0017：学习位置与完成状态并入课程详情信封。
-	assertShapeLock(t, detail, "course_info", "chapters", "progress",
+	testutil.AssertShapeLock(t, detail, "course_info", "chapters", "progress",
 		"is_enrolled", "completed_chapters", "last_chapter_id", "last_position", "last_studied_at")
 
 	admin := AdminCourseDetailDTO{CourseDTO: sampleCourseDTO(), Chapters: []ChapterDTO{}}
-	keys := topLevelKeys(t, admin)
+	keys := testutil.TopLevelKeys(t, admin)
 	for _, k := range []string{"course_id", "name", "chapters"} {
 		if !keys[k] {
 			t.Errorf("管理端课程详情缺少 key: %s", k)
@@ -139,14 +139,14 @@ func TestCourseEnvelopeDTOShapeLock(t *testing.T) {
 	}
 
 	tutor := TutorCourseChaptersDTO{Course: sampleCourseDTO(), Chapters: []ChapterDTO{}}
-	assertShapeLock(t, tutor, "course", "chapters")
+	testutil.AssertShapeLock(t, tutor, "course", "chapters")
 
 	slides := ChapterSlidesDTO{ChapterID: 1, Slides: []string{}}
-	assertShapeLock(t, slides, "chapter_id", "slides")
+	testutil.AssertShapeLock(t, slides, "chapter_id", "slides")
 
 	progress := StudyProgressDTO{RecordID: 1, Progress: 50.5, StudyDuration: 30}
-	assertShapeLock(t, progress, "record_id", "progress", "study_duration", "completed_chapters")
+	testutil.AssertShapeLock(t, progress, "record_id", "progress", "study_duration", "completed_chapters")
 
 	page := CoursePageResult{Courses: []CourseDTO{sampleCourseDTO()}, Page: 1, Pages: 1, Total: 1}
-	assertShapeLock(t, page, "courses", "page", "pages", "total")
+	testutil.AssertShapeLock(t, page, "courses", "page", "pages", "total")
 }

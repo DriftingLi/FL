@@ -68,9 +68,7 @@ type sendCodeReq struct {
 // @Router /auth/profile/send-code [post]
 func (h *profileBindHandler) SendCode(c *gin.Context) {
 	httpx.Endpoint[sendCodeReq, struct{}]{
-		Parse: func(c *gin.Context) (*sendCodeReq, error) {
-			return httpx.BindJSON[sendCodeReq](c)
-		},
+		Parse: httpx.BindJSON[sendCodeReq],
 		Invoke: func(ctx context.Context, req *sendCodeReq) (*struct{}, error) {
 			channels := map[string]CodeChannel{"email": h.emailCh, "phone": h.phoneCh}
 			ch, ok := channels[req.Channel]
@@ -137,10 +135,7 @@ func (h *profileBindHandler) SendChangePasswordCode(c *gin.Context) {
 			return &profileUserIDReq{UserID: middleware.CurrentUserID(c)}, nil
 		},
 		Invoke: func(ctx context.Context, req *profileUserIDReq) (*struct{}, error) {
-			if err := h.codeSvc.SendChangePasswordCode(ctx, h.phoneCh, req.UserID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.codeSvc.SendChangePasswordCode(ctx, h.phoneCh, req.UserID)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("验证码已发送，请查收"), http.StatusBadRequest).Handle(c)
 }
@@ -170,14 +165,9 @@ type changePasswordReq struct {
 // @Router /auth/profile/password [post]
 func (h *profileBindHandler) UpdatePassword(c *gin.Context) {
 	httpx.Endpoint[changePasswordReq, struct{}]{
-		Parse: func(c *gin.Context) (*changePasswordReq, error) {
-			return httpx.BindJSON[changePasswordReq](c)
-		},
+		Parse: httpx.BindJSON[changePasswordReq],
 		Invoke: func(ctx context.Context, req *changePasswordReq) (*struct{}, error) {
-			if err := h.codeSvc.ChangePassword(ctx, h.phoneCh, middleware.CurrentUserID(c), req.Code, req.Password); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.codeSvc.ChangePassword(ctx, h.phoneCh, middleware.CurrentUserID(c), req.Code, req.Password)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("密码设置成功"), http.StatusBadRequest).Handle(c)
 }
@@ -198,10 +188,7 @@ func (h *profileBindHandler) SendAccountChangeCode(c *gin.Context) {
 			return &profileUserIDReq{UserID: middleware.CurrentUserID(c)}, nil
 		},
 		Invoke: func(ctx context.Context, req *profileUserIDReq) (*struct{}, error) {
-			if err := h.codeSvc.SendAccountChange(ctx, h.phoneCh, req.UserID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.codeSvc.SendAccountChange(ctx, h.phoneCh, req.UserID)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("验证码已发送，请查收"), http.StatusBadRequest).Handle(c)
 }
@@ -226,9 +213,7 @@ type changeAccountReq struct {
 // @Router /auth/account [put]
 func (h *profileBindHandler) UpdateAccount(c *gin.Context) {
 	httpx.Endpoint[changeAccountReq, LoginResult]{
-		Parse: func(c *gin.Context) (*changeAccountReq, error) {
-			return httpx.BindJSON[changeAccountReq](c)
-		},
+		Parse: httpx.BindJSON[changeAccountReq],
 		Invoke: func(ctx context.Context, req *changeAccountReq) (*LoginResult, error) {
 			return h.codeSvc.ChangeAccount(ctx, h.phoneCh, middleware.CurrentUserID(c), req.Account, req.Code)
 		},

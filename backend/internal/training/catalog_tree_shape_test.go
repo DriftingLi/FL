@@ -2,26 +2,26 @@ package training
 
 import (
 	"encoding/json"
-	"testing"
-
 	"forklift-training/internal/course"
+	"forklift-training/internal/testutil"
+	"testing"
 )
 
 // TestCatalogTreeDTOShapeLock 目录树契约冻结：根/方向/等级节点的 key 集合与旧 map 投影一致。
 func TestCatalogTreeDTOShapeLock(t *testing.T) {
-	assertShapeLock(t, CatalogTreeDTO{Specialties: nil}, "specialties")
+	testutil.AssertShapeLock(t, CatalogTreeDTO{Specialties: nil}, "specialties")
 
 	leaf := CatalogLevelNode{
 		Code: "beginner", Courses: []course.CourseDTO{}, LevelID: 1, Name: "入门",
 	}
-	assertShapeLock(t, leaf,
+	testutil.AssertShapeLock(t, leaf,
 		"code", "created_at", "courses", "description", "level_id", "name", "sort_order", "status",
 	)
 
 	spec := CatalogSpecialtyNode{
 		Code: "operation", Levels: []CatalogLevelNode{leaf}, SpecialtyID: 1, Name: "操作",
 	}
-	assertShapeLock(t, spec,
+	testutil.AssertShapeLock(t, spec,
 		"code", "created_at", "description", "levels", "name", "sort_order", "specialty_id", "status",
 	)
 }

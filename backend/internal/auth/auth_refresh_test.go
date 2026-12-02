@@ -4,12 +4,9 @@ package auth
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,41 +17,6 @@ import (
 	"forklift-training/internal/security"
 	"forklift-training/internal/testutil"
 )
-
-// memBlacklist 内存黑名单存储（本测试专用；生产走 kv.Store）。
-type memBlacklist struct {
-	mu sync.Mutex
-	m  map[string]string
-}
-
-func newMemBlacklist() *memBlacklist { return &memBlacklist{m: map[string]string{}} }
-
-func (s *memBlacklist) Get(_ context.Context, key string) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.m[key]; !ok {
-		return "", errors.New("not found")
-	}
-	return "1", nil
-}
-
-func (s *memBlacklist) Set(_ context.Context, key, _ string, _ time.Duration) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.m[key] = "1"
-	return nil
-}
-
-// PutIfAbsent 原子抢占（SETNX 语义），与生产 Redis 行为对齐。
-func (s *memBlacklist) PutIfAbsent(_ context.Context, key, _ string, _ time.Duration) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.m[key]; ok {
-		return false, nil
-	}
-	s.m[key] = "1"
-	return true, nil
-}
 
 // newRefreshRouter 构造仅含 /api/auth/{refresh,logout} 的最小路由。
 //
@@ -91,7 +53,7 @@ func doRefresh(r *gin.Engine, rt string) (int, refreshResp) {
 
 func TestRefresh_RotateAndRevokeOld(t *testing.T) {
 	t.Parallel()
-	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, newMemBlacklist())
+	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, testutil.NewValueBlacklist())
 	r := newRefreshRouter(sess)
 
 	_, oldRT, _ := sess.IssuePair(1, "user1", "hrwai_user")
@@ -114,7 +76,7 @@ func TestRefresh_RotateAndRevokeOld(t *testing.T) {
 
 func TestRefresh_RejectsOwnAccessToken(t *testing.T) {
 	t.Parallel()
-	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, newMemBlacklist())
+	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, testutil.NewValueBlacklist())
 	r := newRefreshRouter(sess)
 
 	access, _, _ := sess.IssuePair(1, "user1", "hrwai_user")
@@ -127,7 +89,7 @@ func TestRefresh_RejectsOwnAccessToken(t *testing.T) {
 
 func TestRefresh_MissingToken401(t *testing.T) {
 	t.Parallel()
-	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, newMemBlacklist())
+	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, testutil.NewValueBlacklist())
 	r := newRefreshRouter(sess)
 
 	code, _ := doRefresh(r, "")
@@ -138,7 +100,7 @@ func TestRefresh_MissingToken401(t *testing.T) {
 
 func TestLogout_ThenRefreshRejected(t *testing.T) {
 	t.Parallel()
-	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, newMemBlacklist())
+	sess := security.NewSessionWithBlacklistAndRefresh("test", 2*time.Hour, 7*time.Hour, security.CookieConfig{Name: "hrwai_token"}, testutil.NewValueBlacklist())
 	r := newRefreshRouter(sess)
 
 	_, rt, _ := sess.IssuePair(1, "user1", "hrwai_user")

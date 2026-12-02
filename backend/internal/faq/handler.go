@@ -179,10 +179,7 @@ func (h *handler) AdminDeleteCategory(c *gin.Context) {
 	}
 	httpx.Endpoint[struct{}, struct{}]{
 		Invoke: func(ctx context.Context, _ *struct{}) (*struct{}, error) {
-			if err := h.svc.AdminDeleteCategory(id); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.AdminDeleteCategory(id)
 		},
 		ErrStatus: faqErrStatus,
 	}.Handle(c)
@@ -294,10 +291,7 @@ func (h *handler) AdminDeleteEntry(c *gin.Context) {
 	}
 	httpx.Endpoint[struct{}, struct{}]{
 		Invoke: func(ctx context.Context, _ *struct{}) (*struct{}, error) {
-			if err := h.svc.AdminDeleteEntry(id); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.AdminDeleteEntry(id)
 		},
 		ErrStatus: faqErrStatus,
 	}.Handle(c)
