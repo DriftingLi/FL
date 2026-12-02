@@ -83,6 +83,7 @@
     // 论坛面只经**格式轴**取 runs（与「档位决策收在格式轴」同一条接线口径，见 `utils/forumBody.uts` 文件头；
     // `markdownContract` 的论坛面组钉这条）。`utils/markdownInline` 那行是**类型**导入（零运行期依赖）。
     import { forumInlineRuns } from '../../utils/forumBody'
+    import type { ForumMentionRecord } from '../../utils/forumMention'
 
     /** 行内轴三条（#2353 决议 D5 定的 prop 名）。取字符串而不是 run 数组 —— 自定义类型的数组字段会被
      *  UTS 编译期改名（#905 血账）。
@@ -101,9 +102,16 @@
          *  `forum` = 经格式轴切。**缺省给 `none`，与 `caps` 必填故意不对称**：`caps` 不传是事故（整面空渲染），
          *  而本参数不传恰是章节面的真实缺省（该面子集不声明 `inline`，解析器已把记号剥净）。 */
         inlineAxis? : string
+        /** @ 提及（#3049）：**并行原始数组**而不是自定义类型数组 prop（#905：自定义类型数组跨组件会被改名） */
+        mentionIds? : number[]
+        mentionNames? : string[]
+        mentionSnapshots? : string[]
     }>(), {
         blocks: () => [] as MarkdownBlock[],
-        inlineAxis: 'none'
+        inlineAxis: 'none',
+        mentionIds: () => [] as number[],
+        mentionNames: () => [] as string[],
+        mentionSnapshots: () => [] as string[]
     })
 
     const emit = defineEmits(['imageClick', 'linkClick'])
@@ -155,6 +163,20 @@
     /** 行内轴是否开启。`none` ⇒ 模板走直出兜底；`plain` / `forum` ⇒ 逐 run 出字 */
     const runsOn = computed((): boolean => props.inlineAxis != 'none')
 
+    /** 三组并行原始数组 → 提及记录（本地构造，自定义类型数组不跨组件边界传） */
+    const mentionRecords = () : ForumMentionRecord[] => {
+        const out : ForumMentionRecord[] = []
+        const ids = props.mentionIds
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i]
+            if (id <= 0) continue
+            const name = i < props.mentionNames.length ? props.mentionNames[i] : ''
+            const snapshot = i < props.mentionSnapshots.length ? props.mentionSnapshots[i] : ''
+            out.push({ userId: id, name: name, mentionedName: snapshot })
+        }
+        return out
+    }
+
     /**
      * 一段块内源串 → run 序列。轴关时返回**空数组**（模板里 `v-if="!runsOn"` 的直出接住它）。
      *
@@ -163,7 +185,7 @@
      */
     const runsOf = (src : string) : MarkdownInlineRun[] => {
         if (!runsOn.value) return [] as MarkdownInlineRun[]
-        if (props.inlineAxis == AXIS_FORUM) return forumInlineRuns(src)
+        if (props.inlineAxis == AXIS_FORUM) return forumInlineRuns(src, mentionRecords())
         return splitInlineRuns(src)
     }
 
@@ -197,7 +219,7 @@
         if (run.italic) cls.push('md-run-i')
         if (run.strike) cls.push('md-run-s')
         if (run.code) cls.push('md-run-c')
-        if (run.link.length > 0) cls.push('md-run-l')
+        if (run.link.length > 0) cls.push(run.link.indexOf('mention://') == 0 ? 'md-run-mention' : 'md-run-l')
         return cls
     }
 
@@ -214,7 +236,7 @@
         if (run.italic) cls.push('md-run-i')
         if (run.strike) cls.push('md-run-s')
         if (run.code) cls.push('md-run-c')
-        if (run.link.length > 0) cls.push('md-run-l')
+        if (run.link.length > 0) cls.push(run.link.indexOf('mention://') == 0 ? 'md-run-mention' : 'md-run-l')
         return cls
     }
 
@@ -366,6 +388,11 @@
     .md-run-l {
         color: $md-color-link;
         text-decoration-line: underline;
+    }
+
+    /* 提及（#3049）：与链接同色但不加下划线 —— 它是站内人，不是外链 */
+    .md-run-mention {
+        color: $md-color-link;
     }
 
     /* 标题与段落 */

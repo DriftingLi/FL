@@ -77,7 +77,10 @@ describe('采纳按钮：判定由壳层下发（安卓真机可见性修复）'
   });
 
   it('展示模型构造处赋值该位', () => {
-    expect(detail).toMatch(/canAcceptReply: canAcceptReply\(r\),/);
+    // #3049 把构造处整体外移到 utils/forumDetailDisplay.uts 的 toReplyDisplay()（详情页 600 行预算）：
+    // 调用方仍传 canAcceptReply(r)，赋值点改成入参名 —— 两条合起来即「该位由壳层判定后赋值」。
+    expect(detail).toContain('canAcceptReply(r)');
+    expect(read(DISPLAY)).toContain('canAcceptReply: canAccept');
   });
 
   it('模板只读布尔位，不再做多条件求值', () => {

@@ -671,7 +671,9 @@ describe('IP 属地契约（ADR-0045：发布那一刻的快照，市优先退�
     expect(detailDisplay).toMatch(/regionText : string/);
     expect(detailPage).toContain(':region-text="tRegionText"');
     expect(detailPage).toContain('regionLabel(t.ip_province, t.ip_city)');
-    expect(detailPage).toContain('regionText: regionLabel(r.ip_province, r.ip_city)');
+    // #3049 把回复 DTO→展示模型整段外移到 utils/forumDetailDisplay.uts 的 toReplyDisplay()；
+    // 判据不变：属地文案仍由壳层侧（页面 + 其纯助手）拼好扁平下发，回复卡不碰 ip_* 字段。
+    expect(read('utils/forumDetailDisplay.uts')).toContain('regionText: regionLabel(r.ip_province, r.ip_city)');
     expect(replyList).not.toMatch(/ip_province|ip_city/);
     expect(header).not.toMatch(/ip_province|ip_city/);
   });
