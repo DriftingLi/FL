@@ -32834,6 +32834,20 @@
                 }
             }
         },
+        "forum.ForumMentionDTO": {
+            "type": "object",
+            "properties": {
+                "mentioned_username": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "integer"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "forum.ForumReplyDTO": {
             "type": "object",
             "properties": {
@@ -32877,6 +32891,13 @@
                 },
                 "likes_count": {
                     "type": "integer"
+                },
+                "mentions": {
+                    "description": "Mentions 本条回复 @ 到的人（#3049）：user_id 是权威身份，username 是**当前**昵称，\nmentioned_username 是写入时昵称快照（空串 = 存量行）。空集也下发 []，客户端据此判定可点。",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/forum.ForumMentionDTO"
+                    }
                 },
                 "parent_avatar_url": {
                     "description": "ParentAvatarURL 被回复人的头像（ADR-0042「昵称 › 被回复人」行内形态所需）。\n与 ParentName 同口径 omitempty：顶层回复（无被回复人）两个字段都不出现。",

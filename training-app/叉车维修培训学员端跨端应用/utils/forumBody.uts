@@ -21,6 +21,8 @@
 import { parseMarkdown, SUBSET_FORUM } from './markdown'
 import { splitInlineRuns, inlineRunsPlainText, inlineLinkDomain } from './markdownInline'
 import type { MarkdownInlineRun } from './markdownInline'
+import { applyMentionsToRuns } from './forumMention'
+import type { ForumMentionRecord } from './forumMention'
 import type { MarkdownBlock } from '../types/index'
 
 /**
@@ -59,8 +61,15 @@ export function forumContentBlocks(content : string, format : string) : Markdown
  * （页面/组件自查会看到 `forumContentBlocks` 与 `forumInlineRuns` 成对出现，
  * 而 `utils/markdown*` 只出现在本文件 —— `markdownContract` 的论坛面组钉这条）。
  */
-export function forumInlineRuns(src : string) : MarkdownInlineRun[] {
-    return splitInlineRuns(src)
+export function forumInlineRuns(src : string, mentions : ForumMentionRecord[] | null = null) : MarkdownInlineRun[] {
+    const runs = splitInlineRuns(src)
+    if (mentions == null || mentions.length == 0) return runs
+    const out : MarkdownInlineRun[] = []
+    for (let i = 0; i < runs.length; i++) {
+        const split = applyMentionsToRuns(runs[i], mentions)
+        for (let j = 0; j < split.length; j++) out.push(split[j])
+    }
+    return out
 }
 
 /**

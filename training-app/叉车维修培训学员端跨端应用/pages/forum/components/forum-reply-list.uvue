@@ -45,9 +45,17 @@
             </view>
             <!-- 正文：纯文本档直出原串；Markdown 档走**论坛子集**解析后的块（ADR-0025 P2）——
                  样式与图墙保持原状，只有 Markdown 档多出一层块渲染 -->
-            <text v-if="!isMarkdownReply(item)" class="reply-content">{{ item.content }}</text>
+            <text v-if="!isMarkdownReply(item) && item.mentions.length == 0" class="reply-content">{{ item.content }}</text>
+            <text v-else-if="!isMarkdownReply(item)" class="reply-content">
+                <text v-for="(seg, si) in onTextSegments(item)" :key="si"
+                    :class="seg.userId > 0 ? 'reply-mention' : 'reply-content-seg'"
+                    @click="onSegmentTap(item.id, seg.userId)">{{ seg.text }}</text>
+            </text>
             <view v-else class="reply-md-body">
-                <ForumMarkdownBlocks :blocks="replyBlocks(item)" />
+                <ForumMarkdownBlocks :blocks="replyBlocks(item)"
+                    :mention-ids="mentionIdsOf(item)" :mention-names="mentionNamesOf(item)"
+                    :mention-snapshots="mentionSnapshotsOf(item)"
+                    @mention-click="onMarkdownMention(item.id, $event as number)" />
             </view>
             <view v-if="item.imageUrls.length > 0" class="img-grid">
                 <view v-for="(img, i) in item.imageUrls" :key="i" class="img-cell small"
@@ -104,6 +112,8 @@
     import { previewImages } from '../../../utils/forumDetailDisplay'
     import type { ForumReplyDisplay } from '../../../utils/forumDetailDisplay'
     import { forumContentBlocks, isMarkdownFormat } from '../../../utils/forumBody'
+    import { applyMentionsToText } from '../../../utils/forumMention'
+    import type { ForumTextSegment } from '../../../utils/forumMention'
     import ForumMarkdownBlocks from './forum-markdown-blocks.uvue'
     import type { MarkdownBlock } from '../../../types/index'
 
@@ -133,7 +143,7 @@
         remaining: 0,
     })
 
-    const emit = defineEmits(['sortFieldChange', 'sortOrderChange', 'deleteReply', 'reportReply', 'toggleReplyLike', 'replyToUser', 'acceptReply', 'cancelAccept', 'loadMore'])
+    const emit = defineEmits(['sortFieldChange', 'sortOrderChange', 'deleteReply', 'reportReply', 'toggleReplyLike', 'replyToUser', 'acceptReply', 'cancelAccept', 'loadMore', 'mentionClick'])
 
     /** 标题计数：优先 total（分页后已加载条数 ≠ 总条数），total 未知时退回已加载条数 */
     const countText = computed<string>(() : string => props.totalCount > 0 ? props.totalCount.toString() : props.items.length.toString())
@@ -187,6 +197,42 @@
 
     function replyBlocks(item : ForumReplyDisplay) : MarkdownBlock[] {
         return forumContentBlocks(item.content, item.contentFormat)
+    }
+
+    /** 提及三组并行数组（#3049；公共件不收自定义类型数组 prop） */
+    function mentionIdsOf(item : ForumReplyDisplay) : number[] {
+        const out : number[] = []
+        for (let i = 0; i < item.mentions.length; i++) out.push(item.mentions[i].userId)
+        return out
+    }
+
+    function mentionNamesOf(item : ForumReplyDisplay) : string[] {
+        const out : string[] = []
+        for (let i = 0; i < item.mentions.length; i++) out.push(item.mentions[i].name)
+        return out
+    }
+
+    function mentionSnapshotsOf(item : ForumReplyDisplay) : string[] {
+        const out : string[] = []
+        for (let i = 0; i < item.mentions.length; i++) out.push(item.mentions[i].mentionedName)
+        return out
+    }
+
+    /** 纯文本档的提及分段（本地薄包装：模板禁直调 import 函数） */
+    function onTextSegments(item : ForumReplyDisplay) : ForumTextSegment[] {
+        return applyMentionsToText(item.content, item.mentions)
+    }
+
+    /** 点纯文本里的提及：只有 userId > 0 的段是提及，普通文字不拦 */
+    function onSegmentTap(replyId : number, userId : number) : void {
+        if (userId <= 0) return
+        emit('mentionClick', replyId, userId)
+    }
+
+    /** Markdown 档点提及：伪 URL 已由 ForumMarkdownBlocks 解析成 user_id */
+    function onMarkdownMention(replyId : number, userId : number) : void {
+        if (userId <= 0) return
+        emit('mentionClick', replyId, userId)
     }
 
     function onPreview(item : ForumReplyDisplay, index : number) : void {
@@ -316,6 +362,19 @@
         color: $text-color;
         line-height: 1.6;
         padding-left: $md-reply-indent;
+    }
+
+    /* 纯文本档的提及分段（#3049）：子 <text> 不继承父样式，文字刻度必须逐段自带 */
+    .reply-content-seg {
+        font-size: 28rpx;
+        color: $text-color;
+        line-height: 1.6;
+    }
+
+    .reply-mention {
+        font-size: 28rpx;
+        color: $md-color-link;
+        line-height: 1.6;
     }
 
     /* Markdown 档回复的块渲染容器：与 .reply-content 同缩进（署名行对齐），块的字号 / 行高 / 间距 / 字色

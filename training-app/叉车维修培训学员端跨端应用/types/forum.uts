@@ -43,6 +43,13 @@ export type ForumTopic = {
     ip_city : string
 }
 
+/** 一条 @ 提及（#3049）：user_id 是链接权威，username 是当前昵称，mentioned_username 是写入时快照 */
+export type ForumMention = {
+    user_id : number
+    username : string
+    mentioned_username : string
+}
+
 /** 帖子回复 */
 export type ForumReply = {
     id : number
@@ -73,6 +80,8 @@ export type ForumReply = {
     /** IP 属地快照（ADR-0045）：空串 = 无属地（存量回复 / 内网来源）；展示口径见 utils/forumDisplay.regionLabel */
     ip_province : string
     ip_city : string
+    /** @ 提及列表（#3049）：写入时快照 + 当前昵称；空数组 = 没有 @ 任何人 */
+    mentions : ForumMention[]
 }
 
 /** 帖子详情（含回复列表） */

@@ -105,3 +105,61 @@ describe('@ 提及：弱端追加', () => {
     expect(collectMentionIds(text, list)).toEqual([1, 2]);
   });
 });
+
+describe('@ 提及：渲染侧匹配（#3049）', () => {
+  const records = (...rows) => rows.map(([userId, name, mentionedName]) => ({ userId, name, mentionedName }));
+
+  it('快照命中：改名后正文里的旧名仍指向同一 user_id，展示当前名', () => {
+    const { applyMentionsToText } = mention();
+    const out = applyMentionsToText('@旧名 你看下', records([3, '新名', '旧名']));
+    expect(out).toEqual([
+      { text: '@新名', userId: 3 },
+      { text: ' 你看下', userId: 0 },
+    ]);
+  });
+
+  it('存量行快照为空 ⇒ 退化为按当前昵称匹配', () => {
+    const { applyMentionsToText } = mention();
+    const out = applyMentionsToText('@张三 看下', records([3, '张三', '']));
+    expect(out[0]).toEqual({ text: '@张三', userId: 3 });
+  });
+
+  it('右边界同发送侧：@张三丰 不切给张三，且同起点取最长匹配', () => {
+    const { applyMentionsToText } = mention();
+    const out = applyMentionsToText('@张三丰 看下', records([1, '张三', ''], [2, '张三丰', '']));
+    expect(out).toEqual([{ text: '@张三丰', userId: 2 }, { text: ' 看下', userId: 0 }]);
+  });
+
+  it('没有匹配到任何人的 @ 原样留在普通段，不吞字', () => {
+    const { applyMentionsToText } = mention();
+    const out = applyMentionsToText('邮箱 a@b.com 和 @无此人', records([1, '张三', '']));
+    expect(out).toEqual([{ text: '邮箱 a@b.com 和 @无此人', userId: 0 }]);
+  });
+
+  it('多个提及与普通文字交替，顺序与原文一致', () => {
+    const { applyMentionsToText } = mention();
+    const out = applyMentionsToText('@A 和 @B 都看', records([1, 'A', ''], [2, 'B', '']));
+    expect(out).toEqual([
+      { text: '@A', userId: 1 },
+      { text: ' 和 ', userId: 0 },
+      { text: '@B', userId: 2 },
+      { text: ' 都看', userId: 0 },
+    ]);
+  });
+
+  it('Markdown run：代码与已有链接不切，普通文字切出 mention:// 伪 URL', () => {
+    const { applyMentionsToRuns } = mention();
+    const code = { text: '@A 不是提及', bold: false, italic: false, strike: false, code: true, link: '' };
+    expect(applyMentionsToRuns(code, records([1, 'A', '']))).toEqual([code]);
+    const link = { text: '@A', bold: false, italic: false, strike: false, code: false, link: 'https://x.test' };
+    expect(applyMentionsToRuns(link, records([1, 'A', '']))).toEqual([link]);
+    const plain = { text: '你好 @A 看下', bold: true, italic: false, strike: false, code: false, link: '' };
+    const out = applyMentionsToRuns(plain, records([1, 'A', '']));
+    expect(out).toEqual([
+      { text: '你好 ', bold: true, italic: false, strike: false, code: false, link: '' },
+      { text: '@A', bold: true, italic: false, strike: false, code: false, link: 'mention://1' },
+      { text: ' 看下', bold: true, italic: false, strike: false, code: false, link: '' },
+    ]);
+  });
+});
+

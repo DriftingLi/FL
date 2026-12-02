@@ -22,6 +22,7 @@ var nonnilOutletsForum = map[string]func(t *testing.T) any{
 	"forum.ForumTopicDTO.images":          outletForumTopicNoImages,
 	"forum.ForumTopicDetailDTO.replies":   outletForumTopicDetailNoReplies,
 	"forum.ForumReplyDTO.images":          outletForumReplyNoImages,
+	"forum.ForumReplyDTO.mentions":        outletForumReplyNoImages,
 	"forum.MyReplyPageResult.replies":     outletMyReplyPageEmpty,
 	"forum.MyReplyDTO.images":             outletMyReplyNoImages,
 	"forum.ForumReportPageResult.reports": outletForumReportPageEmpty,

@@ -2436,6 +2436,15 @@ definitions:
       likes_count:
         type: integer
     type: object
+  forum.ForumMentionDTO:
+    properties:
+      mentioned_username:
+        type: string
+      user_id:
+        type: integer
+      username:
+        type: string
+    type: object
   forum.ForumReplyDTO:
     properties:
       author:
@@ -2468,6 +2477,13 @@ definitions:
         type: boolean
       likes_count:
         type: integer
+      mentions:
+        description: |-
+          Mentions 本条回复 @ 到的人（#3049）：user_id 是权威身份，username 是**当前**昵称，
+          mentioned_username 是写入时昵称快照（空串 = 存量行）。空集也下发 []，客户端据此判定可点。
+        items:
+          $ref: '#/definitions/forum.ForumMentionDTO'
+        type: array
       parent_avatar_url:
         description: |-
           ParentAvatarURL 被回复人的头像（ADR-0042「昵称 › 被回复人」行内形态所需）。

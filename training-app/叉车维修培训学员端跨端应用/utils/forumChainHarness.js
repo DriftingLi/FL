@@ -21,6 +21,7 @@ const MD_UTS = path.join(__dirname, 'markdown.uts');
 const INLINE_UTS = path.join(__dirname, 'markdownInline.uts');
 const BODY_UTS = path.join(__dirname, 'forumBody.uts');
 const DISPLAY_UTS = path.join(__dirname, 'forumDisplay.uts');
+const MENTION_UTS = path.join(__dirname, 'forumMention.uts');
 
 /** 解析器与档位常量（真执行的 `utils/markdown.uts`）。`file` 传**变异副本**时用它（成对取证）。 */
 function markdownModule(file) {
@@ -35,10 +36,16 @@ function markdownInlineModule(file) {
   return loadUts(file || INLINE_UTS, {});
 }
 
-/** 格式轴（真执行的 `utils/forumBody.uts`，注入上游那两份：解析器 + 分词器） */
-function forumBodyModule(md, file, inline) {
+/** @ 提及纯函数（真执行的 `utils/forumMention.uts`；#3049 起是格式轴的第三个上游） */
+function forumMentionModule(file) {
+  return loadUts(file || MENTION_UTS, {});
+}
+
+/** 格式轴（真执行的 `utils/forumBody.uts`，注入上游那三份：解析器 + 分词器 + 提及） */
+function forumBodyModule(md, file, inline, mention) {
   const m = md || markdownModule();
   const k = inline || markdownInlineModule();
+  const t = mention || forumMentionModule();
   return loadUts(file || BODY_UTS, {
     parseMarkdown: m.parseMarkdown,
     SUBSET_FORUM: m.SUBSET_FORUM,
@@ -46,6 +53,7 @@ function forumBodyModule(md, file, inline) {
     splitInlineRuns: k.splitInlineRuns,
     inlineRunsPlainText: k.inlineRunsPlainText,
     inlineLinkDomain: k.inlineLinkDomain,
+    applyMentionsToRuns: t.applyMentionsToRuns,
   });
 }
 
@@ -64,7 +72,7 @@ function forumChain(overrides) {
   const md = markdownModule(o.md);
   const inline = markdownInlineModule(o.inline);
   const body = forumBodyModule(md, o.body, inline);
-  return { md, inline, body, display: forumDisplayModule(body, o.display) };
+  return { md, inline, mention: forumMentionModule(o.mention), body, display: forumDisplayModule(body, o.display) };
 }
 
 module.exports = {
@@ -72,8 +80,10 @@ module.exports = {
   INLINE_UTS,
   BODY_UTS,
   DISPLAY_UTS,
+  MENTION_UTS,
   markdownModule,
   markdownInlineModule,
+  forumMentionModule,
   forumBodyModule,
   forumDisplayModule,
   forumChain,

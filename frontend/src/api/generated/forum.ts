@@ -37,7 +37,7 @@
 //   GET  /admin/forum/reports
 //   PUT  /admin/forum/reports/{id}
 //
-// 覆盖的 Go 类型：ForumImageUploadResultDTO / ForumLikeResultDTO / ForumReplyDTO / ForumReportDTO / ForumReportPageResult / ForumTopicDTO / ForumTopicDetailDTO / ForumTopicPageResult / MyReplyDTO / MyReplyPageResult / ForumAuthor
+// 覆盖的 Go 类型：ForumImageUploadResultDTO / ForumLikeResultDTO / ForumMentionDTO / ForumReplyDTO / ForumReportDTO / ForumReportPageResult / ForumTopicDTO / ForumTopicDetailDTO / ForumTopicPageResult / MyReplyDTO / MyReplyPageResult / ForumAuthor
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -58,6 +58,12 @@ export interface ForumLikeResultDTO {
   likes_count: number
 }
 
+export interface ForumMentionDTO {
+  mentioned_username: string
+  user_id: number
+  username: string
+}
+
 export interface ForumReplyDTO {
   author: ForumAuthor
   can_delete: boolean
@@ -71,6 +77,7 @@ export interface ForumReplyDTO {
   is_accepted: boolean
   liked_by_me: boolean
   likes_count: number
+  mentions: ForumMentionDTO[]
   parent_avatar_url?: string
   parent_id?: number
   parent_name?: string

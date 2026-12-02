@@ -854,7 +854,7 @@ multipart/form-data：`file`。响应 200：data 为 `{ "url": "/static/uploads/
 响应 200：data 为 `{ topic, replies, page, pages, total }`（`topic` 与 `replies` **平级**；ADR-0042 起回复分页读取）：
 
 ```json
-{ "code": 200, "message": "success", "data": { "page": 1, "pages": 2, "total": 21, "topic": { "id": 1, "title": "...", "content": "...", "images": [], "view_count": 10, "reply_count": 21, "last_reply_at": "...", "created_at": "...", "author": { ... }, "can_delete": true, "likes_count": 3, "liked_by_me": true, "accepted_reply_id": 7, "solved_at": "..." }, "replies": [ { "id": 7, "topic_id": 1, "parent_id": null, "parent_name": null, "parent_avatar_url": null, "content": "被采纳的回答（恒为首页第一条）", "images": [], "created_at": "...", "author": { ... }, "can_delete": false, "likes_count": 5, "liked_by_me": false, "is_accepted": true } ] } }
+{ "code": 200, "message": "success", "data": { "page": 1, "pages": 2, "total": 21, "topic": { "id": 1, "title": "...", "content": "...", "images": [], "view_count": 10, "reply_count": 21, "last_reply_at": "...", "created_at": "...", "author": { ... }, "can_delete": true, "likes_count": 3, "liked_by_me": true, "accepted_reply_id": 7, "solved_at": "..." }, "replies": [ { "id": 7, "topic_id": 1, "parent_id": null, "parent_name": null, "parent_avatar_url": null, "content": "被采纳的回答（恒为首页第一条）", "images": [], "created_at": "...", "author": { ... }, "can_delete": false, "likes_count": 5, "liked_by_me": false, "is_accepted": true, "mentions": [ { "user_id": 3, "username": "当前昵称", "mentioned_username": "写入时昵称" } ] } ] } }
 ```
 
 **分页与置顶口径**：
@@ -867,9 +867,11 @@ multipart/form-data：`file`。响应 200：data 为 `{ "url": "/static/uploads/
 
 **POST /api/forum/topics/:id/replies**
 
-请求体：`{ "content": "回复内容", "images": [], "parent_reply_id": 0, "content_format": "text" }`
+请求体：`{ "content": "回复内容", "images": [], "parent_reply_id": 0, "content_format": "text", "mentioned_user_ids": [3] }`
 
 `content_format` 取值 `text`（默认）或 `markdown`；响应 `data` 亦回传该字段。主题与回复各自独立声明，互不影响。
+
+**@ 提及字段（#3049）**：`mentioned_user_ids` 由客户端随正文一起提交（服务端**不解析正文**，只校验 id 属于本帖参与者），写入时把被提及人的**当时昵称**落成快照；详情/回复列表每条回复带 `mentions`（`user_id` / 当前 `username` / 写入时 `mentioned_username`），存量行快照为空串，客户端退化为按当前昵称匹配；被提及人注销后该提及行随之消失（`ON DELETE CASCADE`），正文保持原样不回写。
 
 **正文子集口径（ADR-0044 / ADR-0052）**：`markdown` 档按**该端声明的子集**渲染 —— 子集**按端分档**（Web / 移动 / 门户各自声明、允许不同，机制也可分道），由该端渲染配置枚举，**名单外的语法在该端不渲染**（记号退回字面量）；**清单不在此处复述**（手抄的清单是第二事实源，子集一变就成假话），口径见 ADR-0044 的「子集补记（#1241）」与 ADR-0052 的「二次 grilling 补记」（Web 侧的显式白名单随 #1253 落地，落地前仍是 `md.disable` 黑名单）。服务端**不按子集校验、不阻断**：越界内容照常入库，只是在该端渲染不出预期形态。客户端工具栏的**按钮集合是该端子集的一个子集**（判据单点 `frontend/src/utils/markdownToolbar.ts`）——按钮集合可以小于子集（公式与 mermaid 在子集内但没有按钮），但按钮承诺的语法必须**在本端预览与发布所用的同一渲染单点上真能渲染**；改子集必须同时看**三处手工同步点**（子集名单 / 按钮表 / 插入语法的 switch）。
 
