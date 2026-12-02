@@ -143,13 +143,24 @@ describe('批2 特殊页头形态（app-nav-bar 槽位承载）', () => {
     expect(src).toContain(':status-bar-height="statusBarHeight"');
   });
 
-  it('job-detail 收藏与举报同在 #toolbar（#2761 起右槽恒空）；resume-edit 保存、custom-models 添加同样下沉', () => {
-    // #2761：右槽恒空（侧槽脱流后右槽内容会盖在居中标题上）⇒ 全部动作下沉第二行。
-    // 用「取出插槽块再判包含」而不是跨插槽的惰性正则（后者会越过 </template> 命中别的槽）。
+  it('job-detail 收藏与举报收进「···」收纳盒（#3059 起关掉第二行）；resume-edit 保存、custom-models 添加仍下沉', () => {
+    // #2761 右槽恒空（侧槽脱流后右槽内容会盖在居中标题上）；#3059（ADR-0077 变体）把恰好两个
+    // 内容对象维度的动作收进共享件 app-more-menu，页头回到一行 ⇒ 第二行工具栏整行关掉。
     const jobDetail = read('pages/jobs/job-detail.uvue');
-    const toolbarSlot = (jobDetail.match(/<template #toolbar>[\s\S]*?<\/template>/) || [''])[0];
-    expect(toolbarSlot).toContain('toggleFavorite');
-    expect(toolbarSlot).toContain('onOpenReport');
+    expect(jobDetail).not.toMatch(/<template #toolbar>/);
+    expect(jobDetail).not.toContain(':show-toolbar');
+    // 两个动作的接线仍在页面（动作分派），菜单项从状态推导、经单一 select 回调分派
+    expect(jobDetail).toMatch(/<app-more-menu[^>]*:items="menuItems"[^>]*@select="onMoreSelect"/);
+    expect(jobDetail).toContain('if (key == \'favorite\')');
+    expect(jobDetail).toContain('toggleFavorite()');
+    expect(jobDetail).toContain('onOpenReport()');
+    // 已举报 ⇒ 「已举报」且禁用，整项不消失（项数不随状态跳变）—— 推导在页级动作域 composable
+    const actions = read('pages/jobs/composables/useJobDetailActions.uts');
+    expect(actions).toMatch(/text: hasReported\.value \? '已举报' : '举报'/);
+    expect(actions).toMatch(/disabled: hasReported\.value/);
+    expect(jobDetail).toContain('useJobDetailActions(jobId, hasReported)');
+    // 触发按钮留在页面侧（标题行右列），右槽仍空
+    expect(jobDetail).toMatch(/<view class="nav-action" @click="onOpenMoreMenu">/);
     expect(jobDetail).not.toMatch(/<template #right>/);
     expect(read('pages/resume/resume-edit.uvue')).toMatch(/<template #toolbar>[\s\S]*?onSave[\s\S]*?<\/template>/);
     expect(read('pages/ai-assistant/custom-models.uvue')).toMatch(/<template #toolbar>[\s\S]*?startCreate[\s\S]*?<\/template>/);

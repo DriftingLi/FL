@@ -1,16 +1,11 @@
 <template>
     <view class="container" :style="{ height: windowHeight + 'px' }">
-        <app-nav-bar title="职位详情" @left-click="onBack" divider :show-toolbar="true">
-            <template #toolbar>
-                <!-- #2761：右槽恒空（侧槽脱流后右槽内容会盖在居中标题上），收藏与举报同处第二行。 -->
-                <view class="nav-action" @click="toggleFavorite">
-                    <text class="favorite-icon">{{ isFavorited ? '♥' : '♡' }}</text>
-                </view>
-                <view class="nav-action" @click="onOpenReport">
-                    <text v-if="!hasReported" class="report-btn">举报</text>
-                </view>
-            </template>
-        </app-nav-bar>
+        <!-- #3059：页头回到一行（第二行工具栏整行关掉），收藏与举报收进标题行右列的「···」收纳盒。
+             右槽恒空是 #2761 的既成结论（侧槽脱流后右槽内容会盖在居中标题上），故触发按钮落在内容里。 -->
+        <app-nav-bar title="职位详情" @left-click="onBack" divider />
+
+        <!-- 「···」收纳盒（共享件，easycom 自动注册不写 import）：项数与禁用态全部由本页按状态推导 -->
+        <app-more-menu ref="moreMenuRef" :items="menuItems" @select="onMoreSelect" />
 
         <!-- 加载中 -->
         <view v-if="loading" class="loading-wrap">
@@ -19,9 +14,15 @@
 
         <!-- 职位详情 -->
         <scroll-view v-else-if="job != null" class="content-scroll" scroll-y="true">
-            <!-- 职位基本信息 -->
+            <!-- 职位基本信息：标题行 + 右列「···」（收藏 / 举报入口，内容头部右列）。
+                 触发按钮留在页面侧、照帖子页现形态：视觉件只有 48rpx 字形，命中区由绝对定位的
+                 .nav-action 方块撑到 88×88rpx —— 不进布局 ⇒ 标题行高度与浮层顶距都不用跟改。 -->
             <view class="job-section">
-                <text class="job-title">{{ job!.title }}</text>
+                <view class="job-title-row">
+                    <text class="job-title" lines="2">{{ job!.title }}</text>
+                    <text class="job-more">···</text>
+                    <view class="nav-action" @click="onOpenMoreMenu"></view>
+                </view>
                 <text class="job-company">{{ job!.company_name }}</text>
             </view>
 
@@ -104,11 +105,11 @@
 </template>
 
 <script setup lang="uts">
-    import { ref } from 'vue'
+    import { computed, ref } from 'vue'
     import { onLoad } from '@dcloudio/uni-app'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
     import { getJobDetailApi, reportJobApi, applyJobApi, REPORT_REASONS } from '../../api/job'
-    import { checkFavoriteApi, addFavoriteApi, removeFavoriteApi } from '../../api/favorite'
+    import { useJobDetailActions } from './composables/useJobDetailActions'
     import type { JobPosting, ReportReason } from '../../types/index'
     import { useSafeArea } from '../../utils/system'
     const windowHeight = uni.getSystemInfoSync().windowHeight
@@ -120,12 +121,6 @@
     const loading = ref<boolean>(true)
     const jobId = ref<number>(0)
 
-    // ---- 收藏（#1946）----
-    // 与 course-detail 同形：isFavorited 只是**服务端态的回显**，真值来自 GET /favorites/check；
-    // favoriteId 是取消收藏的句柄（DELETE /favorites/:id 只认它，不是 target_id）。
-    const isFavorited = ref<boolean>(false)
-    const favoriteId = ref<number>(0)
-
     // ---- 举报相关 ----
     const showReportModal = ref<boolean>(false)
     const reportReasons = REPORT_REASONS
@@ -133,6 +128,12 @@
     const customReason = ref<string>('')
     const submittingReport = ref<boolean>(false)
     const hasReported = ref<boolean>(false)
+
+    // ---- 页级动作域（#3059）：收藏往返 + 「···」菜单项推导都在 composable（页面壳层零自持状态）----
+    // hasReported 先声明在本页（举报状态机仍归页面），composable 只读它推导菜单项与禁用态。
+    const {
+        loadFavoriteStatus, toggleFavorite, moreMenuRef, menuItems, onOpenMoreMenu,
+    } = useJobDetailActions(jobId, hasReported)
 
     // ---- 投递相关 ----
     // #1199：投递态来自服务端的 apply_state（'' 可投 / applied 已投递 / not_hired 冷却中 + cooldown_days），
@@ -169,49 +170,6 @@
             setTimeout(() => { uni.navigateBack() }, 1500)
         } finally {
             loading.value = false
-        }
-    }
-
-    /**
-     * 拉取收藏态（#1946）。
-     *
-     * 失败**不弹提示**：收藏是详情页的次动作，静默降级成「未收藏」比给一个加载失败 toast 更合理
-     * （与 course-detail 的 loadFavoriteStatus 同口径）；真出错时下一次点击会走 add 分支、
-     * 由收藏接口自己报错。
-     */
-    async function loadFavoriteStatus() : Promise<void> {
-        if (jobId.value <= 0) return
-        try {
-            const result = await checkFavoriteApi('job', jobId.value)
-            isFavorited.value = result.favorited
-            favoriteId.value = result.favorite_id
-        } catch (e) {
-            console.warn('[job-detail] checkFavorite failed:', e)
-        }
-    }
-
-    /**
-     * 收藏 ↔ 取消收藏往返（#1946 AC 第一条：即时生效）。
-     *
-     * 两条分支都**先落本地态再等网络**是不行的——收藏接口幂等但取消只认 favoriteId，
-     * 失败后本地态与库里不一致就再也对不回来。故一律「先成功、后改本地态」。
-     */
-    async function toggleFavorite() : Promise<void> {
-        if (jobId.value <= 0) return
-        try {
-            if (isFavorited.value) {
-                await removeFavoriteApi(favoriteId.value)
-                isFavorited.value = false
-                favoriteId.value = 0
-                uni.showToast({ title: '已取消收藏', icon: 'none' })
-            } else {
-                const result = await addFavoriteApi('job', jobId.value)
-                isFavorited.value = true
-                favoriteId.value = result.favorite_id
-                uni.showToast({ title: '收藏成功', icon: 'none' })
-            }
-        } catch (e) {
-            console.error('[job-detail] toggleFavorite failed:', e)
         }
     }
 
@@ -302,6 +260,18 @@
         }
     }
 
+    /**
+     * 「···」收纳盒只回调 key，动作分派仍在本页：收藏走收藏往返、举报走弹窗，
+     * 两条数据链路都一字不动（#3059 AC：只改可见位置，不改接口 / 状态 / 持久化）。
+     */
+    function onMoreSelect(key : string) : void {
+        if (key == 'favorite') {
+            toggleFavorite()
+        } else if (key == 'report') {
+            onOpenReport()
+        }
+    }
+
     // ---- 投递 ----
     async function onApply() : Promise<void> {
         // 只有可投态才发请求：本地守卫用服务端态判断，避免"按钮复活 → 点了吃 400"（#1199）
@@ -328,30 +298,25 @@
         flex: 1;
     }
 
-    /* 顶部导航栏 */
-    /* 举报（#2421）：下沉 #toolbar 第二行，复用 .nav-action 方块撑足 44×44（<text> 只有文字高）。 */
-    .report-btn {
-        font-size: 28rpx;
-        color: $danger-color;
+    /* 「···」字形：视觉件 32rpx × line-height 1.5 = 48rpx，只做字形、不撑高来凑命中区
+       （ui-spec §5.11：视觉可以小、命中区不能小）。 */
+    .job-more {
+        font-size: $font-size-lg;
+        line-height: 1.5;
+        color: $text-color-placeholder;
+        padding: 0 0 0 16rpx;
     }
 
-    .report-btn-disabled {
-        font-size: 28rpx;
-        color: $text-disabled;
-    }
-
-    /* .nav-action = 88rpx 方块（44×44 触摸目标）：右槽收藏（#1946 / #2421）与 #toolbar 举报共用，旧 64rpx 仅 32px。
-       字形两态都渲染（♥/♡，实心空心区分，#1140：空串 = 有区无像）；右缘由 .nav-bar-right 的 flex-end 定。 */
+    /* .nav-action = 88rpx 方块（44×44 触摸目标）：<text> 自身只有文字高，命中区须靠盒子撑开。
+       旧 64rpx 仅 32px，别退回去。#3059 起它是标题行右列「···」的透明命中盒（收藏与举报已收进
+       共享收纳盒、页头第二行整行关掉）：绝对定位不进布局，上移 (88−48)/2 = 20rpx 让 48rpx 视觉盒
+       在 88rpx 盒内垂直居中（同帖子页 #2782），故标题行高度与共享件顶距都不用跟改。 */
     .nav-action {
+        position: absolute;
+        top: -20rpx;
+        right: 0;
         width: 88rpx;
         height: 88rpx;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .favorite-icon {
-        font-size: $font-size-2xl;
-        color: $text-color;
     }
 
     /* 加载中 */
@@ -373,11 +338,21 @@
         margin-bottom: 16rpx;
     }
 
+    /* 标题行 = 标题（取剩余宽度、两行截断）+ 右列「···」（48rpx 字形 + 88rpx 绝对命中盒）。
+       本行是 .nav-action 的定位基准（设了相对定位，绝对命中盒才不会锚到页面）。 */
+    .job-title-row {
+        position: relative;
+        flex-direction: row;
+        align-items: flex-start;
+        margin-bottom: 12rpx;
+    }
+
     .job-title {
+        flex: 1;
         font-size: $font-size-2xl;
         font-weight: bold;
         color: $text-color;
-        margin-bottom: 12rpx;
+        line-height: 1.5;
     }
 
     .job-company {

@@ -1,0 +1,120 @@
+/**
+ * 职位详情页的页级动作域（#3059）：收藏往返 + 「···」收纳盒的菜单项推导。
+ *
+ * 为什么独立成件：
+ *  1. 页面壳层零自持状态（移动端 AGENTS.md「代码规范」）——`ref` / `computed` 落本件、进显式结果类型，
+ *     页面只解构消费；详情页撞 600 行预算（ADR-0023 ②⑤），按 ③「拆而不覆盖」处理。
+ *  2. 收藏与举报是**同一层两个动作**（ADR-0077「同层双动作」变体），#3059 起共用共享件
+ *     `components/app-more-menu`：菜单项**从状态推导**、不写死 —— 已举报 ⇒ 文案「已举报」且禁用、
+ *     整项不消失（项数不随状态跳变，学员不会以为入口丢了）。
+ *
+ * 数据链路一字不动：仍是 check / add / remove 三个收藏接口，仍「先成功、后改本地态」；
+ * 举报的入口与提交仍在页面（本件只给菜单项与唤起，不动举报状态机）。
+ */
+import { computed, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+import { checkFavoriteApi, addFavoriteApi, removeFavoriteApi } from '../../../api/favorite'
+import type { MoreMenuItem } from '../../../types/index'
+
+/** 共享「···」收纳盒的实例句柄：展开态与浮层顶边都在组件内，宿主只负责唤起 */
+export type MoreMenuHandle = {
+    open : () => void
+}
+
+/** 本域对页面的返回面（显式结果类型：页面只解构，不自己持状态） */
+export type JobDetailActionsResult = {
+    /** 服务端收藏态的回显（真值来自 GET /favorites/check，不是本地开关） */
+    isFavorited : Ref<boolean>
+    loadFavoriteStatus : () => Promise<void>
+    toggleFavorite : () => Promise<void>
+    moreMenuRef : Ref<MoreMenuHandle | null>
+    /** 菜单项（顺序即渲染顺序）：收藏 → 举报，项数与禁用态随状态变、项本身不增删 */
+    menuItems : ComputedRef<MoreMenuItem[]>
+    onOpenMoreMenu : () => void
+}
+
+export function useJobDetailActions(jobId : Ref<number>, hasReported : Ref<boolean>) : JobDetailActionsResult {
+    const isFavorited = ref<boolean>(false)
+    /** 取消收藏的句柄（DELETE /favorites/:id 只认它，不是 target_id） */
+    const favoriteId = ref<number>(0)
+
+    /** 收纳盒实例：展开态在组件内，本域只负责唤起 */
+    const moreMenuRef = ref<MoreMenuHandle | null>(null)
+
+    function onOpenMoreMenu() : void {
+        const w = moreMenuRef.value
+        if (w != null) w.open()
+    }
+
+    const menuItems = computed<MoreMenuItem[]>(() : MoreMenuItem[] => {
+        const items : MoreMenuItem[] = []
+        const favoriteItem : MoreMenuItem = {
+            key: 'favorite',
+            text: isFavorited.value ? '取消收藏' : '收藏',
+            tone: isFavorited.value ? 'favorite' : 'default',
+        }
+        items.push(favoriteItem)
+        const reportItem : MoreMenuItem = {
+            key: 'report',
+            text: hasReported.value ? '已举报' : '举报',
+            tone: 'default',
+            disabled: hasReported.value,
+        }
+        items.push(reportItem)
+        return items
+    })
+
+    /**
+     * 拉取收藏态（#1946）。
+     *
+     * 失败**不弹提示**：收藏是详情页的次动作，静默降级成「未收藏」比给一个加载失败 toast 更合理
+     * （与 course-detail 的 loadFavoriteStatus 同口径）；真出错时下一次点击会走 add 分支、
+     * 由收藏接口自己报错。
+     */
+    async function loadFavoriteStatus() : Promise<void> {
+        if (jobId.value <= 0) return
+        try {
+            const result = await checkFavoriteApi('job', jobId.value)
+            isFavorited.value = result.favorited
+            favoriteId.value = result.favorite_id
+        } catch (e) {
+            console.warn('[job-detail] checkFavorite failed:', e)
+        }
+    }
+
+    /**
+     * 收藏 ↔ 取消收藏往返（#1946 AC 第一条：即时生效）。
+     *
+     * 两条分支都**先落本地态再等网络**是不行的——收藏接口幂等但取消只认 favoriteId，
+     * 失败后本地态与库里不一致就再也对不回来。故一律「先成功、后改本地态」。
+     */
+    async function toggleFavorite() : Promise<void> {
+        if (jobId.value <= 0) return
+        try {
+            if (isFavorited.value) {
+                await removeFavoriteApi(favoriteId.value)
+                isFavorited.value = false
+                favoriteId.value = 0
+                uni.showToast({ title: '已取消收藏', icon: 'none' })
+            } else {
+                const result = await addFavoriteApi('job', jobId.value)
+                isFavorited.value = true
+                favoriteId.value = result.favorite_id
+                uni.showToast({ title: '收藏成功', icon: 'none' })
+            }
+        } catch (e) {
+            console.error('[job-detail] toggleFavorite failed:', e)
+        }
+    }
+
+    // 函数一律箭头包裹（Kotlin error17：return 里裸传函数引用编译不过）；
+    // 返回函数的 composable 必须有显式结果类型（error18）⇒ 上面那个结果类型不是装饰。
+    return {
+        isFavorited,
+        loadFavoriteStatus: () => loadFavoriteStatus(),
+        toggleFavorite: () => toggleFavorite(),
+        moreMenuRef,
+        menuItems,
+        onOpenMoreMenu: () => onOpenMoreMenu(),
+    }
+}

@@ -46,3 +46,23 @@ export type MarkdownImageClick = {
     url : string     // 图片地址（壳层已归一过站内前缀 / 绝对形）
     index : number   // **该图所在块的序号**（不是图集下标）；换算成图集下标是消费方的事
 }
+
+/**
+ * 「···」收纳盒的菜单项（#3059：共享件 `components/app-more-menu` 的唯一对外形状）。
+ *
+ * 为什么放跨域共享类型：本件被 jobs（职位详情）与 forum（帖子详情）两模块消费，
+ * 类型无单一主消费方 —— 与 `GridItem` / `MarkdownBlock` 同属「跨域共享」口径。
+ *
+ * 只暴露「项目列表 + 选中回调」：接入方不用理解浮层内部，菜单也只渲染与回调、
+ * 不持有业务语义（项数 / 文案 / 色调 / 禁用态全由宿主按状态推导）。
+ *
+ * `tone` / `disabled` 是可选项而不是必填：默认态与可点态覆盖多数项，写出来是噪音。
+ * `tone` 取值含义 —— `default` 正文色 / `danger` 危险色 / `favorite` 收藏橙。
+ */
+export type MoreMenuItem = {
+    key : string
+    text : string
+    tone ?: string
+    disabled ?: boolean
+}
+
