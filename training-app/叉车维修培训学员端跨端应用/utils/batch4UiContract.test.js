@@ -186,20 +186,25 @@ describe('批4 特殊页动作落点（#2761 统一 #toolbar；#3025 featured-de
     expect(read('pages/notifications/notifications.uvue')).toMatch(/<template #toolbar>[\s\S]*?onMarkAllRead[\s\S]*?<\/template>/);
   });
 
-  it('forum-detail 删除/编辑/举报收进「···」菜单（#2771：页头工具栏整行删除，作者同见删除+编辑）', () => {
+  it('forum-detail 删除/编辑/举报收进「···」收纳盒（#2771 页头工具栏整行删除；#3060 迁共享件，行为不变）', () => {
     const src = read('pages/forum/forum-detail.uvue');
     // 页头只剩标题行：不再有第二行工具栏，也不再留空行
     expect(src).not.toMatch(/<template #toolbar>/);
     expect(src).not.toContain(':show-toolbar');
-    // 权限与三个动作仍由页面持有，经 props / 事件交给菜单
-    expect(src).toMatch(/<ForumMoreMenu[\s\S]*?:can-delete="canDelete"[\s\S]*?:can-edit="canEdit"/);
-    expect(src).toMatch(/@delete-topic="onDelete"[\s\S]*?@edit-topic="onEditTopic"[\s\S]*?@report-topic="onReportTopicClick"/);
+    // #3060：消费**共享件**（easycom 自动注册不写 import），项由页面侧推导、单一 select 回调
+    expect(src).toMatch(/<app-more-menu ref="moreMenuRef" :items="menuItems" @select="onMoreSelect" \/>/);
+    expect(src).not.toMatch(/<ForumMoreMenu/);
+    // 权限分支保留在页面侧推导（菜单只渲染与回调）：项序 收藏 → 删除 → 编辑 → 举报 与文案不变
+    const actions = read('pages/forum/composables/useForumDetailActions.uts');
+    expect(actions).toMatch(/key: 'favorite'/);
+    expect(actions).toMatch(/key: 'delete'/);
+    expect(actions).toMatch(/key: 'edit'/);
+    expect(actions).toMatch(/key: 'report'/);
     // 删除/编辑各自按权限出项（作者 canDelete 恒真 ⇒ 不能再让编辑挂在 !canDelete 上）；举报只给非作者
-    const menu = read('pages/forum/components/forum-more-menu.uvue');
-    expect(menu).toContain('v-if="canDelete"');
-    expect(menu).toContain('v-if="canEdit"');
-    expect(menu).not.toMatch(/v-if="canEdit && !canDelete"/);
-    expect(menu).toContain('v-if="!canDelete && !canEdit"');
+    expect(actions).toMatch(/if \(canDelete\.value\)/);
+    expect(actions).toMatch(/if \(canEdit\.value\)/);
+    expect(actions).not.toMatch(/canEdit && !canDelete/);
+    expect(actions).toMatch(/if \(!canDelete\.value && !canEdit\.value\)/);
   });
 
   it('featured-detail 收藏在元信息行右列（#3025：页头工具栏整行关闭，页头只剩标题行）', () => {

@@ -1,0 +1,77 @@
+/**
+ * 帖子详情页的页级动作域（#3060）：「···」收纳盒的实例唤起 + 菜单项推导。
+ *
+ * 为什么独立成件（照 #3059 职位详情 useJobDetailActions 的先例）：
+ *  1. 页面壳层零自持状态（移动端 AGENTS.md「代码规范」）——`ref` / `computed` 落本件、进显式结果类型，
+ *     页面只解构消费；详情页 596 行贴 600 软预算（ADR-0023 ②⑤），按 ③「拆而不覆盖」处理。
+ *  2. 共享件 `components/app-more-menu` 只渲染与回调（#3059 契约 B 组）：项数 / 文案 / 色调 / 出项
+ *     分支全由宿主推导。#2771 的权限分支（canDelete / canEdit / !canDelete && !canEdit）留在**页面侧**
+ *     ——本件属于页面域，`canDelete` / `canEdit` 是 `useTopicDetail` 的产物，语义没有跨进浮层。
+ *
+ * 行为不变（#3060 AC）：四项顺序与文案照旧 收藏 → 删除 → 编辑 → 举报；收藏态沿用「收藏橙」tone；
+ * 删除项走 danger 色调；数据链路（onToggleFavorite / onDelete / onEditTopic / onReportTopic）一字不动。
+ */
+import { computed, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+import type { ForumTopicDetail, MoreMenuItem } from '../../../types/index'
+
+/** 共享「···」收纳盒的实例句柄（easycom 自动注册，模板 `ref="moreMenuRef"` 接住；展开态在组件内） */
+export type MoreMenuHandle = {
+    open : () => void
+}
+
+/** 本域对页面的返回面（显式结果类型：页面只解构，不自己持状态；口径同 useJobDetailActions） */
+export type ForumDetailActionsResult = {
+    moreMenuRef : Ref<MoreMenuHandle | null>
+    /** 菜单项（顺序即渲染顺序）：收藏恒出；删除/编辑按权限；举报只给既非作者、也无删除权的读者 */
+    menuItems : ComputedRef<MoreMenuItem[]>
+    onOpenMoreMenu : () => void
+}
+
+export function useForumDetailActions(topic : Ref<ForumTopicDetail | null>, canDelete : ComputedRef<boolean>, canEdit : ComputedRef<boolean>) : ForumDetailActionsResult {
+    /** 收纳盒实例：展开态与浮层顶边在组件内，本域只负责唤起 */
+    const moreMenuRef = ref<MoreMenuHandle | null>(null)
+
+    function onOpenMoreMenu() : void {
+        const w = moreMenuRef.value
+        if (w != null) w.open()
+    }
+
+    const menuItems = computed<MoreMenuItem[]>(() : MoreMenuItem[] => {
+        const items : MoreMenuItem[] = []
+        // 收藏恒出（topic 未加载时按未收藏出「收藏」，与旧私有件 favorited 缺省 false 同形）
+        let favorited = false
+        const t = topic.value
+        if (t != null) {
+            favorited = t.favorited
+        }
+        const favoriteItem : MoreMenuItem = {
+            key: 'favorite',
+            text: favorited ? '取消收藏' : '收藏',
+            tone: favorited ? 'favorite' : 'default',
+        }
+        items.push(favoriteItem)
+        // 删除/编辑各自按权限独立出项（#2771：作者同时见两者；旧工具栏时代的互斥写法会把编辑吃成
+        // 死分支，教训由契约的缺席锁住）；举报只给既非作者、也无后端删除权的读者
+        if (canDelete.value) {
+            const deleteItem : MoreMenuItem = { key: 'delete', text: '删除', tone: 'danger' }
+            items.push(deleteItem)
+        }
+        if (canEdit.value) {
+            const editItem : MoreMenuItem = { key: 'edit', text: '编辑' }
+            items.push(editItem)
+        }
+        if (!canDelete.value && !canEdit.value) {
+            const reportItem : MoreMenuItem = { key: 'report', text: '举报' }
+            items.push(reportItem)
+        }
+        return items
+    })
+
+    // 函数一律箭头包裹（Kotlin error17）；返回函数的 composable 必须有显式结果类型（error18）。
+    return {
+        moreMenuRef,
+        menuItems,
+        onOpenMoreMenu: () => onOpenMoreMenu(),
+    }
+}
