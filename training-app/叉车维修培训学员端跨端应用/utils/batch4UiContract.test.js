@@ -120,13 +120,52 @@ describe('B3 页头随原型迁移（#2519：favorites/notebook 自 N01 蓝底�
   }
 });
 
-describe('批4 特殊页动作落点（#2761 起统一在 #toolbar 第二行；forum-detail 自 #2771 例外，收进「···」菜单；featured-detail 自 #3025 例外，收进元信息行右列）', () => {
-  it('course-detail/chapter-view 保留 toggleFavorite 收藏入口', () => {
+describe('批4 特殊页动作落点（#2761 统一 #toolbar；#3025 featured-detail 收进元信息行右列；#3058 票 A：course-detail 收进封面卡标题行 #action、chapter-view 收进元信息行右列）', () => {
+  it('course-detail 收藏在封面卡标题行右列（#3058：页头工具栏整行关闭，收藏 markup 留在页面模板）', () => {
+    const src = read('pages/courses/course-detail.uvue');
+    // 页头只剩标题行：不再有第二行工具栏，也不再留空行（先例 #3025 featured-detail）
+    expect(src).not.toMatch(/<template #toolbar>/);
+    expect(src).not.toContain(':show-toolbar');
+    // 封面卡提供具名 #action 槽，收藏 markup 留在页面模板里（既有收藏入口契约一字不改）
+    expect(src).toMatch(/<CourseCoverSection[\s\S]*?<template #action>[\s\S]*?<\/template>[\s\S]*?<\/CourseCoverSection>/);
+    expect(src).toMatch(/<template #action>[\s\S]*?<app-icon-button @click="toggleFavorite">[\s\S]*?<\/template>/);
+    expect(src).toMatch(/isFavorited \? '♥' : '♡'/);
+    const cover = read('pages/courses/components/course-cover-section.uvue');
+    // 槽插在标题行标题之后：.cover-title 之后、.cover-tags 之前
+    expect(cover).toMatch(/<text class="cover-title">[\s\S]*?<slot name="action">[\s\S]*?<\/view>[\s\S]*?<view[\s\S]*?class="cover-tags"/);
+    // 标题两行截断与同卡描述行一致
+    expect(cover).toMatch(/\.cover-title\s*\{[^}]*lines:\s*2[^}]*text-overflow:\s*ellipsis/);
+  });
+
+  it('chapter-view 收藏在元信息行右列（#3058 照 #3025 形态：页头工具栏整行关闭）', () => {
+    const src = read('pages/courses/chapter-view.uvue');
+    expect(src).not.toMatch(/<template #toolbar>/);
+    expect(src).not.toContain(':show-toolbar');
+    // 收藏两态都出字形（#1140 的可见字形教训随 markup 落到新落点）
+    expect(src).toMatch(/<app-icon-button @click="toggleFavorite">/);
+    expect(src).toMatch(/isFavorited \? '♥' : '♡'/);
+    expect(src).toContain('#1140');
+    // 落位是元信息行右列：左段 flex:1 内部居中，右列真占位固定 88rpx
+    expect(src).toMatch(/<view class="page-meta">[\s\S]*?<view class="meta-items">[\s\S]*?<\/view>[\s\S]*?<app-icon-button @click="toggleFavorite">[\s\S]*?<\/app-icon-button>[\s\S]*?<\/view>/);
+    expect(src).toMatch(/\.meta-items\s*\{[^}]*flex:\s*1[^}]*justify-content:\s*center/);
+    expect(src).toMatch(/\.meta-fav-col\s*\{[^}]*width:\s*88rpx[^}]*flex-shrink:\s*0/);
+    // 白卡两态配色：灰 → 主色蓝（页头专用白色字色类已随工具栏删除）
+    expect(src).toMatch(/\.meta-fav-icon\s*\{[^}]*color:\s*\$text-color-placeholder[^}]*\}/);
+    expect(src).toMatch(/\.meta-fav-icon--on\s*\{[^}]*color:\s*\$primary-color[^}]*\}/);
+    expect(src).not.toContain('.favorite-icon');
+    // 禁绝对定位 / 负 margin 抢位，收藏随内容滚动（不挂在页头、不悬浮）
+    expect(src).not.toContain('position: absolute');
+    expect(src).not.toContain('margin-left: -');
+    const metaAt = src.indexOf('<view class="page-meta">');
+    const scrollClose = src.indexOf('</scroll-view>', metaAt);
+    expect(scrollClose).toBeGreaterThan(metaAt);
+  });
+
+  it('课程详情 / 章节页都不再含第二行工具栏插槽（#3058；职位详情由票 B-1 #3059 随「···」收纳盒落同一断言）', () => {
     for (const p of ['pages/courses/course-detail.uvue', 'pages/courses/chapter-view.uvue']) {
-      expect(read(p)).toMatch(/<template #toolbar>[\s\S]*?toggleFavorite[\s\S]*?<\/template>/);
+      expect(read(p)).not.toMatch(/<template #toolbar>/);
+      expect(read(p)).not.toContain(':show-toolbar');
     }
-    // ♡ 字形不能空串（#1140 教训，承重注释随行保留）
-    expect(read('pages/courses/chapter-view.uvue')).toContain('#1140');
   });
 
   it('mock-exam 保留倒计时（warning/danger 分级样式不动）', () => {

@@ -1,13 +1,7 @@
 <template>
     <view class="container" :style="{ height: windowHeight + 'px' }">
-        <app-nav-bar title="课程详情" variant="inverse" @left-click="onBack" :show-toolbar="true">
-            <template #toolbar>
-                <!-- #2761：右槽恒空（侧槽脱流后右槽内容会盖在居中标题上），收藏下沉第二行。 -->
-                <app-icon-button @click="toggleFavorite">
-                    <text class="favorite-icon">{{ isFavorited ? '♥' : '♡' }}</text>
-                </app-icon-button>
-            </template>
-        </app-nav-bar>
+        <!-- #3058：页头只留标题行——收藏下沉第二行的 88rpx 空带整行关闭，收藏落封面卡标题行右列。 -->
+        <app-nav-bar title="课程详情" variant="inverse" @left-click="onBack"></app-nav-bar>
 
         <!-- 加载中 -->
         <view v-if="loading" class="loading-wrap">
@@ -19,9 +13,16 @@
             <!-- 标题卡（#2518 C 方案）：封面 + 学习进度 + 信息摘要收进一张卡，
                  首屏信息层级对齐原型 307:7564（标题 → 进度 → 属性 → Tab → 列表） -->
             <view class="hero-card">
+                <!-- #3058：收藏 markup 留在页面模板里（既有收藏入口契约一字不改），经封面卡具名 #action 槽落到标题行右列。 -->
                 <CourseCoverSection :title="detail!.title" :level-name="detail!.level_name"
                     :specialty-name="detail!.specialty_name" :certificate-name="detail!.certificate_name"
-                    :description="detail!.description" :specialty-icon="specialtyIcon" :cover-color="coverColor" />
+                    :description="detail!.description" :specialty-icon="specialtyIcon" :cover-color="coverColor">
+                    <template #action>
+                        <app-icon-button @click="toggleFavorite">
+                            <text class="favorite-icon" :class="{ 'favorite-icon--on': isFavorited }">{{ isFavorited ? '♥' : '♡' }}</text>
+                        </app-icon-button>
+                    </template>
+                </CourseCoverSection>
 
                 <CourseProgressSection v-if="isEnrolled" :progress="learningProgress" :completed="learningCompleted"
                     :total-chapters="detail!.chapters.length" />
@@ -551,13 +552,18 @@ import { goBack } from '../../utils/navigation'
         color: $text-color-inverse;
     }
 
-    /* ===== 收藏按钮 ===== */
+    /* ===== 收藏按钮（#3058：落白卡标题行右列，页头专用反白色类随工具栏删除） ===== */
     /* 两态都渲染字形（♥ 已收藏 / ♡ 未收藏），靠**实心与空心**区分选中态 ——
        与论坛 stat-like-icon（♥/♡ 同色）同一套先例。此前未收藏态渲染空串，
        点击区虽在、却没有任何可点的视觉提示，观感等同「没有收藏功能」。 */
-    /* 票 2730 第 1 项：88rpx 命中盒 / 64rpx 承载面由 components/app-icon-button 承担，本处只留字形。 */
+    /* 票 2730 第 1 项：88rpx 命中盒 / 64rpx 承载面由 components/app-icon-button 承担，本处只留字形。
+       白卡上两态配色：未收藏灰 → 已收藏主色蓝（照 #3025 featured-detail 元信息行先例）。 */
     .favorite-icon {
         font-size: $font-size-2xl;
-        color: $text-color-inverse;
+        color: $text-color-placeholder;
+    }
+
+    .favorite-icon--on {
+        color: $primary-color;
     }
 </style>
