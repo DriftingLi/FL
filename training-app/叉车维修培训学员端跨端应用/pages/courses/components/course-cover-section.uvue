@@ -8,6 +8,7 @@
                 <text class="cover-icon">{{ specialtyIcon }}</text>
             </view>
             <text class="cover-title">{{ title }}</text>
+            <slot name="action"></slot>
         </view>
         <view v-if="levelName.length > 0 || specialtyName.length > 0 || certificateName.length > 0" class="cover-tags">
             <text v-if="levelName.length > 0" class="tag tag-level">{{ levelName }}</text>
@@ -71,6 +72,11 @@
         font-weight: bold;
         color: $text-strong;
         line-height: 50rpx;
+        /* #3058：右列被收藏占用后标题最多两行，与同卡 .cover-desc 同一套截断口径 */
+        lines: 2;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        margin-right: 12rpx;
     }
 
     .cover-tags {
