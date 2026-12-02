@@ -39,18 +39,7 @@ func TestJobCardContract(t *testing.T) {
 		t.Fatalf("签发 token 失败: %v", err)
 	}
 	do := func(method, path string, body any) *httptest.ResponseRecorder {
-		var req *http.Request
-		if body != nil {
-			b, _ := json.Marshal(body)
-			req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-			req.Header.Set("Content-Type", "application/json")
-		} else {
-			req, _ = http.NewRequest(method, path, nil)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return testutil.DoWithToken(t, r, token, method, path, body)
 	}
 	if rec := do(http.MethodGet, "/api/resume", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("未创建简历 GET 应 404, 实际 %d body=%s", rec.Code, rec.Body.String())

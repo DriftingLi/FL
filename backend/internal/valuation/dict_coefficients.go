@@ -27,9 +27,9 @@ func scanCoefficient(row interface{ Scan(dest ...any) error }) (CoefficientConfi
 
 // ListCoefficientConfigs 列出全部系数配置
 func (r *DictionaryRepository) ListCoefficientConfigs(ctx context.Context) ([]CoefficientConfig, error) {
-	return listRows(r, ctx, "查询系数配置",
+	return listRows(r.pool, ctx, "查询系数配置",
 		readSpecCoefList.selectSQL(),
-		func(rows pgx.Rows) (CoefficientConfig, error) {
+		func(rows pgx.Row) (CoefficientConfig, error) {
 			return scanCoefficient(rows)
 		})
 }

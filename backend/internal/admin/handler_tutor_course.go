@@ -119,19 +119,13 @@ func (h *adminHandler) RemoveTutorCourses(c *gin.Context) {
 // @Failure 404 {object} response.R "讲师不存在"
 // @Router /admin/tutor/{tutor_id}/courses [get]
 func (h *adminHandler) ListTutorCourses(c *gin.Context) {
-	httpx.Endpoint[idParam, TutorCourseAssignmentListDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "tutor_id", "讲师ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*TutorCourseAssignmentListDTO, error) {
-			return h.adminSvc.ListTutorCourseAssignments(ctx, req.ID)
+	httpx.Endpoint[int, TutorCourseAssignmentListDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "tutor_id", "讲师ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*TutorCourseAssignmentListDTO, error) {
+			return h.adminSvc.ListTutorCourseAssignments(ctx, *req)
 		},
 		ErrStatus: assignCoursesErrStatus,
-		Render: func(c *gin.Context, _ *idParam, resp *TutorCourseAssignmentListDTO) {
+		Render: func(c *gin.Context, _ *int, resp *TutorCourseAssignmentListDTO) {
 			response.Success(c, httpx.Deref(resp))
 		},
 	}.Handle(c)

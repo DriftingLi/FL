@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"forklift-training/internal/model"
 	"forklift-training/internal/questionbank"
+	"forklift-training/internal/testutil"
 	"testing"
 )
 
@@ -18,7 +19,7 @@ func TestPracticeStartResultDTOShapeLock(t *testing.T) {
 		Total:        5,
 		Completed:    0,
 	}
-	assertShapeLock(t, d,
+	testutil.AssertShapeLock(t, d,
 		"questions", "current_index", "total", "completed",
 	)
 }
@@ -34,7 +35,7 @@ func TestProgressResultDTOShapeLock(t *testing.T) {
 		PoolTotal:    120,
 		AnswersState: map[string]any{"a": true},
 	}
-	assertShapeLock(t, d,
+	testutil.AssertShapeLock(t, d,
 		"completed", "total", "current_index", "pool_total", "answers_state",
 	)
 }
@@ -49,7 +50,7 @@ func TestSubmitResultDTOShapeLock_Objective(t *testing.T) {
 		QuestionID:    42,
 		UserAnswer:    "A",
 	}
-	assertShapeLock(t, d,
+	testutil.AssertShapeLock(t, d,
 		"is_correct", "correct_answer", "explanation", "question_id", "user_answer",
 	)
 }
@@ -65,7 +66,7 @@ func TestSubmitResultDTOShapeLock_ShortAnswerNoAI(t *testing.T) {
 		ScoringCriteria: "评分标准",
 		MaxScore:        10,
 	}
-	assertShapeLock(t, d,
+	testutil.AssertShapeLock(t, d,
 		"is_correct", "correct_answer", "explanation", "question_id", "user_answer",
 		"reference_answer", "scoring_criteria", "max_score",
 	)
@@ -85,14 +86,14 @@ func TestSubmitResultDTOShapeLock_ShortAnswerWithAI(t *testing.T) {
 		AIScore:         &score,
 		AIComment:       "答得很好",
 	}
-	assertShapeLock(t, d,
+	testutil.AssertShapeLock(t, d,
 		"is_correct", "correct_answer", "explanation", "question_id", "user_answer",
 		"reference_answer", "scoring_criteria", "max_score",
 		"ai_score", "ai_comment",
 	)
 	fallback := true
 	d.AIFallback = &fallback
-	assertShapeLock(t, d,
+	testutil.AssertShapeLock(t, d,
 		"is_correct", "correct_answer", "explanation", "question_id", "user_answer",
 		"reference_answer", "scoring_criteria", "max_score",
 		"ai_score", "ai_comment", "ai_fallback",
@@ -112,7 +113,7 @@ func TestHistoryResultDTOShapeLock(t *testing.T) {
 		UserAnswer:   "A",
 		CreatedAt:    "2026-08-01T10:00:00+08:00",
 	}
-	assertShapeLock(t, item,
+	testutil.AssertShapeLock(t, item,
 		"id", "student_id", "question_id", "is_correct", "practice_type", "user_answer", "created_at",
 	)
 	qd := questionbank.NewQuestionDTO(sampleQuestionForShape(), false)
@@ -127,7 +128,7 @@ func TestHistoryResultDTOShapeLock(t *testing.T) {
 	}
 
 	h := HistoryResultDTO{Total: 1, Page: 1, PageSize: 20, Records: []HistoryItemDTO{item}}
-	assertShapeLock(t, h, "total", "page", "page_size", "records")
+	testutil.AssertShapeLock(t, h, "total", "page", "page_size", "records")
 }
 
 // sampleQuestionForShape 练习域 shape-lock 参照题目（随练习域 3c-2 从 internal/service/questionbank_fixture_test.go

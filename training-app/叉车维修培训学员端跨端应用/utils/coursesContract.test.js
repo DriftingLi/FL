@@ -75,10 +75,26 @@ function defineEmitsNames(src) {
   return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 }
 
-/** 页面里某个组件标签的属性区（自闭合标签） */
+/** 页面里某个组件标签的属性区（自闭合标签；成对标签只取开标签自身属性，#3058 起 CourseCoverSection 带 #action 槽） */
 function usageAttrs(pageSrc, tag) {
-  const m = new RegExp('<' + tag + '\\b([\\s\\S]*?)/>').exec(pageSrc);
-  return m === null ? null : m[1];
+  const open = new RegExp('<' + tag + '\\b').exec(pageSrc);
+  if (open === null) return null;
+  // 引号感知扫描：属性值里可能含 '>'（如 ChapterMarkdown 的 v-if="content.length > 0"），
+  // 只在引号外的 '>' 才算开标签结束（#3058：CourseCoverSection 改为带 #action 槽的成对标签）。
+  let i = open.index + open[0].length;
+  let quote = '';
+  for (; i < pageSrc.length; i++) {
+    const c = pageSrc[i];
+    if (quote !== '') {
+      if (c === quote) quote = '';
+    } else if (c === '\'' || c === '"') {
+      quote = c;
+    } else if (c === '>') {
+      break;
+    }
+  }
+  if (i >= pageSrc.length) return null;
+  return pageSrc.slice(open.index + open[0].length, i);
 }
 
 const camelToKebab = (s) => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());

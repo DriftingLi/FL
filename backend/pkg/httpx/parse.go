@@ -129,3 +129,14 @@ func PositiveID(s string) (int, bool) {
 	}
 	return v, true
 }
+
+// ParseParam 将单个路径参数交给端点，保留解析器的类型和错误文案。
+func ParseParam[T any](parse func(*gin.Context, string, string) (T, error), key, failMsg string) ParseFunc[T] {
+	return func(c *gin.Context) (*T, error) {
+		value, err := parse(c, key, failMsg)
+		if err != nil {
+			return nil, err
+		}
+		return &value, nil
+	}
+}

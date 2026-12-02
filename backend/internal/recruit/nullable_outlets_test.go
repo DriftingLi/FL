@@ -13,7 +13,6 @@
 package recruit
 
 import (
-	"strings"
 	"testing"
 
 	"go.uber.org/zap"
@@ -37,40 +36,10 @@ func init() {
 	nullableOutletTables = append(nullableOutletTables, nullableOutletsRecruit)
 }
 
-// allNullableOutlets 展开所有分表。同名键出现在两张表里即判红：一条事实两处举证。
-func allNullableOutlets(t *testing.T) map[string]func(t *testing.T) any {
-	t.Helper()
-	out := map[string]func(t *testing.T) any{}
-	owner := map[string]int{}
-	for i, tbl := range nullableOutletTables {
-		for k, v := range tbl {
-			if prev, dup := owner[k]; dup {
-				t.Fatalf("%s 被第 %d 张与第 %d 张表各自举证——一条事实一个证据，留一处", k, prev, i)
-			}
-			owner[k] = i
-			out[k] = v
-		}
-	}
-	return out
-}
-
 // TestNullableDeclaredOutletsEmitNull 每条登记过的出口都必须真的发出 null。
 // 键名反推 json 键：表键最后一段就是要看的键；对不上（字段改名 / 被 omitempty / 类型不在射程）一律判红。
 func TestNullableDeclaredOutletsEmitNull(t *testing.T) {
-	outlets := allNullableOutlets(t)
-	if len(outlets) == 0 {
-		t.Fatal("证据表是空的：判据 4 会因此空转，这里必须同步红")
-	}
-	for key, build := range outlets {
-		t.Run(key, func(t *testing.T) {
-			jsonKey := key[strings.LastIndex(key, ".")+1:]
-			got := testutil.MarshalKey(t, build(t), jsonKey)
-			if got != "null" {
-				t.Fatalf("声明 nullable 的 %s 实际发出 %s——这句表态没有出口证明，"+
-					"要么找一条真发 null 的出口，要么按实测改判 nonnil", key, got)
-			}
-		})
-	}
+	testutil.AssertNullableOutlets(t, nullableOutletTables)
 }
 
 // seedJobCardWithJSONNullColumns 播一张简历卡，再把四个 JSONB 列写成 4 字节的 JSON 字面量

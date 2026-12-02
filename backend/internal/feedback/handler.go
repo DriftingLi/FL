@@ -61,9 +61,7 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 // @Router /feedback [post]
 func (h *handler) Submit(c *gin.Context) {
 	httpx.Endpoint[FeedbackInput, FeedbackDTO]{
-		Parse: func(c *gin.Context) (*FeedbackInput, error) {
-			return httpx.BindJSON[FeedbackInput](c)
-		},
+		Parse: httpx.BindJSON[FeedbackInput],
 		Invoke: func(ctx context.Context, req *FeedbackInput) (*FeedbackDTO, error) {
 			return h.svc.Submit(middleware.CurrentUserID(c), req)
 		},

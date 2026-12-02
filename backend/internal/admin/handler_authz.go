@@ -19,11 +19,6 @@ import (
 	"forklift-training/pkg/httpx"
 )
 
-// roleIDParam 路径参数（改挂角色那条把路径参数与请求体合成 accountRolePayload，故无独立类型）。
-type roleIDParam struct {
-	RoleID int
-}
-
 // rolePayload 建角色 / 改角色的入参。
 type rolePayload struct {
 	Name         string   `json:"name"`
@@ -52,11 +47,6 @@ type adminCreatePayload struct {
 	RoleID   int    `json:"role_id"`
 }
 
-// adminIDParam 路径参数（删除账号；改挂角色那条把路径参数与请求体合成 accountRolePayload）。
-type adminIDParam struct {
-	AdminID int
-}
-
 // adminPasswordPayload 代重置口令的入参（路径参数 + 请求体在 Parse 期一次读全）。
 type adminPasswordPayload struct {
 	AdminID  int
@@ -75,7 +65,6 @@ type adminPasswordPayload struct {
 // ListAdminRoles 角色列表 GET /api/admin/roles
 func (h *adminHandler) ListAdminRoles(c *gin.Context) {
 	httpx.Endpoint[struct{}, AdminRoleListDTO]{
-		Parse: func(c *gin.Context) (*struct{}, error) { return &struct{}{}, nil },
 		Invoke: func(ctx context.Context, _ *struct{}) (*AdminRoleListDTO, error) {
 			return h.adminSvc.ListAdminRoles()
 		},
@@ -168,16 +157,10 @@ func (h *adminHandler) UpdateAdminRole(c *gin.Context) {
 // @Router /admin/roles/{role_id} [delete]
 // DeleteAdminRole 删除角色 DELETE /api/admin/roles/:role_id
 func (h *adminHandler) DeleteAdminRole(c *gin.Context) {
-	httpx.Endpoint[roleIDParam, struct{}]{
-		Parse: func(c *gin.Context) (*roleIDParam, error) {
-			id, err := httpx.PathInt(c, "role_id", "角色ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &roleIDParam{RoleID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *roleIDParam) (*struct{}, error) {
-			return &struct{}{}, h.adminSvc.DeleteAdminRole(req.RoleID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "role_id", "角色ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*struct{}, error) {
+			return &struct{}{}, h.adminSvc.DeleteAdminRole(*req)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("已删除"), http.StatusBadRequest).
 		WithSentinel(ErrRoleNotFound, http.StatusNotFound).
@@ -197,7 +180,6 @@ func (h *adminHandler) DeleteAdminRole(c *gin.Context) {
 // ListAdminAccounts 管理员列表 GET /api/admin/accounts
 func (h *adminHandler) ListAdminAccounts(c *gin.Context) {
 	httpx.Endpoint[struct{}, AdminAccountListDTO]{
-		Parse: func(c *gin.Context) (*struct{}, error) { return &struct{}{}, nil },
 		Invoke: func(ctx context.Context, _ *struct{}) (*AdminAccountListDTO, error) {
 			return h.adminSvc.ListAdminAccounts()
 		},
@@ -257,18 +239,12 @@ func (h *adminHandler) CreateAdminAccount(c *gin.Context) {
 // @Router /admin/accounts/{admin_id} [delete]
 // DeleteAdminAccount 删除管理员 DELETE /api/admin/accounts/:admin_id
 func (h *adminHandler) DeleteAdminAccount(c *gin.Context) {
-	httpx.Endpoint[adminIDParam, struct{}]{
-		Parse: func(c *gin.Context) (*adminIDParam, error) {
-			id, err := httpx.PathInt(c, "admin_id", "管理员ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &adminIDParam{AdminID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *adminIDParam) (*struct{}, error) {
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "admin_id", "管理员ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*struct{}, error) {
 			// 操作者身份取自令牌（自删判据要它），不从请求体收 —— 那会变成可伪造的入参
 			actorID := middleware.CurrentUserID(c)
-			return &struct{}{}, h.adminSvc.DeleteAdminAccount(ctx, actorID, req.AdminID)
+			return &struct{}{}, h.adminSvc.DeleteAdminAccount(ctx, actorID, *req)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("已删除"), http.StatusBadRequest).
 		WithSentinel(ErrInvalidAdminID, http.StatusBadRequest).

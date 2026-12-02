@@ -83,16 +83,10 @@ func (h *recruiterHandler) Create(c *gin.Context) {
 // @Router /admin/recruiters/{id}/status [put]
 // ToggleStatus 切换招聘者启用/禁用 PUT /api/admin/recruiters/:id/status
 func (h *recruiterHandler) ToggleStatus(c *gin.Context) {
-	httpx.Endpoint[idParam, StatusResultDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "id", "招聘者ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*StatusResultDTO, error) {
-			next, err := h.authSvc.ToggleRecruiterStatus(ctx, req.ID)
+	httpx.Endpoint[int, StatusResultDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "招聘者ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*StatusResultDTO, error) {
+			next, err := h.authSvc.ToggleRecruiterStatus(ctx, *req)
 			if err != nil {
 				return nil, err
 			}
@@ -104,7 +98,7 @@ func (h *recruiterHandler) ToggleStatus(c *gin.Context) {
 			{Sentinel: core.ErrRecruiterNotFound, Status: http.StatusNotFound},
 			{Sentinel: nil, Status: http.StatusInternalServerError},
 		}},
-		Render: func(c *gin.Context, _ *idParam, resp *StatusResultDTO) {
+		Render: func(c *gin.Context, _ *int, resp *StatusResultDTO) {
 			msg := "招聘者已启用"
 			if resp.Status == 0 {
 				msg = "招聘者已禁用"
@@ -128,20 +122,14 @@ func (h *recruiterHandler) ToggleStatus(c *gin.Context) {
 // @Router /admin/recruiters/{id} [put]
 // Edit 编辑招聘者企业信息 PUT /api/admin/recruiters/:id（#417）。
 func (h *recruiterHandler) Edit(c *gin.Context) {
-	httpx.Endpoint[idParam, auth.RecruiterUpdatedDTO]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "id", "招聘者ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*auth.RecruiterUpdatedDTO, error) {
+	httpx.Endpoint[int, auth.RecruiterUpdatedDTO]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "招聘者ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*auth.RecruiterUpdatedDTO, error) {
 			var in auth.RecruiterEditInput
 			if err := c.ShouldBindJSON(&in); err != nil {
 				return nil, httpx.BadRequest("请求数据无效")
 			}
-			rec, err := h.authSvc.EditRecruiter(req.ID, in)
+			rec, err := h.authSvc.EditRecruiter(*req, in)
 			if err != nil {
 				return nil, err
 			}
@@ -165,22 +153,16 @@ func (h *recruiterHandler) Edit(c *gin.Context) {
 // @Router /admin/recruiters/{id}/password [put]
 // ResetPassword 重置招聘者密码 PUT /api/admin/recruiters/:id/password（#417）。
 func (h *recruiterHandler) ResetPassword(c *gin.Context) {
-	httpx.Endpoint[idParam, auth.RecruiterPasswordResetResult]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "id", "招聘者ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*auth.RecruiterPasswordResetResult, error) {
+	httpx.Endpoint[int, auth.RecruiterPasswordResetResult]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "招聘者ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*auth.RecruiterPasswordResetResult, error) {
 			var body struct {
 				Password string `json:"password"`
 			}
 			if err := c.ShouldBindJSON(&body); err != nil || body.Password == "" {
 				return nil, httpx.BadRequest("新密码不能为空")
 			}
-			if err := h.authSvc.ResetRecruiterPassword(ctx, req.ID, body.Password); err != nil {
+			if err := h.authSvc.ResetRecruiterPassword(ctx, *req, body.Password); err != nil {
 				return nil, err
 			}
 			return &auth.RecruiterPasswordResetResult{}, nil

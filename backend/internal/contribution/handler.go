@@ -264,7 +264,6 @@ func (h *handler) ListPublic(c *gin.Context) {
 // @Router /contributions/mine [get]
 func (h *handler) ListMine(c *gin.Context) {
 	httpx.Endpoint[struct{}, ContributionPageResult]{
-		Parse: func(c *gin.Context) (*struct{}, error) { return &struct{}{}, nil },
 		Invoke: func(ctx context.Context, _ *struct{}) (*ContributionPageResult, error) {
 			userID, err := currentUserID(c)
 			if err != nil {
@@ -292,7 +291,6 @@ func (h *handler) ListMine(c *gin.Context) {
 // @Router /contributions/{id} [get]
 func (h *handler) GetDetail(c *gin.Context) {
 	httpx.Endpoint[struct{}, ContributionItemDTO]{
-		Parse: func(c *gin.Context) (*struct{}, error) { return &struct{}{}, nil },
 		Invoke: func(ctx context.Context, _ *struct{}) (*ContributionItemDTO, error) {
 			id, err := httpx.PathInt64(c, "id", "投稿ID无效")
 			if err != nil {
@@ -386,9 +384,7 @@ type reportContributionReq struct {
 // @Router /contributions/{id}/report [post]
 func (h *handler) Report(c *gin.Context) {
 	httpx.Endpoint[reportContributionReq, struct{}]{
-		Parse: func(c *gin.Context) (*reportContributionReq, error) {
-			return httpx.BindJSON[reportContributionReq](c)
-		},
+		Parse: httpx.BindJSON[reportContributionReq],
 		Invoke: func(ctx context.Context, req *reportContributionReq) (*struct{}, error) {
 			id, err := httpx.PathInt64(c, "id", "投稿ID无效")
 			if err != nil {

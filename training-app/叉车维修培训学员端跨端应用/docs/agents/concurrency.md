@@ -93,6 +93,11 @@ HX_STATUS lock=<held|free> holder=<pid|none> age=<秒>s|none alive=<true|false|u
   `npm run hx:run -- -Status`（一行 `HX_STATUS`：谁占着 / 占多久 / 是否陈旧 / cli 在哪），
   再辅以 `Get-Process HBuilderX,cli` 与 `.ci-verify\` 里是否有文件**正在被写**。
 
+## 微信开发者工具自动化面：mp-observe 互斥与端口归属（2026-12-02 加）
+
+`scripts/mp-observe.ps1` 用命名互斥量 `Local\fl-mp-observe-automation` 串行化**整段** `auto → wait-port → wait-ready → connect+probe → screenshot → close`，与 HBuilderX 的 `hx-busy` 锁是**两把锁、不要混用**。抢不到时立刻 `MP_OBSERVE_RESULT … errors=env-blocked reason=automation-busy` + exit 2（本机实测约 2 s）——**看见就等，不要 kill 别人的会话**。
+
+端口归属：`--auto-port` 未必生效，优先取本次 `cli auto` 之后新出现的开发者工具监听端口；**上一次会话没 `-Close` 留下的端口按顺序复用**（并发已由互斥量排除），但复用后必须用 runner 报的页面路径比对产物 `app.json` 的页面清单（含分包），不在清单里即 `automation-wrong-project` 失败——把「连到别的项目」从静默错误变成显式红。改这段前先读脚本里 `Resolve-AutomationPort` / `Assert-PageBelongsToProject` 的注释：复用是刻意保留的顺序行为，不是漏判。
 ## ③ 行为腿与手动 ②/④ 串行（2026-10-20 补；② 门已于 #2320 退役）
 
 **手动跑 ② 微信开发者工具诊断或 ④ 编译门时，不要同时跑 ③ 行为腿。** 2026-10-20 实测：② 门 + HBuilderX + 微信开发者工具同机运行时，`npm run test:behavior` 69/70，唯一红是 `utils/styleLoopBehavior.test.js` 的 `request:fail timeout`（202.9 秒）；同一套件隔离重跑 33/33 全绿。行为腿里有套件会起本地服务 / 子进程，与门的 IDE 会话争 CPU 和端口，红得没有信息量。日常 PR 已不跑 ②（#2320），这条只剩手动诊断时适用。

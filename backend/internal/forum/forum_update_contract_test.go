@@ -66,18 +66,7 @@ func TestForumUpdateTopicContract(t *testing.T) {
 	otherToken := tokenOf(other)
 
 	do := func(tok, method, path string, body any) *httptest.ResponseRecorder {
-		var req *http.Request
-		if body != nil {
-			b, _ := json.Marshal(body)
-			req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-			req.Header.Set("Content-Type", "application/json")
-		} else {
-			req, _ = http.NewRequest(method, path, nil)
-		}
-		req.Header.Set("Authorization", "Bearer "+tok)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return testutil.DoWithToken(t, r, tok, method, path, body)
 	}
 
 	create := func(body map[string]any) int64 {

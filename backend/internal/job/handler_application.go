@@ -120,9 +120,6 @@ func (h *applicationHandler) ListMine(c *gin.Context) {
 // body: { revoke_contact?: boolean } 默认 false——撤回投递默认不连带收回联系方式授权。
 func (h *applicationHandler) Withdraw(c *gin.Context) {
 	httpx.Endpoint[struct{}, ApplicationDTO]{
-		Parse: func(c *gin.Context) (*struct{}, error) {
-			return &struct{}{}, nil
-		},
 		Invoke: func(ctx context.Context, _ *struct{}) (*ApplicationDTO, error) {
 			id, err := httpx.PathInt64(c, "id", "投递 ID 无效")
 			if err != nil {

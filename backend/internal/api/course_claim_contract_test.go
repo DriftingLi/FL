@@ -52,49 +52,33 @@ func TestTutorCourseClaimSurvivesReviewFlow(t *testing.T) {
 	tutor := testutil.SeedTutor(t, db, "tutor_claim_review", "hash")
 	tutorTok := slice6Token(t, cfg, tutor.TutorID, tutor.Username, "tutor")
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
 	claimPath := fmt.Sprintf("/api/tutor/course/%d/claim", c.CourseID)
 	submitPath := fmt.Sprintf("/api/tutor/chapter/%d/submit-review", ch.ChapterID)
 	approvePath := fmt.Sprintf("/api/admin/chapter/%d/approve-review", ch.ChapterID)
 
 	// 认领 → 提审
-	if rec := do("POST", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("认领应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do("POST", submitPath, tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", submitPath, tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("提审应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 退出认领（在审内容照常审完）
-	if rec := do("DELETE", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "DELETE", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("退出认领应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 管理员路径不经认领谓词：审核队列仍能看到、能过审
 	adminTok := adminTokenWithAccount(t, cfg, db, "admin_claim_review")
-	rec := do("GET", "/api/admin/chapter-reviews/pending", adminTok, "")
+	rec := doRawJSON(r, "GET", "/api/admin/chapter-reviews/pending", adminTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("审核队列应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	if !bytes.Contains(rec.Body.Bytes(), []byte(itoa(ch.ChapterID))) {
 		t.Fatalf("退出认领后在审章节应仍在队列里, body = %s", rec.Body.String())
 	}
-	if rec := do("POST", approvePath, adminTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", approvePath, adminTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("退出认领后管理员应仍能过审, got %d: %s", rec.Code, rec.Body.String())
 	}
 
@@ -143,27 +127,11 @@ func TestTutorCourseClaimContract(t *testing.T) {
 	tutor := testutil.SeedTutor(t, db, "tutor_claim", "hash")
 	tutorTok := slice6Token(t, cfg, tutor.TutorID, tutor.Username, "tutor")
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
 	claimPath := fmt.Sprintf("/api/tutor/course/%d/claim", c.CourseID)
 	chapterPath := fmt.Sprintf("/api/tutor/chapter/%d", ch.ChapterID)
 
 	// 1. 未认领：写章节 403 且文案可行动（D5「请先认领本课程」）
-	rec := do("PUT", chapterPath, tutorTok, `{"title":"未认领改"}`)
+	rec := doRawJSON(r, "PUT", chapterPath, tutorTok, `{"title":"未认领改"}`)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("未认领写应 403, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -172,17 +140,17 @@ func TestTutorCourseClaimContract(t *testing.T) {
 	}
 
 	// 2. 认领成功
-	if rec := do("POST", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("认领应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 3. 认领后同一条写请求放行
-	if rec := do("PUT", chapterPath, tutorTok, `{"title":"认领后改"}`); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "PUT", chapterPath, tutorTok, `{"title":"认领后改"}`); rec.Code != http.StatusOK {
 		t.Fatalf("认领后写应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 4. 重复认领 409（B5：不静默成功）
-	rec = do("POST", claimPath, tutorTok, "")
+	rec = doRawJSON(r, "POST", claimPath, tutorTok, "")
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("重复认领应 409, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -191,7 +159,7 @@ func TestTutorCourseClaimContract(t *testing.T) {
 	}
 
 	// 5. 名单含本人（D1），且是成功信封
-	rec = do("GET", fmt.Sprintf("/api/tutor/course/%d/claims", c.CourseID), tutorTok, "")
+	rec = doRawJSON(r, "GET", fmt.Sprintf("/api/tutor/course/%d/claims", c.CourseID), tutorTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("名单应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -215,10 +183,10 @@ func TestTutorCourseClaimContract(t *testing.T) {
 	}
 
 	// 6. 退出成功 → 再写又 403（B6 闭环）
-	if rec := do("DELETE", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "DELETE", claimPath, tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("退出认领应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do("PUT", chapterPath, tutorTok, `{"title":"退出后改"}`); rec.Code != http.StatusForbidden {
+	if rec := doRawJSON(r, "PUT", chapterPath, tutorTok, `{"title":"退出后改"}`); rec.Code != http.StatusForbidden {
 		t.Fatalf("退出后写应 403, got %d: %s", rec.Code, rec.Body.String())
 	}
 
@@ -232,12 +200,12 @@ func TestTutorCourseClaimContract(t *testing.T) {
 	}
 
 	// 8. 重复退出 404 档（未认领 ≠ 成功）
-	if rec := do("DELETE", claimPath, tutorTok, ""); rec.Code != http.StatusNotFound {
+	if rec := doRawJSON(r, "DELETE", claimPath, tutorTok, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("重复退出应 404, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 9. 不存在的课程认领 404（不是静默建行）
-	if rec := do("POST", "/api/tutor/course/999999/claim", tutorTok, ""); rec.Code != http.StatusNotFound {
+	if rec := doRawJSON(r, "POST", "/api/tutor/course/999999/claim", tutorTok, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("认领不存在课程应 404, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
