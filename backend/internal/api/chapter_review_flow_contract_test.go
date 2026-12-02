@@ -4,10 +4,8 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -66,47 +64,30 @@ func TestChapterReviewFlowContract(t *testing.T) {
 	adminTok := sign(admin.AdminID, admin.Username, "admin")
 	stuTok := sign(int(stu.ID), stu.Account, "hrwai_user")
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
-
 	// C6：新建章节（从未过审）学员侧完全不出现——直连 404 不泄漏存在性
-	if rec := do("GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, ""); rec.Code != http.StatusNotFound {
+	if rec := doRawJSON(r, "GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("未过审章节直连应 404, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// C2：讲师显式提交审核
 	// #2596：讲师面写路径前置认领谓词，夹具先让该讲师认领本课。
 	seedTutorCourseClaim(t, db, reviewTutor.TutorID, c.CourseID)
-	if rec := do("POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("提交审核应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	// C8：单 pending——重复提交 400
-	if rec := do("POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusBadRequest {
+	if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("重复提交应 400, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// C4 TOCTOU：审中改草稿（v2），在审内容仍是 v1
-	if rec := do("PUT", "/api/tutor/chapter/"+itoa(ch.ChapterID), tutorTok,
+	if rec := doRawJSON(r, "PUT", "/api/tutor/chapter/"+itoa(ch.ChapterID), tutorTok,
 		`{"content":"v2 草稿"}`); rec.Code != http.StatusOK {
 		t.Fatalf("审中改草稿应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 讲师详情同时返回 working 正文与真实 pending 快照，前端不得把前者冒充后者。
-	rec := do("GET", "/api/tutor/chapter/"+itoa(ch.ChapterID), tutorTok, "")
+	rec := doRawJSON(r, "GET", "/api/tutor/chapter/"+itoa(ch.ChapterID), tutorTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("导师在审章节详情应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -135,10 +116,10 @@ func TestChapterReviewFlowContract(t *testing.T) {
 	}
 
 	// 过审：切换的是快照（v1），不是 v2 草稿
-	if rec := do("POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/approve-review", adminTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/approve-review", adminTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("过审应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	rec = do("GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, "")
+	rec = doRawJSON(r, "GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("过审后学员应可读, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -155,20 +136,20 @@ func TestChapterReviewFlowContract(t *testing.T) {
 	}
 
 	// C5：重审期间旧版照常可见（再改草稿、提交、驳回，学员仍见 v1）
-	if rec := do("PUT", "/api/tutor/chapter/"+itoa(ch.ChapterID), tutorTok, `{"content":"v3 草稿"}`); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "PUT", "/api/tutor/chapter/"+itoa(ch.ChapterID), tutorTok, `{"content":"v3 草稿"}`); rec.Code != http.StatusOK {
 		t.Fatalf("改草稿应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do("POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("再提应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 	// 驳回理由必填（C1）
-	if rec := do("POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/reject-review", adminTok, `{"reason":""}`); rec.Code != http.StatusBadRequest {
+	if rec := doRawJSON(r, "POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/reject-review", adminTok, `{"reason":""}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("空理由驳回应 400, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do("POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/reject-review", adminTok, `{"reason":"缺安全须知"}`); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/reject-review", adminTok, `{"reason":"缺安全须知"}`); rec.Code != http.StatusOK {
 		t.Fatalf("驳回应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	rec = do("GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, "")
+	rec = doRawJSON(r, "GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("重审被驳回期间旧版应可读, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -180,16 +161,16 @@ func TestChapterReviewFlowContract(t *testing.T) {
 	}
 
 	// 无在审版本时过审 409（状态前置哨兵）
-	if rec := do("POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/approve-review", adminTok, ""); rec.Code != http.StatusConflict {
+	if rec := doRawJSON(r, "POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/approve-review", adminTok, ""); rec.Code != http.StatusConflict {
 		t.Fatalf("无在审过审应 409, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// C7：管理员写面直接生效——不进队列、学生立即见新内容
-	if rec := do("PUT", "/api/admin/chapter/"+itoa(ch.ChapterID), adminTok,
+	if rec := doRawJSON(r, "PUT", "/api/admin/chapter/"+itoa(ch.ChapterID), adminTok,
 		`{"content":"v4 管理员直接生效"}`); rec.Code != http.StatusOK {
 		t.Fatalf("管理员更新应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	rec = do("GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, "")
+	rec = doRawJSON(r, "GET", "/api/course/"+itoa(c.CourseID)+"/chapter/"+itoa(ch.ChapterID), stuTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("直接生效后学员应可读, got %d: %s", rec.Code, rec.Body.String())
 	}

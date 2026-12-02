@@ -162,10 +162,7 @@ func (h *handler) SaveUserModel(c *gin.Context) {
 			return &aiUserModelSaveReq{UserID: uid, Req: *req}, nil
 		},
 		Invoke: func(ctx context.Context, req *aiUserModelSaveReq) (*struct{}, error) {
-			if err := h.svc.SaveUserModel(c.Request.Context(), req.UserID, req.Req); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.SaveUserModel(c.Request.Context(), req.UserID, req.Req)
 		},
 		ErrStatus: httpx.ErrStatusAll(http.StatusBadRequest),
 		Render: func(c *gin.Context, _ *aiUserModelSaveReq, _ *struct{}) {
@@ -200,10 +197,7 @@ func (h *handler) DeleteUserModel(c *gin.Context) {
 			return &aiModelIDReq{UserID: uid, ID: id}, nil
 		},
 		Invoke: func(ctx context.Context, req *aiModelIDReq) (*struct{}, error) {
-			if err := h.svc.DeleteUserModel(c.Request.Context(), req.UserID, req.ID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.DeleteUserModel(c.Request.Context(), req.UserID, req.ID)
 		},
 		ErrStatus: &httpx.ErrStatusTable{Entries: []httpx.ErrStatusEntry{
 			{Sentinel: gorm.ErrRecordNotFound, Status: http.StatusNotFound, Message: "模型不存在"},
@@ -302,10 +296,7 @@ func (h *handler) DeleteSession(c *gin.Context) {
 			return &aiModelIDReq{UserID: uid, ID: id}, nil
 		},
 		Invoke: func(ctx context.Context, req *aiModelIDReq) (*struct{}, error) {
-			if err := h.svc.DeleteSession(c.Request.Context(), req.UserID, req.ID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.DeleteSession(c.Request.Context(), req.UserID, req.ID)
 		},
 		ErrStatus: &httpx.ErrStatusTable{Entries: []httpx.ErrStatusEntry{
 			{Sentinel: gorm.ErrRecordNotFound, Status: http.StatusNotFound, Message: "会话不存在"},
@@ -348,10 +339,7 @@ func (h *handler) RenameSession(c *gin.Context) {
 			return &aiSessionRenameReq{UserID: uid, ID: id, Title: req.Title}, nil
 		},
 		Invoke: func(ctx context.Context, req *aiSessionRenameReq) (*struct{}, error) {
-			if err := h.svc.RenameSession(c.Request.Context(), req.UserID, req.ID, req.Title); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.RenameSession(c.Request.Context(), req.UserID, req.ID, req.Title)
 		},
 		ErrStatus: &httpx.ErrStatusTable{Entries: []httpx.ErrStatusEntry{
 			{Sentinel: gorm.ErrRecordNotFound, Status: http.StatusNotFound, Message: "会话不存在"},

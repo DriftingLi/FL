@@ -9,7 +9,6 @@
 package favorite
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -79,18 +78,7 @@ func TestFavoriteChapterVisibilityContract(t *testing.T) {
 		t.Fatalf("签发 token 失败: %v", err)
 	}
 	do := func(method, path string, body any) *httptest.ResponseRecorder {
-		var req *http.Request
-		if body != nil {
-			b, _ := json.Marshal(body)
-			req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-			req.Header.Set("Content-Type", "application/json")
-		} else {
-			req, _ = http.NewRequest(method, path, nil)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, req)
-		return w
+		return testutil.DoWithToken(t, r, token, method, path, body)
 	}
 
 	// 可见课程的章节：可收藏 201，且响应带所属课程 ID（章节落点 chapter-view 需要它）。

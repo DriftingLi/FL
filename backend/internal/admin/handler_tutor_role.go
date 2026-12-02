@@ -13,11 +13,6 @@ import (
 	"forklift-training/pkg/httpx"
 )
 
-// tutorRoleIDParam 讲师角色路径参数。
-type tutorRoleIDParam struct {
-	RoleID int
-}
-
 // tutorRolePayload 建 / 改讲师角色的入参。
 type tutorRolePayload struct {
 	Name         string   `json:"name"`
@@ -49,7 +44,6 @@ type tutorRoleAssignPayload struct {
 // ListTutorRoles 讲师角色列表 GET /api/admin/tutor-roles
 func (h *adminHandler) ListTutorRoles(c *gin.Context) {
 	httpx.Endpoint[struct{}, TutorRoleListDTO]{
-		Parse: func(c *gin.Context) (*struct{}, error) { return &struct{}{}, nil },
 		Invoke: func(ctx context.Context, _ *struct{}) (*TutorRoleListDTO, error) {
 			return h.adminSvc.ListTutorRoles()
 		},
@@ -138,16 +132,10 @@ func (h *adminHandler) UpdateTutorRole(c *gin.Context) {
 // @Router /admin/tutor-roles/{role_id} [delete]
 // DeleteTutorRole 删除讲师角色 DELETE /api/admin/tutor-roles/:role_id
 func (h *adminHandler) DeleteTutorRole(c *gin.Context) {
-	httpx.Endpoint[tutorRoleIDParam, struct{}]{
-		Parse: func(c *gin.Context) (*tutorRoleIDParam, error) {
-			id, err := httpx.PathInt(c, "role_id", "角色ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &tutorRoleIDParam{RoleID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *tutorRoleIDParam) (*struct{}, error) {
-			return &struct{}{}, h.adminSvc.DeleteTutorRole(req.RoleID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "role_id", "角色ID无效"),
+		Invoke: func(ctx context.Context, req *int) (*struct{}, error) {
+			return &struct{}{}, h.adminSvc.DeleteTutorRole(*req)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("已删除"), http.StatusBadRequest).
 		WithSentinel(ErrProtectedRole, http.StatusConflict).

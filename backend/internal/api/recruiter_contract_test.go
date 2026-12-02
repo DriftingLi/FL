@@ -264,19 +264,7 @@ func TestRecruiterCookieIsolation_HostOnly(t *testing.T) {
 }
 
 func doWithToken(t *testing.T, r *gin.Engine, token, method, path string, body any) *httptest.ResponseRecorder {
-	t.Helper()
-	var req *http.Request
-	if body != nil {
-		b, _ := json.Marshal(body)
-		req, _ = http.NewRequest(method, path, bytes.NewReader(b))
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, _ = http.NewRequest(method, path, nil)
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-	return w
+	return testutil.DoWithToken(t, r, token, method, path, body)
 }
 
 func doJSON(t *testing.T, r *gin.Engine, method, path string, body any) *httptest.ResponseRecorder {
@@ -295,4 +283,15 @@ func doWithoutToken(t *testing.T, r *gin.Engine, method, path string) *httptest.
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w
+}
+
+func doRawJSON(r *gin.Engine, method, path, token, body string) *httptest.ResponseRecorder {
+	req, _ := http.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	return rec
 }

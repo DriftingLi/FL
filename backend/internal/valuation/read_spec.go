@@ -69,7 +69,7 @@ func (s ReadSpec) fullColumns() []DictField {
 
 // readList 读面引擎的列表读分支：生成 SQL + 反射扫描。
 func readList[T any](r *DictionaryRepository, ctx context.Context, spec ReadSpec, what string, args ...any) ([]T, error) {
-	return listRows(r, ctx, what, spec.selectSQL(), scanRows[T](spec), args...)
+	return listRows(r.pool, ctx, what, spec.selectSQL(), scanRow[T](spec), args...)
 }
 
 // readGet 读面引擎的单行读分支：生成 SQL + 反射扫描。
@@ -79,7 +79,7 @@ func readGet[T any](r *DictionaryRepository, ctx context.Context, spec ReadSpec,
 
 // readScalarList 标量列表读（[]string 等去省市）：生成 SQL + 逐行标量扫描。
 func readScalarList(r *DictionaryRepository, ctx context.Context, spec ReadSpec, what string, args ...any) ([]string, error) {
-	return listRows(r, ctx, what, spec.selectSQL(), func(rows pgx.Rows) (string, error) {
+	return listRows(r.pool, ctx, what, spec.selectSQL(), func(rows pgx.Row) (string, error) {
 		var s string
 		if err := rows.Scan(&s); err != nil {
 			return "", err
@@ -88,14 +88,7 @@ func readScalarList(r *DictionaryRepository, ctx context.Context, spec ReadSpec,
 	}, args...)
 }
 
-// scanRows 构造 listRows 的 scan 闭包：按 ReadSpec 列顺序反射扫描一行到 T。
-func scanRows[T any](spec ReadSpec) func(pgx.Rows) (T, error) {
-	return func(rows pgx.Rows) (T, error) {
-		return scanInto[T](spec, rows)
-	}
-}
-
-// scanRow 构造 getRow 的 scan 闭包：按 ReadSpec 列顺序反射扫描一行到 T。
+// scanRow 构造列表和单行查询共用的 scan 闭包：按 ReadSpec 列顺序反射扫描一行到 T。
 func scanRow[T any](spec ReadSpec) func(pgx.Row) (T, error) {
 	return func(row pgx.Row) (T, error) {
 		return scanInto[T](spec, row)

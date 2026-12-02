@@ -3,9 +3,11 @@
 // 错题那套（WrongQuestionStatsDTO）随 4c 搬进 internal/wrongquestion。
 package core
 
-import "forklift-training/internal/questionbank"
-
-import "testing"
+import (
+	"forklift-training/internal/questionbank"
+	"forklift-training/internal/testutil"
+	"testing"
+)
 
 func TestQuestionBankStatsDTOShapeLock(t *testing.T) {
 	// 旧 question_service GetStats 顶层：{total, by_type, by_status}
@@ -14,5 +16,5 @@ func TestQuestionBankStatsDTOShapeLock(t *testing.T) {
 		ByType:   map[string]int64{"single_choice": 5, "multi_choice": 7},
 		ByStatus: map[string]int64{"published": 12},
 	}
-	assertShapeLock(t, d, "total", "by_type", "by_status")
+	testutil.AssertShapeLock(t, d, "total", "by_type", "by_status")
 }

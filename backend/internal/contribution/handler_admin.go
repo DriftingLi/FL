@@ -103,7 +103,7 @@ type contributionRejectReq struct {
 // @Router /admin/contributions/{id}/reject [post]
 func (h *handler) Reject(c *gin.Context) {
 	httpx.Endpoint[contributionRejectReq, ContributionItemDTO]{
-		Parse: func(c *gin.Context) (*contributionRejectReq, error) { return httpx.BindJSON[contributionRejectReq](c) },
+		Parse: httpx.BindJSON[contributionRejectReq],
 		Invoke: func(ctx context.Context, req *contributionRejectReq) (*ContributionItemDTO, error) {
 			id, err := httpx.PathInt64(c, "id", "投稿ID无效")
 			if err != nil {
@@ -136,7 +136,7 @@ func (h *handler) Reject(c *gin.Context) {
 // @Router /admin/contributions/{id}/archive [post]
 func (h *handler) Archive(c *gin.Context) {
 	httpx.Endpoint[contributionRejectReq, ContributionItemDTO]{
-		Parse: func(c *gin.Context) (*contributionRejectReq, error) { return httpx.BindJSON[contributionRejectReq](c) },
+		Parse: httpx.BindJSON[contributionRejectReq],
 		Invoke: func(ctx context.Context, req *contributionRejectReq) (*ContributionItemDTO, error) {
 			id, err := httpx.PathInt64(c, "id", "投稿ID无效")
 			if err != nil {
@@ -202,7 +202,7 @@ type handleReportReq struct {
 // @Router /admin/contributions/reports/{id}/handle [post]
 func (h *handler) HandleReport(c *gin.Context) {
 	httpx.Endpoint[handleReportReq, struct{}]{
-		Parse: func(c *gin.Context) (*handleReportReq, error) { return httpx.BindJSON[handleReportReq](c) },
+		Parse: httpx.BindJSON[handleReportReq],
 		Invoke: func(ctx context.Context, req *handleReportReq) (*struct{}, error) {
 			id, err := httpx.PathInt64(c, "id", "举报ID无效")
 			if err != nil {

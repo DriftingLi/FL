@@ -3,7 +3,6 @@ package valuation
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -23,14 +22,7 @@ var nullableOutletsValuation = map[string]func(t *testing.T) any{
 }
 
 func TestNullableDeclaredOutletsEmitNull(t *testing.T) {
-	for key, build := range nullableOutletsValuation {
-		t.Run(key, func(t *testing.T) {
-			jsonKey := key[strings.LastIndex(key, ".")+1:]
-			if got := testutil.MarshalKey(t, build(t), jsonKey); got != "null" {
-				t.Fatalf("声明 nullable 的 %s 实际发出 %s", key, got)
-			}
-		})
-	}
+	testutil.AssertNullableOutlets(t, []map[string]func(t *testing.T) any{nullableOutletsValuation})
 }
 
 type emptyConfigStore struct{ DictionaryConfigStore }

@@ -18,13 +18,13 @@ func (r *DictionaryRepository) ListSeriesByBrand(ctx context.Context, brand stri
 // 注：vehicleType 与 tonnage 参数保留以维持接口兼容，但不再用于过滤
 // （series_config_options 按 brand+series 索引，battery 维度与 vehicle_type/tonnage 无关）
 func (r *DictionaryRepository) ListBatteryTypesByCascade(ctx context.Context, brand, vehicleType, series, tonnage string) ([]BatteryTypeDict, error) {
-	return listRows(r, ctx, "级联查询电池类型",
+	return listRows(r.pool, ctx, "级联查询电池类型",
 		`SELECT DISTINCT bt.id, bt.name
 		FROM series_config_options sco
 		JOIN battery_types bt ON bt.name = sco.option_name
 		WHERE sco.brand = $1 AND sco.series = $2 AND sco.dimension = 'battery'
 		ORDER BY bt.id ASC`,
-		func(rows pgx.Rows) (BatteryTypeDict, error) {
+		func(rows pgx.Row) (BatteryTypeDict, error) {
 			var b BatteryTypeDict
 			err := rows.Scan(&b.ID, &b.Name)
 			return b, err
@@ -74,7 +74,7 @@ type CascadeFilter struct {
 // LEFT JOIN vehicle_types 字典表仅用于补充 power_type / earliest_factory_year
 // 管理员在原价表里填新 vehicle_type 后学生端立即可见，无需先在 vehicle_types 字典表建记录
 func (r *DictionaryRepository) ListVehicleTypesByBrand(ctx context.Context, brand string) ([]VehicleType, error) {
-	return listRows(r, ctx, "级联查询车型",
+	return listRows(r.pool, ctx, "级联查询车型",
 		`SELECT MIN(op.id), op.vehicle_type,
 		       COALESCE(MIN(vt.power_type), ''),
 		       COALESCE(MIN(vt.earliest_factory_year), 1980)
@@ -83,7 +83,7 @@ func (r *DictionaryRepository) ListVehicleTypesByBrand(ctx context.Context, bran
 		WHERE op.brand = $1
 		GROUP BY op.vehicle_type
 		ORDER BY op.vehicle_type`,
-		func(rows pgx.Rows) (VehicleType, error) {
+		func(rows pgx.Row) (VehicleType, error) {
 			var v VehicleType
 			err := rows.Scan(&v.ID, &v.Name, &v.PowerType, &v.EarliestFactoryYear)
 			return v, err
@@ -94,14 +94,14 @@ func (r *DictionaryRepository) ListVehicleTypesByBrand(ctx context.Context, bran
 // 数据源为 original_prices 表，LEFT JOIN series 字典表仅用于补充 earliest_factory_year
 // 这样管理员在原价表里新增 series 名字后，学生端立即可见，无需先在 series 字典表建记录
 func (r *DictionaryRepository) ListSeriesByCascade(ctx context.Context, brand, vehicleType string) ([]Series, error) {
-	return listRows(r, ctx, "级联查询系列",
+	return listRows(r.pool, ctx, "级联查询系列",
 		`SELECT MIN(op.id), op.brand, op.series, COALESCE(MIN(s.earliest_factory_year), 1980)
 		FROM original_prices op
 		LEFT JOIN series s ON s.brand = op.brand AND s.name = op.series
 		WHERE op.brand = $1 AND op.vehicle_type = $2
 		GROUP BY op.brand, op.series
 		ORDER BY op.series`,
-		func(rows pgx.Rows) (Series, error) {
+		func(rows pgx.Row) (Series, error) {
 			var s Series
 			err := rows.Scan(&s.ID, &s.Brand, &s.Name, &s.EarliestFactoryYear)
 			return s, err
@@ -111,13 +111,13 @@ func (r *DictionaryRepository) ListSeriesByCascade(ctx context.Context, brand, v
 // ListTonnagesByCascade 按品牌+车辆类型+系列级联查询吨位（数据源为 original_prices 表）
 // 管理员在原价表里填新 tonnage 后学生端立即可见，无需先在 tonnages 字典表建记录
 func (r *DictionaryRepository) ListTonnagesByCascade(ctx context.Context, brand, vehicleType, series string) ([]Tonnage, error) {
-	return listRows(r, ctx, "级联查询吨位",
+	return listRows(r.pool, ctx, "级联查询吨位",
 		`SELECT MIN(op.id), op.tonnage
 		FROM original_prices op
 		WHERE op.brand = $1 AND op.vehicle_type = $2 AND op.series = $3
 		GROUP BY op.tonnage
 		ORDER BY op.tonnage`,
-		func(rows pgx.Rows) (Tonnage, error) {
+		func(rows pgx.Row) (Tonnage, error) {
 			var t Tonnage
 			err := rows.Scan(&t.ID, &t.Value)
 			return t, err
@@ -127,13 +127,13 @@ func (r *DictionaryRepository) ListTonnagesByCascade(ctx context.Context, brand,
 // ListConfigOptionsByCascade 按品牌+车辆类型+系列+吨位级联查询配置类型选项
 // config_type 为复合字符串（如"手波/国产发动机"、"磷酸铁锂(LFP)"），直接从 original_prices 取 DISTINCT
 func (r *DictionaryRepository) ListConfigOptionsByCascade(ctx context.Context, brand, vehicleType, series, tonnage string) ([]ConfigOption, error) {
-	return listRows(r, ctx, "级联查询配置类型",
+	return listRows(r.pool, ctx, "级联查询配置类型",
 		`SELECT DISTINCT MIN(op.id), op.config_type
 		FROM original_prices op
 		WHERE op.brand = $1 AND op.vehicle_type = $2 AND op.series = $3 AND op.tonnage = $4::numeric
 		GROUP BY op.config_type
 		ORDER BY op.config_type`,
-		func(rows pgx.Rows) (ConfigOption, error) {
+		func(rows pgx.Row) (ConfigOption, error) {
 			var c ConfigOption
 			err := rows.Scan(&c.ID, &c.Name)
 			return c, err
@@ -143,13 +143,13 @@ func (r *DictionaryRepository) ListConfigOptionsByCascade(ctx context.Context, b
 // ListMastTypesByCascade 按前序层级+配置类型级联查询门架类型（数据源为 original_prices 表）
 // 管理员在原价表里填新 mast_type 后学生端立即可见，无需先在 mast_types 字典表建记录
 func (r *DictionaryRepository) ListMastTypesByCascade(ctx context.Context, brand, vehicleType, series, tonnage, configType string) ([]MastType, error) {
-	return listRows(r, ctx, "级联查询门架类型",
+	return listRows(r.pool, ctx, "级联查询门架类型",
 		`SELECT MIN(op.id), op.mast_type
 		FROM original_prices op
 		WHERE op.brand = $1 AND op.vehicle_type = $2 AND op.series = $3 AND op.tonnage = $4::numeric AND op.config_type = $5
 		GROUP BY op.mast_type
 		ORDER BY op.mast_type`,
-		func(rows pgx.Rows) (MastType, error) {
+		func(rows pgx.Row) (MastType, error) {
 			var m MastType
 			err := rows.Scan(&m.ID, &m.Name)
 			return m, err
@@ -159,13 +159,13 @@ func (r *DictionaryRepository) ListMastTypesByCascade(ctx context.Context, brand
 // ListMastHeightsByCascade 按前序层级+门架类型级联查询门架高度（数据源为 original_prices 表）
 // 管理员在原价表里填新 mast_height_mm 后学生端立即可见，无需先在 mast_heights 字典表建记录
 func (r *DictionaryRepository) ListMastHeightsByCascade(ctx context.Context, brand, vehicleType, series, tonnage, configType, mastType string) ([]MastHeight, error) {
-	return listRows(r, ctx, "级联查询门架高度",
+	return listRows(r.pool, ctx, "级联查询门架高度",
 		`SELECT MIN(op.id), op.mast_height_mm
 		FROM original_prices op
 		WHERE op.brand = $1 AND op.vehicle_type = $2 AND op.series = $3 AND op.tonnage = $4::numeric AND op.config_type = $5 AND op.mast_type = $6
 		GROUP BY op.mast_height_mm
 		ORDER BY op.mast_height_mm`,
-		func(rows pgx.Rows) (MastHeight, error) {
+		func(rows pgx.Row) (MastHeight, error) {
 			var m MastHeight
 			err := rows.Scan(&m.ID, &m.ValueMM)
 			return m, err

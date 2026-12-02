@@ -6,10 +6,8 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -71,35 +69,18 @@ func TestTutorNotificationMailboxContract(t *testing.T) {
 	admin := testutil.SeedAdmin(t, db, "admin_notif", "x")
 	adminTok := sign(admin.AdminID, admin.Username, "admin")
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
-
 	// 1. 讲师提交 → 管理员过审 → 投递
 	// #2596：讲师面写路径前置认领谓词，夹具先让讲师 11 认领本课。
 	seedTutorCourseClaim(t, db, sharedID, c.CourseID)
-	if rec := do("POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/tutor/chapter/"+itoa(ch.ChapterID)+"/submit-review", tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("提交审核应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do("POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/approve-review", adminTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/admin/chapter/"+itoa(ch.ChapterID)+"/approve-review", adminTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("过审应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 2. 讲师信箱读到这条（按 role 分派到 tutor_id 列）
-	rec := do("GET", "/api/notifications", tutorTok, "")
+	rec := doRawJSON(r, "GET", "/api/notifications", tutorTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("讲师查站内信应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -136,7 +117,7 @@ func TestTutorNotificationMailboxContract(t *testing.T) {
 	}
 
 	// 3. 学员信箱读不到讲师的信（撞号也不串）
-	rec = do("GET", "/api/notifications", studentTok, "")
+	rec = doRawJSON(r, "GET", "/api/notifications", studentTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("学员查站内信应 200, got %d", rec.Code)
 	}
@@ -153,7 +134,7 @@ func TestTutorNotificationMailboxContract(t *testing.T) {
 	}
 
 	// 4. admin 没有信箱：403，不是空列表
-	rec = do("GET", "/api/notifications", adminTok, "")
+	rec = doRawJSON(r, "GET", "/api/notifications", adminTok, "")
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("admin 查站内信应 403（区分「没有信箱」与「信箱是空的」）, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -163,10 +144,10 @@ func TestTutorNotificationMailboxContract(t *testing.T) {
 	if err := db.Where("tutor_id = ?", sharedID).First(&n).Error; err != nil {
 		t.Fatalf("查讲师通知失败: %v", err)
 	}
-	if rec := do("POST", "/api/notifications/"+itoa(int(n.ID))+"/read", tutorTok, ""); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "POST", "/api/notifications/"+itoa(int(n.ID))+"/read", tutorTok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("标记已读应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	rec = do("GET", "/api/notifications/unread-count", tutorTok, "")
+	rec = doRawJSON(r, "GET", "/api/notifications/unread-count", tutorTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("查未读数应 200, got %d", rec.Code)
 	}
@@ -228,31 +209,14 @@ func TestChapterAdminEditNotifiesAuthorContract(t *testing.T) {
 	admin := testutil.SeedAdmin(t, db, "admin_edit", "x")
 	adminTok := sign(admin.AdminID, admin.Username, "admin")
 
-	do := func(method, path, token, body string) *httptest.ResponseRecorder {
-		var buf *bytes.Buffer
-		if body != "" {
-			buf = bytes.NewBufferString(body)
-		} else {
-			buf = bytes.NewBuffer(nil)
-		}
-		req, _ := http.NewRequest(method, path, buf)
-		req.Header.Set("Authorization", "Bearer "+token)
-		if body != "" {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, req)
-		return rec
-	}
-
 	// 管理员直接改章节（C7：编辑即发布）
 	body := `{"content":"管理员改后的正文"}`
-	if rec := do("PUT", "/api/admin/chapter/"+itoa(ch.ChapterID), adminTok, body); rec.Code != http.StatusOK {
+	if rec := doRawJSON(r, "PUT", "/api/admin/chapter/"+itoa(ch.ChapterID), adminTok, body); rec.Code != http.StatusOK {
 		t.Fatalf("管理员改章节应 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 作者讲师收到「已被管理员更新」通知
-	rec := do("GET", "/api/notifications", tutorTok, "")
+	rec := doRawJSON(r, "GET", "/api/notifications", tutorTok, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("讲师查站内信应 200, got %d: %s", rec.Code, rec.Body.String())
 	}

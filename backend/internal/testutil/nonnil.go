@@ -47,6 +47,16 @@ func MarshalKey(t *testing.T, v any, key string) string {
 // `nonnilOutlets<域名>` 表并调本函数——判据本体只有这一份，各域不必各抄一个 runner。
 func AssertNonNilOutlets(t *testing.T, tables []map[string]func(t *testing.T) any) {
 	t.Helper()
+	assertOutletNullability(t, tables, false)
+}
+
+func AssertNullableOutlets(t *testing.T, tables []map[string]func(t *testing.T) any) {
+	t.Helper()
+	assertOutletNullability(t, tables, true)
+}
+
+func assertOutletNullability(t *testing.T, tables []map[string]func(t *testing.T) any, wantNull bool) {
+	t.Helper()
 	outlets := map[string]func(t *testing.T) any{}
 	owner := map[string]int{}
 	for i, tbl := range tables {
@@ -59,14 +69,46 @@ func AssertNonNilOutlets(t *testing.T, tables []map[string]func(t *testing.T) an
 		}
 	}
 	if len(outlets) == 0 {
-		t.Fatal("证据表是空的：判据 5 会因此空转，这里必须同步红")
+		t.Fatal("证据表是空的")
 	}
 	for key, build := range outlets {
 		t.Run(key, func(t *testing.T) {
 			jsonKey := key[strings.LastIndex(key, ".")+1:]
-			if got := MarshalKey(t, build(t), jsonKey); got == "null" {
-				t.Errorf("声明 nonnil 的 %s 实际发出 null", key)
+			if got := MarshalKey(t, build(t), jsonKey); (got == "null") != wantNull {
+				t.Errorf("%s 实际发出 %s，期望 null=%t", key, got, wantNull)
 			}
 		})
+	}
+}
+
+// TopLevelKeys 返回 v 序列化后的顶层 key 集合。
+func TopLevelKeys(t *testing.T, v any) map[string]bool {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("序列化失败: %v", err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatalf("反序列化失败: %v", err)
+	}
+	keys := map[string]bool{}
+	for k := range m {
+		keys[k] = true
+	}
+	return keys
+}
+
+// AssertShapeLock 断言 key 集合与期望完全一致（不多不少）。
+func AssertShapeLock(t *testing.T, v any, want ...string) {
+	t.Helper()
+	got := TopLevelKeys(t, v)
+	if len(got) != len(want) {
+		t.Errorf("key 数量 = %d, 期望 %d\n实际: %v\n期望: %v", len(got), len(want), got, want)
+	}
+	for _, k := range want {
+		if !got[k] {
+			t.Errorf("缺少 key: %s", k)
+		}
 	}
 }

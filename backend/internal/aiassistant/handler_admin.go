@@ -101,10 +101,7 @@ func (h *configHandler) CreateConfig(c *gin.Context) {
 			return &createConfigReq{Name: req.Name, APIKey: req.APIKey, BaseURL: req.BaseURL, Model: req.Model, Description: req.Description}, nil
 		},
 		Invoke: func(ctx context.Context, req *createConfigReq) (*struct{}, error) {
-			if err := h.svc.CreateConfig(ctx, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.CreateConfig(ctx, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description)
 		},
 		ErrStatus: httpx.ErrStatusAllPrefix(http.StatusInternalServerError, "创建失败: "),
 		Render: func(c *gin.Context, _ *createConfigReq, _ *struct{}) {
@@ -148,10 +145,7 @@ func (h *configHandler) UpdateConfig(c *gin.Context) {
 			return &updateConfigReq{ID: id, Name: body.Name, APIKey: body.APIKey, BaseURL: body.BaseURL, Model: body.Model, Description: body.Description, IsActive: body.IsActive}, nil
 		},
 		Invoke: func(ctx context.Context, req *updateConfigReq) (*struct{}, error) {
-			if err := h.svc.UpdateConfig(ctx, req.ID, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description, req.IsActive); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.UpdateConfig(ctx, req.ID, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description, req.IsActive)
 		},
 		ErrStatus: configUpdateErrStatus,
 		Render: func(c *gin.Context, _ *updateConfigReq, _ *struct{}) {
@@ -172,19 +166,10 @@ func (h *configHandler) UpdateConfig(c *gin.Context) {
 // @Router /admin/ai-configs/{id} [delete]
 // DeleteConfig 删除配置（被绑定时拒绝）DELETE /api/admin/ai-configs/:id
 func (h *configHandler) DeleteConfig(c *gin.Context) {
-	httpx.Endpoint[idParam, struct{}]{
-		Parse: func(c *gin.Context) (*idParam, error) {
-			id, err := httpx.PathInt(c, "id", "无效的 id")
-			if err != nil {
-				return nil, err
-			}
-			return &idParam{ID: id}, nil
-		},
-		Invoke: func(ctx context.Context, req *idParam) (*struct{}, error) {
-			if err := h.svc.DeleteConfig(ctx, req.ID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "无效的 id"),
+		Invoke: func(ctx context.Context, req *int) (*struct{}, error) {
+			return &struct{}{}, h.svc.DeleteConfig(ctx, *req)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("配置已删除"), http.StatusBadRequest).Handle(c)
 }
@@ -267,10 +252,7 @@ func (h *configHandler) SetBinding(c *gin.Context) {
 			return &setBindingReq{FeatureKey: c.Param("feature_key"), ConfigID: body.ConfigID}, nil
 		},
 		Invoke: func(ctx context.Context, req *setBindingReq) (*struct{}, error) {
-			if err := h.svc.SetBinding(ctx, req.FeatureKey, req.ConfigID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.SetBinding(ctx, req.FeatureKey, req.ConfigID)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("绑定已更新"), http.StatusBadRequest).Handle(c)
 }
@@ -297,10 +279,7 @@ func (h *configHandler) UnbindConfig(c *gin.Context) {
 			return &unbindConfigReq{FeatureKey: c.Param("feature_key"), ConfigID: id}, nil
 		},
 		Invoke: func(ctx context.Context, req *unbindConfigReq) (*struct{}, error) {
-			if err := h.svc.UnbindConfig(ctx, req.FeatureKey, req.ConfigID); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, nil
+			return &struct{}{}, h.svc.UnbindConfig(ctx, req.FeatureKey, req.ConfigID)
 		},
 	}.WithSuccess(httpx.OkMsgNoData("已解除绑定"), http.StatusBadRequest).Handle(c)
 }
@@ -309,9 +288,6 @@ func (h *configHandler) UnbindConfig(c *gin.Context) {
 
 // idParam :id 路径整型请求（域包各自持有同名私有副本；管理域那份在 internal/admin/handler.go:544 原 internal/api/admin.go:874 的共享私有类型；域包不得引用装配根的私有名，
 // 故在本包落一份 1 字段副本 —— 形状与语义逐字一致）。
-type idParam struct {
-	ID int
-}
 
 // createConfigReq 新建 AI 配置请求体。
 type createConfigReq struct {

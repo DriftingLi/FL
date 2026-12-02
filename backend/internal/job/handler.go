@@ -71,9 +71,7 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 // @Router /recruit/jobs [post]
 func (h *handler) Create(c *gin.Context) {
 	httpx.Endpoint[JobPostingInput, JobPostingDTO]{
-		Parse: func(c *gin.Context) (*JobPostingInput, error) {
-			return httpx.BindJSON[JobPostingInput](c)
-		},
+		Parse: httpx.BindJSON[JobPostingInput],
 		Invoke: func(ctx context.Context, req *JobPostingInput) (*JobPostingDTO, error) {
 			return h.svc.Create(middleware.CurrentUserID(c), req)
 		},

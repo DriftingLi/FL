@@ -147,11 +147,6 @@ func (h *handler) UpdateCredential(c *gin.Context) {
 		WithSentinel(ErrCredentialNotFound, http.StatusNotFound).Handle(c)
 }
 
-// credentialIDReq ID 路径参数
-type credentialIDReq struct {
-	ID int
-}
-
 // DeleteCredential 删除目标证件
 // @Summary 删除证件
 // @Description 管理员删除目标证件字典项；无返回载荷。练习进度分区随证件删除（迁移 000040 的 ON DELETE CASCADE），课程/题目置空归属；证件下仍有投稿时**阻塞删除**并回该句事实（含条数），不做静默级联删投稿（CONTEXT.md「证件删除的阻塞项」/ #1360）
@@ -165,16 +160,10 @@ type credentialIDReq struct {
 // @Failure 404 {object} response.R "证件不存在"
 // @Router /admin/credential/{id} [delete]
 func (h *handler) DeleteCredential(c *gin.Context) {
-	httpx.Endpoint[credentialIDReq, struct{}]{
-		Parse: func(c *gin.Context) (*credentialIDReq, error) {
-			id, err := httpx.PathInt(c, "id", "证件ID无效")
-			if err != nil {
-				return nil, err
-			}
-			return &credentialIDReq{ID: id}, nil
-		},
-		Invoke: httpx.Invoke(func(req credentialIDReq) (struct{}, error) {
-			return struct{}{}, h.svc.DeleteCredential(req.ID)
+	httpx.Endpoint[int, struct{}]{
+		Parse: httpx.ParseParam(httpx.PathInt, "id", "证件ID无效"),
+		Invoke: httpx.Invoke(func(id int) (struct{}, error) {
+			return struct{}{}, h.svc.DeleteCredential(id)
 		}),
 	}.WithSuccess(httpx.OkMsgNoData("证件删除成功"), http.StatusInternalServerError).
 		// #1360：投稿阻塞走 400（ADR-0064 决策 9 让 4xx 原样发出那句话，条数因此在文案里）。
