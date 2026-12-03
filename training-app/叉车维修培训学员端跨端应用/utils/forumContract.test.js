@@ -523,10 +523,12 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(mentionList).toMatch(/\.mention-panel\s*\{[^}]*z-index:\s*4/);
     expect(mentionList).toContain('class="mention-mask"');
     expect(mentionList).toContain('@click="onClose"');
-    // 关闭路径：X 与点外部都走显式关闭（不取反 —— 重复触发必须保持关闭）
+    // 关闭路径：X 与点外部都走显式关闭（不取反 —— 重复触发必须保持关闭）。
+    // #3076 起开合与粘住位搬进 composables/useMentionPanelTrigger（浮层贴 600 预算），
+    // 断言随接线改钉到那条唯一出口：显式 close（不是 toggle）。
     expect(mentionList).toContain('class="mention-panel-close"');
     expect(replyPanel).toContain('@close="onCloseMention"');
-    expect(replyPanel).toMatch(/function onCloseMention\(\) : void \{\s*mentionOpen\.value = false/);
+    expect(replyPanel).toMatch(/function onCloseMention\(\) : void \{\s*mentionPanel\.close\(\)/);
     // 底部入口仍在（唯一主动入口，不依赖输入推断）
     expect(replyPanel).toContain('@click="onToggleMention"');
     // 四行封顶与高度走 utils 纯函数（scroll-view 不定高不滚 ⇒ 必须给 px）
@@ -541,6 +543,22 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(mentionList).not.toContain('收起');
     expect(read('utils/forumMention.uts')).not.toContain('MENTION_LIST_TITLE');
     expect(read('utils/forumMention.uts')).not.toContain('MENTION_LIST_CLOSE');
+  });
+
+  it('#3076 @ 面板改输入触发：开合/粘住位/查询词由 composable 接管，正文变化走同一条 sync（接线守护，判据行为归 behavior 腿）', () => {
+    // 输入通道 = 正文自己：能力端序列化产物、弱端受控草稿，两条都在浮层汇成同一个值
+    expect(replyPanel).toContain('useMentionPanelTrigger(props.content)');
+    expect(replyPanel).toContain('watch((): string => props.content, (next : string) : void => { mentionPanel.sync(next) })');
+    // 三条开合路径全部改走 composable（不再各自写 ref）
+    expect(replyPanel).toMatch(/function onToggleMention\(\) : void \{\s*mentionPanel\.toggle\(\)/);
+    expect(replyPanel).toMatch(/function onCloseMention\(\) : void \{\s*mentionPanel\.close\(\)/);
+    expect(replyPanel).toMatch(/function onCollapse\(\) : void \{\s*mentionPanel\.close\(\)/);
+    // 发送成功后的 clear 也显式收面板（序列化产物为空 ≠ 正文为空，判据那条通道认不出清空动作）
+    expect(replyPanel).toMatch(/function clear\(\) : void \{\s*mentionPanel\.close\(\)/);
+    // 判据本体在既有提及判据模块（不另立平行判据）
+    expect(read('utils/forumMention.uts')).toContain('export function resolveMentionTrigger');
+    expect(read('utils/forumMention.uts')).toContain('export function mentionQueryAt');
+    expect(read('utils/forumMention.uts')).toContain('export function textHasActiveMentionQuery');
   });
 
   it('#2691 回复浮层重排：@ 头 + 关闭 X + 底部左加图右回复 + 收起不卸载（接线守护，像素判据归 ①a）', () => {
@@ -923,8 +941,8 @@ describe('断言分类登记（#2332：接线 / 自称行为 两分法与 1:1 �
     }
   });
 
-  it('读数锁：声明单元 83 条（79 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 91 个运行时用例）', () => {
-    expect(cases.length).toBe(83);
+  it('读数锁：声明单元 84 条（80 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 92 个运行时用例）', () => {
+    expect(cases.length).toBe(84);
     expect(cases.filter((c) => c.kind === 'each').length).toBe(4);
     expect(AUDIT.filter((r) => r.kind === 'behavior-claim').length).toBe(14);
   });

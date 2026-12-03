@@ -1,0 +1,81 @@
+/**
+ * 「@ 提及」候选面板的输入触发接线（#3076，父规格 #3073）
+ *
+ * 为什么单独成件：判据是纯函数（utils/forumMention 的 resolveMentionTrigger），但「上一次全文快照 +
+ * 面板开合 + 底部入口的粘住位」这三样是**有状态的接线**，而回复浮层已贴 600 行预算（ADR-0023 ③
+ * 拆而不覆盖，同 #2691 / #2963 / #3074）。搬到这里之后判据仍只有一份实现
+ * （utils/forumMention 的 resolveMentionTrigger），本件只持有「上一次快照 + 开合 + 粘住位」这三样。
+ *
+ * 两种打开方式（决定了「输入要不要收起面板」）：
+ * - **输入触发**（正文打出 @）：面板随活跃查询词出现，查询词消失时自动收（判据 decided=true 那档）。
+ * - **底部入口**（作者主动点「@ 提及」）：面板**粘住**，不因为接着打字而消失 —— 否则用底部入口
+ *   打开后打第一个字就被自己的推断关上，那个保底入口等于不存在。粘住态由显式关闭
+ *   （X / 点外部 / 收起浮层）解除。
+ *
+ * 判据**不表态**（decided=false：粘贴 / 组合输入 / 选区替换 / 没有实际写入）时这里什么都不改：
+ * 宁可不弹不要乱弹，也不顺手把作者已经打开的面板关掉。
+ *
+ * 输入是**序列化后的 markdown 产物**（不是 delta 原文）：`serializeDelta` 会把尾部空行折掉，
+ * 所以「产物为空」不等于「正文为空」—— 只有仅剩一个换行时产物也是空串。据此判「正文被清空」
+ * 会把「打一个回车」误判成 clear，故本件不拿产物长度当闸门，改由宿主在 clear 时显式关闭。
+ */
+import { ref } from 'vue'
+import type { Ref } from 'vue'
+import { resolveMentionTrigger } from '../utils/forumMention'
+
+/** 浮层要消费的三样：开合、粘住位、活跃查询词（后两样留给 #3077 的候选过滤） */
+export type MentionPanelState = {
+    open : Ref<boolean>,
+    pinned : Ref<boolean>,
+    query : Ref<string>,
+    sync : (draft : string) => void,
+    toggle : () => void,
+    close : () => void,
+}
+
+/**
+ * seed 是首次取到的正文全文：浮层常驻挂载，进 setup 时正文可能已有草稿，不能把旧内容当成一次输入。
+ * 之后每次正文变化由宿主调 sync（浮层里那一个 watch 与既有的 submitting watch 同形）。
+ */
+export function useMentionPanelTrigger(seed : string) : MentionPanelState {
+    const open = ref<boolean>(false)
+    const pinned = ref<boolean>(false)
+    const query = ref<string>('')
+    let prev : string = seed
+
+    function sync(draft : string) : void {
+        const trig = resolveMentionTrigger(prev, draft)
+        prev = draft
+        if (!trig.decided) return
+        query.value = trig.query
+        if (pinned.value) return
+        open.value = trig.open
+    }
+
+    /**
+     * 显式关闭（X / 点外部 / 收起浮层 / 发送成功后 clear）：粘住位一并解除，查询词也清掉 ——
+     * 留着上一轮的 query 会让 #3077 的候选过滤按一段已经不存在的输入筛人。
+     */
+    function close() : void {
+        open.value = false
+        pinned.value = false
+        query.value = ''
+    }
+
+    /** 底部入口：关着就开（并粘住），开着就关。close 必须定义在前（UTS error18：定义前引用） */
+    function toggle() : void {
+        if (open.value) {
+            close()
+            return
+        }
+        open.value = true
+        pinned.value = true
+    }
+
+    return {
+        open: open, pinned: pinned, query: query,
+        sync: (draft : string) : void => sync(draft),
+        toggle: () : void => toggle(),
+        close: () : void => close(),
+    }
+}
