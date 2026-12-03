@@ -521,7 +521,15 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 
 **`PASS`** 要同时满足：① 真的运行在 A / B / C **某一档**，且正文写明是哪一档；② **看着的那一页就是要改的那一页**（A 档看设备前台页面，B 档看 `currentPage().path`）；③ 文字写清「环境 + 页面 + 看的是什么」；④ **交互类必须实操**——A 档点进去、退出来、切状态、再返回；B 档用 `mp.evaluate` 派发组件内事件并**读回组件内状态**（短名先 dump，别猜），且留一个阳性对照。只看了静态一帧就写「交互正常」= 假 PASS。
 
-**B 档要点**（方法全文见 [`docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../../../../docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)）：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
+**B 档开工前先读方法全文**（[`docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../../../../docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)）：读完的标准是**能说出下面三条**，说不出就是没读、别急着写探针（#3077 实测：跳过这步会在短名上反复试错，42 次观测里 17 次白跑）。
+
+1. **`page.$()` 进不了自定义组件**：它的选择器只覆盖页面作用域，组件内部节点与事件对它不可见 ⇒ 走 `getCurrentPages()` 末页 `$vm.$children` 拿组件实例，再读 `$scope.data`。
+2. **handler 挂在 `$scope.data` 的短名上，且短名随每次构建变**：`bind*` 属性指向短名（如 `R` → `e13_b6`），重新 publish 一次 mp-weixin 就重新编号 ⇒ 探针里**禁止硬编码短名**，一律先 dump `Object.keys($scope.data)` 再按 `bind*` 的值解引用；组件 props 面（`$props`）不参与压缩，优先从那里读。
+3. **build 产物 storage 为空**：先 `wx.login` 换 token 写回 storage（方法文档「登录态」段），否则页面落回登录页、`currentPath` 对不上。
+
+**重观测判据**（省掉不必要的重构建）：观测 PASS 之后再改的代码，落在「注释 / 纯测试 / 不影响该页面渲染与事件链」三档内 ⇒ 不触发重观测；落在「模板 / 样式 / 状态 / 事件」任一档 ⇒ **必须重出产物重观测**（一次 publish 约 3 分钟，别为一行注释付这笔钱）。
+
+**B 档其余要点**：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
 
 **`FAIL`**：看到了不对（布局错位、样式没生效、点按无响应、白屏/崩溃、返回后状态错），写清「页面 + 操作路径 + 现象 + 预期」。红就是红，别改口径成「已知限制」。
 

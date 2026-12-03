@@ -1352,7 +1352,7 @@ if ($Changed) {
     try {
         $changedPaths = @(Get-ChangedPathsForSubset -ProjectDir $ProjectDir)
         if ($changedPaths.Count -eq 0) {
-            Write-Result $false '无改动 ⇒ 算不出「受影响子集」（本模式看的是相对 HEAD 的工作树改动：已提交的改动不在其中）。要么先改点东西，要么走 -UnitGate 全量门（0 套件不等于绿）'
+            Write-Result $false '无改动 ⇒ 算不出「受影响子集」（本模式看的是相对 HEAD 的工作树改动：已提交的改动不在其中 —— 刚 commit 完再跑本模式必然落到这里，这不是「算错了」）。两条路：① 提交前跑本模式（推荐：八步执行单第 3 步在 commit 之前）；② 已提交就只能走 -UnitGate 全量门（0 套件不等于绿）'
             exit 2
         }
         $subsetInfo = Get-BehaviorSubset -ProjectDir $ProjectDir -Changed $changedPaths
