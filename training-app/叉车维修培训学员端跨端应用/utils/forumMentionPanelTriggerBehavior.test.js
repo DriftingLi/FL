@@ -7,6 +7,9 @@
  *   ② 判据**不表态**（粘贴 / 组合输入 / 没有实际写入）时**什么都不改**，不能顺手关掉用户已经打开的面板。
  * 这两条读源码只能证明「有一句 if」，证明不了跑一遍时面板真的还是开的。
  *
+ * 接线（浮层里有没有真调这两个方法）是**契约面**，钉在 utils/forumContract.test.js 的接线腿；
+ * 本文件只跑行为、不读源码 —— 两条腿各守各的面。
+ *
  * 缝：`utils/utsHarness.js` 的 `loadUts`（先例 diagnosisGuideComposableBehavior）。
  * 注入两样：① 最小 `ref` 盒（本仓没有 vue npm 包，本件只用 `ref(x).value`）；
  * ② 判据真源 —— 从 `utils/forumMention.uts` 真执行取来，不在测试里抄一份镜像。
@@ -65,21 +68,32 @@ describe('@ 面板输入触发接线：输入触发随正文变化开合（#3076
 
 describe('@ 面板输入触发接线：失败分支不改现状（#3076）', () => {
   it('粘贴（一次写入多字符）⇒ 面板不弹', () => {
-    const panel = loadPanel('你好');
-    panel.sync('你好@张三 这里是粘贴的一大段');
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张 粘贴进来一大段，尾巴还挂着一个未闭合的 @李');
+    // 关键：粘贴这一次也要**保住已有的开合**（否则「不弹」与「被关掉」不可区分，
+    // 把 sync 里的分支整段删掉这条也照样绿）
+    expect(panel.open.value).toBe(true);
+  });
+
+  it('粘贴到空正文（从未打过 @）⇒ 不弹', () => {
+    const panel = loadPanel('');
+    panel.sync('张三 你好，这里是一段粘贴');
     expect(panel.open.value).toBe(false);
   });
 
   it('组合输入（IME 整段提交）⇒ 面板不弹', () => {
-    const panel = loadPanel('你好@');
-    panel.sync('你好@张三');
-    expect(panel.open.value).toBe(false);
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张三');  // IME 一次提交两个字符
+    expect(panel.open.value).toBe(true);
   });
 
   it('选区替换 ⇒ 面板不弹', () => {
-    const panel = loadPanel('你好张三');
-    panel.sync('你好@李');
-    expect(panel.open.value).toBe(false);
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@李');  // 同样是一次写入多字符
+    expect(panel.open.value).toBe(true);
   });
 
   it('正文相同（没有实际写入）⇒ 不把已经开着的面板收掉', () => {
@@ -87,6 +101,24 @@ describe('@ 面板输入触发接线：失败分支不改现状（#3076）', () 
     panel.sync('@');
     expect(panel.open.value).toBe(true);
     panel.sync('@');
+    expect(panel.open.value).toBe(true);
+  });
+
+  it('全选删掉 @张（多字符删除，且新全文已无活跃 @）⇒ 安全收口，面板关', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    expect(panel.open.value).toBe(true);
+    panel.sync('');  // 一次删掉全部
+    expect(panel.open.value).toBe(false);
+  });
+
+  it('多字符删除但新全文仍有活跃 @ ⇒ 不猜光标，面板保持现状', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    // 前端另外还有一段 @李：新全文仍有活跃 @ ⇒ 判据不表态，面板不动
+    panel.sync('@李');
     expect(panel.open.value).toBe(true);
   });
 });
@@ -117,6 +149,15 @@ describe('@ 面板输入触发接线：底部入口是保底通道（#3076）', 
     expect(panel.query.value).toBe('张');
   });
 
+  it('显式关闭把查询词也清掉（别把过期 query 喂给 #3077 的过滤）', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    expect(panel.query.value).toBe('张');
+    panel.close();
+    expect(panel.query.value).toBe('');
+  });
+
   it('显式关闭解除粘住，之后由判据接管', () => {
     const panel = loadPanel('');
     panel.toggle();
@@ -127,12 +168,12 @@ describe('@ 面板输入触发接线：底部入口是保底通道（#3076）', 
     expect(panel.open.value).toBe(true);
   });
 
-  it('正文被整段清掉（发送成功后的 clear）⇒ 面板与粘住位一起收', () => {
+  it('发送成功后的 clear（宿主显式 close）⇒ 面板、粘住位与查询词一起收', () => {
     const panel = loadPanel('');
     panel.toggle();
     panel.sync('@张 这是要发的内容');
     expect(panel.open.value).toBe(true);
-    panel.sync('');
+    panel.close();  // 宿主 clear() 里显式调这条
     expect(panel.open.value).toBe(false);
     expect(panel.pinned.value).toBe(false);
     expect(panel.query.value).toBe('');
@@ -143,15 +184,5 @@ describe('@ 面板输入触发接线：底部入口是保底通道（#3076）', 
     panel.toggle();
     panel.toggle();
     expect(panel.open.value).toBe(false);
-  });
-});
-
-describe('@ 面板输入触发接线：组件接线仍在（#3076）', () => {
-  it('回复浮层经 composable 接管开合，输入变化走同一条 sync', () => {
-    const fs = require('fs');
-    const { readText } = require('./utsHarness');
-    const panel = readText(path.join(__dirname, '..', 'pages', 'forum', 'components', 'forum-reply-panel.uvue'));
-    expect(panel).toContain('useMentionPanelTrigger(props.content)');
-    expect(panel).toContain('mentionPanel.sync(next)');
   });
 });

@@ -216,11 +216,9 @@
         把 `@昵称` 删掉后该行立刻恢复可点、提交也不再带他（三处口径同源） */
     const mentionedIds = computed<number[]>(() : number[] => collectMentionIds(props.content, props.mentionCandidates))
 
-    /**
-     * 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。
-     * 视口与宿主同源（都是 getSystemInfoSync 一次性取值、非响应式）——为一行上限再加一个 prop
-     * 会把 forum-detail 顶出 600 行预算；窗口过小时退回收起态上限，不把面板压成 0 高。
-     */
+    /** 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。视口与宿主同源（都是 getSystemInfoSync
+        一次性取值、非响应式）——为一行上限再加一个 prop 会把 forum-detail 顶出 600 行预算；
+        窗口过小时退回收起态上限，不把面板压成 0 高 */
     const safeArea = useSafeArea()
     const viewportHeight = uni.getSystemInfoSync().windowHeight
     const expandedMaxHeight = computed<number>(() : number => {
@@ -383,8 +381,10 @@
         if (w != null) w.insertMention(name)
     }
 
-    /** 发送成功后清编辑器正文（图片与 @ 态由宿主清） */
+    /** 发送成功后清编辑器正文（图片与 @ 态由宿主清）。#3076：面板也显式收 —— 序列化产物为空不等于
+        正文为空（一个换行也是空串），判据那条通道认不出「清空」这个动作 */
     function clear() : void {
+        mentionPanel.close()
         const w = wysiwygRef.value
         if (w != null) w.clear()
     }

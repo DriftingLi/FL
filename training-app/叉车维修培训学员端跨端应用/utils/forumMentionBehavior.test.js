@@ -262,13 +262,21 @@ describe('@ 面板输入触发：全文 diff 反推活跃查询词（#3076）', 
 });
 
 describe('@ 面板输入触发：fail-closed 失败例（#3076）', () => {
-  it('粘贴（一次写入多字符）⇒ 失败分支，面板不弹', () => {
+  it('粘贴（一次写入多字符，新全文仍留有活跃 @）⇒ 不表态，面板不弹也不被关', () => {
     const { resolveMentionTrigger, MENTION_TRIGGER_MULTI_WRITE } = mention();
-    const out = resolveMentionTrigger('你好', '你好@张三 这里是粘贴的一大段');
+    // 尾部挂着一个未闭合的 @李 ⇒ 光标相关的结论不可得，走「不表态」
+    const out = resolveMentionTrigger('你好', '你好@张三 这里是粘贴的一大段 @李');
     expect(out.open).toBe(false);
-    // 失败分支不表态：只保证「不弹」，不改面板现状（粘贴不该顺手关掉作者已打开的面板）
     expect(out.decided).toBe(false);
     expect(out.reason).toBe(MENTION_TRIGGER_MULTI_WRITE);
+  });
+
+  it('粘贴（一次写入多字符，新全文已无任何活跃 @）⇒ 与光标无关的确定收口', () => {
+    const { resolveMentionTrigger } = mention();
+    // 「@张三 」后面跟着分隔符 ⇒ 全文里不存在未闭合的 @ 查询词 ⇒ 无论光标在哪都不可能有活跃查询
+    const out = resolveMentionTrigger('你好', '你好@张三 这里是粘贴的一大段');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(true);
   });
 
   it('组合输入（IME 一次提交整段）⇒ 失败分支', () => {
@@ -307,12 +315,14 @@ describe('@ 面板输入触发：fail-closed 失败例（#3076）', () => {
     expect(out.reason).toBe(MENTION_TRIGGER_NO_CHANGE);
   });
 
-  it('插入点有歧义（写入字符与邻居同值）且尾部没有 @ ⇒ 失败分支', () => {
-    const { resolveMentionTrigger } = mention();
-    // 'a' → 'aa'：新字符与邻居同值，插入点有两个解；尾部也没有 @
-    const out = resolveMentionTrigger('a', 'aa');
+  it('插入点有歧义（写入字符与邻居同值）⇒ 不猜光标（票面 fail-closed 优先于兜底）', () => {
+    const { resolveMentionTrigger, MENTION_TRIGGER_AMBIGUOUS } = mention();
+    // 'a@张' → 'aa@张'：新字符与邻居同值，插入点有两个解；尾部那个 @张 完全可能是旧内容，
+    // 按尾部读会猜错光标（实测过这条反例），故一律不表态。
+    const out = resolveMentionTrigger('a@张', 'aa@张');
     expect(out.open).toBe(false);
     expect(out.decided).toBe(false);
+    expect(out.reason).toBe(MENTION_TRIGGER_AMBIGUOUS);
   });
 });
 

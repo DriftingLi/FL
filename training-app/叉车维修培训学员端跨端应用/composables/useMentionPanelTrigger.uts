@@ -3,7 +3,8 @@
  *
  * 为什么单独成件：判据是纯函数（utils/forumMention 的 resolveMentionTrigger），但「上一次全文快照 +
  * 面板开合 + 底部入口的粘住位」这三样是**有状态的接线**，而回复浮层已贴 600 行预算（ADR-0023 ③
- * 拆而不覆盖，同 #2691 / #2963 / #3074）。搬到这里之后判据仍只有一份实现，浮层只绑两个动作。
+ * 拆而不覆盖，同 #2691 / #2963 / #3074）。搬到这里之后判据仍只有一份实现
+ * （utils/forumMention 的 resolveMentionTrigger），本件只持有「上一次快照 + 开合 + 粘住位」这三样。
  *
  * 两种打开方式（决定了「输入要不要收起面板」）：
  * - **输入触发**（正文打出 @）：面板随活跃查询词出现，查询词消失时自动收（判据 decided=true 那档）。
@@ -13,6 +14,10 @@
  *
  * 判据**不表态**（decided=false：粘贴 / 组合输入 / 选区替换 / 没有实际写入）时这里什么都不改：
  * 宁可不弹不要乱弹，也不顺手把作者已经打开的面板关掉。
+ *
+ * 输入是**序列化后的 markdown 产物**（不是 delta 原文）：`serializeDelta` 会把尾部空行折掉，
+ * 所以「产物为空」不等于「正文为空」—— 只有仅剩一个换行时产物也是空串。据此判「正文被清空」
+ * 会把「打一个回车」误判成 clear，故本件不拿产物长度当闸门，改由宿主在 clear 时显式关闭。
  */
 import { ref } from 'vue'
 import type { Ref } from 'vue'
@@ -41,24 +46,20 @@ export function useMentionPanelTrigger(seed : string) : MentionPanelState {
     function sync(draft : string) : void {
         const trig = resolveMentionTrigger(prev, draft)
         prev = draft
-        // 正文被整段清掉（发送成功后的 clear / 全选删除）时，判据按长度差走「不表态」那档 ——
-        // 但空正文里不可能还有可接的 @，粘住位也该一起收，否则面板会停在一个已经没有意义的查询上。
-        if (draft.length == 0) {
-            query.value = ''
-            open.value = false
-            pinned.value = false
-            return
-        }
         if (!trig.decided) return
         query.value = trig.query
         if (pinned.value) return
         open.value = trig.open
     }
 
-    /** 显式关闭（X / 点外部 / 收起浮层）：粘住位一并解除，下次打字才能重新由判据接管 */
+    /**
+     * 显式关闭（X / 点外部 / 收起浮层 / 发送成功后 clear）：粘住位一并解除，查询词也清掉 ——
+     * 留着上一轮的 query 会让 #3077 的候选过滤按一段已经不存在的输入筛人。
+     */
     function close() : void {
         open.value = false
         pinned.value = false
+        query.value = ''
     }
 
     /** 底部入口：关着就开（并粘住），开着就关。close 必须定义在前（UTS error18：定义前引用） */
