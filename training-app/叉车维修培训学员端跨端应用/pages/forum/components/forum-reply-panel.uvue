@@ -71,10 +71,12 @@
                 <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" toolbar-variant="entry" panel-scroll
                     @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
             </view>
-            <!-- 「@ 提及」候选列表（#2973）：放在滚动区与操作区之间，列表自己滚（264rpx ≈ 3 行封顶）。
-                 点选即插入并保持打开（可连续 @ 多人），已 @ 过的那行由 mentionedIds 置灰。 -->
+            <!-- 「@ 提及」候选浮层（#3074）：绝对定位浮在底部操作条上沿之上，不占文档流 —— 打开不压缩
+                 编辑区、不推动发送条；四行封顶内部滚，小屏放不下时退到可用高（临时盖住编辑区），关闭即恢复。
+                 定位锚是 .reply-panel 的 position: relative；关闭走 X / 点外部；点选仍保持打开（#3077 再改）。 -->
             <ForumMentionList v-if="mentionOpen && mentionCandidates.length > 0" :candidates="mentionCandidates"
-                :selected-ids="mentionedIds" @pick="onPickMention" @close="onToggleMention" />
+                :selected-ids="mentionedIds" :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"
+                @pick="onPickMention" @close="onCloseMention" />
             <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
@@ -320,8 +322,14 @@
         if (w != null) w.notifyToolbarPress()
     }
 
+    /** 底部入口：开合（#3074 保留为唯一主动入口，不依赖任何输入推断） */
     function onToggleMention() : void {
         mentionOpen.value = !mentionOpen.value
+    }
+
+    /** 浮层关闭（#3074 判据 4）：X 与点外部共用；不取反 —— 重复触发必须保持关闭 */
+    function onCloseMention() : void {
+        mentionOpen.value = false
     }
 
     /**
@@ -402,7 +410,9 @@
     /* #2963 第二段（方案 B）：面板是 flex 列 —— 头部 / 主体 / 工具区 / 操作区自上而下分配高度。
        #2963 第三段补上确定高度：工具态 :style 给 height、输入态只给 maxHeight；超出时由主体与
        工具区各自收口并滚动，发送键留在面板内（flex-shrink:0 的安全阀）。 */
+    /* #3074：@ 候选浮层的定位锚（先例 forum-wysiwyg-toolbar 的 .panel-wrap / .panel-peek） */
     .reply-panel {
+        position: relative;
         display: flex;
         flex-direction: column;
         background-color: $card-bg;

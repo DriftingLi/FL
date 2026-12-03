@@ -511,6 +511,38 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(inputComp).toMatch(/:adjust-position="!isReply"/);
   });
 
+  it('#3074 @ 候选改浮层：绝对定位 + 四行封顶内部滚 + X/点外部关闭 + 无标题无收起（接线守护，像素判据归 ①a）', () => {
+    const mentionList = read('pages/forum/components/forum-mention-list.uvue');
+    const layout = read('utils/replyPanelLayout.uts');
+    // 定位锚 + 绝对定位浮层（沿用 .panel-wrap / .panel-peek 先例，不引入新的跨端定位机制）
+    expect(replyPanel).toMatch(/\.reply-panel\s*\{[^}]*position:\s*relative/);
+    expect(mentionList).toMatch(/\.mention-panel\s*\{[^}]*position:\s*absolute/);
+    // 层叠：遮罩带 z-index 就自成层叠上下文，面板不写 z-index 会排在它下面 —— 几何全对却看不见
+    //（#3074 真机观测抓获，同批修回）。
+    expect(mentionList).toMatch(/\.mention-mask\s*\{[^}]*z-index:\s*3/);
+    expect(mentionList).toMatch(/\.mention-panel\s*\{[^}]*z-index:\s*4/);
+    expect(mentionList).toContain('class="mention-mask"');
+    expect(mentionList).toContain('@click="onClose"');
+    // 关闭路径：X 与点外部都走显式关闭（不取反 —— 重复触发必须保持关闭）
+    expect(mentionList).toContain('class="mention-panel-close"');
+    expect(replyPanel).toContain('@close="onCloseMention"');
+    expect(replyPanel).toMatch(/function onCloseMention\(\) : void \{\s*mentionOpen\.value = false/);
+    // 底部入口仍在（唯一主动入口，不依赖输入推断）
+    expect(replyPanel).toContain('@click="onToggleMention"');
+    // 四行封顶与高度走 utils 纯函数（scroll-view 不定高不滚 ⇒ 必须给 px）
+    expect(mentionList).toContain('mentionPanelScrollHeightPx');
+    expect(mentionList).toContain(':style="scrollStyle"');
+    expect(layout).toContain('MENTION_PANEL_MAX_ROWS : number = 4');
+    // 小屏退化判据：可用高不足四行 ⇒ 浮层临时覆盖编辑区，关闭即恢复
+    expect(layout).toContain('export function mentionPanelCoversEditor');
+    expect(layout).toContain('export function mentionPanelAvailablePx');
+    // 入口重复已删：面板内不再有标题与「收起」，两个字面量也不再导出
+    expect(mentionList).not.toContain('选择要提及的人');
+    expect(mentionList).not.toContain('收起');
+    expect(read('utils/forumMention.uts')).not.toContain('MENTION_LIST_TITLE');
+    expect(read('utils/forumMention.uts')).not.toContain('MENTION_LIST_CLOSE');
+  });
+
   it('#2691 回复浮层重排：@ 头 + 关闭 X + 底部左加图右回复 + 收起不卸载（接线守护，像素判据归 ①a）', () => {
     // 头部：有 @ 时左上「回复 @昵称」，右上 X 关闭（标题文案由 composable 的 replyHeaderText 给）
     expect(replyPanel).toContain('class="reply-panel-header"');
@@ -891,9 +923,9 @@ describe('断言分类登记（#2332：接线 / 自称行为 两分法与 1:1 �
     }
   });
 
-  it('读数锁：声明单元 82 条（78 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 90 个运行时用例）', () => {
-    expect(cases.length).toBe(82);
+  it('读数锁：声明单元 83 条（79 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 91 个运行时用例）', () => {
+    expect(cases.length).toBe(83);
     expect(cases.filter((c) => c.kind === 'each').length).toBe(4);
-    expect(AUDIT.filter((r) => r.kind === 'behavior-claim').length).toBe(13);
+    expect(AUDIT.filter((r) => r.kind === 'behavior-claim').length).toBe(14);
   });
 });

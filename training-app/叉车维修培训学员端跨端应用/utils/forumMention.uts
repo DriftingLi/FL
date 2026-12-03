@@ -142,12 +142,6 @@ export type ForumMentionCandidate = {
 /** 底部操作区里的 @ 入口文案（与「＋ 添加图片」同档） */
 export const MENTION_ENTRY_TEXT : string = '@ 提及'
 
-/** 候选列表的小标题 */
-export const MENTION_LIST_TITLE : string = '选择要提及的人'
-
-/** 候选列表的收起文案 */
-export const MENTION_LIST_CLOSE : string = '收起'
-
 /**
  * 判定「`@昵称` 后面这一拍算不算说完」的分隔符。
  *
