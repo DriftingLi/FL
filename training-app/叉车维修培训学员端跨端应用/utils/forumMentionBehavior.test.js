@@ -79,6 +79,47 @@ describe('@ 提及：候选集', () => {
   });
 });
 
+/**
+ * #3075：注销账号的论坛内容整体改挂「已注销用户」占位账号（后端 auth.DeleteAccount 把
+ * forum_topics / forum_replies 的 user_id 改写成该占位用户，其 username 就是这个字面量）。
+ * 放进候选只会让学员 @ 一个收不到通知的账号，故按**界面显示名精确相等**剔除。
+ */
+describe('@ 提及：已注销占位账号不进候选（#3075）', () => {
+  const GONE = '已注销用户';
+
+  it('显示名精确等于「已注销用户」的候选被剔除', () => {
+    const { buildMentionCandidates } = mention();
+    const out = buildMentionCandidates(people([1, '楼主'], [9, GONE]), 0);
+    expect(out.map((c) => c.userId)).toEqual([1]);
+  });
+
+  it('名字里带「已注销用户」字样的真人仍在候选里（不按包含 / 前缀匹配）', () => {
+    const { buildMentionCandidates } = mention();
+    const out = buildMentionCandidates(
+      people([1, GONE + '反馈员'], [2, '请找' + GONE], [3, GONE + '张三'], [9, GONE]),
+      0
+    );
+    expect(out.map((c) => c.userId)).toEqual([1, 2, 3]);
+  });
+
+  it('剔除后其余候选顺序不变（楼主在前、回复按页序）', () => {
+    const { buildMentionCandidates } = mention();
+    const out = buildMentionCandidates(
+      people([7, '楼主'], [8, GONE], [11, '回复甲'], [12, GONE], [13, '回复乙']),
+      0
+    );
+    expect(out.map((c) => c.name)).toEqual(['楼主', '回复甲', '回复乙']);
+  });
+
+  it('手工输入的 @已注销用户 不产生 mentioned_user_ids（与提交侧同一份判据）', () => {
+    const { buildMentionCandidates, collectMentionIds } = mention();
+    const candidates = buildMentionCandidates(people([1, '张三'], [9, GONE]), 0);
+    expect(collectMentionIds('@已注销用户 帮看下，@张三 也看下', candidates)).toEqual([1]);
+    // 判据在收集侧也生效：即使有人把占位账号原样塞进候选，正文里的 @ 也不该落成 id
+    expect(collectMentionIds('@已注销用户 帮看下', people([9, GONE]))).toEqual([]);
+  });
+});
+
 describe('@ 提及：弱端追加', () => {
   it('空正文只写 @昵称', () => {
     const { appendMention } = mention();
