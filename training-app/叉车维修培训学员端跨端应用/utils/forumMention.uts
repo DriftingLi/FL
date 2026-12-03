@@ -251,3 +251,129 @@ export function collectMentionIds(text : string, candidates : ForumMentionCandid
     }
     return ids
 }
+/**
+ * 输入触发的「@ 提及」判据（#3076）
+ *
+ * 为什么靠全文 diff：uni-app x 的 editor **没有取光标位置的 API**（仓内真机取证 #2659 / #2962；
+ * 外部官方原页未取到，证据等级见移动端短 ADR）。而每次输入之后，现有刷新通道都会给一份全文
+ * （getContents → 序列化），于是「这一次输入写在了哪个位置」可以从前后两份正文反推出来
+ * —— 不新增任何平台能力。
+ *
+ * 三种结论（fail-closed：宁可不弹不要乱弹）：
+ * - **open=true + decided=true**：这次输入落在某个活跃 @ 的查询词上，面板该出，query 是活跃查询词。
+ * - **open=false + decided=true**：明确「光标前没有活跃 @」（删掉 @ 与查询词就是这一档）⇒ 面板该收。
+ * - **decided=false**：判据**不表态**。包括前后全文相同（压根没有写入）与一次写入多字符
+ *   （粘贴 / 组合输入 / 选区替换）。这一档只保证「不弹」，**不改**面板现状 —— 否则用户用底部
+ *   按钮主动打开的面板会被一次粘贴顺手关掉。
+ */
+
+/** 光标之前那段未闭合的 @ 查询词（#3076）：found=false 表示光标前没有可接的 @ */
+export type MentionQuery = {
+    found : boolean,
+    query : string,
+}
+
+/**
+ * 触发判据走的分支。**只用于排障与行为测试读数，接线侧只认 decided / open** ——
+ * 让分支名参与业务判断会把「判据」和「界面动作」重新耦在一起。
+ */
+export const MENTION_TRIGGER_INSERT : string = 'insert'
+export const MENTION_TRIGGER_DELETE : string = 'delete'
+export const MENTION_TRIGGER_TAIL : string = 'tail'
+export const MENTION_TRIGGER_NO_ACTIVE : string = 'no-active'
+export const MENTION_TRIGGER_NO_CHANGE : string = 'no-change'
+export const MENTION_TRIGGER_MULTI_WRITE : string = 'multi-write'
+export const MENTION_TRIGGER_AMBIGUOUS : string = 'ambiguous'
+
+/** 一次输入判定的结论：面板该不该出、活跃查询词是什么、这次结论能不能改面板开合 */
+export type MentionTriggerResult = {
+    open : boolean,
+    query : string,
+    decided : boolean,
+    reason : string,
+}
+
+/** 不表态：判据说不出这次输入落在哪 ⇒ 面板保持现状（只保证「不弹」） */
+function mentionTriggerUndecided(reason : string) : MentionTriggerResult {
+    return { open: false, query: '', decided: false, reason: reason }
+}
+
+/** 明确结论：光标前没有活跃 @ ⇒ 面板该收 */
+function mentionTriggerNoActive(reason : string) : MentionTriggerResult {
+    return { open: false, query: '', decided: true, reason: reason }
+}
+
+/** 明确结论：光标落在这段查询词上 ⇒ 面板该出 */
+function mentionTriggerOpen(query : string, reason : string) : MentionTriggerResult {
+    return { open: true, query: query, decided: true, reason: reason }
+}
+
+/** 两份正文的公共前缀长度（定位「这一次写在了哪个位置」的第一步） */
+function commonPrefixLength(a : string, b : string) : number {
+    const shorter = a.length < b.length ? a.length : b.length
+    let i = 0
+    while (i < shorter) {
+        if (a.substring(i, i + 1) != b.substring(i, i + 1)) return i
+        i = i + 1
+    }
+    return shorter
+}
+
+/**
+ * 取 caret 之前那段未闭合的 @ 查询词。
+ *
+ * 往回走到最近的 @ 为止：中间出现分隔符（含中文标点、空白、换行）就是「这个人已经 @ 完了」，
+ * 撞到分隔符就停；撞到另一个 @ 则它是这次要接的那个。caret 越界一律当「没有」（fail-closed）。
+ */
+export function mentionQueryAt(text : string, caret : number) : MentionQuery {
+    if (caret < 0 || caret > text.length) return { found: false, query: '' }
+    let i = caret - 1
+    while (i >= 0) {
+        const ch = text.substring(i, i + 1)
+        if (ch == '@') return { found: true, query: text.substring(i + 1, caret) }
+        if (isMentionBoundary(ch)) break
+        i = i - 1
+    }
+    return { found: false, query: '' }
+}
+
+/**
+ * 输入前后两份正文 → 面板该不该出、活跃查询词是什么（#3076 主判据 + 兜底判据）。
+ *
+ * prev 是上一次全文快照，next 是这次刷新拿到的全文。
+ */
+export function resolveMentionTrigger(prev : string, next : string) : MentionTriggerResult {
+    if (prev == next) return mentionTriggerUndecided(MENTION_TRIGGER_NO_CHANGE)
+    const p = commonPrefixLength(prev, next)
+
+    if (next.length == prev.length + 1) {
+        // 插入一位：next[p] 是插入的字符，其余部分必须原样对齐（否则是替换，不是插入）
+        if (next.substring(p + 1) != prev.substring(p)) return mentionTriggerUndecided(MENTION_TRIGGER_MULTI_WRITE)
+        // 插入的字符与邻居同值 ⇒ 插入点有两个解（'ab' 后打 a 可以读成落在 0、也可以落在 2）
+        const duplicated = (p > 0 && next.substring(p - 1, p) == next.substring(p, p + 1))
+            || (p < prev.length && prev.substring(p, p + 1) == next.substring(p, p + 1))
+        if (!duplicated) {
+            const q = mentionQueryAt(next, p + 1)
+            if (q.found) return mentionTriggerOpen(q.query, MENTION_TRIGGER_INSERT)
+            return mentionTriggerNoActive(MENTION_TRIGGER_NO_ACTIVE)
+        }
+        // 兜底判据：插入点有歧义时按「正文尾部」读一次（常见输入里尾部就是光标）
+        const tail = mentionQueryAt(next, next.length)
+        if (tail.found) return mentionTriggerOpen(tail.query, MENTION_TRIGGER_TAIL)
+        return mentionTriggerUndecided(MENTION_TRIGGER_AMBIGUOUS)
+    }
+
+    if (next.length == prev.length - 1) {
+        // 删除一位：删掉的是 prev[p]，删除点必须在退格方向上唯一
+        if (next.substring(p) != prev.substring(p + 1)) return mentionTriggerUndecided(MENTION_TRIGGER_MULTI_WRITE)
+        const duplicated = (p > 0 && prev.substring(p - 1, p) == prev.substring(p, p + 1))
+            || (p + 1 < prev.length && prev.substring(p, p + 1) == prev.substring(p + 1, p + 2))
+        if (duplicated) return mentionTriggerUndecided(MENTION_TRIGGER_AMBIGUOUS)
+        const q = mentionQueryAt(next, p)
+        if (q.found) return mentionTriggerOpen(q.query, MENTION_TRIGGER_DELETE)
+        return mentionTriggerNoActive(MENTION_TRIGGER_NO_ACTIVE)
+    }
+
+    // 长度差 >= 2：粘贴 / IME 整段提交 / 选区替换 => 不表态（面板不弹，正文照常输入）
+    return mentionTriggerUndecided(MENTION_TRIGGER_MULTI_WRITE)
+}
