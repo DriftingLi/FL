@@ -345,3 +345,75 @@ describe('收敛判据的成对取证：拆掉安全闸必须红', () => {
     });
 });
 
+
+// ===== ⑧ 点选 @ 提及：把正文末尾的活跃 @查询词换成 @昵称（#3077）=====
+
+/**
+ * 为什么落在本模块：#3077 的点选插入要改的是**编辑器文档**（光标处没有 API，只有 delta），
+ * 与 #2659 的「写完之后按 delta 收敛」是同一件事的另一半 —— 两个都在这里，口径才不分家。
+ *
+ * 入参是「当前 delta + 活跃查询词 + 昵称」，出参是要 setContents 回去的 delta：
+ *   ① 正文尾部有活跃 @query ⇒ 把那一段换成 '@昵称 '（吃掉查询词，不留两个 @）；
+ *   ② 没有活跃 @（底部入口打开的面板）⇒ 追加到末尾，已以空白结尾时不补双空格；
+ *   ③ 已能完整 @ 到同一个人 ⇒ 返回 null（不动文档，宁可不写也不写第二遍）。
+ */
+describe('点选 @ 提及：把活跃查询词换成 @昵称（#3077）', () => {
+    it('空文档 + 空查询词 ⇒ 写入 @昵称 与尾空格', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([{ insert: '\n' }]), '', '张三');
+        expect(out).not.toBeNull();
+        expect(m.deltaPlainText(out)).toBe('@张三 \n');
+    });
+
+    it('尾部活跃 @张 ⇒ 换成 @张三，查询词被吃掉（不留 @张@张三）', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([{ insert: '你好 @张\n' }]), '张', '张三');
+        expect(m.deltaPlainText(out).replace(/\n$/, '')).toBe('你好 @张三 ');
+    });
+
+    it('查询词为空但尾部有裸 @ ⇒ 那个 @ 被替换（不留双 @）', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([{ insert: '你好 @\n' }]), '', '张三');
+        expect(m.deltaPlainText(out).replace(/\n$/, '')).toBe('你好 @张三 ');
+    });
+
+    it('没有活跃 @（底部按钮打开的面板）⇒ 追加到末尾，不覆盖已写正文', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([{ insert: '先说一句\n' }]), '', '张三');
+        expect(m.deltaPlainText(out).replace(/\n$/, '')).toBe('先说一句 @张三 ');
+    });
+
+    it('中间的行内属性不被冲掉（粗体段落原样穿过）', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(
+            delta([{ insert: '粗体', attributes: { bold: true } }, { insert: ' @张\n' }]), '张', '张三');
+        // 尾空格是 @ 写入形态的一部分（接着打字不被吞进昵称），不是残留空白
+        expect(m.deltaToMarkdown(out)).toBe('**粗体** @张三 ');
+    });
+
+    it('已经完整 @ 过同一个人 ⇒ 返回 null（宁可不写也不写第二遍）', () => {
+        const m = mod();
+        expect(m.reconcileMentionQuery(delta([{ insert: '@张三 \n' }]), '', '张三')).toBeNull();
+    });
+
+    it('脏输入（不是 delta）⇒ 返回 null，不动文档', () => {
+        const m = mod();
+        expect(m.reconcileMentionQuery('not json', '', '张三')).toBeNull();
+        expect(m.reconcileMentionQuery('', '', '张三')).toBeNull();
+    });
+});
+
+// ===== ⑨ 正在输入的那段 @查询词不算「已 @ 过」（#3077 页面观测捡回）=====
+describe('点选 @ 提及：正在输入的 @查询词不算已提及（#3077）', () => {
+    it('打 @张三 还没点选 ⇒ 点选仍能插入 @张三 与尾空格（不被当成已提过而原地不动）', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([{ insert: '@张三\n' }]), '张三', '张三');
+        expect(out).not.toBeNull();
+        expect(m.deltaPlainText(out).replace(/\n$/, '')).toBe('@张三 ');
+    });
+
+    it('同一人真的已 @ 过（带分隔符）⇒ 返回 null，不再写第二遍', () => {
+        const m = mod();
+        expect(m.reconcileMentionQuery(delta([{ insert: '@张三 你看下\n' }]), '', '张三')).toBeNull();
+    });
+});

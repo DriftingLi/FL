@@ -14,9 +14,19 @@
                     <text class="mention-panel-close-text">×</text>
                 </view>
             </view>
+            <!-- 提示行（#3077 判据 5）：底部入口打开（无活跃查询词）时显示「输入 @ 筛选」，
+                 有查询词时整行不渲染（不占位，面板高度不因它跳动）。 -->
+            <view v-if="hintText.length > 0" class="mention-panel-hint">
+                <text class="mention-panel-hint-text">{{ hintText }}</text>
+            </view>
+            <!-- 空候选（#3077）：搜索没匹配到人是「面板里空着」而非「面板消失」——
+                 消失会让作者以为输入没生效。 -->
+            <view v-if="candidates.length == 0" class="mention-panel-empty">
+                <text class="mention-panel-empty-text">{{ emptyText }}</text>
+            </view>
             <!-- 四行封顶：高度由 utils 纯函数算 px 给 :style（uvue 的 scroll-view 不定高不滚）；
                  可用高不够四行时退到可用高 —— 即小屏上临时盖住编辑区，关闭即恢复。 -->
-            <scroll-view class="mention-panel-scroll" scroll-y="true" :style="scrollStyle">
+            <scroll-view v-if="candidates.length > 0" class="mention-panel-scroll" scroll-y="true" :style="scrollStyle">
                 <view v-for="c in candidates" :key="c.userId" class="mention-row"
                     :class="{ 'mention-row-disabled': isSelected(c.userId) }" @click="onPick(c)">
                     <text class="mention-row-text" :class="{ 'mention-row-text-disabled': isSelected(c.userId) }">@{{ c.name }}</text>
@@ -30,6 +40,7 @@
     import { computed } from 'vue'
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
     import { mentionPanelScrollHeightPx } from '../../../utils/replyPanelLayout'
+    import { MENTION_EMPTY_TEXT } from '../../../utils/forumMention'
 
     const props = withDefaults(defineProps<{
         /** 候选集（宿主已去自己 / 匿名 / 重复 id；空数组时宿主不渲染本件） */
@@ -38,10 +49,13 @@
         selectedIds?: number[],
         /** 当前生效的面板高度上限（px）：常态视口 75%、工具展开态「窗口高 − 安全区 − 48」 */
         panelMaxHeight?: number,
+        /** 提示行（#3077）：空查询词时「输入 @ 筛选」；空串 ⇒ 整行不渲染。文案单点在 utils/forumMention */
+        hintText?: string,
     }>(), {
         candidates: () => [] as ForumMentionCandidate[],
         selectedIds: () => [] as number[],
         panelMaxHeight: 0,
+        hintText: '',
     })
 
     const emit = defineEmits<{
@@ -50,6 +64,8 @@
     }>()
 
     const windowWidth = uni.getSystemInfoSync().windowWidth
+    /** 空候选文案（#3077）：与「输入 @ 筛选」同属面板自身提示，不由模板硬编码中文 */
+    const emptyText : string = MENTION_EMPTY_TEXT
 
     /** 滚动区定高（px）：四行封顶，可用高不够时退到可用高（小屏退化，判据在 utils/replyPanelLayout） */
     const scrollStyle = computed<string>(() : string => {
@@ -120,6 +136,30 @@
         font-size: $font-size-2xl;
         color: $text-color-secondary;
         line-height: 1;
+    }
+
+    /* 提示行（#3077）：与候选行同档内距，字号小一档，不抢候选行的视觉权重 */
+    .mention-panel-hint {
+        padding: 0 16rpx;
+        height: 64rpx;
+        justify-content: center;
+    }
+
+    .mention-panel-hint-text {
+        font-size: 24rpx;
+        color: $text-color-secondary;
+    }
+
+    /* 空候选（#3077）：与提示行同档，不撑高面板 */
+    .mention-panel-empty {
+        padding: 0 16rpx;
+        height: 88rpx;
+        justify-content: center;
+    }
+
+    .mention-panel-empty-text {
+        font-size: 26rpx;
+        color: $text-disabled;
     }
 
     .mention-row {

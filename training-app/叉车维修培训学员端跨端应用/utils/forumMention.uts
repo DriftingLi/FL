@@ -252,6 +252,148 @@ export function collectMentionIds(text : string, candidates : ForumMentionCandid
     return ids
 }
 /**
+ * 活跃查询词 → 面板里该显示哪些候选（#3077）。
+ *
+ * 第一性原理：候选集是「本帖参与者」（已由 `buildMentionCandidates` 定死），查询词只做
+ * **本地子串匹配**。不新增用户搜索接口、不扩大到全站 —— 后端只接受本帖参与者
+ * （#2968 补充裁定），搜到帖外人会造出「搜得到但发不出去」的死路。
+ *
+ * 口径三条：
+ * - **空查询词 = 全量**：底部「@ 提及」打开面板时正文没有活跃 @，这时给全量并提示「输入 @ 筛选」。
+ * - **纯空白 / 含分隔符的查询词当空查询词**：活跃查询词本来就不可能含分隔符（判据在
+ *   `mentionQueryAt`：撞分隔符就停），传进来只可能是脏输入 —— 当全量处理比当「无匹配」稳妥。
+ * - **精确命中优先**：查询词正好等于某个候选的完整名字时，只留这些精确项 —— 否则「继续输入
+ *   到 @张三」时「张三丰」「张三十」都还挂着，AC 里「只剩精确匹配项」与故事 4「相似昵称靠继续
+ *   输入区分」都不成立。
+ * - **已 @ 过的人不在这里剔除**：置灰是面板的展示职责，`collectMentionIds` 才是去重的唯一判据。
+ *   在这里悄悄吞掉会让「为什么少了一行」变成第二套去重口径（票面明确不立）。
+ */
+export function filterMentionCandidates(candidates : ForumMentionCandidate[], query : string) : ForumMentionCandidate[] {
+    const needle = trimMentionQuery(query)
+    if (needle.length == 0) return candidates
+    // 精确命中优先（票面 AC：「继续输入到 @张三 只剩精确匹配项」）：子串匹配下
+    // 「张三丰」「张三十」都含「张三」，光靠子串永远筛不干净 —— 而「相似昵称靠继续输入区分」
+    // 恰好要求它干净。查询词一旦就是某个候选的完整名字，那就是作者在点这个人，别的都是噪音。
+    const exact : ForumMentionCandidate[] = []
+    for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].name == needle) exact.push(candidates[i])
+    }
+    if (exact.length > 0) return exact
+    const out : ForumMentionCandidate[] = []
+    for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].name.indexOf(needle) >= 0) out.push(candidates[i])
+    }
+    return out
+}
+
+/**
+ * 去掉查询词里不该参与匹配的部分（#3077）：首尾去空白，含分隔符即当空串。
+ *
+ * 与 `mentionQueryAt` 同一份分隔符表：分隔符是「这个人已经 @ 完了」的信号，
+ * 它出现在查询词里说明输入已经收尾，这时不该再按它筛人。
+ */
+export function trimMentionQuery(query : string) : string {
+    if (query.length == 0) return ''
+    let start = 0
+    let end = query.length
+    while (start < end && isMentionBoundary(query.substring(start, start + 1))) start = start + 1
+    while (end > start && isMentionBoundary(query.substring(end - 1, end))) end = end - 1
+    const body = query.substring(start, end)
+    for (let i = 0; i < body.length; i++) {
+        if (isMentionBoundary(body.substring(i, i + 1))) return ''
+    }
+    return body
+}
+
+/** 「输入 @ 筛选」提示（#3077）：查询词为空（底部按钮打开）时出现，已有查询词时不占位 */
+export const MENTION_FILTER_HINT : string = '输入 @ 筛选'
+
+/**
+ * 空候选的文案（#3077）：查询词把候选筛空时面板仍要在场 —— 撤掉面板会让作者以为输入没生效。
+ * **不是错误提示**：只是「本帖参与者里没有匹配的人」，候选集口径（楼主 + 已加载回复页）决定的。
+ */
+export const MENTION_EMPTY_TEXT : string = '没有匹配的人'
+
+/**
+ * 面板那张提示行该显示什么（#3077 判据 5「底部入口同源」）。
+ *
+ * 查询词为空 ⇒ 作者是从底部按钮打开的，告诉他还能继续用输入筛；
+ * 已有查询词 ⇒ 空串（不占位，面板高度不因提示行跳动）。
+ */
+export function mentionFilterHint(query : string) : string {
+    if (trimMentionQuery(query).length == 0) return MENTION_FILTER_HINT
+    return ''
+}
+
+/**
+ * 点选一位候选人后，纯文本档的正文（#3077，取代 #2973 裁定 2）。
+ *
+ * 三档，与 utils/forumDeltaMarkdown 的 `reconcileMentionQuery` 同一口径（一处是字符串、
+ * 一处是 delta，编辑器侧没有光标 API，只能按「正文尾部」兑现）：
+ * - 正文尾部有活跃 `@query` ⇒ 把那一段换成 `@昵称 `（查询词被吃掉，不留两个 @）；
+ * - 正文尾部有裸 `@` 而查询词为空 ⇒ 同上（那个 @ 就是这次要接的）；
+ * - 都没有（底部入口打开的面板）⇒ 追加到末尾，已以空白结尾时不补双空格（同 `appendMention`）。
+ *
+ * 已经完整 @ 到同一个人时原样返回：去重的唯一判据是 `collectMentionIds`，本函数不另立一套。
+ */
+export function pickMentionIntoText(text : string, query : string, name : string) : string {
+    // 先剥掉正在输入的那段：`@张三` 还没点选时不该被当成「已 @ 过」而原地不动
+    if (isMentionedAlready(stripActiveMentionTail(text, query), name)) return text
+    const mention = formatMentionText(name)
+    const at = activeMentionStartAtTail(text, query)
+    if (at < 0) return appendMention(text, name)
+    return text.substring(0, at) + mention
+}
+
+/**
+ * 剥掉正文尾部那段**正在输入的**活跃 `@查询词`（#3077 页面观测捡回）。
+ *
+ * 为什么需要：打 `@张三`（还没点选、还没尾空格）时，正文已经完整包含 `@张三` ——
+ * `collectMentionIds` 的右边界判据会把行尾的 `@张三` 判成「已 @ 过」，
+ * 于是候选行置灰、点不了，而作者恰恰是在这一刻要点它（B 档实测抓到的死路）。
+ *
+ * 口径：**只剥尾部那一段**，别处已写好的 `@昵称 ` 一律不动 —— 去重仍只有
+ * `collectMentionIds` 一套判据，本函数只是把「正在输入的那段」从它的输入里摘出去。
+ * 尾部不是活跃查询词（既不是 `@query` 也不是裸 `@`）⇒ 原样返回。
+ */
+export function stripActiveMentionTail(text : string, query : string) : string {
+    const body = trimTrailingWhitespace(text)
+    const needle = '@' + trimMentionQuery(query)
+    if (body.length < needle.length) return text
+    if (body.substring(body.length - needle.length) != needle) return text
+    return body.substring(0, body.length - needle.length)
+}
+
+/** 去掉尾部的空白与行终止符（活跃查询词永远在它们之前；只用于尾部判定，不改原串） */
+function trimTrailingWhitespace(text : string) : string {
+    let end = text.length
+    while (end > 0) {
+        const ch = text.substring(end - 1, end)
+        if (ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t') break
+        end = end - 1
+    }
+    return text.substring(0, end)
+}
+
+/** 正文里是否**已经**能完整 @ 到这个人（右边界同 `textContainsMention`，去重口径不另立） */
+function isMentionedAlready(text : string, name : string) : boolean {
+    return textContainsMention(text, name)
+}
+
+/**
+ * 正文尾部那段活跃 `@query` 的起点下标；没有则返回 -1。
+ *
+ * 「尾部」是硬约束：没有光标 API 时只有尾巴上的查询词能确定是「这次正在输入的」。
+ * 中间某处恰好有个 `@张` 而用户正拿底部入口选人 ⇒ 不该改写那句已经写好的正文。
+ */
+function activeMentionStartAtTail(text : string, query : string) : number {
+    const needle = '@' + trimMentionQuery(query)
+    const at = text.length - needle.length
+    if (at < 0) return -1
+    if (text.substring(at) != needle) return -1
+    return at
+}
+/**
  * 输入触发的「@ 提及」判据（#3076）
  *
  * 为什么靠全文 diff：uni-app x 的 editor **没有取光标位置的 API**（仓内真机取证 #2659 / #2962；

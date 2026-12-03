@@ -351,11 +351,123 @@ export function reconcileMarkerInsert(preDeltaJson : string, selected : string, 
     return spliceDelta(preDeltaJson, start, selected.length, marker)
 }
 /**
+ * 点选 @ 提及的**落地**侧（#3077）：算新 delta（{@link reconcileMentionQuery}）并 setContents 回去。
+ *
+ * 与 {@link settleMarkerInsert} 同形（算与落地放一处，口径不分家），但**失败方向相反**：
+ * 记号那边算不出来就不动手；@ 这边算不出来要退回「光标处追加 `@昵称 `」—— 作者点了人却
+ * 什么也没落下，比多留一个查询词更糟。setContents 本身失败也走同一条退路。
+ */
+export function settleMentionInsert(ctx : EditorContext, preDeltaJson : string, query : string, name : string, onDone : () => void) : void {
+    const mention = '@' + name + ' '
+    const repaired = reconcileMentionQuery(preDeltaJson, query, name)
+    if (repaired == null) {
+        ctx.insertText({ text: mention, success: () => { onDone() } })
+        return
+    }
+    const options : UniEditorElementSetContentsOptions = {
+        delta: JSON.parse(repaired),
+        success: () => { onDone() },
+        fail: (_error : UniEditorElementOptionsFailRes) => {
+            ctx.insertText({ text: mention, success: () => { onDone() } })
+        }
+    }
+    ctx.setContents(options)
+}
+
+/**
  * 把 reconcileMarkerInsert 的结论写回编辑器（#2659）。
  *
  * 三种结局：已正确 / 无选区 / 形状不认识 ⇒ 只回调 onDone（不动文档）；实测缺陷形 ⇒ setContents 改写。
  * 编辑器没有删除选区 / 设置选区的 API，故「替换选区」只能由调用方在写入之后自己兑现。
  */
+/**
+ * 点选一位 @ 候选人后，正文该长什么样（#3077）：把尾部那段活跃 `@查询词` 换成 `@昵称 `。
+ *
+ * 为什么落在这里、为什么是 delta：编辑器**没有光标位置 API**（移动端 ADR-0078 取证），
+ * 而 `insertText` 只会在光标处追加 —— 直接写 `@昵称 ` 会在 `@张` 后面留下第二个 @。
+ * 既然 #2659 已经证明「写完自己按 delta 收敛」这条路可行（`reconcileMarkerInsert`），
+ * 同一条路就能兑现「吃掉查询词」：算出新 delta，由调用方 setContents 回去。
+ *
+ * 与纯文本档 `utils/forumMention.pickMentionIntoText` **同口径**（一处字符串、一处 delta）：
+ *   ① 尾部有活跃 `@query` ⇒ 替换成 `@昵称 `；
+ *   ② 尾部有裸 `@` 且查询词为空 ⇒ 同上；
+ *   ③ 都没有 ⇒ 追加到末尾（已以空白结尾不补双空格）；
+ *   ④ 已经完整 @ 到同一个人 ⇒ 返回 null（不动文档；去重的唯一判据在 forumMention）。
+ * 脏输入（不是合法 delta）一律返回 null：宁可不写不可误改。
+ */
+export function reconcileMentionQuery(preDeltaJson : string, query : string, name : string) : string | null {
+    if (name.length == 0) return null
+    let root : UTSJSONObject | null = null
+    try {
+        root = asObj(JSON.parse(preDeltaJson))
+    } catch (_e) {
+        root = null
+    }
+    if (root == null) return null
+    const text = deltaPlainText(preDeltaJson)
+    // 尾部的行终止符不参与匹配：编辑器文档恒以换行收尾，活跃查询词永远在它之前
+    const body = trimTrailingLineBreaks(text)
+    // 正在输入的那段 @查询词 不算「已 @ 过」（同 forumMention.stripActiveMentionTail 的口径）：
+    // 打 @张三 还没点选时正文已完整包含它，不剥就会原地不动（#3077 页面观测捡回）
+    if (isMentionedInText(stripTailQuery(body, query), name)) return null
+    const needle = '@' + query
+    const mention = '@' + name + ' '
+    if (needle.length > 0 && body.length >= needle.length && body.substring(body.length - needle.length) == needle) {
+        const at = body.length - needle.length
+        return spliceDelta(preDeltaJson, at, needle.length, mention)
+    }
+    const last = body.substring(body.length - 1)
+    const tail = (body.length == 0 || last == ' ' || last == '\n') ? mention : ' ' + mention
+    return spliceDelta(preDeltaJson, body.length, 0, tail)
+}
+
+/**
+ * 正文里是否已经能完整 @ 到这个人（右边界与 forumMention.textContainsMention 同源）。
+ *
+ * 这里不 import 那个模块：本文件是零依赖纯函数（见文件头），而判据只有几行 ——
+ * 复制一份会让两套口径漂移，故本函数**只做「尾部」判断**，完整判据仍归 forumMention：
+ * 尾部已经是 `@昵称` + 分隔符 ⇒ 这次点选没有可写的新内容。
+ */
+function isMentionedInText(text : string, name : string) : boolean {
+    const needle = '@' + name
+    let offset = text.indexOf(needle)
+    while (offset >= 0) {
+        const end = offset + needle.length
+        if (end >= text.length) return true
+        if (isMentionTailBoundary(text.substring(end, end + 1))) return true
+        offset = text.indexOf(needle, offset + 1)
+    }
+    return false
+}
+
+/** 与 forumMention 的分隔符表同源（含中文标点：`@张三，` 是最常见的收尾写法） */
+function isMentionTailBoundary(ch : string) : boolean {
+    if (ch.length == 0) return false
+    return MENTION_TAIL_BOUNDARY_CHARS.indexOf(ch) >= 0
+}
+
+const MENTION_TAIL_BOUNDARY_CHARS : string = ' \t\n\r，,。.、！!？?；;：:）)】」』\"\'…'
+
+/** 剥掉尾部那段活跃 @查询词（与 forumMention.stripActiveMentionTail 同口径；本模块零依赖，故自带一份） */
+function stripTailQuery(text : string, query : string) : string {
+    const trimmed = trimTrailingLineBreaks(text)
+    const needle = '@' + query
+    if (trimmed.length < needle.length) return trimmed
+    if (trimmed.substring(trimmed.length - needle.length) != needle) return trimmed
+    return trimmed.substring(0, trimmed.length - needle.length)
+}
+
+/** 去掉尾部的行终止符（\n / \r）：编辑器文档恒以换行收尾，活跃查询词在它之前 */
+function trimTrailingLineBreaks(text : string) : string {
+    let end = text.length
+    while (end > 0) {
+        const ch = text.substring(end - 1, end)
+        if (ch != '\n' && ch != '\r') break
+        end = end - 1
+    }
+    return text.substring(0, end)
+}
+
 export function settleMarkerInsert(ctx : EditorContext, preDelta : string, selected : string, marker : string, onDone : () => void) : void {
     if (selected.length == 0 || preDelta.length == 0) {
         onDone()

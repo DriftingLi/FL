@@ -1,14 +1,8 @@
 <template>
-    <!-- 回复半屏浮层（⑪-1/⑪-4；#2691 重排）：全屏遮罩阻断阅读（列表滚不动）+ 从底部升起、
-         贴键盘上沿的面板。视口不随键盘移动的平台用 uni.onKeyboardHeightChange 去抖后驱动 bottom；
-         微信端不重复偏移（bottom 由宿主算好传进来，本件只贴样式）。
-
-         输入区按端分流（ADR-0073 ⑤）：能力端（App/H5/微信）用 WYSIWYG；支付宝/百度/头条保留
-         记号工具栏 ForumMarkdownInput。两态共用同一个草稿（宿主 composable 持有）与同一组图片/事件。
-
-         #2691 草稿保留：宿主首次打开才挂载（editor 在 display:none 里 ready 可能失败），之后收起
-         只切 `.reply-panel-mask-hidden`（display:none）—— 同时满足「不响应编辑器事件」与
-         「不挡页面点击」，文字 / 图片 / @ 态都留在本件内。 -->
+    <!-- 回复半屏浮层（⑪-1/⑪-4；#2691 重排）：全屏遮罩阻断阅读 + 贴键盘上沿的面板（bottom 由宿主
+         算好传进来，本件只贴样式）。输入区按端分流（ADR-0073 ⑤）：能力端 WYSIWYG；支付宝/百度/头条
+         用 ForumMarkdownInput，两态共用同一个草稿与同一组图片/事件。
+         草稿保留：首次打开才挂载，之后收起只切 .reply-panel-mask-hidden（不响应事件、不挡点击）。 -->
     <view v-if="mounted" class="reply-panel-mask"
         :class="{ 'reply-panel-mask-hidden': !expanded }" @click="onCollapse">
         <!-- 两态都用 max-height（#2964）：面板只封顶、不撑满，内容短时自然收短。
@@ -24,9 +18,8 @@
                     <text class="reply-panel-close-text">×</text>
                 </view>
             </view>
-            <!-- 原讨论内容引文：回复哪条就把那条压成一行放这儿（摘录与截断在 utils/forumReplyQuote）。
-                 没有引文时整块不渲染 —— 直接回复帖子也能有（取帖子正文），弱端同形。
-                 #2964 两态分工：工具态折成一行「回复 @昵称 · 查看原帖」常驻在滚动区**外**（不得随内容
+            <!-- 原讨论内容引文（摘录与截断在 utils/forumReplyQuote；无引文整块不渲染）。
+                 #2964 两态分工：工具态折成一行「回复 @昵称 · 查看原帖」常驻滚动区**外**（不得随内容
                  上滚消失，高度按 40px 记账）；收起态保持完整引文块、仍放在滚动区里随正文滚。 -->
             <view v-if="quoteText.length > 0 && toolOpen" class="reply-quote-compact">
                 <text class="reply-quote-compact-label">{{ headerText }}</text>
@@ -35,10 +28,8 @@
                     <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
                 </view>
             </view>
-            <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：
-                 工具态 —— 面板已定高，本块不定高、CSS flex: 0 1 auto 按内容高可缩（编辑区先拿高度，
-                 被压时由 scroll-view 收口滚动）；输入态 —— 恢复第一段的 :style 定高（bodyHeight），
-                 面板只有 maxHeight、按内容高，与第一段之后完全一致。 -->
+            <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：工具态本块不定高、
+                 flex: 0 1 auto 按内容高可缩；输入态由 :style 定高（bodyHeight）。 -->
             <scroll-view class="reply-panel-body" scroll-y="true" :style="bodyStyle">
                 <view v-if="quoteText.length > 0 && !toolOpen" class="reply-quote">
                     <text class="reply-quote-label">{{ quoteLabel }}</text>
@@ -63,19 +54,22 @@
                     @add-image="onAddImage" @remove-image="onRemoveImage"
                     @preview-image="onPreviewImage" />
             </scroll-view>
-            <!-- 工具区（#2963 第二段）：工具条从输入区里搬出来后**改由宿主常驻在滚动区之外** ——
-                 面板展开时它吃面板剩余高度并自己滚（panel-scroll），收起时只剩常驻入口行，
-                 不凭空撑出空白；底部操作区仍是 flex-shrink:0，发送键永远在面板内（安全阀）。
-                 开合与点亮由输入区经 update: 投影上来；动作一律转发回输入区 expose，编辑器上下文只在那边。 -->
+            <!-- 工具区（#2963 第二段）：工具条常驻在滚动区之外 —— 展开时吃剩余高度并自滚（panel-scroll），
+                 收起时只剩入口行。开合与点亮由输入区经 update: 投影；动作转发回输入区 expose。 -->
             <view v-if="useWysiwyg" class="reply-tool-zone" :style="toolZoneStyle">
                 <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" toolbar-variant="entry" panel-scroll
                     @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
             </view>
             <!-- 「@ 提及」候选浮层（#3074）：绝对定位浮在底部操作条上沿之上，不占文档流 —— 打开不压缩
                  编辑区、不推动发送条；四行封顶内部滚，小屏放不下时退到可用高（临时盖住编辑区），关闭即恢复。
-                 定位锚是 .reply-panel 的 position: relative；关闭走 X / 点外部；点选仍保持打开（#3077 再改）。 -->
-            <ForumMentionList v-if="mentionOpen && mentionCandidates.length > 0" :candidates="mentionCandidates"
-                :selected-ids="mentionedIds" :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"
+                 定位锚是 .reply-panel 的 position: relative；关闭走 X / 点外部。
+                 #3077：候选按活跃查询词过滤（filteredMentionCandidates），查询词为空（底部入口打开）时
+                 全量 + 「输入 @ 筛选」提示；点选后插入 @昵称 并关闭（取代 #2973 裁定 2）。
+                 空候选也要渲染：搜索没匹配到任何人是「面板里空着」而不是「面板消失」——
+                 消失会让作者以为输入没生效。 -->
+            <ForumMentionList v-if="mentionOpen" :candidates="filteredMentionCandidates"
+                :selected-ids="mentionedIds" :hint-text="mentionHintText"
+                :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"
                 @pick="onPickMention" @close="onCloseMention" />
             <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
@@ -108,7 +102,7 @@
     import ForumMarkdownInput from './forum-markdown-input.uvue'
     import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
     import ForumMentionList from './forum-mention-list.uvue'
-    import { MENTION_ENTRY_TEXT, appendMention, collectMentionIds } from '../../../utils/forumMention'
+    import { MENTION_ENTRY_TEXT, collectMentionIds, pickMentionIntoText, stripActiveMentionTail } from '../../../utils/forumMention'
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
     import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
     import { useSafeArea } from '../../../utils/system'
@@ -123,7 +117,8 @@
     /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文；
         #2963 工具条搬出后，动作与开合一律经这里的四条转回输入区（编辑器上下文只在输入组件里） */
     type ReplyInputInstance = {
-        insertMention : (name : string) => void,
+        /** #3077：第二参是该面板当时的活跃查询词（点选要把尾部那段吃掉） */
+        insertMention : (name : string, query : string) => void,
         clear : () => void,
         applyAction : (id : string) => void,
         pasteFromClipboard : () => void,
@@ -213,12 +208,14 @@
     const mentionEntryText : string = MENTION_ENTRY_TEXT
 
     /** 正文里**真实 @ 到**的人（#2973）：候选行置灰与提交时的 mentioned_user_ids 同一条判据 ——
-        把 `@昵称` 删掉后该行立刻恢复可点、提交也不再带他（三处口径同源） */
-    const mentionedIds = computed<number[]>(() : number[] => collectMentionIds(props.content, props.mentionCandidates))
+        把 `@昵称` 删掉后该行立刻恢复可点、提交也不再带他（三处口径同源）。
+        #3077 页面观测捡回：先剥掉**正在输入的那段** `@查询词` —— 打 `@张三` 还没点选时正文
+        已完整包含它，不剥就会把作者正要点的行判成「已 @ 过」而置灰（点不了）。 */
+    const mentionedIds = computed<number[]>(() : number[] =>
+        collectMentionIds(stripActiveMentionTail(props.content, mentionPanel.activeQuery()), props.mentionCandidates))
 
-    /** 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。视口与宿主同源（都是 getSystemInfoSync
-        一次性取值、非响应式）——为一行上限再加一个 prop 会把 forum-detail 顶出 600 行预算；
-        窗口过小时退回收起态上限，不把面板压成 0 高 */
+    /** 展开态上限（#2964）：窗口高 − 顶部安全区 − 48；窗口过小时退回收起态上限，不压成 0 高。
+        视口与宿主同源（getSystemInfoSync 一次性取值）——为一行上限再加 prop 会顶破行预算。 */
     const safeArea = useSafeArea()
     const viewportHeight = uni.getSystemInfoSync().windowHeight
     const expandedMaxHeight = computed<number>(() : number => {
@@ -226,11 +223,8 @@
         return cap > 0 ? cap : props.panelMaxHeight
     })
 
-    /**
-     * 工具区展开态的 flex 撑高（#2963 第二段方案 B + #2964）：面板内多出一块独立滚动区。
-     * 下限取「200 与当前可视高的较小者」—— 667 档可视只有 173，写死 200 会反过来把主体多压 27px。
-     * 收起态给空串，不让它凭空撑出空白。
-     */
+    /** 工具区展开态的 flex 撑高（#2963 + #2964）：下限取「200 与当前可视高的较小者」——
+        667 档可视只有 173，写死 200 会把主体多压 27px。收起态给空串，不凭空撑出空白。 */
     const toolZoneStyle = computed<string>(() : string => {
         if (!toolOpen.value) return ''
         return 'flex:1;min-height:' + replyToolZoneMinHeightPx(expandedMaxHeight.value).toString() + 'px'
@@ -251,13 +245,8 @@
         return 'height:' + bodyHeight.value.toString() + 'px'
     })
 
-    /**
-     * 发送中旋转指示（#2969 B1）：原生端不支持 CSS animation / transition（docs/agents/uvue-css.md），
-     * 没有任何声明式动画可用，只能靠定时器逐帧改 :style 的 transform —— 本仓首次动态旋转
-     * （既有 transform: rotate 全是静态图标）；小程序端已观测到逐帧角度变化（Android 未观测）。
-     * 30° / 80ms ⇒ 约 0.96s 转一圈；定时器只跟随 submitting 存在：转假、卸载都收
-     * （照 ai-assistant 的收旧计时器写法，别让上一轮的 interval 串到下一轮）。
-     */
+    /** 发送中旋转指示（#2969 B1）：原生端无 CSS animation，只能定时器逐帧改 transform
+        （30° / 80ms ⇒ 约 0.96s 一圈）。定时器只跟随 submitting 存在：转假、卸载都收。 */
     const SPINNER_STEP_DEG : number = 30
     const SPINNER_INTERVAL_MS : number = 80
     const spinnerDeg = ref<number>(0)
@@ -321,6 +310,12 @@
         if (w != null) w.notifyToolbarPress()
     }
 
+    /** 按活跃查询词过滤后的候选（#3077）：空查询词 = 全量；判据在 utils/forumMention，本件只消费 */
+    const filteredMentionCandidates = computed<ForumMentionCandidate[]>(() : ForumMentionCandidate[] =>
+        mentionPanel.filtered(props.mentionCandidates))
+    /** 面板提示行（#3077 判据 5）：查询词为空时「输入 @ 筛选」，否则空串不占位 */
+    const mentionHintText = computed<string>(() : string => mentionPanel.hint())
+
     /** 底部入口：开合（#3074 唯一主动入口，不依赖输入推断；#3076：从这里打开的粘住、不随打字关掉） */
     function onToggleMention() : void {
         mentionPanel.toggle()
@@ -332,18 +327,23 @@
     }
 
     /**
-     * 点一个候选人（#2973 裁定）：插入 `@昵称 `、**保持列表打开**（可连续 @ 多人）。
-     * 能力端有光标 ⇒ 经输入区 insertMention 落在光标处；弱端没有 editor ⇒ 追加到正文末尾，
-     * 走与宿主同一条纯函数（appendMention），不覆盖已写正文。
+     * 点一个候选人（#3077，**取代 #2973 裁定 2 的「保持列表打开」**）：插入带尾空格的 `@昵称 `
+     * 并**关闭面板** —— 活跃查询词被吃掉，面板该随它消失；要 @ 第二位就再打一个 @。
+     *
+     * 插入位置三档（判据在 utils，两侧同口径）：能力端没有光标 API ⇒ 走
+     * forumDeltaMarkdown.settleMentionInsert 把尾部那段活跃查询词换成 `@昵称 `；
+     * 弱端没有 editor ⇒ 走 forumMention.pickMentionIntoText 改草稿。两档都不覆盖已写正文。
      */
     function onPickMention(name : string) : void {
+        const query = mentionPanel.activeQuery()
         if (props.useWysiwyg) {
             const w = wysiwygRef.value
-            if (w != null) w.insertMention(name)
+            if (w != null) w.insertMention(name, query)
         } else {
-            emit('update:content', appendMention(props.content, name))
+            emit('update:content', pickMentionIntoText(props.content, query, name))
         }
         emit('mention', name)
+        mentionPanel.close()
     }
 
     function onContentChange(value : string) : void {
@@ -375,10 +375,12 @@
         emit('view-original')
     }
 
-    /** 宿主写入通道（#2642 @某人）：转给能力端输入区，弱端由宿主直接改草稿 */
+    /** 宿主写入通道（#2642 @某人）：转给能力端输入区，弱端由宿主直接改草稿。
+        #3077：宿主这条没有面板上下文（是「点正文里的 @ → 预填 @该用户」），查询词按空串传 —— 
+        它等价于「追加到末尾」，不会误吃正文里的其他 @。 */
     function insertMention(name : string) : void {
         const w = wysiwygRef.value
-        if (w != null) w.insertMention(name)
+        if (w != null) w.insertMention(name, '')
     }
 
     /** 发送成功后清编辑器正文（图片与 @ 态由宿主清）。#3076：面板也显式收 —— 序列化产物为空不等于
@@ -393,8 +395,8 @@
 </script>
 
 <style lang="scss">
-    /* 半屏浮层（⑪-1）：全屏遮罩阻断阅读（列表滚不动）；面板贴键盘上沿（bottom 由 :style 动态给）。
-       形状照仓内先例 pages/practice/practice-do.uvue 的 .answer-card-mask / .answer-card-sheet。 */
+    /* 半屏浮层（⑪-1）：全屏遮罩阻断阅读；面板贴键盘上沿（bottom 由 :style 动态给）。
+       形状照先例 pages/practice/practice-do.uvue 的 .answer-card-mask / .answer-card-sheet。 */
     .reply-panel-mask {
         position: fixed;
         left: 0;
@@ -405,12 +407,10 @@
         justify-content: flex-end;
     }
 
-    /* 面板是遮罩的普通 flex 子（**不做 fixed**），靠 mask 的 flex-end 落到底、用 margin-bottom 抬到
-       键盘上沿 —— 照 practice-do .answer-card-sheet 的可用形态。旧写法把面板也做成 fixed，会被
-       fixed 遮罩在 z 序上盖住 ⇒ 点输入先命中遮罩而收起（①a 真机抓获）。 */
-    /* #2963 第二段（方案 B）：面板是 flex 列 —— 头部 / 主体 / 工具区 / 操作区自上而下分配高度。
-       #2963 第三段补上确定高度：工具态 :style 给 height、输入态只给 maxHeight；超出时由主体与
-       工具区各自收口并滚动，发送键留在面板内（flex-shrink:0 的安全阀）。 */
+    /* 面板是遮罩的普通 flex 子（**不做 fixed**）：旧写法做成 fixed 会被遮罩在 z 序上盖住 ⇒
+       点输入先命中遮罩而收起（①a 真机抓获）。 */
+    /* #2963：面板是 flex 列（头部 / 主体 / 工具区 / 操作区）；超出时各自收口滚动，
+       发送键留在面板内（flex-shrink:0 的安全阀）。 */
     /* #3074：@ 候选浮层的定位锚（先例 forum-wysiwyg-toolbar 的 .panel-wrap / .panel-peek） */
     .reply-panel {
         position: relative;

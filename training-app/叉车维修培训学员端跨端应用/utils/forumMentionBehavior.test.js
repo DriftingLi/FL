@@ -350,3 +350,189 @@ describe('@ 面板输入触发：光标前查询词的边界（#3076）', () => 
     expect(mentionQueryAt('@张', 99).found).toBe(false);
   });
 });
+
+/**
+ * #3077：活跃查询词 → 候选过滤 + 点选插入（取代 #2973 裁定 2 的「点选后保持列表打开 + 多选置灰」）
+ *
+ * 断言只看外部行为：给一段活跃查询词与一组候选，回答「面板里还剩谁、该不该提示输入 @」；
+ * 给一个昵称与查询词，回答「插入后正文长什么样」。不读任何内部状态位。
+ */
+describe('@ 候选按查询词过滤（#3077）', () => {
+  it('查询词为空（底部按钮打开）⇒ 全量候选原样返回', () => {
+    const { filterMentionCandidates } = mention();
+    const all = people([1, '张三'], [2, '李四'], [3, '王五']);
+    expect(filterMentionCandidates(all, '').map((c) => c.userId)).toEqual([1, 2, 3]);
+  });
+
+  it('@张 ⇒ 只剩名字含「张」的人（本地子串匹配，不新增搜索接口）', () => {
+    const { filterMentionCandidates } = mention();
+    const all = people([1, '张三'], [2, '李四'], [3, '张三十'], [4, '小张']);
+    expect(filterMentionCandidates(all, '张').map((c) => c.userId)).toEqual([1, 3, 4]);
+  });
+
+  it('继续输入到 @张三 ⇒ 只剩精确匹配项（相似昵称靠继续输入区分）', () => {
+    const { filterMentionCandidates } = mention();
+    // 子串匹配下「张三十」「张三丰」都含「张三」，光靠子串永远筛不干净；
+    // 票面 AC 要求「只剩精确匹配项」⇒ 精确命中优先，查询词是完整名字时其余都是噪音。
+    const all = people([1, '张三'], [2, '张三十'], [3, '张三丰']);
+    expect(filterMentionCandidates(all, '张三').map((c) => c.userId)).toEqual([1]);
+  });
+
+  it('@张三 但没有人的名字正好叫这个 ⇒ 退回子串匹配（不把面板清空）', () => {
+    const { filterMentionCandidates } = mention();
+    const all = people([2, '张三十'], [3, '张三丰'], [4, '李四']);
+    expect(filterMentionCandidates(all, '张三').map((c) => c.userId)).toEqual([2, 3]);
+  });
+
+  it('查询词无匹配 ⇒ 空数组（面板按「没有可提及的人」呈现，不回落成全量）', () => {
+    const { filterMentionCandidates } = mention();
+    expect(filterMentionCandidates(people([1, '张三'], [2, '李四']), '赵六')).toEqual([]);
+  });
+
+  it('候选顺序不因过滤而改变（仍是楼主在前、回复按页序）', () => {
+    const { filterMentionCandidates } = mention();
+    const all = people([1, '张甲'], [2, '李四'], [3, '张乙']);
+    expect(filterMentionCandidates(all, '张').map((c) => c.name)).toEqual(['张甲', '张乙']);
+  });
+
+  it('查询词含分隔符 / 纯空白 ⇒ 当空查询词处理（分隔符不是名字的一部分）', () => {
+    const { filterMentionCandidates } = mention();
+    const all = people([1, '张三'], [2, '李四']);
+    // 用户可能刚打出「@张 」—— 空格是收尾符，不该参与匹配
+    expect(filterMentionCandidates(all, ' ').map((c) => c.userId)).toEqual([1, 2]);
+    expect(filterMentionCandidates(all, '\t').map((c) => c.userId)).toEqual([1, 2]);
+    expect(filterMentionCandidates(all, '\n').map((c) => c.userId)).toEqual([1, 2]);
+  });
+
+  it('已 @ 过的人仍留在过滤结果里（置灰由面板负责，不在这里悄悄吞掉）', () => {
+    const { filterMentionCandidates, collectMentionIds } = mention();
+    const all = people([1, '张三'], [2, '李四']);
+    const body = '@张三 '
+    expect(collectMentionIds(body, all)).toEqual([1]);
+    // 过滤只看查询词：把已选的人从结果里删掉会让「为什么少了一行」变成第二套去重口径
+    expect(filterMentionCandidates(all, '张').map((c) => c.userId)).toEqual([1]);
+  });
+});
+
+describe('@ 面板的「输入 @ 筛选」提示（#3077）', () => {
+  it('查询词为空 ⇒ 提示输入 @ 筛选（底部按钮打开的形态）', () => {
+    const { mentionFilterHint } = mention();
+    expect(mentionFilterHint('')).toBe('输入 @ 筛选');
+  });
+
+  it('已有查询词 ⇒ 不提示（作者已经在筛了）', () => {
+    const { mentionFilterHint } = mention();
+    expect(mentionFilterHint('张')).toBe('');
+  });
+
+  it('查询词只是空白 ⇒ 仍按空查询词提示', () => {
+    const { mentionFilterHint } = mention();
+    expect(mentionFilterHint(' ')).toBe('输入 @ 筛选');
+  });
+});
+
+/**
+ * 点选即插入并关闭（#3077，取代 #2973 裁定 2）：插入带尾空格的 @昵称、把活跃查询词吃掉。
+ *
+ * 没有光标 API（移动端 ADR-0078），故插入是「在正文尾部替换活跃查询词」，判据落纯函数；
+ * 编辑器侧的落点在 utils/forumDeltaMarkdown 的 reconcileMentionQuery（另一条行为测试）。
+ */
+describe('@ 点选插入：纯文本档的替换口径（#3077）', () => {
+  it('空正文 + 空查询词 ⇒ 只写 @昵称 与尾空格', () => {
+    const { pickMentionIntoText } = mention();
+    expect(pickMentionIntoText('', '', '张三')).toBe('@张三 ');
+  });
+
+  it('正文末尾的活跃 @查询词被替换成 @昵称（不留下 @张@张三）', () => {
+    const { pickMentionIntoText } = mention();
+    expect(pickMentionIntoText('你好 @张', '张', '张三')).toBe('你好 @张三 ');
+  });
+
+  it('查询词为空但正文尾部有裸 @ ⇒ 那个 @ 被替换（不留双 @）', () => {
+    const { pickMentionIntoText } = mention();
+    expect(pickMentionIntoText('你好 @', '', '张三')).toBe('你好 @张三 ');
+  });
+
+  it('正文里没有活跃 @（底部按钮打开的面板）⇒ 追加到末尾，不覆盖已写正文', () => {
+    const { pickMentionIntoText } = mention();
+    expect(pickMentionIntoText('先说一句', '', '张三')).toBe('先说一句 @张三 ');
+    // 已以空白结尾时不补双空格（与 appendMention 同口径）
+    expect(pickMentionIntoText('先说一句 ', '', '张三')).toBe('先说一句 @张三 ');
+  });
+
+  it('插入后接着打字不会被吞进昵称（尾空格生效）', () => {
+    const { pickMentionIntoText, collectMentionIds } = mention();
+    let body = pickMentionIntoText('', '', '张三');
+    body = body + '你好'
+    expect(body).toBe('@张三 你好');
+    // 尾空格是右边界 ⇒ 收集侧认得出这个人
+    expect(collectMentionIds(body, people([1, '张三']))).toEqual([1]);
+  });
+
+  it('再打一个 @ 可以 @ 第二个人（路径与第一次完全一致）', () => {
+    const { pickMentionIntoText, collectMentionIds } = mention();
+    let body = pickMentionIntoText('', '', '张三');
+    body = body + '@李'
+    body = pickMentionIntoText(body, '李', '李四');
+    expect(body).toBe('@张三 @李四 ');
+    expect(collectMentionIds(body, people([1, '张三'], [2, '李四']))).toEqual([1, 2]);
+  });
+
+  it('已经 @ 过的人不再插第二遍（同一份正文判据推导，不立第二套去重口径）', () => {
+    const { pickMentionIntoText, collectMentionIds } = mention();
+    const list = people([1, '张三'], [2, '李四']);
+    const body = '@张三 '
+    // 调用方用 collectMentionIds 判「已选」；这里钉住纯函数侧的退化行为：原样返回、不再插入
+    expect(collectMentionIds(body, list)).toEqual([1]);
+    expect(pickMentionIntoText(body, '', '张三')).toBe('@张三 ');
+  });
+});
+
+/**
+ * #3077 页面观测捡回来的缺陷：**正在输入的**那段 @查询词不算「已 @ 过」。
+ *
+ * 现象（B 档实测）：打 `@张三`（还没点选、还没尾空格）时，正文已经完整包含 `@张三`，
+ * `collectMentionIds` 按右边界判成「已提及」⇒ 候选行置灰、点不了 —— 而作者恰恰是在这一刻要点它。
+ * 判据仍只有一套（collectMentionIds），这里只是先剥掉尾部那段**活跃查询词**再交给它。
+ */
+describe('@ 面板的「已选」判定：活跃查询词不算已提及（#3077 页面观测捡回）', () => {
+  it('打 @张三 还没点选 ⇒ 剥掉尾部查询词后没人被算作已提及（行仍可点）', () => {
+    const { stripActiveMentionTail, collectMentionIds } = mention();
+    const list = people([1, '张三'], [2, '李四']);
+    expect(stripActiveMentionTail('@张三', '张三')).toBe('');
+    expect(collectMentionIds(stripActiveMentionTail('@张三', '张三'), list)).toEqual([]);
+  });
+
+  it('真的 @ 完了（带尾空格）仍算已提及 ⇒ 行置灰（去重口径不变）', () => {
+    const { stripActiveMentionTail, collectMentionIds } = mention();
+    const list = people([1, '张三'], [2, '李四']);
+    // 正文尾部是另一个人的活跃查询词 ⇒ 只剥那一段，前一个人仍在
+    expect(stripActiveMentionTail('@张三 你好 @李', '李')).toBe('@张三 你好 ');
+    expect(collectMentionIds(stripActiveMentionTail('@张三 你好 @李', '李'), list)).toEqual([1]);
+  });
+
+  it('查询词为空（底部入口打开）⇒ 只剥尾部裸 @，其余原样', () => {
+    const { stripActiveMentionTail } = mention();
+    expect(stripActiveMentionTail('@张三 你好', '')).toBe('@张三 你好');
+    // 尾部有裸 @ 但查询词为空 ⇒ 也当活跃查询词剥掉（那个 @ 就是这次要接的）
+    expect(stripActiveMentionTail('@张三 你好 @', '')).toBe('@张三 你好 ');
+  });
+
+  it('尾部不是活跃查询词 ⇒ 原样返回（不误剥正文里已写好的 @）', () => {
+    const { stripActiveMentionTail } = mention();
+    expect(stripActiveMentionTail('@张三 你好', '李')).toBe('@张三 你好');
+    expect(stripActiveMentionTail('随便写一句', '张')).toBe('随便写一句');
+  });
+
+  it('打 @张三 时点选自己 ⇒ 插入带尾空格的 @张三（不再被当成「已提过」而原地不动）', () => {
+    const { pickMentionIntoText, collectMentionIds } = mention();
+    expect(pickMentionIntoText('@张三', '张三', '张三')).toBe('@张三 ');
+    expect(collectMentionIds(pickMentionIntoText('@张三', '张三', '张三'), people([1, '张三']))).toEqual([1]);
+  });
+
+  it('同一人真的已 @ 过（带分隔符）⇒ 点选仍不再写第二遍', () => {
+    const { pickMentionIntoText } = mention();
+    expect(pickMentionIntoText('@张三 ', '', '张三')).toBe('@张三 ');
+    expect(pickMentionIntoText('@张三 你看下', '', '张三')).toBe('@张三 你看下');
+  });
+});
