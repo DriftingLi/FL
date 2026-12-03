@@ -27,10 +27,17 @@ import (
 // ChatSettings AI 配置快照。Source 标识配置来源，便于前端展示与诊断。
 // （自 settings_service.go 迁入：AI 域类型归属 AI 域文件。）
 type ChatSettings struct {
-	APIKey  string `json:"api_key"`
-	BaseURL string `json:"base_url"`
-	Model   string `json:"model"`
-	Source  string `json:"source"` // "binding:*" | "user:*" | "custom" | "unbound" | "decrypt-failed"
+	APIKey          string          `json:"api_key"`
+	BaseURL         string          `json:"base_url"`
+	Model           string          `json:"model"`
+	ReasoningEffort ReasoningEffort `json:"reasoning_effort"`
+	// Temperature 采样温度（nil = 用上游默认）。**只作用于 Stream**：阻塞与结构化调用点的
+	// 温度是产品口径（评分 0.3 / 建议 0.1 / 结构化 0），由调用方在 CompleteOptions 里声明，
+	// 配置不得覆盖——否则「换个模型」这个配置动作会静默改掉评分与建议的质量。
+	// 另注意 deepseek 文档明示 temperature 在思考模式下不生效：与 reasoning_effort != none
+	// 同时存在时它是空操作。
+	Temperature *float64 `json:"temperature"`
+	Source      string   `json:"source"` // "binding:*" | "user:*" | "custom" | "unbound" | "decrypt-failed"
 }
 
 // ModelSelector 对话凭证选择子（Stream 路径解析输入）：调用方对「用哪个模型」的纯数据
@@ -103,6 +110,54 @@ const (
 // aiFinishReasonContentFilter 内容审查截断的 finish_reason（eino schema.ResponseMeta 透传）。
 const aiFinishReasonContentFilter = "content_filter"
 
+// aiMaxOutputTokens 上游 max_tokens 的硬上限（393216 = 384K）。
+// 依据 deepseek Chat Completions 文档：max_tokens 取值 1..384K，超过模型上限的会被截到上限。
+// 思考余量叠加后必须夹回这个数，否则超限值在某些上游不是「截到上限」而是直接 400。
+const aiMaxOutputTokens = 393216
+
+// thinkingHeadroom 思考 token 的预留量（按档位）。
+//
+// 为什么必须预留：调用点的 MaxTokens 是**可见输出**预算（评分要 JSON、章节要长文），而
+// max_tokens 在思考模式下同时约束思考 token。厂商文档写明「未设置 max_tokens 时，非思考默认
+// 8K、思考默认 64K」——也就是说**思考默认是开的**，而本仓把 max_tokens 硬编码成 1000/800/2000，
+// 于是思考一开就把可见输出挤光，finish_reason=length、正文被截断甚至为空。`default` 档同样要
+// 预留，因为「省略 thinking 且省略 reasoning_effort 时思考默认开启」。
+//
+// 取值是**保守下限**（只求保住可见输出），不是对齐厂商内部计费：厂商 max 档默认预算 128K，
+// 我们只需覆盖到「不把正文挤掉」这一层，预留多了反而白花钱。
+//
+// 为什么不用 max_completion_tokens：eino 的 ChatModelConfig.MaxTokens 标了 Deprecated 并推荐
+// max_completion_tokens，但这是 OpenAI 的口径；deepseek 的 chat-completions 只认 max_tokens、
+// 忽略 max_completion_tokens（第三方网关有专门的 fix 记录）。生产目标是 deepseek，换字段等于
+// 静默丢参数。将来若接入只认 max_completion_tokens 的上游，在这里按 base_url/模型分方言，而不是
+// 全局替换。
+func thinkingHeadroom(e ReasoningEffort) int {
+	switch e {
+	case ReasoningNone:
+		return 0
+	case ReasoningLow:
+		return 4096
+	case ReasoningMax:
+		return 16384
+	default: // "" / default / medium / high
+		return 8192
+	}
+}
+
+// effectiveMaxTokens 把调用点的可见输出预算换算成上送上游的 max_tokens。
+// callSite<=0 表示调用点未声明上限（语义是「不设限」），此时原样返回 0 交给上游默认，
+// 不能退化成「只剩余量」——那会把不限长变成一次几 K 的硬截断。
+func effectiveMaxTokens(callSite int, e ReasoningEffort) int {
+	if callSite <= 0 {
+		return callSite
+	}
+	total := callSite + thinkingHeadroom(e)
+	if total > aiMaxOutputTokens {
+		return aiMaxOutputTokens
+	}
+	return total
+}
+
 // aiBlockingContext 阻塞补全超时纪律包装单点（Complete 唯一消费）。
 func aiBlockingContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), aiBlockingTimeout)
@@ -145,7 +200,7 @@ func (a *einoAIAdapter) Complete(featureKey string, msgs []*schema.Message, opts
 	}
 
 	genOpts := []model.Option{
-		model.WithMaxTokens(opts.MaxTokens),
+		model.WithMaxTokens(effectiveMaxTokens(opts.MaxTokens, mc.ReasoningEffort)),
 		model.WithTemperature(opts.Temperature),
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -199,7 +254,7 @@ func (a *einoAIAdapter) CompleteStructured(ctx context.Context, featureKey strin
 		return "", fmt.Errorf("构建模型失败: %w", err)
 	}
 	resp, err := chatModel.Generate(ctx, msgs,
-		model.WithMaxTokens(opts.MaxTokens),
+		model.WithMaxTokens(effectiveMaxTokens(opts.MaxTokens, mc.ReasoningEffort)),
 		model.WithTemperature(opts.Temperature),
 	)
 	if err != nil {
@@ -223,7 +278,8 @@ func (a *einoAIAdapter) Stream(ctx context.Context, sel ModelSelector, msgs []*s
 	if err != nil {
 		return "", nil, fmt.Errorf("构建模型失败: %w", err)
 	}
-	reader, err := chatModel.Stream(ctx, msgs)
+	streamOpts := streamGenOptions(mc.Temperature)
+	reader, err := chatModel.Stream(ctx, msgs, streamOpts...)
 	if err != nil {
 		return "", nil, fmt.Errorf("调用模型失败: %w", err)
 	}
@@ -243,7 +299,9 @@ func (a *einoAIAdapter) ensureClient(ctx context.Context, cur ChatSettings, feat
 		schemaJSON = structuredSchema[0]
 	}
 	schemaSum := sha256.Sum256([]byte(schemaJSON))
-	sig := cur.APIKey + "|" + cur.BaseURL + "|" + cur.Model + "|schema:" + hex.EncodeToString(schemaSum[:])
+	// 温度不进签名：它是 per-call option（streamGenOptions），装配在 ChatModelConfig 之外的调用
+	// 参数里，换温度不需要重建 client。
+	sig := cur.APIKey + "|" + cur.BaseURL + "|" + cur.Model + "|effort:" + string(cur.ReasoningEffort) + "|schema:" + hex.EncodeToString(schemaSum[:])
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -278,6 +336,7 @@ func newEinoChatModel(ctx context.Context, mc ChatSettings, structuredSchema ...
 		BaseURL: mc.BaseURL,
 		Model:   mc.Model,
 	}
+	configureReasoning(config, mc.ReasoningEffort)
 	if len(structuredSchema) > 0 && structuredSchema[0] != "" {
 		var parsed jsonschema.Schema
 		if err := json.Unmarshal([]byte(structuredSchema[0]), &parsed); err != nil {
@@ -291,6 +350,39 @@ func newEinoChatModel(ctx context.Context, mc ChatSettings, structuredSchema ...
 		}
 	}
 	return einoopenai.NewChatModel(ctx, config)
+}
+
+func configureReasoning(config *einoopenai.ChatModelConfig, effort ReasoningEffort) {
+	if effort == "" || effort == ReasoningDefault {
+		return
+	}
+	modelName := strings.ToLower(config.Model[strings.LastIndexByte(config.Model, '/')+1:])
+	if strings.HasPrefix(modelName, "deepseek-") {
+		thinking := map[string]string{"type": "enabled"}
+		config.ExtraFields = map[string]any{"thinking": thinking}
+		if effort == ReasoningNone {
+			thinking["type"] = "disabled"
+			return
+		}
+		if effort == ReasoningMedium {
+			effort = ReasoningHigh
+		}
+	} else if effort == ReasoningMax {
+		effort = "xhigh"
+	}
+	config.ReasoningEffort = einoopenai.ReasoningEffortLevel(effort)
+}
+
+// streamGenOptions 对话流的逐次生成参数。
+//
+// 只有温度这一格，且**只有配置显式给了值才追加**：nil 时一条 option 都不传，让上游用它的默认
+// （deepseek 默认 1.0）。不能传 0 当「未配置」——0 是合法的确定性采样值，会把用户配置的默认
+// 悄悄变成「死板」。
+func streamGenOptions(temperature *float64) []model.Option {
+	if temperature == nil {
+		return nil
+	}
+	return []model.Option{model.WithTemperature(float32(*temperature))}
 }
 
 // collectStreamReader 流式接收循环单点：EOF 正常结束，增量经 sink.OnChunk 产出，返回累积内容

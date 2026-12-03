@@ -186,7 +186,7 @@ func TestAIModelPortSharedConfigFromBinding(t *testing.T) {
 	h := &stubAIHandler{full: full, chunks: []string{"你好", "，叉车"}}
 	baseURL := newStubOpenAIServer(t, h).URL
 
-	if err := cfgSvc.CreateConfig(ctx, "端口测试模型", apiKey, baseURL, modelName, ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "端口测试模型", apiKey, baseURL, modelName, "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, err := cfgSvc.ListConfigs(ctx)
@@ -271,7 +271,7 @@ func TestAIModelPortClientCacheAcrossMethods(t *testing.T) {
 	h := &stubAIHandler{full: "ok", chunks: []string{"ok"}}
 	baseURL := newStubOpenAIServer(t, h).URL
 
-	if err := cfgSvc.CreateConfig(ctx, "缓存模型", "sk-cache", baseURL, "m-cache", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "缓存模型", "sk-cache", baseURL, "m-cache", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, _ := cfgSvc.ListConfigs(ctx)
@@ -321,7 +321,7 @@ func TestAIModelPortCompleteRetryOnServerError(t *testing.T) {
 
 	h := &stubAIHandler{full: "重试成功", failFirst: 1}
 	baseURL := newStubOpenAIServer(t, h).URL
-	if err := cfgSvc.CreateConfig(ctx, "重试模型", "sk-retry", baseURL, "m-retry", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "重试模型", "sk-retry", baseURL, "m-retry", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, _ := cfgSvc.ListConfigs(ctx)
@@ -341,7 +341,7 @@ func TestAIModelPortCompleteRetryOnServerError(t *testing.T) {
 	h2 := &stubAIHandler{failFirst: 2}
 	srv2 := httptest.NewServer(http.HandlerFunc(h2.serve))
 	defer srv2.Close()
-	if err := cfgSvc.CreateConfig(ctx, "重试模型2", "sk-retry2", srv2.URL, "m-retry2", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "重试模型2", "sk-retry2", srv2.URL, "m-retry2", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, _ = cfgSvc.ListConfigs(ctx)
@@ -370,7 +370,7 @@ func TestAIModelPortCompleteContentFilter(t *testing.T) {
 	h := &stubAIHandler{filter: true}
 	baseURL := newStubOpenAIServer(t, h).URL
 
-	if err := cfgSvc.CreateConfig(ctx, "审查模型", "sk-filter", baseURL, "m-filter", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "审查模型", "sk-filter", baseURL, "m-filter", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, _ := cfgSvc.ListConfigs(ctx)
@@ -444,7 +444,7 @@ func TestAIConfigResolverBranchesViaPort(t *testing.T) {
 	}
 
 	// 阻塞流向：featureKey 单绑定解析 → Complete（stub 回复）
-	if err := cfgSvc.CreateConfig(ctx, "评分模型", "sk-grading", baseURL, "grading-model", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "评分模型", "sk-grading", baseURL, "grading-model", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	// 解密失败分支的脏数据配置（提前入库，与评分配置一并按名取 ID）：

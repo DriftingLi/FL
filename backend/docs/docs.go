@@ -397,7 +397,7 @@ const docTemplate = `{
                 "summary": "新建 AI 配置",
                 "parameters": [
                     {
-                        "description": "配置请求 {name,api_key,base_url,model,description}",
+                        "description": "配置请求 {name,api_key,base_url,model,description,reasoning_effort,temperature}",
                         "name": "body",
                         "in": "body",
                         "schema": {
@@ -454,7 +454,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "配置请求 {name,api_key,base_url,model,description,is_active}",
+                        "description": "配置请求 {name,api_key,base_url,model,description,is_active,reasoning_effort,temperature}",
                         "name": "body",
                         "in": "body",
                         "schema": {
@@ -29717,6 +29717,14 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "reasoning_effort": {
+                    "$ref": "#/definitions/aiassistant.ReasoningEffort"
+                },
+                "temperature": {
+                    "description": "temperature 是标量指针而非集合，故不带 nullability 标签（那把锁只扫集合字段）；\n键恒在、未配置时为 null，由 extensions 表态。",
+                    "type": "number",
+                    "x-nullable": true
+                },
                 "updated_at": {
                     "type": "string"
                 }
@@ -29935,6 +29943,25 @@ const docTemplate = `{
                 }
             }
         },
+        "aiassistant.ReasoningEffort": {
+            "type": "string",
+            "enum": [
+                "default",
+                "none",
+                "low",
+                "medium",
+                "high",
+                "max"
+            ],
+            "x-enum-varnames": [
+                "ReasoningDefault",
+                "ReasoningNone",
+                "ReasoningLow",
+                "ReasoningMedium",
+                "ReasoningHigh",
+                "ReasoningMax"
+            ]
+        },
         "aiassistant.UserModelDTO": {
             "type": "object",
             "properties": {
@@ -29956,6 +29983,13 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "reasoning_effort": {
+                    "$ref": "#/definitions/aiassistant.ReasoningEffort"
+                },
+                "temperature": {
+                    "type": "number",
+                    "x-nullable": true
                 },
                 "updated_at": {
                     "type": "string"

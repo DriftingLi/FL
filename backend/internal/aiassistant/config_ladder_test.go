@@ -39,7 +39,7 @@ func TestResolveAssistantLadderThreeTiers(t *testing.T) {
 	ctx := context.Background()
 
 	mkConfig := func(name string) int {
-		if err := cfgSvc.CreateConfig(ctx, name, "sk-"+name, "https://api.example.com/v1", "m-"+name, ""); err != nil {
+		if err := cfgSvc.CreateConfig(ctx, name, "sk-"+name, "https://api.example.com/v1", "m-"+name, "", ReasoningDefault, nil); err != nil {
 			t.Fatalf("CreateConfig(%s) 失败: %v", name, err)
 		}
 		cfgs, err := cfgSvc.ListConfigs(ctx)
@@ -122,7 +122,7 @@ func TestResolveHotCacheInvalidation(t *testing.T) {
 	cfgSvc, _, _, _ := newAIStack(t)
 	ctx := context.Background()
 
-	if err := cfgSvc.CreateConfig(ctx, "cfg-a", "sk-aaa", "https://a.example.com/v1", "m-a", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "cfg-a", "sk-aaa", "https://a.example.com/v1", "m-a", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, _ := cfgSvc.ListConfigs(ctx)
@@ -134,7 +134,7 @@ func TestResolveHotCacheInvalidation(t *testing.T) {
 	}
 
 	// 改绑 → 缓存失效，立即解析到新配置
-	if err := cfgSvc.CreateConfig(ctx, "cfg-b", "sk-bbb", "https://b.example.com/v1", "m-b", ""); err != nil {
+	if err := cfgSvc.CreateConfig(ctx, "cfg-b", "sk-bbb", "https://b.example.com/v1", "m-b", "", ReasoningDefault, nil); err != nil {
 		t.Fatalf("CreateConfig 失败: %v", err)
 	}
 	cfgs, _ = cfgSvc.ListConfigs(ctx)

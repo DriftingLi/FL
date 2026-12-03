@@ -715,6 +715,8 @@ Query：`page`（默认 1）、`page_size`（默认 10）、`category` ∈ `comp
 | POST | `/api/ai-assistant/user-models` | JWT+hrwai_user | 保存自定义模型 |
 | DELETE | `/api/ai-assistant/user-models/:id` | JWT+hrwai_user | 删除自定义模型 |
 
+**用户自定义模型的参数面与管理端 AI 配置同口径**：`GET /api/ai-assistant/user-models` 每条含 `reasoning_effort`（同六值词表，缺省 `default`）与 `temperature`（`0.00`–`2.00`，未配置时为 `null`）。`POST` 可选带这两个键；省略时档位落 `default`、温度落 `null`。取值越界或档位不在词表内判 400（入参类型不生成，故这条校验在 handler 手判）。
+
 **GET /api/ai-assistant/modes**（新）
 
 响应 200：
@@ -1150,9 +1152,13 @@ multipart/form-data：`file`。响应 200：data 为 `{ "url": "/static/uploads/
 
 **GET /api/admin/ai-configs**
 
-响应 200（data 为数组）：`[ { "id": 1, "name": "DeepSeek 主配置", "api_key": "sk-***", "base_url": "...", "model": "deepseek-chat", "description": "", "is_active": true, "created_at": "...", "updated_at": "..." } ]`
+响应 200（data 为数组）：`[ { "id": 1, "name": "DeepSeek 主配置", "api_key": "sk-***", "base_url": "...", "model": "deepseek-chat", "reasoning_effort": "default", "temperature": null, "description": "", "is_active": true, "created_at": "...", "updated_at": "..." } ]`
 
-**POST /api/admin/ai-configs**：请求体 `{ "name": "DeepSeek 主配置", "api_key": "sk-xxx", "base_url": "https://api.deepseek.com", "model": "deepseek-chat", "description": "", "is_active": true }`
+`reasoning_effort` ∈ `default`（服务商默认）/`none`/`low`/`medium`/`high`/`max`；`deepseek-*` 走 `thinking` 开关 + `reasoning_effort`（`medium` 上送为 `high`），其余模型 `max` 上送为 `xhigh`。更新时**省略该键 = 不改**，传空串判 400。
+
+`temperature` 取值 `0.00`–`2.00`，**仅对对话流生效**（评分/解析/章节生成/估值建议的温度是产品口径，由调用方声明，不被配置覆盖）；`deepseek` 文档明示思考模式下该参数不生效。更新时三种入参后果不同：**省略键 = 不改**、给数 = 设值、给 `null` = 清空回服务商默认；越界判 400。响应里未配置时恒为 `null`（键在、值为空）。
+
+**POST /api/admin/ai-configs**：请求体 `{ "name": "DeepSeek 主配置", "api_key": "sk-xxx", "base_url": "https://api.deepseek.com", "model": "deepseek-chat", "reasoning_effort": "default", "temperature": 0.7, "description": "", "is_active": true }`
 
 **GET /api/admin/ai-feature-bindings**
 

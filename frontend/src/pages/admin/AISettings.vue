@@ -57,6 +57,11 @@
           </template>
         </el-table-column>
         <el-table-column prop="model" label="模型" min-width="140" />
+        <el-table-column label="思考强度" min-width="110">
+          <template #default="{ row }">
+            {{ reasoningLabels[row.reasoning_effort as AIReasoningEffort] ?? reasoningLabels.default }}
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="80">
           <template #default="{ row }">
             <UiTag :tone="row.is_active ? 'success' : 'info'" size="small">
@@ -98,6 +103,25 @@
         <el-form-item label="模型" prop="model">
           <UiInput v-model="form.model" placeholder="deepseek-v4-flash" clearable autocomplete="off"  />
         </el-form-item>
+        <el-form-item label="思考强度" prop="reasoning_effort">
+          <UiSelect :model-value="form.reasoning_effort" :options="reasoningOptions" style="width: 100%"
+            @update:model-value="(value) => form.reasoning_effort = value as AIReasoningEffort" />
+          <p class="dual-hint">应用于使用此配置的功能，支持的档位取决于模型服务商。</p>
+        </el-form-item>
+        <el-form-item label="温度" prop="temperature">
+          <el-input-number
+            :model-value="form.temperature"
+            :min="0"
+            :max="2"
+            :step="0.1"
+            :precision="1"
+            controls-position="right"
+            placeholder="留空 = 服务商默认"
+            style="width: 100%"
+            @update:model-value="(value: number | null | undefined) => form.temperature = normalizeTemperature(value)"
+          />
+          <p class="dual-hint">留空 = 服务商默认（清空即回到默认）。仅对对话流生效；思考开启时该值不生效。</p>
+        </el-form-item>
         <el-form-item label="描述" prop="description">
           <UiInput v-model="form.description" placeholder="可选备注" clearable autocomplete="off"  />
         </el-form-item>
@@ -121,7 +145,7 @@ import { AI_ASSISTANT_MODE_KEYS } from '@/config/aiFeatures'
 // 这里先解成两个具名常量，模板只引用标识符。
 const [MODE_KEY_NORMAL, MODE_KEY_EXPERT] = AI_ASSISTANT_MODE_KEYS
 import { ElMessage, type FormInstance, type FormItemRule } from 'element-plus'
-import { adminApi, type AIConfig, type FeatureBinding } from '@/api/admin'
+import { adminApi, type AIConfig, type AIReasoningEffort, type FeatureBinding } from '@/api/admin'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -149,12 +173,26 @@ const editingId = ref<number | null>(null)
 const saving = ref(false)
 const testingId = ref<number | null>(null)
 
+const reasoningLabels: Record<AIReasoningEffort, string> = {
+  default: '服务商默认', none: '关闭', low: '低', medium: '中', high: '高', max: '最高'
+}
+const reasoningOptions = Object.entries(reasoningLabels).map(([value, label]) => ({ value, label }))
+
+// el-input-number 清空时发的是 null（另一分支是 undefined），这里统一归一成 null：
+// 「留空」在下游是一等语义（= 用服务商默认），不能让它有时是 undefined 有时是 null，
+// 否则 payload 里这个键时在时不在，后端的分不清就变成了两边各自猜。
+function normalizeTemperature(value: number | null | undefined): number | null {
+  return value === null || value === undefined || Number.isNaN(value) ? null : value
+}
+
 const formRef = ref<FormInstance>()
 const form = ref({
   name: '',
   api_key: '',
   base_url: '',
   model: '',
+  reasoning_effort: 'default' as AIReasoningEffort,
+  temperature: null as number | null,
   description: '',
   is_active: true
 })
@@ -219,6 +257,8 @@ function openCreateDialog() {
     api_key: '',
     base_url: '',
     model: '',
+    reasoning_effort: 'default',
+    temperature: null,
     description: '',
     is_active: true
   }
@@ -233,6 +273,8 @@ function openEditDialog(row: AIConfig) {
     api_key: '',
     base_url: row.base_url,
     model: row.model,
+    reasoning_effort: row.reasoning_effort ?? 'default',
+    temperature: row.temperature ?? null,
     description: row.description || '',
     is_active: row.is_active
   }
@@ -251,6 +293,8 @@ async function handleSave() {
           api_key: form.value.api_key,
           base_url: form.value.base_url,
           model: form.value.model,
+          reasoning_effort: form.value.reasoning_effort,
+          temperature: form.value.temperature,
           description: form.value.description
         })
         ElMessage.success('配置已创建')
@@ -262,6 +306,10 @@ async function handleSave() {
           api_key: form.value.api_key || undefined,
           base_url: form.value.base_url,
           model: form.value.model,
+          reasoning_effort: form.value.reasoning_effort,
+          // 显式给 null 而不是省略：省略 = 不改，null = 清空回服务商默认，两者后果不同。
+          // 用户在这里把输入框清空，意图一定是「清空」，所以这个键要一直发。
+          temperature: form.value.temperature,
           description: form.value.description,
           is_active: form.value.is_active
         })

@@ -625,8 +625,8 @@ func TestAdminContract_AIConfigsBindingsReviewAudit(t *testing.T) {
 	if len(configs) != 1 {
 		t.Fatalf("配置数 = %d, 期望 1", len(configs))
 	}
-	assertKeysExact(t, configs[0], "id", "name", "api_key", "base_url", "model", "description",
-		"is_active", "created_at", "updated_at")
+	assertKeysExact(t, configs[0], "id", "name", "api_key", "base_url", "model", "reasoning_effort",
+		"temperature", "description", "is_active", "created_at", "updated_at")
 	configID := jsonInt(t, configs[0]["id"])
 
 	rec = doWithToken(t, r, token, http.MethodPut, fmt.Sprintf("/api/admin/ai-configs/%d", configID),

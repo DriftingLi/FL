@@ -85,6 +85,21 @@ class CollectorBatchE2EContractTest(unittest.TestCase):
         self.assertEqual(cfg.model, "stub-model")
         self.assertEqual(cfg.base_url, "http://stub.invalid/v1")
         self.assertEqual(cfg.api_key, "sk-test-vector-2673")
+        self.assertEqual(cfg.reasoning_effort, "default")
+
+    def test_deepseek_reasoning_disabled_is_sent_to_provider(self):
+        from unittest.mock import patch
+
+        from collector.extract.config import ModelConfig
+        from collector.extract.llm import call_llm
+
+        cfg = ModelConfig("test-key", "http://stub.invalid/v1", "deepseek-flash", "none")
+        with patch("collector.extract.llm.urllib.request.urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"{}"}}]}'
+            self.assertEqual(call_llm([], cfg), "{}")
+            body = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(body["thinking"], {"type": "disabled"})
+        self.assertNotIn("reasoning_effort", body)
 
     def test_fixture_in_extracted_row_out(self):
         from collector.cli import run_batch

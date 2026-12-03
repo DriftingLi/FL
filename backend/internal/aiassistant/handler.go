@@ -140,7 +140,7 @@ func (h *handler) ListUserModels(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param body body object true "模型" example({"name":"my-model","api_key":"sk-...","base_url":"https://api.example.com","model":"gpt-4"})
+// @Param body body object true "模型" example({"name":"my-model","api_key":"sk-...","base_url":"https://api.example.com","model":"gpt-4","reasoning_effort":"default","temperature":0.7})
 // @Success 200 {object} response.R "success"
 // @Failure 400 {object} response.R "参数错误"
 // @Failure 401 {object} response.R "未认证"
@@ -158,6 +158,16 @@ func (h *handler) SaveUserModel(c *gin.Context) {
 			}
 			if req.Name == "" || req.APIKey == "" || req.BaseURL == "" || req.Model == "" {
 				return nil, httpx.BadRequest("name/api_key/base_url/model 均为必填")
+			}
+			// 档位与温度的手判放在必填校验之后：入参类型不生成（ADR-0048 决策 3），
+			// binding tag 在这条路径上没有落点，与管理端两个端点同词表的一致性只能靠这里。
+			switch req.ReasoningEffort {
+			case "", ReasoningDefault, ReasoningNone, ReasoningLow, ReasoningMedium, ReasoningHigh, ReasoningMax:
+			default:
+				return nil, httpx.BadRequest("reasoning_effort 取值无效")
+			}
+			if req.Temperature != nil && (*req.Temperature < 0 || *req.Temperature > 2) {
+				return nil, httpx.BadRequest("temperature 必须在 0 到 2 之间")
 			}
 			return &aiUserModelSaveReq{UserID: uid, Req: *req}, nil
 		},
