@@ -2,10 +2,15 @@
     <!-- 「@ 提及」候选浮层（#3074）：从「占文档流的选人区」改成「浮在底部操作条上沿之上的临时面板」。
          定位沿用仓内浮层先例（components/forum-wysiwyg-toolbar.uvue 的 .panel-peek）：宿主给相对定位锚
          （.reply-panel 的 position: relative），本件是绝对定位浮层 —— 打开不压缩编辑区、不推动发送条，
-         关掉即完全恢复（绝对定位不参与文档流）。
-         关闭路径：右上角 X、点面板外部（遮罩）。面板内不再有标题行与收尾按钮 —— 入口只有
-         底部操作条的「@ 提及」一处，浮层头部只剩关闭 X（#3074 判据 5：去重复入口）。
-         候选集与「已 @ 了谁」仍由宿主经 props 给（判据在 utils/forumMention，本件只展示）。 -->
+         关掉即完全恢复（绝对定位不参与文档流）。关闭路径：右上角 X、点面板外部（遮罩）；面板内不再有
+         标题行与收尾按钮（#3074 判据 5：去重复入口）。
+
+         #3077 的三条判据（本件仍只是纯展示 + 事件上抛，自身不持有查询状态）：
+         ① **过滤**：候选由宿主按活跃查询词过滤后传进来（判据 utils/forumMention.filterMentionCandidates）。
+         ② **提示行 / 空态**：查询词为空（底部入口打开）时给「输入 @ 筛选」；筛空时候选为 0 —— 这时
+            面板仍要在场，撤掉会让作者以为输入没生效（消失 ≠ 没匹配到人）。
+         ③ **点选后关闭**：由宿主做（本件只 emit pick）—— 插入 @昵称 后活跃查询词消失，面板随它一起收。
+         候选集与「已 @ 了谁」仍由宿主经 props 给（判据在 utils/forumMention）。 -->
     <view class="mention-mask" @click="onClose">
         <view class="mention-panel" @click.stop>
             <!-- 只留右上角 X：标题行与收尾按钮已删（入口重复，判据 5） -->
@@ -16,12 +21,12 @@
             </view>
             <!-- 提示行（#3077 判据 5）：底部入口打开（无活跃查询词）时显示「输入 @ 筛选」，
                  有查询词时整行不渲染（不占位，面板高度不因它跳动）。 -->
-            <view v-if="hintText.length > 0" class="mention-panel-hint">
+            <view v-if="hintText.length > 0" class="mention-panel-hint" :style="hintStyle">
                 <text class="mention-panel-hint-text">{{ hintText }}</text>
             </view>
             <!-- 空候选（#3077）：搜索没匹配到人是「面板里空着」而非「面板消失」——
                  消失会让作者以为输入没生效。 -->
-            <view v-if="candidates.length == 0" class="mention-panel-empty">
+            <view v-if="candidates.length == 0" class="mention-panel-empty" :style="emptyStyle">
                 <text class="mention-panel-empty-text">{{ emptyText }}</text>
             </view>
             <!-- 四行封顶：高度由 utils 纯函数算 px 给 :style（uvue 的 scroll-view 不定高不滚）；
@@ -39,11 +44,12 @@
 <script setup lang="uts">
     import { computed } from 'vue'
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
-    import { mentionPanelScrollHeightPx } from '../../../utils/replyPanelLayout'
+    import { MENTION_EMPTY_RPX, MENTION_HINT_RPX, mentionPanelScrollHeightPx, rpxToPx } from '../../../utils/replyPanelLayout'
     import { MENTION_EMPTY_TEXT } from '../../../utils/forumMention'
 
     const props = withDefaults(defineProps<{
-        /** 候选集（宿主已去自己 / 匿名 / 重复 id；空数组时宿主不渲染本件） */
+        /** 候选集（宿主已去自己 / 匿名 / 重复 id）。#3077 起**空数组也渲染**：筛不到人时出空态行，
+            撤掉面板会让作者以为输入没生效（消失 ≠ 没匹配到人） */
         candidates?: ForumMentionCandidate[],
         /** 正文里已经 @ 到的人 —— 这些行置灰，不再可点 */
         selectedIds?: number[],
@@ -64,6 +70,9 @@
     }>()
 
     const windowWidth = uni.getSystemInfoSync().windowWidth
+    /** 提示行 / 空态行高（#3077）：与 utils/replyPanelLayout 的常量同源（别在这里再写一份 rpx） */
+    const hintStyle : string = 'height:' + rpxToPx(MENTION_HINT_RPX, windowWidth).toString() + 'px'
+    const emptyStyle : string = 'height:' + rpxToPx(MENTION_EMPTY_RPX, windowWidth).toString() + 'px'
     /** 空候选文案（#3077）：与「输入 @ 筛选」同属面板自身提示，不由模板硬编码中文 */
     const emptyText : string = MENTION_EMPTY_TEXT
 
@@ -139,9 +148,9 @@
     }
 
     /* 提示行（#3077）：与候选行同档内距，字号小一档，不抢候选行的视觉权重 */
+    /* 提示行（#3077）：高度由 :style 从 utils 常量下发（MENTION_HINT_RPX），这里只管横向内距与对齐 */
     .mention-panel-hint {
         padding: 0 16rpx;
-        height: 64rpx;
         justify-content: center;
     }
 
@@ -151,9 +160,9 @@
     }
 
     /* 空候选（#3077）：与提示行同档，不撑高面板 */
+    /* 空态（#3077）：高度由 :style 从 utils 常量下发（MENTION_EMPTY_RPX） */
     .mention-panel-empty {
         padding: 0 16rpx;
-        height: 88rpx;
         justify-content: center;
     }
 

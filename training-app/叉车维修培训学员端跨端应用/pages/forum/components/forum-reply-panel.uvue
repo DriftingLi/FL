@@ -1,8 +1,9 @@
 <template>
-    <!-- 回复半屏浮层（⑪-1/⑪-4；#2691 重排）：全屏遮罩阻断阅读 + 贴键盘上沿的面板（bottom 由宿主
-         算好传进来，本件只贴样式）。输入区按端分流（ADR-0073 ⑤）：能力端 WYSIWYG；支付宝/百度/头条
-         用 ForumMarkdownInput，两态共用同一个草稿与同一组图片/事件。
-         草稿保留：首次打开才挂载，之后收起只切 .reply-panel-mask-hidden（不响应事件、不挡点击）。 -->
+    <!-- 回复半屏浮层（⑪-1/⑪-4；#2691 重排）：全屏遮罩阻断阅读 + 贴键盘上沿的面板。视口不随键盘
+         移动的平台用 uni.onKeyboardHeightChange 去抖后驱动 bottom，微信端不重复偏移（bottom 由宿主算好
+         传进来，本件只贴样式）。输入区按端分流（ADR-0073 ⑤）：能力端 WYSIWYG；支付宝/百度/头条用
+         ForumMarkdownInput，两态共用同一个草稿与同一组图片/事件。草稿保留：首次打开才挂载，之后收起
+         只切 .reply-panel-mask-hidden（不响应事件、不挡点击）。 -->
     <view v-if="mounted" class="reply-panel-mask"
         :class="{ 'reply-panel-mask-hidden': !expanded }" @click="onCollapse">
         <!-- 两态都用 max-height（#2964）：面板只封顶、不撑满，内容短时自然收短。
@@ -63,10 +64,7 @@
             <!-- 「@ 提及」候选浮层（#3074）：绝对定位浮在底部操作条上沿之上，不占文档流 —— 打开不压缩
                  编辑区、不推动发送条；四行封顶内部滚，小屏放不下时退到可用高（临时盖住编辑区），关闭即恢复。
                  定位锚是 .reply-panel 的 position: relative；关闭走 X / 点外部。
-                 #3077：候选按活跃查询词过滤（filteredMentionCandidates），查询词为空（底部入口打开）时
-                 全量 + 「输入 @ 筛选」提示；点选后插入 @昵称 并关闭（取代 #2973 裁定 2）。
-                 空候选也要渲染：搜索没匹配到任何人是「面板里空着」而不是「面板消失」——
-                 消失会让作者以为输入没生效。 -->
+                 #3077：候选由 filteredMentionCandidates 按活跃查询词过滤、点选后插入并关闭（详见本件注释）。 -->
             <ForumMentionList v-if="mentionOpen" :candidates="filteredMentionCandidates"
                 :selected-ids="mentionedIds" :hint-text="mentionHintText"
                 :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"

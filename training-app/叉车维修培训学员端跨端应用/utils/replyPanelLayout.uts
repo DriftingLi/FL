@@ -208,6 +208,17 @@ export const MENTION_PANEL_BOTTOM_RPX : number = 128
 /** 提及浮层头部（只有右上角 X 那一行）高度（rpx）：88 命中区，与关闭 X 同档 */
 export const MENTION_PANEL_HEAD_RPX : number = 88
 
+/**
+ * 提及浮层的提示行高度（rpx，#3077）：与 .mention-panel-hint 同源。
+ *
+ * 为什么必须在可用高的账上：浮层可用高 = 面板上限 − 底距 − 头部，提示行是头部之下、
+ * 候选滚动区之上的**又一块固定高度** —— 不扣它，四行候选 + 提示行会顶出面板上限。
+ */
+export const MENTION_HINT_RPX : number = 64
+
+/** 提及浮层空态行高度（rpx，#3077）：与 .mention-panel-empty 同源（与候选行同档 88） */
+export const MENTION_EMPTY_RPX : number = 88
+
 /** rpx → px（口径同 utils/system.uts / practiceAnswerCardLayout.uts：windowWidthPx / 750） */
 export function rpxToPx(rpx : number, windowWidthPx : number) : number {
 	if (windowWidthPx <= 0) return 0
@@ -235,14 +246,29 @@ export function mentionPanelAvailablePx(panelMaxHeightPx : number, windowWidthPx
 	return usable > 0 ? usable : 0
 }
 
+/**
+ * 同上，但把**提示行**也算进固定高度（#3077）：底部入口打开时提示行与候选同时在场，
+ * 四行候选 + 提示行不能顶出面板上限。取最保守口径（提示行可能不出现时仍按它记账），
+ * 代价是「有查询词时」最多少一行 —— 比顶出上限好。
+ */
+export function mentionPanelAvailableWithHintPx(panelMaxHeightPx : number, windowWidthPx : number) : number {
+	const usable = mentionPanelAvailablePx(panelMaxHeightPx, windowWidthPx) - rpxToPx(MENTION_HINT_RPX, windowWidthPx)
+	return usable > 0 ? usable : 0
+}
+
 /** 滚动区高度（px）：四行封顶；可用高不够四行时退到可用高（小屏临时覆盖编辑区） */
 export function mentionPanelScrollHeightPx(panelMaxHeightPx : number, windowWidthPx : number) : number {
 	const full = mentionPanelScrollMaxPx(windowWidthPx)
-	const available = mentionPanelAvailablePx(panelMaxHeightPx, windowWidthPx)
+	// #3077：扣掉提示行后才给滚动区 —— 否则「提示行 + 四行候选」会顶出面板上限
+	const available = mentionPanelAvailableWithHintPx(panelMaxHeightPx, windowWidthPx)
 	return available < full ? available : full
 }
 
-/** 小屏退化判定：可用高放不下四行 ⇒ 浮层临时覆盖编辑区（关闭即完整恢复） */
+/**
+ * 小屏退化判定：可用高放不下四行 ⇒ 浮层临时覆盖编辑区（关闭即完整恢复）。
+ * #3077：与 mentionPanelScrollHeightPx 同一口径（含提示行），否则「滚动区已收窄、判定说不覆盖」
+ * 会让注释里的「覆盖即恢复」与真实几何对不上。
+ */
 export function mentionPanelCoversEditor(panelMaxHeightPx : number, windowWidthPx : number) : boolean {
-	return mentionPanelAvailablePx(panelMaxHeightPx, windowWidthPx) < mentionPanelScrollMaxPx(windowWidthPx)
+	return mentionPanelAvailableWithHintPx(panelMaxHeightPx, windowWidthPx) < mentionPanelScrollMaxPx(windowWidthPx)
 }

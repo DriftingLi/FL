@@ -375,12 +375,6 @@ export function settleMentionInsert(ctx : EditorContext, preDeltaJson : string, 
 }
 
 /**
- * 把 reconcileMarkerInsert 的结论写回编辑器（#2659）。
- *
- * 三种结局：已正确 / 无选区 / 形状不认识 ⇒ 只回调 onDone（不动文档）；实测缺陷形 ⇒ setContents 改写。
- * 编辑器没有删除选区 / 设置选区的 API，故「替换选区」只能由调用方在写入之后自己兑现。
- */
-/**
  * 点选一位 @ 候选人后，正文该长什么样（#3077）：把尾部那段活跃 `@查询词` 换成 `@昵称 `。
  *
  * 为什么落在这里、为什么是 delta：编辑器**没有光标位置 API**（移动端 ADR-0078 取证），
@@ -416,17 +410,22 @@ export function reconcileMentionQuery(preDeltaJson : string, query : string, nam
         const at = body.length - needle.length
         return spliceDelta(preDeltaJson, at, needle.length, mention)
     }
+    // 空正文单独成一档：`substring(body.length - 1)` 在 body=='' 时下标是 -1 ——
+    // Node 侧 substring(-1) 静默退化成 substring(0,1)（取空串，恰好走对分支），
+    // 而 UTS 编译到 Kotlin 是 substring(-1) 直接抛越界（Standards 评审抓获）。
+    // 空编辑器点底部「@ 提及」选人正是首用路径，不能让下标依赖平台的宽容度。
+    if (body.length == 0) return spliceDelta(preDeltaJson, 0, 0, mention)
     const last = body.substring(body.length - 1)
-    const tail = (body.length == 0 || last == ' ' || last == '\n') ? mention : ' ' + mention
+    const tail = (last == ' ' || last == '\n') ? mention : ' ' + mention
     return spliceDelta(preDeltaJson, body.length, 0, tail)
 }
 
 /**
- * 正文里是否已经能完整 @ 到这个人（右边界与 forumMention.textContainsMention 同源）。
+ * 正文里是否**已经完整** @ 到这个人（扫描全文，右边界与 forumMention.textContainsMention 同源）。
  *
- * 这里不 import 那个模块：本文件是零依赖纯函数（见文件头），而判据只有几行 ——
- * 复制一份会让两套口径漂移，故本函数**只做「尾部」判断**，完整判据仍归 forumMention：
- * 尾部已经是 `@昵称` + 分隔符 ⇒ 这次点选没有可写的新内容。
+ * 为什么自带一份而不是 import：本文件是零依赖纯函数（见文件头）。**代价要记住**：这是同一口径的
+ * 第二份实现，forumMention 那边改了右边界（MENTION_BOUNDARY_CHARS）这里必须同批改 ——
+ * 两份的分隔符表目前逐字相同，别只在一边加字符。
  */
 function isMentionedInText(text : string, name : string) : boolean {
     const needle = '@' + name
@@ -468,6 +467,12 @@ function trimTrailingLineBreaks(text : string) : string {
     return text.substring(0, end)
 }
 
+/**
+ * 把 reconcileMarkerInsert 的结论写回编辑器（#2659）。
+ *
+ * 三种结局：已正确 / 无选区 / 形状不认识 ⇒ 只回调 onDone（不动文档）；实测缺陷形 ⇒ setContents 改写。
+ * 编辑器没有删除选区 / 设置选区的 API，故「替换选区」只能由调用方在写入之后自己兑现。
+ */
 export function settleMarkerInsert(ctx : EditorContext, preDelta : string, selected : string, marker : string, onDone : () => void) : void {
     if (selected.length == 0 || preDelta.length == 0) {
         onDone()

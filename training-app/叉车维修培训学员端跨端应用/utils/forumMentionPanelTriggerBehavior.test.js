@@ -250,3 +250,19 @@ describe('@ 面板派生面：过滤与提示同源（#3077）', () => {
     expect(panel.activeQuery()).toBe('');
   });
 });
+
+/**
+ * 导出符号钉名（AGENTS.md：改导出符号 = 同批改钉名断言）。
+ * 行为腿真执行过它们的行为；这里钉住「名字本身」—— 改名会同时红在两处，而不是只红在消费方的字面量上。
+ */
+describe('@ 提及判据：导出符号钉名（#3077）', () => {
+  it('过滤 / 提示 / 插入 / 已选四类判据的导出名都在（缺一即红）', () => {
+    const m = loadUts(MENTION_UTS, {});
+    for (const n of ['filterMentionCandidates', 'trimMentionQuery', 'mentionFilterHint',
+      'pickMentionIntoText', 'stripActiveMentionTail', 'MENTION_FILTER_HINT', 'MENTION_EMPTY_TEXT']) {
+      expect([n, typeof m[n]]).toEqual([n, ['function', 'string'].includes(typeof m[n]) ? typeof m[n] : 'MISSING']);
+    }
+    expect(m.MENTION_FILTER_HINT).toBe('输入 @ 筛选');
+    expect(m.MENTION_EMPTY_TEXT).toBe('没有匹配的人');
+  });
+});

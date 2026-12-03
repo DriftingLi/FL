@@ -417,3 +417,25 @@ describe('点选 @ 提及：正在输入的 @查询词不算已提及（#3077）
         expect(m.reconcileMentionQuery(delta([{ insert: '@张三 你看下\n' }]), '', '张三')).toBeNull();
     });
 });
+
+// ===== ⑩ 空文档边界的越界回归（Standards 评审抓获）=====
+/**
+ * `body.substring(body.length - 1)` 在 body=="" 时下标是 -1：Node 侧 substring(-1) 静默退化成
+ * `substring(0,1)`（取空串 ⇒ 走「不需要补空格」分支，恰好对），而 UTS 编译到 Kotlin 是
+ * `substring(-1)` 直接抛越界。空编辑器点底部「@ 提及」选人正是首用路径，必须在判据里挡住。
+ */
+describe('点选 @ 提及：空文档不越界（#3077 评审回归）', () => {
+    it('空 delta（只有换行）+ 空查询词 ⇒ 正常写入，不读 -1 下标', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([{ insert: '\n' }]), '', '张三');
+        expect(out).not.toBeNull();
+        expect(m.deltaPlainText(out)).toBe('@张三 \n');
+    });
+
+    it('完全没有 ops 的空 delta ⇒ 同样能写入（不返回 null、不抛）', () => {
+        const m = mod();
+        const out = m.reconcileMentionQuery(delta([]), '', '张三');
+        expect(out).not.toBeNull();
+        expect(m.deltaPlainText(out)).toBe('@张三 ');
+    });
+});
