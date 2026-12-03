@@ -52,6 +52,8 @@ master 有 ruleset「protect master」，必检有两条：`ci-summary` 与 `ens
 
 - ④ 跑于 `<sha7>` · `<KOTLIN_ALL_RESULT 读数行原样>`（`scripts/kotlin-all-check.ps1` 原样输出；dev 面为 `<COMPILE_RESULT 读数行原样>`）
 
+<!-- ④a 同理：token 是 `COMPILE_RESULT`（`npm run build:compile` 的原样输出）。第 2 步自检的 `HX_RUN mode=…` 是**诊断行、不是证据 token**——贴它预检判红，还会为它白跑一次 435 s 的 `build:compile`（#3076 实测）。`跑于 <sha7>` 必须等于**最终 head**：评审后改过代码就重跑该档位，别把旧 sha 的读数改挂到新 sha 下（那是伪造证据）。 -->
+
 ### 测试
 
 - 见 CI `ci-summary`（③ 两腿在 CI 真跑）；本机另跑过就贴原样读数行：`TEST_UNIT_CHANGED_RESULT …` / `TEST_BEHAVIOR_CHANGED_RESULT … mode=changed planned=N`
