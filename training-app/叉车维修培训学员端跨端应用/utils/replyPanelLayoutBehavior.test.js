@@ -206,6 +206,87 @@ describe('展开态上限与工具区可视高（#2964 几何口径）', () => {
   });
 });
 
+describe('#3074 @ 候选浮层几何：四行封顶 + 贴底部操作条上沿 + 小屏退化', () => {
+  // 屏宽 375（rpx 基准 750 ⇒ 1rpx = 0.5px）：88rpx 行 = 44px、128rpx 底距 = 64px、四行 = 176px
+  const W = 375;
+
+  it('四行封顶：滚动区最高 = 4 × 行高（375 屏宽 ⇒ 176px），与面板上限无关', () => {
+    const { mentionPanelScrollMaxPx, MENTION_PANEL_MAX_ROWS, MENTION_ROW_RPX } = layout();
+    expect(MENTION_PANEL_MAX_ROWS).toBe(4);
+    expect(MENTION_ROW_RPX).toBe(88);
+    expect(mentionPanelScrollMaxPx(W)).toBe(176);
+    // rpx 基准 750 ⇒ 屏宽 750 时 1rpx = 1px
+    expect(mentionPanelScrollMaxPx(750)).toBe(352);
+  });
+
+  it('底距 128rpx：浮层贴底部操作条上沿，不压发送键（375 屏宽 ⇒ 64px）', () => {
+    const { mentionPanelBottomPx, MENTION_PANEL_BOTTOM_RPX } = layout();
+    expect(MENTION_PANEL_BOTTOM_RPX).toBe(128);
+    expect(mentionPanelBottomPx(W)).toBe(64);
+    expect(mentionPanelBottomPx(750)).toBe(128);
+  });
+
+  it('面板够高时浮层只长到四行（633 档：可用 525 > 四行 176 ⇒ 取 176，不覆盖编辑区）', () => {
+    const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, mentionPanelCoversEditor, panelMaxHeightPx } = layout();
+    const cap = panelMaxHeightPx(844); // 633
+    expect(cap).toBe(633);
+    // 可用 = 633 − 64（底距）− 44（头部）= 525
+    expect(mentionPanelAvailablePx(cap, W)).toBe(525);
+    expect(mentionPanelScrollHeightPx(cap, W)).toBe(176);
+    expect(mentionPanelCoversEditor(cap, W)).toBe(false);
+  });
+
+  it('小屏退化：可用高不足四行 ⇒ 高度退到可用高并判定覆盖编辑区（关闭即恢复）', () => {
+    const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, mentionPanelCoversEditor } = layout();
+    // 面板上限 200：可用 = 200 − 64 − 44 = 92 < 176
+    expect(mentionPanelAvailablePx(200, W)).toBe(92);
+    expect(mentionPanelScrollHeightPx(200, W)).toBe(92);
+    expect(mentionPanelCoversEditor(200, W)).toBe(true);
+    // 恰好四行（176 + 64 + 44 = 284）：不算覆盖
+    expect(mentionPanelScrollHeightPx(284, W)).toBe(176);
+    expect(mentionPanelCoversEditor(284, W)).toBe(false);
+    // 少 1px 就退化成覆盖，且高度跟着收
+    expect(mentionPanelScrollHeightPx(283, W)).toBe(175);
+    expect(mentionPanelCoversEditor(283, W)).toBe(true);
+  });
+
+  it('负预算收口：面板上限小于底距 + 头部时给 0，不产出负高度', () => {
+    const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, mentionPanelCoversEditor } = layout();
+    expect(mentionPanelAvailablePx(0, W)).toBe(0);
+    expect(mentionPanelScrollHeightPx(0, W)).toBe(0);
+    expect(mentionPanelCoversEditor(0, W)).toBe(true);
+  });
+
+  it('rpxToPx：屏宽未就绪（<=0）返回 0，不产出 NaN 高度', () => {
+    const { rpxToPx, mentionPanelScrollHeightPx } = layout();
+    expect(rpxToPx(88, 0)).toBe(0);
+    expect(rpxToPx(88, -1)).toBe(0);
+    expect(mentionPanelScrollHeightPx(633, 0)).toBe(0);
+    // 向下取整：375 屏宽下 89rpx = 44.5 ⇒ 44
+    expect(rpxToPx(89, W)).toBe(44);
+  });
+});
+
+describe('成对取证：#3074 四行封顶判据有牙（坏实现必红）', () => {
+  it('不限行的坏实现（滚动区直接给可用高）⇒ 633 档高 525，被「= 176」判据抓红', () => {
+    const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, panelMaxHeightPx } = layout();
+    const cap = panelMaxHeightPx(844);
+    const broken = (panelMax, w) => mentionPanelAvailablePx(panelMax, w);
+    expect(broken(cap, 375)).toBe(525);
+    expect(mentionPanelScrollHeightPx(cap, 375)).toBe(176);
+    expect(broken(cap, 375)).not.toBe(mentionPanelScrollHeightPx(cap, 375));
+  });
+
+  it('底距写成 0 的坏实现（浮层压住发送键）⇒ 可用高 589 ≠ 真值 525', () => {
+    const { mentionPanelAvailablePx, panelMaxHeightPx } = layout();
+    const cap = panelMaxHeightPx(844);
+    const brokenNoBottom = (panelMax) => panelMax - 44;
+    expect(brokenNoBottom(cap)).toBe(589);
+    expect(mentionPanelAvailablePx(cap, 375)).toBe(525);
+    expect(brokenNoBottom(cap)).not.toBe(mentionPanelAvailablePx(cap, 375));
+  });
+});
+
 describe('成对取证：展开态上限判据有牙（坏实现必红）', () => {
   it('沿用 75% 当展开态上限的坏实现 ⇒ 844 档只有 633（低于真值 772）', () => {
     const { expandedPanelMaxHeightPx, panelMaxHeightPx } = layout();

@@ -191,3 +191,58 @@ export function replyToolZoneMinHeightPx(panelMaxHeightPx : number) : number {
 	const visible = replyToolZoneVisiblePx(panelMaxHeightPx)
 	return visible < REPLY_TOOLS_MIN_PX ? visible : REPLY_TOOLS_MIN_PX
 }
+
+/** 提及浮层（#3074）的候选行高（rpx）：与 .mention-row 的 min-height 同源 */
+export const MENTION_ROW_RPX : number = 88
+
+/** 提及浮层的候选行上限（#3074）：四行封顶，再多就在浮层内部滚 */
+export const MENTION_PANEL_MAX_ROWS : number = 4
+
+/**
+ * 提及浮层底边到回复面板卡片底沿的距离（rpx）：卡片下内距 24 + 底部操作区 88 +
+ * 操作区上距 8 + 浮层间隙 8 = 128。浮层贴底部操作区上沿往上长 —— 发送键与「＋ 添加图片」
+ * 始终露在浮层之外，位置与高度都不变（#3074 判据 1）。
+ */
+export const MENTION_PANEL_BOTTOM_RPX : number = 128
+
+/** 提及浮层头部（只有右上角 X 那一行）高度（rpx）：88 命中区，与关闭 X 同档 */
+export const MENTION_PANEL_HEAD_RPX : number = 88
+
+/** rpx → px（口径同 utils/system.uts / practiceAnswerCardLayout.uts：windowWidthPx / 750） */
+export function rpxToPx(rpx : number, windowWidthPx : number) : number {
+	if (windowWidthPx <= 0) return 0
+	return Math.floor(rpx * windowWidthPx / 750)
+}
+
+/** 提及浮层底距（px）：贴底部操作区上沿 */
+export function mentionPanelBottomPx(windowWidthPx : number) : number {
+	return rpxToPx(MENTION_PANEL_BOTTOM_RPX, windowWidthPx)
+}
+
+/** 四行候选的滚动区高度（px）—— 浮层高度封顶值 */
+export function mentionPanelScrollMaxPx(windowWidthPx : number) : number {
+	return rpxToPx(MENTION_ROW_RPX * MENTION_PANEL_MAX_ROWS, windowWidthPx)
+}
+
+/**
+ * 浮层可用高度（px）：回复面板上限减去「底距 + 头部」，不小于 0。
+ *
+ * 它同时是「小屏退化」的判据：可用高不足四行时浮层只能长到可用高（临时盖住编辑区），
+ * 关闭即恢复 —— 浮层是绝对定位、不参与文档流，撤掉它不牵动任何兄弟节点。
+ */
+export function mentionPanelAvailablePx(panelMaxHeightPx : number, windowWidthPx : number) : number {
+	const usable = panelMaxHeightPx - mentionPanelBottomPx(windowWidthPx) - rpxToPx(MENTION_PANEL_HEAD_RPX, windowWidthPx)
+	return usable > 0 ? usable : 0
+}
+
+/** 滚动区高度（px）：四行封顶；可用高不够四行时退到可用高（小屏临时覆盖编辑区） */
+export function mentionPanelScrollHeightPx(panelMaxHeightPx : number, windowWidthPx : number) : number {
+	const full = mentionPanelScrollMaxPx(windowWidthPx)
+	const available = mentionPanelAvailablePx(panelMaxHeightPx, windowWidthPx)
+	return available < full ? available : full
+}
+
+/** 小屏退化判定：可用高放不下四行 ⇒ 浮层临时覆盖编辑区（关闭即完整恢复） */
+export function mentionPanelCoversEditor(panelMaxHeightPx : number, windowWidthPx : number) : boolean {
+	return mentionPanelAvailablePx(panelMaxHeightPx, windowWidthPx) < mentionPanelScrollMaxPx(windowWidthPx)
+}
