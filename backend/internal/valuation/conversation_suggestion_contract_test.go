@@ -381,6 +381,25 @@ func TestValuationSuggestionLeavesMultipleCandidatesForUser(t *testing.T) {
 	}
 }
 
+func TestValuationSuggestionKeepsManuallyConfirmedValueAsCandidate(t *testing.T) {
+	model := &suggestionModelFake{structured: func(context.Context, string, []*schema.Message, string, aiassistant.StructuredCompleteOptions) (string, error) {
+		return suggestionJSON(`[{"field":"usage_hours","state":"value","value":8000}]`, `{}`, `[]`), nil
+	}}
+	r, _, _, _ := newSuggestionTestEngine(t, model, defaultSuggestionConfig(), zap.NewNop())
+	draft := createConversationDraft(t, r, map[string]any{"fields": map[string]any{
+		"usage_hours": map[string]any{"state": "value", "value": 6200, "source": "user"},
+	}})
+	id := draft["id"].(string)
+	requestSuggestion(t, r, id, "conflict", 1, "累计工时是 8000", "")
+	result := waitForSuggestion(t, r, "op:"+id+":conflict")["result"].(map[string]any)
+	field := result["patches"].(map[string]any)["usage_hours"].(map[string]any)
+	candidates := field["candidates"].([]any)
+	if field["state"] != string(DraftFieldCandidate) || len(candidates) != 2 ||
+		candidates[0].(map[string]any)["value"] != float64(6200) || candidates[1].(map[string]any)["value"] != float64(8000) {
+		t.Fatalf("手动确认值与新建议应并列供用户选择: %v", field)
+	}
+}
+
 func TestValuationSuggestionTonnageChangeRevalidatesCascade(t *testing.T) {
 	model := &suggestionModelFake{structured: func(context.Context, string, []*schema.Message, string, aiassistant.StructuredCompleteOptions) (string, error) {
 		return suggestionJSON(`[{"field":"tonnage","state":"value","value":3.5}]`, `{}`, `[]`), nil

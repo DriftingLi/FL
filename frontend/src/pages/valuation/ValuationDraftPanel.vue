@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { valuationDictionaries, type DictionaryOption } from '@/api/valuation/conversation'
@@ -36,6 +36,18 @@ function open(key: FieldKey) {
   rangeEnd.value = String(current?.range?.max ?? '')
   selected.value = key
 }
+
+async function openField(key: FieldKey) {
+  const button = document.getElementById(`valuation-field-${key}`)
+  const group = button?.closest('details')
+  if (group) group.open = true
+  if (selected.value !== key) open(key)
+  await nextTick()
+  button?.focus({ preventScroll: true })
+  button?.scrollIntoView({ block: 'nearest' })
+}
+
+defineExpose({ openField })
 
 function commit(key: FieldKey, value: FieldValue) {
   emit('save', key, { state: 'value', value, source: 'user' })
@@ -85,7 +97,9 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
         <h2 id="valuation-draft-title">车辆草稿</h2>
       </div>
       <span>{{ count }} / {{ fieldKeys.length }} 项已填写</span>
+      <slot name="navigation" />
     </div>
+    <slot name="status" />
     <progress :value="count" :max="fieldKeys.length" aria-label="已填写的车辆资料" />
 
     <div v-for="(group, index) in fieldGroups" :key="group.label" class="field-group">
@@ -96,7 +110,7 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
         </summary>
         <div v-for="key in group.keys" :key="key" class="field">
           <button
-            type="button" class="field-toggle" :aria-expanded="selected === key"
+            :id="`valuation-field-${key}`" type="button" class="field-toggle" :aria-expanded="selected === key"
             :aria-label="fieldLabels[key] + '，' + fieldSummary(key, field(key))"
             :disabled="locked || busy" @click="open(key)"
           >
@@ -127,16 +141,16 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
             <p v-if="optionState === 'loading'" role="status">正在加载目录</p>
             <p v-if="optionState === 'error'" role="status">目录暂时不可用，可以直接输入。</p>
             <div class="field-choices">
-              <template v-if="booleanOptions[key]">
+              <template v-if="booleanOptions[key] && !field(key)?.candidates?.length">
                 <UiButton size="small" :aria-label="fieldLabels[key] + '，' + booleanOptions[key]?.[0]" :disabled="busy" @click="commit(key, true)">{{ booleanOptions[key]?.[0] }}</UiButton>
                 <UiButton size="small" :aria-label="fieldLabels[key] + '，' + booleanOptions[key]?.[1]" :disabled="busy" @click="commit(key, false)">{{ booleanOptions[key]?.[1] }}</UiButton>
               </template>
               <UiButton
                 v-for="(candidate, candidateIndex) in field(key)?.candidates ?? []"
                 :key="candidate.id ?? candidateIndex" size="small" :disabled="busy"
-                :aria-label="candidate.label ?? formatValue(key, candidate.value as FieldValue)"
+                :aria-label="candidate.label === '当前确认值' ? `${candidate.label} ${formatValue(key, candidate.value as FieldValue)}` : candidate.label ?? formatValue(key, candidate.value as FieldValue)"
                 @click="commit(key, candidate.value as FieldValue)"
-              >{{ candidate.label ?? formatValue(key, candidate.value as FieldValue) }}</UiButton>
+              >{{ candidate.label === '当前确认值' ? `${candidate.label} · ${formatValue(key, candidate.value as FieldValue)}` : candidate.label ?? formatValue(key, candidate.value as FieldValue) }}</UiButton>
               <UiButton variant="text" size="small" :disabled="busy" @click="emit('save', key, { state: 'unknown', source: 'user' })">暂不清楚</UiButton>
             </div>
             <label v-if="options.length" class="field-directory">
@@ -161,7 +175,7 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
 </template>
 
 <style scoped>
-.draft-panel { display: grid; gap: var(--sp-4); padding: var(--sp-5); align-self: start; min-width: 0; }
+.draft-panel { display: grid; gap: var(--sp-4); padding: var(--sp-5); align-self: start; max-height: 100%; min-width: 0; overflow: auto; overscroll-behavior: contain; }
 .draft-header, .draft-title, summary { display: flex; align-items: center; gap: var(--sp-2); }
 .draft-header { justify-content: space-between; color: var(--color-text-secondary); font-size: var(--text-xs); }
 .draft-title { font-size: var(--text-base); color: var(--color-text-primary); }

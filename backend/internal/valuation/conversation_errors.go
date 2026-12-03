@@ -36,6 +36,7 @@ const (
 	ErrorCodeSuggestionQuotaExceeded = "suggestion_quota_exceeded"
 	ErrorCodeSuggestionValidation    = "suggestion_validation_failed"
 	ErrorCodeSuggestionTimeout       = "suggestion_timeout"
+	ErrorCodeSuggestionNotConfigured = "suggestion_not_configured"
 	ErrorCodeSuggestionUnavailable   = "suggestion_unavailable"
 	ErrorCodeInvalidClientIP         = "invalid_client_ip"
 )

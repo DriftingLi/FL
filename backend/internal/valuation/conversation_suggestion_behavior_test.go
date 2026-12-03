@@ -143,8 +143,10 @@ func TestValuationSuggestionSingleMastHeightValidatesMergedCombination(t *testin
 	if fields["mast_height_mm"].(map[string]any)["value"] != float64(baseEvalRequest().MastHeightMM) {
 		t.Fatalf("与现有车型组合冲突的门架高度必须被拒绝: %v", fields["mast_height_mm"])
 	}
-	if fields["usage_hours"].(map[string]any)["value"] != float64(123) {
-		t.Fatalf("合法工时补丁应独立保留: %v", fields["usage_hours"])
+	hours := fields["usage_hours"].(map[string]any)
+	candidates, _ := hours["candidates"].([]any)
+	if hours["state"] != string(DraftFieldCandidate) || len(candidates) != 2 || candidates[1].(map[string]any)["value"] != float64(123) {
+		t.Fatalf("合法工时补丁应独立保留为与手动确认值并列的候选: %v", hours)
 	}
 	questions := operation["result"].(map[string]any)["questions"].([]any)
 	if !suggestionQuestionsContain(questions, "mast_height_mm") {

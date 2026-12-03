@@ -230,6 +230,7 @@ func TestValuationExplanationFailuresAreFixedCodes(t *testing.T) {
 		code string
 	}{
 		{"超时", context.DeadlineExceeded, ErrorCodeSuggestionTimeout},
+		{"未绑定模型", aiassistant.ErrFeatureModelUnbound, ErrorCodeSuggestionNotConfigured},
 		{"不可用", errors.New("provider secret"), ErrorCodeSuggestionUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -305,4 +306,18 @@ func TestValuationExplanationSchemaOnlyAllowsTemplateAndEvidence(t *testing.T) {
 		t.Fatal("必须拒绝模型编造金额")
 	}
 	_ = schema.UserMessage("test")
+}
+
+func TestValuationExplanationOutOfScopeUsesGuidanceWithoutFacts(t *testing.T) {
+	model, err := decodeExplanationResult(`{"schema_version":1,"action":"out_of_scope","template_key":"out_of_scope","evidence_ids":[]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := prepareExplanation(&explanationSnapshot{}, model, true)
+	if err != nil || result.Template == "" || len(result.Facts) != 0 || result.RequiresUserAction {
+		t.Fatalf("越界问题应只给出估值话题引导: result=%v err=%v", result, err)
+	}
+	if _, err = decodeExplanationResult(`{"schema_version":1,"action":"out_of_scope","template_key":"out_of_scope","evidence_ids":["formula.version"]}`); err == nil {
+		t.Fatal("越界引导不得引用卡片事实")
+	}
 }
