@@ -353,6 +353,9 @@ const MODULES = {
       // 从输入区拆出（输入区撞上 600 预算，同 #2658 / #2689 按 ADR-0023 ③「拆而不覆盖」处理）。
       // 只被 components/forum-wysiwyg-input.uvue 消费：依赖由宿主注入，家与理由同上。
       'composables/useWysiwygToolState.uts',
+      // 'composables/useMentionPanelTrigger.uts' —— #3076：@ 面板的输入触发接线（全文 diff 判据的宿主）。
+      // 判据本体在 utils/forumMention（共享件）；本件是 forum 私有的有状态接线，浮层已贴 600 预算故拆出。
+      'composables/useMentionPanelTrigger.uts',
       'composables/useReplyComposer.uts',
       'composables/useReport.uts',
       'composables/useResourcePoints.uts',

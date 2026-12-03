@@ -12,6 +12,11 @@
  *   不加「还有更早的回复未加载」这类提示行（票面裁定）。
  * - **匿名不进候选**：`author_name` 为空时显示成「匿名学员」，同名的匿名者无法与 id 对应，
  *   放进去只会让 `mentioned_user_ids` 变得随机。
+ * - **已注销占位账号不进候选**（#3075）：注销账号的论坛内容整体改挂后端那个 username 为
+ *   「已注销用户」的占位用户（`auth.DeleteAccount` 把 forum_topics / forum_replies 的 user_id
+ *   改写成它），@ 它只会发出一条收不到的通知。判据是**界面显示名的精确相等**，不做包含 /
+ *   前缀匹配（名字里带同样字样的真人要留着）；过滤对象是显示名，**不是状态字段** —— 显示名的
+ *   来源若变（例如后端开始下发 nickname），这条口径须重新确认，不得默认沿用。
  */
 import type { MarkdownInlineRun } from './markdownInline'
 
@@ -137,12 +142,6 @@ export type ForumMentionCandidate = {
 /** 底部操作区里的 @ 入口文案（与「＋ 添加图片」同档） */
 export const MENTION_ENTRY_TEXT : string = '@ 提及'
 
-/** 候选列表的小标题 */
-export const MENTION_LIST_TITLE : string = '选择要提及的人'
-
-/** 候选列表的收起文案 */
-export const MENTION_LIST_CLOSE : string = '收起'
-
 /**
  * 判定「`@昵称` 后面这一拍算不算说完」的分隔符。
  *
@@ -196,7 +195,23 @@ export function appendMention(text : string, name : string) : string {
 }
 
 /**
- * 候选集：去掉自己、匿名（空名）与重复 id，保持「楼主在前、回复按页面顺序」。
+ * 已注销账号的占位显示名（#3075）：后端 `auth.DeleteAccount` 建的那条 sentinel 用户的
+ * `username`。论坛内容被改挂到它名下，于是它的帖子 / 回复会带着这个名字出现在候选里。
+ */
+export const MENTION_GONE_USER_NAME : string = '已注销用户'
+
+/**
+ * 是不是「已注销用户」占位账号（#3075）：**精确相等**才算 —— 名字里带同样字样的真人不算。
+ *
+ * 候选与收集两处共用这一条判据（不另立平行判据）：前者决定面板里有没有这一行，
+ * 后者决定正文里手打的 `@已注销用户` 会不会落成 mentioned_user_ids。
+ */
+export function isGoneUserPlaceholder(name : string) : boolean {
+    return name == MENTION_GONE_USER_NAME
+}
+
+/**
+ * 候选集：去掉自己、匿名（空名）、已注销占位账号与重复 id，保持「楼主在前、回复按页面顺序」。
  *
  * 不按名字去重：同名不同人是合法数据（用户名只保证 UNIQUE），按名字去重会吞掉一个真实的人。
  */
@@ -206,6 +221,7 @@ export function buildMentionCandidates(people : ForumMentionCandidate[], current
         const p = people[i]
         if (p.userId <= 0) continue
         if (p.name.length == 0) continue
+        if (isGoneUserPlaceholder(p.name)) continue
         if (currentUserId > 0 && p.userId == currentUserId) continue
         let dup = false
         for (let j = 0; j < out.length; j++) {
@@ -230,7 +246,168 @@ export function collectMentionIds(text : string, candidates : ForumMentionCandid
     const ids : number[] = []
     for (let i = 0; i < candidates.length; i++) {
         const c = candidates[i]
+        if (isGoneUserPlaceholder(c.name)) continue
         if (textContainsMention(text, c.name)) ids.push(c.userId)
     }
     return ids
+}
+/**
+ * 输入触发的「@ 提及」判据（#3076）
+ *
+ * 为什么靠全文 diff：uni-app x 的 editor **没有取光标位置的 API**（仓内真机取证 #2659 / #2962；
+ * 外部官方原页未取到，证据等级见移动端短 ADR）。而每次输入之后，现有刷新通道都会给一份全文
+ * （getContents → 序列化），于是「这一次输入写在了哪个位置」可以从前后两份正文反推出来
+ * —— 不新增任何平台能力。
+ *
+ * ⚠️ 入参是**序列化后的 markdown 产物**（`update:markdown` 那条），不是 delta 原文：它会把尾部空行、
+ * 图片、分隔线折掉。@ 场景影响小（@ 与昵称都是普通字符），但按 query 做候选过滤时要知道这一点。
+ *
+ * 三种结论（fail-closed：宁可不弹不要乱弹）：
+ * - **open=true + decided=true**：这次输入落在某个活跃 @ 的查询词上，面板该出，query 是活跃查询词。
+ * - **open=false + decided=true**：明确「光标前没有活跃 @」（删掉 @ 与查询词就是这一档）⇒ 面板该收。
+ * - **decided=false**：判据**不表态**。包括前后全文相同（压根没有写入）与一次写入多字符
+ *   （粘贴 / 组合输入 / 选区替换）。这一档只保证「不弹」，**不改**面板现状 —— 否则用户用底部
+ *   按钮主动打开的面板会被一次粘贴顺手关掉。
+ *
+ * 表决不了光标时还有一条**与光标无关**的安全收口（{@link textHasActiveMentionQuery}）：新全文里
+ * 任何位置都不再存在未闭合的 @ 查询词 ⇒ 无论光标在哪都不可能有活跃查询 ⇒ open=false + decided=true。
+ * 于是「全选删掉 @张」这类多字符删除也能把面板收掉，而不用去猜光标。
+ */
+
+/** 光标之前那段未闭合的 @ 查询词（#3076）：found=false 表示光标前没有可接的 @ */
+export type MentionQuery = {
+    found : boolean,
+    query : string,
+}
+
+/**
+ * 触发判据走的分支。**只用于排障与行为测试读数，接线侧只认 decided / open** ——
+ * 让分支名参与业务判断会把「判据」和「界面动作」重新耦在一起。
+ */
+export const MENTION_TRIGGER_INSERT : string = 'insert'
+export const MENTION_TRIGGER_DELETE : string = 'delete'
+export const MENTION_TRIGGER_NO_ACTIVE : string = 'no-active'
+export const MENTION_TRIGGER_NO_CHANGE : string = 'no-change'
+export const MENTION_TRIGGER_MULTI_WRITE : string = 'multi-write'
+export const MENTION_TRIGGER_AMBIGUOUS : string = 'ambiguous'
+
+/** 一次输入判定的结论：面板该不该出、活跃查询词是什么、这次结论能不能改面板开合 */
+export type MentionTriggerResult = {
+    open : boolean,
+    query : string,
+    decided : boolean,
+    reason : string,
+}
+
+/** 不表态：判据说不出这次输入落在哪 ⇒ 面板保持现状（只保证「不弹」） */
+function mentionTriggerUndecided(reason : string) : MentionTriggerResult {
+    return { open: false, query: '', decided: false, reason: reason }
+}
+
+/** 明确结论：光标前没有活跃 @ ⇒ 面板该收 */
+function mentionTriggerNoActive(reason : string) : MentionTriggerResult {
+    return { open: false, query: '', decided: true, reason: reason }
+}
+
+/** 明确结论：光标落在这段查询词上 ⇒ 面板该出 */
+function mentionTriggerOpen(query : string, reason : string) : MentionTriggerResult {
+    return { open: true, query: query, decided: true, reason: reason }
+}
+
+/** 两份正文的公共前缀长度（定位「这一次写在了哪个位置」的第一步） */
+function commonPrefixLength(a : string, b : string) : number {
+    const shorter = a.length < b.length ? a.length : b.length
+    let i = 0
+    while (i < shorter) {
+        if (a.substring(i, i + 1) != b.substring(i, i + 1)) return i
+        i = i + 1
+    }
+    return shorter
+}
+
+/**
+ * 取 caret 之前那段未闭合的 @ 查询词。
+ *
+ * 往回走到最近的 @ 为止：中间出现分隔符（含中文标点、空白、换行）就是「这个人已经 @ 完了」，
+ * 撞到分隔符就停；撞到另一个 @ 则它是这次要接的那个。caret 越界一律当「没有」（fail-closed）。
+ */
+export function mentionQueryAt(text : string, caret : number) : MentionQuery {
+    if (caret < 0 || caret > text.length) return { found: false, query: '' }
+    let i = caret - 1
+    while (i >= 0) {
+        const ch = text.substring(i, i + 1)
+        if (ch == '@') return { found: true, query: text.substring(i + 1, caret) }
+        if (isMentionBoundary(ch)) break
+        i = i - 1
+    }
+    return { found: false, query: '' }
+}
+
+/**
+ * 新全文里**任何位置**是否还有未闭合的 @ 查询词（#3076 的安全收口）。
+ *
+ * 「没有」是一个**与光标无关**的确定结论：光标不管落在哪，前面都不会接着一个 @ 查询词。
+ * 反过来「有」不能推出面板该出 —— 那是光标相关的，仍交给主判据。
+ */
+export function textHasActiveMentionQuery(text : string) : boolean {
+    let at = text.indexOf('@')
+    while (at >= 0) {
+        // 从 @ 往后走：撞上分隔符说明这个 @ 已经收尾，继续找下一个
+        let i = at + 1
+        let closed = false
+        while (i < text.length) {
+            if (isMentionBoundary(text.substring(i, i + 1))) {
+                closed = true
+                break
+            }
+            i = i + 1
+        }
+        if (!closed) return true
+        at = text.indexOf('@', at + 1)
+    }
+    return false
+}
+
+/**
+ * 输入前后两份正文 → 面板该不该出、活跃查询词是什么（#3076 主判据 + 安全收口）。
+ *
+ * prev 是上一次全文快照，next 是这次刷新拿到的全文。
+ */
+export function resolveMentionTrigger(prev : string, next : string) : MentionTriggerResult {
+    if (prev == next) return mentionTriggerUndecided(MENTION_TRIGGER_NO_CHANGE)
+    const p = commonPrefixLength(prev, next)
+
+    if (next.length == prev.length + 1) {
+        // 插入一位：next[p] 是插入的字符，其余部分必须原样对齐（否则是替换，不是插入）
+        if (next.substring(p + 1) != prev.substring(p)) return mentionTriggerUndecided(MENTION_TRIGGER_MULTI_WRITE)
+        // 插入的字符与邻居同值 ⇒ 插入点有两个解（'ab' 后打 a 可以读成落在 0、也可以落在 2）
+        const duplicated = (p > 0 && next.substring(p - 1, p) == next.substring(p, p + 1))
+            || (p < prev.length && prev.substring(p, p + 1) == next.substring(p, p + 1))
+        if (!duplicated) {
+            const q = mentionQueryAt(next, p + 1)
+            if (q.found) return mentionTriggerOpen(q.query, MENTION_TRIGGER_INSERT)
+            return mentionTriggerNoActive(MENTION_TRIGGER_NO_ACTIVE)
+        }
+        // 插入点有歧义 ⇒ 不猜光标（票面 fail-closed）。但若新全文里已没有任何活跃 @ 查询词，
+        // 那是与光标无关的确定结论，可以安全收口。
+        if (!textHasActiveMentionQuery(next)) return mentionTriggerNoActive(MENTION_TRIGGER_NO_ACTIVE)
+        return mentionTriggerUndecided(MENTION_TRIGGER_AMBIGUOUS)
+    }
+
+    if (next.length == prev.length - 1) {
+        // 删除一位：删掉的是 prev[p]，删除点必须在退格方向上唯一
+        if (next.substring(p) != prev.substring(p + 1)) return mentionTriggerUndecided(MENTION_TRIGGER_MULTI_WRITE)
+        const duplicated = (p > 0 && prev.substring(p - 1, p) == prev.substring(p, p + 1))
+            || (p + 1 < prev.length && prev.substring(p, p + 1) == prev.substring(p + 1, p + 2))
+        if (duplicated) return mentionTriggerUndecided(MENTION_TRIGGER_AMBIGUOUS)
+        const q = mentionQueryAt(next, p)
+        if (q.found) return mentionTriggerOpen(q.query, MENTION_TRIGGER_DELETE)
+        return mentionTriggerNoActive(MENTION_TRIGGER_NO_ACTIVE)
+    }
+
+    // 长度差 >= 2：粘贴 / IME 整段提交 / 选区替换 => 不猜光标。
+    // 唯一的例外是「新全文里已经没有任何活跃 @ 查询词」—— 那句话与光标无关，能确定收口
+    // （「全选删掉 @张」就是这一档，不然面板会一直粘着一段已经不存在的查询）。
+    if (!textHasActiveMentionQuery(next)) return mentionTriggerNoActive(MENTION_TRIGGER_NO_ACTIVE)
+    return mentionTriggerUndecided(MENTION_TRIGGER_MULTI_WRITE)
 }

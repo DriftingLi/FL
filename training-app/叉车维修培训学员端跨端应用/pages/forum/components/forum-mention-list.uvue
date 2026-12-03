@@ -1,36 +1,47 @@
 <template>
-    <!-- 「@ 提及」候选列表（#2973）：楼主 + 已加载回复页的作者。
-         行为按票面裁定：点一行 ⇒ 插入「@昵称 」并**保持列表打开**（可连续 @ 多人）；
-         同一人已 @ 过的那行置灰不再可点（集合去重，避免同一人两段 @ 错位）。
-         本件只是摆出来的列表，候选集与「已 @ 了谁」都由宿主经 props 给（判据在 utils/forumMention）。 -->
-    <view class="mention-list">
-        <view class="mention-list-head">
-            <text class="mention-list-title">{{ title }}</text>
-            <view class="mention-list-close" @click="onClose">
-                <text class="mention-list-close-text">{{ closeText }}</text>
+    <!-- 「@ 提及」候选浮层（#3074）：从「占文档流的选人区」改成「浮在底部操作条上沿之上的临时面板」。
+         定位沿用仓内浮层先例（components/forum-wysiwyg-toolbar.uvue 的 .panel-peek）：宿主给相对定位锚
+         （.reply-panel 的 position: relative），本件是绝对定位浮层 —— 打开不压缩编辑区、不推动发送条，
+         关掉即完全恢复（绝对定位不参与文档流）。
+         关闭路径：右上角 X、点面板外部（遮罩）。面板内不再有标题行与收尾按钮 —— 入口只有
+         底部操作条的「@ 提及」一处，浮层头部只剩关闭 X（#3074 判据 5：去重复入口）。
+         候选集与「已 @ 了谁」仍由宿主经 props 给（判据在 utils/forumMention，本件只展示）。 -->
+    <view class="mention-mask" @click="onClose">
+        <view class="mention-panel" @click.stop>
+            <!-- 只留右上角 X：标题行与收尾按钮已删（入口重复，判据 5） -->
+            <view class="mention-panel-head">
+                <view class="mention-panel-close" @click="onClose">
+                    <text class="mention-panel-close-text">×</text>
+                </view>
             </view>
+            <!-- 四行封顶：高度由 utils 纯函数算 px 给 :style（uvue 的 scroll-view 不定高不滚）；
+                 可用高不够四行时退到可用高 —— 即小屏上临时盖住编辑区，关闭即恢复。 -->
+            <scroll-view class="mention-panel-scroll" scroll-y="true" :style="scrollStyle">
+                <view v-for="c in candidates" :key="c.userId" class="mention-row"
+                    :class="{ 'mention-row-disabled': isSelected(c.userId) }" @click="onPick(c)">
+                    <text class="mention-row-text" :class="{ 'mention-row-text-disabled': isSelected(c.userId) }">@{{ c.name }}</text>
+                </view>
+            </scroll-view>
         </view>
-        <scroll-view class="mention-list-scroll" scroll-y="true">
-            <view v-for="c in candidates" :key="c.userId" class="mention-row"
-                :class="{ 'mention-row-disabled': isSelected(c.userId) }" @click="onPick(c)">
-                <text class="mention-row-text" :class="{ 'mention-row-text-disabled': isSelected(c.userId) }">@{{ c.name }}</text>
-            </view>
-        </scroll-view>
     </view>
 </template>
 
 <script setup lang="uts">
-    import { MENTION_LIST_TITLE, MENTION_LIST_CLOSE } from '../../../utils/forumMention'
+    import { computed } from 'vue'
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
+    import { mentionPanelScrollHeightPx } from '../../../utils/replyPanelLayout'
 
     const props = withDefaults(defineProps<{
         /** 候选集（宿主已去自己 / 匿名 / 重复 id；空数组时宿主不渲染本件） */
         candidates?: ForumMentionCandidate[],
         /** 正文里已经 @ 到的人 —— 这些行置灰，不再可点 */
         selectedIds?: number[],
+        /** 当前生效的面板高度上限（px）：常态视口 75%、工具展开态「窗口高 − 安全区 − 48」 */
+        panelMaxHeight?: number,
     }>(), {
         candidates: () => [] as ForumMentionCandidate[],
         selectedIds: () => [] as number[],
+        panelMaxHeight: 0,
     })
 
     const emit = defineEmits<{
@@ -38,9 +49,13 @@
         (e: 'close'): void
     }>()
 
-    /** 两条文案单点在 utils/forumMention（模板不硬编码中文，同引文块先例） */
-    const title : string = MENTION_LIST_TITLE
-    const closeText : string = MENTION_LIST_CLOSE
+    const windowWidth = uni.getSystemInfoSync().windowWidth
+
+    /** 滚动区定高（px）：四行封顶，可用高不够时退到可用高（小屏退化，判据在 utils/replyPanelLayout） */
+    const scrollStyle = computed<string>(() : string => {
+        const h = mentionPanelScrollHeightPx(props.panelMaxHeight, windowWidth)
+        return 'height:' + h.toString() + 'px'
+    })
 
     function isSelected(userId : number) : boolean {
         return props.selectedIds.indexOf(userId) >= 0
@@ -58,47 +73,58 @@
 </script>
 
 <style lang="scss">
-    /* 列表贴着底部操作区上方（#2973）：高度封顶、自己滚 —— 候选人多时不把发送键挤出面板。 */
-    .mention-list {
-        flex-shrink: 0;
+    /* 遮罩（#3074 判据 4）：盖住面板卡片里**底部操作条以上**的区域，点它即关闭。
+       底距 128rpx = 卡片下内距 24 + 操作区 88 + 操作区上距 8 + 浮层间隙 8 —— 发送键与
+       「＋ 添加图片」始终露在遮罩之外，浮层开着也能直接发送（不抢 P0 可达性）。 */
+    .mention-mask {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: 128rpx;
+        z-index: 3;
+    }
+
+    /* 浮层本体：贴底部操作条上沿往上长，不占文档流（绝对定位）。
+       z-index 必须高于遮罩的那一档：遮罩带 z-index 就自成层叠上下文，面板不写就会排在它下面
+       —— 几何全对却看不见（#3074 真机观测抓获）。 */
+    .mention-panel {
+        position: absolute;
+        left: 24rpx;
+        right: 24rpx;
+        bottom: 0;
+        z-index: 4;
         flex-direction: column;
-        border-top: 1rpx solid $border-color;
-        padding-top: 8rpx;
-        margin-top: 8rpx;
+        background-color: $card-bg;
+        border: 1rpx solid $border-color;
+        border-radius: 12rpx;
+        padding-bottom: 8rpx;
+        box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.12);
     }
 
-    .mention-list-head {
+    /* 头部只留右上角 X：88rpx 命中区（触摸目标 ≥44×44），与浮层关闭 X 同档 */
+    .mention-panel-head {
         flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
+        justify-content: flex-end;
+        height: 88rpx;
     }
 
-    .mention-list-title {
-        font-size: 24rpx;
-        color: $text-color-secondary;
-    }
-
-    /* 收起：88rpx 命中区（触摸目标 ≥44×44） */
-    .mention-list-close {
-        min-width: 88rpx;
+    .mention-panel-close {
+        width: 88rpx;
         height: 88rpx;
         align-items: center;
         justify-content: center;
     }
 
-    .mention-list-close-text {
-        font-size: 24rpx;
-        color: $primary-color;
-    }
-
-    /* 264rpx ≈ 3 行（每行 88rpx）：再多就滚，面板主体与发送键不会被列表吃掉 */
-    .mention-list-scroll {
-        height: 264rpx;
+    .mention-panel-close-text {
+        font-size: $font-size-2xl;
+        color: $text-color-secondary;
+        line-height: 1;
     }
 
     .mention-row {
         min-height: 88rpx;
-        padding: 0 8rpx;
+        padding: 0 16rpx;
         justify-content: center;
     }
 

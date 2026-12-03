@@ -79,6 +79,47 @@ describe('@ 提及：候选集', () => {
   });
 });
 
+/**
+ * #3075：注销账号的论坛内容整体改挂「已注销用户」占位账号（后端 auth.DeleteAccount 把
+ * forum_topics / forum_replies 的 user_id 改写成该占位用户，其 username 就是这个字面量）。
+ * 放进候选只会让学员 @ 一个收不到通知的账号，故按**界面显示名精确相等**剔除。
+ */
+describe('@ 提及：已注销占位账号不进候选（#3075）', () => {
+  const GONE = '已注销用户';
+
+  it('显示名精确等于「已注销用户」的候选被剔除', () => {
+    const { buildMentionCandidates } = mention();
+    const out = buildMentionCandidates(people([1, '楼主'], [9, GONE]), 0);
+    expect(out.map((c) => c.userId)).toEqual([1]);
+  });
+
+  it('名字里带「已注销用户」字样的真人仍在候选里（不按包含 / 前缀匹配）', () => {
+    const { buildMentionCandidates } = mention();
+    const out = buildMentionCandidates(
+      people([1, GONE + '反馈员'], [2, '请找' + GONE], [3, GONE + '张三'], [9, GONE]),
+      0
+    );
+    expect(out.map((c) => c.userId)).toEqual([1, 2, 3]);
+  });
+
+  it('剔除后其余候选顺序不变（楼主在前、回复按页序）', () => {
+    const { buildMentionCandidates } = mention();
+    const out = buildMentionCandidates(
+      people([7, '楼主'], [8, GONE], [11, '回复甲'], [12, GONE], [13, '回复乙']),
+      0
+    );
+    expect(out.map((c) => c.name)).toEqual(['楼主', '回复甲', '回复乙']);
+  });
+
+  it('手工输入的 @已注销用户 不产生 mentioned_user_ids（与提交侧同一份判据）', () => {
+    const { buildMentionCandidates, collectMentionIds } = mention();
+    const candidates = buildMentionCandidates(people([1, '张三'], [9, GONE]), 0);
+    expect(collectMentionIds('@已注销用户 帮看下，@张三 也看下', candidates)).toEqual([1]);
+    // 判据在收集侧也生效：即使有人把占位账号原样塞进候选，正文里的 @ 也不该落成 id
+    expect(collectMentionIds('@已注销用户 帮看下', people([9, GONE]))).toEqual([]);
+  });
+});
+
 describe('@ 提及：弱端追加', () => {
   it('空正文只写 @昵称', () => {
     const { appendMention } = mention();
@@ -163,3 +204,149 @@ describe('@ 提及：渲染侧匹配（#3049）', () => {
   });
 });
 
+/**
+ * #3076：@ 面板由**输入触发**。判据靠「输入前后两份全文 diff」反推插入点 ——
+ * 平台没有取光标位置的 API，全文是现有刷新通道本来就有的东西。
+ *
+ * 断言只看外部行为：给两份正文，回答「面板该不该出、活跃查询词是什么」。
+ * 失败侧同样是判据的一部分：粘贴 / 组合输入 / 选区替换必须走失败分支（宁可不弹不要乱弹）。
+ */
+describe('@ 面板输入触发：全文 diff 反推活跃查询词（#3076）', () => {
+  it('打出 @ ⇒ 浮出，查询词为空串', () => {
+    const { resolveMentionTrigger, MENTION_TRIGGER_INSERT } = mention();
+    const out = resolveMentionTrigger('你好', '你好@');
+    expect(out.open).toBe(true);
+    expect(out.query).toBe('');
+    expect(out.decided).toBe(true);
+    expect(out.reason).toBe(MENTION_TRIGGER_INSERT);
+  });
+
+  it('继续打出 @张 ⇒ 仍在，活跃查询词是「张」', () => {
+    const { resolveMentionTrigger } = mention();
+    const out = resolveMentionTrigger('你好@', '你好@张');
+    expect(out.open).toBe(true);
+    expect(out.query).toBe('张');
+  });
+
+  it('删掉查询词 ⇒ 面板消失（@ 本身还在，查询词回到空串仍是活跃的）', () => {
+    const { resolveMentionTrigger } = mention();
+    // @张 → @：还有活跃 @，面板不该收
+    expect(resolveMentionTrigger('你好@张', '你好@').open).toBe(true);
+    // @ → 空：@ 也删了，面板该收
+    const gone = resolveMentionTrigger('你好@', '你好');
+    expect(gone.open).toBe(false);
+    expect(gone.decided).toBe(true);
+  });
+
+  it('再打一个 @ ⇒ 面板重新浮出（删除后重新触发）', () => {
+    const { resolveMentionTrigger } = mention();
+    expect(resolveMentionTrigger('你好@张三 ', '你好@张三 @').open).toBe(true);
+  });
+
+  it('在正文中间打 @ ⇒ 也能按插入点定位（不只看尾部）', () => {
+    const { resolveMentionTrigger, MENTION_TRIGGER_INSERT } = mention();
+    // 在「你好世界」的「好」后插入 @：光标前是 @，查询词为空
+    const out = resolveMentionTrigger('你好世界', '你好@世界');
+    expect(out.open).toBe(true);
+    expect(out.query).toBe('');
+    expect(out.reason).toBe(MENTION_TRIGGER_INSERT);
+  });
+
+  it('@ 前面已有收尾的分隔符 ⇒ 不算活跃（旧的 @ 已完结）', () => {
+    const { resolveMentionTrigger } = mention();
+    // 「@张三 」后面打普通字：cursor 前最近的是空格，往回走撞到分隔符就停
+    const out = resolveMentionTrigger('@张三 ', '@张三 好');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(true);
+  });
+});
+
+describe('@ 面板输入触发：fail-closed 失败例（#3076）', () => {
+  it('粘贴（一次写入多字符，新全文仍留有活跃 @）⇒ 不表态，面板不弹也不被关', () => {
+    const { resolveMentionTrigger, MENTION_TRIGGER_MULTI_WRITE } = mention();
+    // 尾部挂着一个未闭合的 @李 ⇒ 光标相关的结论不可得，走「不表态」
+    const out = resolveMentionTrigger('你好', '你好@张三 这里是粘贴的一大段 @李');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(false);
+    expect(out.reason).toBe(MENTION_TRIGGER_MULTI_WRITE);
+  });
+
+  it('粘贴（一次写入多字符，新全文已无任何活跃 @）⇒ 与光标无关的确定收口', () => {
+    const { resolveMentionTrigger } = mention();
+    // 「@张三 」后面跟着分隔符 ⇒ 全文里不存在未闭合的 @ 查询词 ⇒ 无论光标在哪都不可能有活跃查询
+    const out = resolveMentionTrigger('你好', '你好@张三 这里是粘贴的一大段');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(true);
+  });
+
+  it('组合输入（IME 一次提交整段）⇒ 失败分支', () => {
+    const { resolveMentionTrigger } = mention();
+    const out = resolveMentionTrigger('你好@', '你好@张三');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(false);
+  });
+
+  it('选区替换（删一段再写一段，长度差为 0）⇒ 失败分支', () => {
+    const { resolveMentionTrigger } = mention();
+    const out = resolveMentionTrigger('你好张三', '你好@李');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(false);
+  });
+
+  it('空正文：删到空 / 从空开始打字都不弹（没有活跃查询词）', () => {
+    const { resolveMentionTrigger } = mention();
+    expect(resolveMentionTrigger('', '').decided).toBe(false);
+    expect(resolveMentionTrigger('@', '').open).toBe(false);
+    expect(resolveMentionTrigger('', '好').open).toBe(false);
+  });
+
+  it('无 @ 的正文：普通打字不弹面板', () => {
+    const { resolveMentionTrigger } = mention();
+    const out = resolveMentionTrigger('今天天气', '今天天气好');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(true);
+  });
+
+  it('前后全文相同（没有实际写入）⇒ 不表态，不把已有的面板收掉', () => {
+    const { resolveMentionTrigger, MENTION_TRIGGER_NO_CHANGE } = mention();
+    const out = resolveMentionTrigger('同样的一行', '同样的一行');
+    expect(out.decided).toBe(false);
+    expect(out.open).toBe(false);
+    expect(out.reason).toBe(MENTION_TRIGGER_NO_CHANGE);
+  });
+
+  it('插入点有歧义（写入字符与邻居同值）⇒ 不猜光标（票面 fail-closed 优先于兜底）', () => {
+    const { resolveMentionTrigger, MENTION_TRIGGER_AMBIGUOUS } = mention();
+    // 'a@张' → 'aa@张'：新字符与邻居同值，插入点有两个解；尾部那个 @张 完全可能是旧内容，
+    // 按尾部读会猜错光标（实测过这条反例），故一律不表态。
+    const out = resolveMentionTrigger('a@张', 'aa@张');
+    expect(out.open).toBe(false);
+    expect(out.decided).toBe(false);
+    expect(out.reason).toBe(MENTION_TRIGGER_AMBIGUOUS);
+  });
+});
+
+describe('@ 面板输入触发：光标前查询词的边界（#3076）', () => {
+  it('取光标前最近一个 @ 到光标之间的字', () => {
+    const { mentionQueryAt } = mention();
+    expect(mentionQueryAt('@张三', 3)).toEqual({ found: true, query: '张三' });
+    expect(mentionQueryAt('说一句 @张', 6)).toEqual({ found: true, query: '张' });
+  });
+
+  it('中间隔了分隔符 ⇒ 前一个 @ 不再活跃', () => {
+    const { mentionQueryAt } = mention();
+    expect(mentionQueryAt('@张三 你好', 6)).toEqual({ found: false, query: '' });
+    expect(mentionQueryAt('@张三，', 4)).toEqual({ found: false, query: '' });
+  });
+
+  it('两个 @ 相邻时取后一个（后一个才是这次要接的）', () => {
+    const { mentionQueryAt } = mention();
+    expect(mentionQueryAt('@张三 @李', 6)).toEqual({ found: true, query: '李' });
+  });
+
+  it('光标越界一律当「没有」（fail-closed）', () => {
+    const { mentionQueryAt } = mention();
+    expect(mentionQueryAt('@张', -1).found).toBe(false);
+    expect(mentionQueryAt('@张', 99).found).toBe(false);
+  });
+});

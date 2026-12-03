@@ -71,10 +71,12 @@
                 <ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen" toolbar-variant="entry" panel-scroll
                     @action="onToolAction" @press="onToolPress" @toggle="onToolToggle" />
             </view>
-            <!-- 「@ 提及」候选列表（#2973）：放在滚动区与操作区之间，列表自己滚（264rpx ≈ 3 行封顶）。
-                 点选即插入并保持打开（可连续 @ 多人），已 @ 过的那行由 mentionedIds 置灰。 -->
+            <!-- 「@ 提及」候选浮层（#3074）：绝对定位浮在底部操作条上沿之上，不占文档流 —— 打开不压缩
+                 编辑区、不推动发送条；四行封顶内部滚，小屏放不下时退到可用高（临时盖住编辑区），关闭即恢复。
+                 定位锚是 .reply-panel 的 position: relative；关闭走 X / 点外部；点选仍保持打开（#3077 再改）。 -->
             <ForumMentionList v-if="mentionOpen && mentionCandidates.length > 0" :candidates="mentionCandidates"
-                :selected-ids="mentionedIds" @pick="onPickMention" @close="onToggleMention" />
+                :selected-ids="mentionedIds" :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"
+                @pick="onPickMention" @close="onCloseMention" />
             <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
@@ -110,6 +112,7 @@
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
     import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
     import { useSafeArea } from '../../../utils/system'
+    import { useMentionPanelTrigger } from '../../../composables/useMentionPanelTrigger'
     // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
     // 平台分叉块里；条件编译棘轮对模板/import 各 2 行只减不增）
     import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
@@ -202,22 +205,20 @@
     /** 工具条受控面（#2963）：形态/开合/点亮都是输入区的投影，本件只做镜像（事实源仍在输入组件） */
     const activeIds = ref<string[]>([])
     const toolOpen = ref<boolean>(false)
-    /** 「@ 提及」候选列表开合（#2973）：本地交互态，候选集与「已 @ 了谁」都是宿主的投影 */
-    const mentionOpen = ref<boolean>(false)
+    /** 「@ 提及」候选面板（#3076 改输入触发）：开合 / 粘住位 / 查询词都在 useMentionPanelTrigger（本件贴 600 预算） */
+    const mentionPanel = useMentionPanelTrigger(props.content)
+    const mentionOpen = mentionPanel.open
+    watch((): string => props.content, (next : string) : void => { mentionPanel.sync(next) })
     /** 入口文案单点在 utils/forumMention（与「＋ 添加图片」同档，模板不硬编码中文） */
     const mentionEntryText : string = MENTION_ENTRY_TEXT
 
-    /**
-     * 正文里**真实 @ 到**的人（#2973）：候选行置灰与提交时的 mentioned_user_ids 同一条判据 ——
-     * 用户把 `@昵称` 删掉后该行立刻恢复可点、提交也不再带他（三处口径同源）。
-     */
+    /** 正文里**真实 @ 到**的人（#2973）：候选行置灰与提交时的 mentioned_user_ids 同一条判据 ——
+        把 `@昵称` 删掉后该行立刻恢复可点、提交也不再带他（三处口径同源） */
     const mentionedIds = computed<number[]>(() : number[] => collectMentionIds(props.content, props.mentionCandidates))
 
-    /**
-     * 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。
-     * 视口与宿主同源（都是 getSystemInfoSync 一次性取值、非响应式）——为一行上限再加一个 prop
-     * 会把 forum-detail 顶出 600 行预算；窗口过小时退回收起态上限，不把面板压成 0 高。
-     */
+    /** 展开态上限（#2964）：窗口高 − 顶部安全区 − 48。视口与宿主同源（都是 getSystemInfoSync
+        一次性取值、非响应式）——为一行上限再加一个 prop 会把 forum-detail 顶出 600 行预算；
+        窗口过小时退回收起态上限，不把面板压成 0 高 */
     const safeArea = useSafeArea()
     const viewportHeight = uni.getSystemInfoSync().windowHeight
     const expandedMaxHeight = computed<number>(() : number => {
@@ -293,7 +294,7 @@
         toolOpen.value = open
     }
 
-    /** 工具条动作 → 输入区 expose（编辑器上下文只在输入组件里，本层不解释 id） */
+    /** 工具条动作 → 输入区 expose（编辑器上下文只在输入组件，本层不解释 id） */
     function onToolAction(id : string) : void {
         const w = wysiwygRef.value
         if (w != null) w.applyAction(id)
@@ -310,18 +311,24 @@
     }
 
     function onCollapse() : void {
-        mentionOpen.value = false
+        mentionPanel.close()
         emit('collapse')
     }
 
-    /** @入口按下（touchstart）：同工具条口径，先告知输入区，避免被误判成「粘贴被丢弃」（#2973） */
+    /** @入口按下（touchstart）：先告知输入区，避免被误判成「粘贴被丢弃」（#2973） */
     function onMentionPress() : void {
         const w = wysiwygRef.value
         if (w != null) w.notifyToolbarPress()
     }
 
+    /** 底部入口：开合（#3074 唯一主动入口，不依赖输入推断；#3076：从这里打开的粘住、不随打字关掉） */
     function onToggleMention() : void {
-        mentionOpen.value = !mentionOpen.value
+        mentionPanel.toggle()
+    }
+
+    /** 浮层关闭（#3074 判据 4）：X 与点外部共用；不取反 —— 重复触发保持关闭，粘住位一并解除 */
+    function onCloseMention() : void {
+        mentionPanel.close()
     }
 
     /**
@@ -363,7 +370,7 @@
         emit('submit', mentionedIds.value)
     }
 
-    /** 「查看原帖」：本件不滚正文（宿主持有 scroll-view），只把「要看原帖」这件事交出去 */
+    /** 「查看原帖」：本件不滚正文（宿主持 scroll-view），只交出「要看原帖」 */
     function onViewOriginal() : void {
         emit('view-original')
     }
@@ -374,8 +381,10 @@
         if (w != null) w.insertMention(name)
     }
 
-    /** 发送成功后清编辑器正文（图片与 @ 态由宿主 composable 清） */
+    /** 发送成功后清编辑器正文（图片与 @ 态由宿主清）。#3076：面板也显式收 —— 序列化产物为空不等于
+        正文为空（一个换行也是空串），判据那条通道认不出「清空」这个动作 */
     function clear() : void {
+        mentionPanel.close()
         const w = wysiwygRef.value
         if (w != null) w.clear()
     }
@@ -402,7 +411,9 @@
     /* #2963 第二段（方案 B）：面板是 flex 列 —— 头部 / 主体 / 工具区 / 操作区自上而下分配高度。
        #2963 第三段补上确定高度：工具态 :style 给 height、输入态只给 maxHeight；超出时由主体与
        工具区各自收口并滚动，发送键留在面板内（flex-shrink:0 的安全阀）。 */
+    /* #3074：@ 候选浮层的定位锚（先例 forum-wysiwyg-toolbar 的 .panel-wrap / .panel-peek） */
     .reply-panel {
+        position: relative;
         display: flex;
         flex-direction: column;
         background-color: $card-bg;
