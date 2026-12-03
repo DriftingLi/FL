@@ -42,7 +42,7 @@
 
 <script setup lang="uts">
     import { ref, computed, getCurrentInstance, onUnmounted } from 'vue'
-    import { serializeDelta } from '../utils/forumDeltaMarkdown'
+    import { serializeDelta, settleMentionInsert } from '../utils/forumDeltaMarkdown'
     import { useWysiwygToolState } from '../composables/useWysiwygToolState'
     import { FORUM_MARKDOWN_BOUNDARY_NOTICE, FORUM_REGION_NOTICE } from '../utils/forumDisplay'
     import ForumWysiwygImageArea from './forum-wysiwyg-image-area.uvue'
@@ -464,27 +464,24 @@
      * 失焦时序：@某人 点击会让 editor 先 blur（readOnly=true），故与 onActionTap 同款绕行 ——
      * 延迟一个 tick 再 insertText，避免 readOnly 下的写入被吞。
      */
-    function insertMention(name : string) : void {
+    function insertMention(name : string, query : string = '') : void {
         const ctx = editorCtx
-        const text = '@' + name + ' '
         if (ctx == null) {
-            pendingMention = text
+            pendingMention = '@' + name + ' '
             return
         }
+        // #3077：点选要把尾部那段活跃 @查询词吃掉 —— 直接 insertText 只会在光标处追加，
+        // 留下「@张@张三」。收敛与落地都在 utils/forumDeltaMarkdown.settleMentionInsert，
+        // 与 #2659 的记号收敛同一条路（算新 delta → setContents）。
+        const write = () : void => { settleMentionInsert(ctx, lastDeltaJson, query, name, refreshFromEditor) }
         if (readOnly.value) {
             setTimeout(() => {
-                ctx.insertText({
-                    text: text,
-                    success: () => { refreshFromEditor() }
-                })
+                write()
                 readOnly.value = false
             }, 0)
             return
         }
-        ctx.insertText({
-            text: text,
-            success: () => { refreshFromEditor() }
-        })
+        write()
     }
 
     /**

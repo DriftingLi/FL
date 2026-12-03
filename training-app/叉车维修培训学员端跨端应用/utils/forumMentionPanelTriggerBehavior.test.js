@@ -29,9 +29,13 @@ function loadPanel(seed) {
   const panel = loadUts(COMPOSABLE_UTS, {
     ref: miniRef,
     resolveMentionTrigger: mention.resolveMentionTrigger,
+    filterMentionCandidates: mention.filterMentionCandidates,
+    mentionFilterHint: mention.mentionFilterHint,
   });
   return panel.useMentionPanelTrigger(seed);
 }
+
+const people = (...pairs) => pairs.map(([userId, name]) => ({ userId, name }));
 
 describe('@ 面板输入触发接线：输入触发随正文变化开合（#3076）', () => {
   it('打出 @ ⇒ 面板浮出', () => {
@@ -184,5 +188,81 @@ describe('@ 面板输入触发接线：底部入口是保底通道（#3076）', 
     panel.toggle();
     panel.toggle();
     expect(panel.open.value).toBe(false);
+  });
+});
+
+/**
+ * #3077：面板消费的那两条派生面 —— 过滤 + 提示。判据本体已在 forumMentionBehavior 真跑过，
+ * 这里钉的是**接线同源**：面板拿到的候选与「这次点选要吃掉哪段查询词」必须来自同一个 query，
+ * 否则会出现「列表筛过了、替换却按另一段」的静默错位（读源码看不出，跑一遍才看得见）。
+ */
+describe('@ 面板派生面：过滤与提示同源（#3077）', () => {
+  it('查询词为空（底部入口打开）⇒ 全量候选 + 「输入 @ 筛选」提示', () => {
+    const panel = loadPanel('');
+    panel.toggle();
+    const all = people([1, '张三'], [2, '李四']);
+    expect(panel.filtered(all).map((c) => c.userId)).toEqual([1, 2]);
+    expect(panel.hint()).toBe('输入 @ 筛选');
+    expect(panel.activeQuery()).toBe('');
+  });
+
+  it('输入 @张 ⇒ 候选只剩匹配项，提示行消失', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    const all = people([1, '张三'], [2, '李四'], [3, '张三十']);
+    expect(panel.filtered(all).map((c) => c.userId)).toEqual([1, 3]);
+    expect(panel.hint()).toBe('');
+    expect(panel.activeQuery()).toBe('张');
+  });
+
+  it('继续输入到 @张三 ⇒ 精确命中只剩一个人（相似昵称靠查询词区分）', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    panel.sync('@张三');
+    // 「三」是一次单字符插入 ⇒ 判据给出 query='张三'；过滤走精确优先，只剩本人。
+    // 面板永远按**判据给出的 query** 过滤，不自己去解析正文（同源的那条约束）。
+    expect(panel.activeQuery()).toBe('张三');
+    const all = people([1, '张三'], [2, '张三十']);
+    expect(panel.filtered(all).map((c) => c.userId)).toEqual([1]);
+  });
+
+  it('删掉查询词 ⇒ 候选回到全量、提示行重新出现', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    panel.sync('@');
+    const all = people([1, '张三'], [2, '李四']);
+    expect(panel.filtered(all).map((c) => c.userId)).toEqual([1, 2]);
+    expect(panel.hint()).toBe('输入 @ 筛选');
+  });
+
+  it('显式关闭把查询词清掉 ⇒ 下次打开（底部入口）是全量而非上一轮的过滤结果', () => {
+    const panel = loadPanel('');
+    panel.sync('@');
+    panel.sync('@张');
+    panel.close();
+    panel.toggle();
+    const all = people([1, '张三'], [2, '李四']);
+    expect(panel.filtered(all).map((c) => c.userId)).toEqual([1, 2]);
+    expect(panel.hint()).toBe('输入 @ 筛选');
+    expect(panel.activeQuery()).toBe('');
+  });
+});
+
+/**
+ * 导出符号钉名（AGENTS.md：改导出符号 = 同批改钉名断言）。
+ * 行为腿真执行过它们的行为；这里钉住「名字本身」—— 改名会同时红在两处，而不是只红在消费方的字面量上。
+ */
+describe('@ 提及判据：导出符号钉名（#3077）', () => {
+  it('过滤 / 提示 / 插入 / 已选四类判据的导出名都在（缺一即红）', () => {
+    const m = loadUts(MENTION_UTS, {});
+    for (const n of ['filterMentionCandidates', 'trimMentionQuery', 'mentionFilterHint',
+      'pickMentionIntoText', 'stripActiveMentionTail', 'MENTION_FILTER_HINT', 'MENTION_EMPTY_TEXT']) {
+      expect([n, typeof m[n]]).toEqual([n, ['function', 'string'].includes(typeof m[n]) ? typeof m[n] : 'MISSING']);
+    }
+    expect(m.MENTION_FILTER_HINT).toBe('输入 @ 筛选');
+    expect(m.MENTION_EMPTY_TEXT).toBe('没有匹配的人');
   });
 });

@@ -226,28 +226,30 @@ describe('#3074 @ 候选浮层几何：四行封顶 + 贴底部操作条上沿 +
     expect(mentionPanelBottomPx(750)).toBe(128);
   });
 
-  it('面板够高时浮层只长到四行（633 档：可用 525 > 四行 176 ⇒ 取 176，不覆盖编辑区）', () => {
+  it('面板够高时浮层只长到四行（633 档：可用 525 − 提示行 32 = 493 > 四行 176 ⇒ 取 176，不覆盖编辑区）', () => {
     const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, mentionPanelCoversEditor, panelMaxHeightPx } = layout();
     const cap = panelMaxHeightPx(844); // 633
     expect(cap).toBe(633);
-    // 可用 = 633 − 64（底距）− 44（头部）= 525
+    // 可用 = 633 − 64（底距）− 44（头部）= 525；#3077 起滚动区还要扣掉提示行 32px
     expect(mentionPanelAvailablePx(cap, W)).toBe(525);
     expect(mentionPanelScrollHeightPx(cap, W)).toBe(176);
     expect(mentionPanelCoversEditor(cap, W)).toBe(false);
   });
 
   it('小屏退化：可用高不足四行 ⇒ 高度退到可用高并判定覆盖编辑区（关闭即恢复）', () => {
-    const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, mentionPanelCoversEditor } = layout();
-    // 面板上限 200：可用 = 200 − 64 − 44 = 92 < 176
+    const { mentionPanelAvailablePx, mentionPanelScrollHeightPx, mentionPanelCoversEditor, MENTION_HINT_RPX, rpxToPx } = layout();
+    const hintPx = rpxToPx(MENTION_HINT_RPX, W); // 64rpx ⇒ 32px（#3077）
+    // 面板上限 200：可用 = 200 − 64 − 44 = 92 < 176；滚动区再扣提示行 32 ⇒ 60
     expect(mentionPanelAvailablePx(200, W)).toBe(92);
-    expect(mentionPanelScrollHeightPx(200, W)).toBe(92);
+    expect(hintPx).toBe(32);
+    expect(mentionPanelScrollHeightPx(200, W)).toBe(92 - 32);
     expect(mentionPanelCoversEditor(200, W)).toBe(true);
-    // 恰好四行（176 + 64 + 44 = 284）：不算覆盖
-    expect(mentionPanelScrollHeightPx(284, W)).toBe(176);
-    expect(mentionPanelCoversEditor(284, W)).toBe(false);
+    // 恰好四行 + 提示行（176 + 64 + 44 + 32 = 316）：不算覆盖
+    expect(mentionPanelScrollHeightPx(316, W)).toBe(176);
+    expect(mentionPanelCoversEditor(316, W)).toBe(false);
     // 少 1px 就退化成覆盖，且高度跟着收
-    expect(mentionPanelScrollHeightPx(283, W)).toBe(175);
-    expect(mentionPanelCoversEditor(283, W)).toBe(true);
+    expect(mentionPanelScrollHeightPx(315, W)).toBe(175);
+    expect(mentionPanelCoversEditor(315, W)).toBe(true);
   });
 
   it('负预算收口：面板上限小于底距 + 头部时给 0，不产出负高度', () => {

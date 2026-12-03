@@ -561,6 +561,34 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(read('utils/forumMention.uts')).toContain('export function textHasActiveMentionQuery');
   });
 
+  it('#3077 @ 候选按查询词过滤 + 点选即关闭：判据在纯函数、浮层只消费（接线守护，行为归 behavior 腿）', () => {
+    const mentionList = read('pages/forum/components/forum-mention-list.uvue');
+    const mention = read('utils/forumMention.uts');
+    const delta = read('utils/forumDeltaMarkdown.uts');
+    // 过滤 / 提示 / 插入三件判据都在既有提及判据模块与 delta 模块（不另立平行判据）
+    expect(mention).toContain('export function filterMentionCandidates');
+    expect(mention).toContain('export function mentionFilterHint');
+    expect(mention).toContain('export function pickMentionIntoText');
+    expect(delta).toContain('export function reconcileMentionQuery');
+    expect(delta).toContain('export function settleMentionInsert');
+    // 浮层只消费派生面（候选数据与查询状态仍由 composable 持有，本件不持有查询状态）
+    expect(replyPanel).toContain('mentionPanel.filtered(props.mentionCandidates)');
+    expect(replyPanel).toContain('mentionPanel.hint()');
+    expect(replyPanel).toContain(':candidates="filteredMentionCandidates"');
+    expect(replyPanel).toContain(':hint-text="mentionHintText"');
+    // 空候选也要渲染：搜索没匹配到人是「面板里空着」而非「面板消失」
+    expect(replyPanel).not.toContain('mentionOpen && mentionCandidates.length > 0');
+    // 点选即插入并关闭（取代 #2973 裁定 2）：查询词随插入一起被吃掉
+    expect(replyPanel).toMatch(/w\.insertMention\(name, query\)/);
+    expect(replyPanel).toContain('pickMentionIntoText(props.content, query, name)');
+    expect(replyPanel).toMatch(/emit\('mention', name\)\s*\n\s*mentionPanel\.close\(\)/);
+    // 编辑器侧没有光标 API ⇒ 走 delta 收敛（与 #2659 记号同一条路），不裸 insertText 了事
+    expect(read('components/forum-wysiwyg-input.uvue')).toContain('settleMentionInsert(ctx, lastDeltaJson, query, name, refreshFromEditor)');
+    // 列表件的提示行与空态（文案单点在 utils，模板不硬编码中文）
+    expect(mentionList).toContain('v-if="hintText.length > 0" class="mention-panel-hint"');
+    expect(mentionList).toContain('MENTION_EMPTY_TEXT');
+  });
+
   it('#2691 回复浮层重排：@ 头 + 关闭 X + 底部左加图右回复 + 收起不卸载（接线守护，像素判据归 ①a）', () => {
     // 头部：有 @ 时左上「回复 @昵称」，右上 X 关闭（标题文案由 composable 的 replyHeaderText 给）
     expect(replyPanel).toContain('class="reply-panel-header"');
@@ -941,8 +969,8 @@ describe('断言分类登记（#2332：接线 / 自称行为 两分法与 1:1 �
     }
   });
 
-  it('读数锁：声明单元 84 条（80 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 92 个运行时用例）', () => {
-    expect(cases.length).toBe(84);
+  it('读数锁：声明单元 85 条（81 条 it + 4 条 it.each，后者运行时展开成 12 个用例 ⇒ 93 个运行时用例）', () => {
+    expect(cases.length).toBe(85);
     expect(cases.filter((c) => c.kind === 'each').length).toBe(4);
     expect(AUDIT.filter((r) => r.kind === 'behavior-claim').length).toBe(14);
   });
