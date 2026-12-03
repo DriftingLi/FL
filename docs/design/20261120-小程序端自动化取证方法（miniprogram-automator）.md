@@ -147,6 +147,22 @@ await mp.evaluate(function (action) {
 | `onEditorFocus` / `onEditorBlur` | `{ type: 'focus' }` / `{ type: 'blur' }` | 同上 |
 | 工具条 `press` | `{ type: 'touchstart' }` | 同上 |
 
+## 富文本 `<editor>` 的自动化（#3076 实测，2026-12-03）
+
+`<editor>` 不是普通输入框：内容在原生层，`page.$` 与 `setData` 都够不到，只能走
+`EditorContext`。四条实测：
+
+1. **取上下文**：`wx.createSelectorQuery().in(scope).select('#forum-wysiwyg-editor').context()`。
+   `scope` 必须是 **editor 所在组件**（`forum-wysiwyg-input`）的 `$scope`，不是外层浮层的。
+2. **写**：`EditorContext.insertText` 会自己发 `@input`，走真实刷新通道，可直接用。
+3. **整段替换**：`setContents` **只认 `{ html }`**；传 `{ delta }` **静默无效**——正文不变，也不报错。
+4. **删**：`deleteText` **不发 `@input`**（程序化编辑）。要验证绑定链路就手动调组件的
+   `bindinput` 处理器：`sc[sc.data.h]({ detail: { html, text, delta: { ops: [] } } })`
+   （`h` 是 `bindinput` 短名，先 dump 再确认）。
+
+**找组件实例别靠名字**：`$options.name` 是 `null`，名字在 `$.type.__name`（#3076 dump 5 次才对上）；
+更稳的判据是**按暴露方法找**——`typeof c.insertMention === 'function' && typeof c.clear === 'function'`。
+
 ## 读组件内状态
 
 同一路径读 `$scope.data` 的渲染用字段。本次实测的键（`forum-wysiwyg-input`）：
