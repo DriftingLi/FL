@@ -193,6 +193,20 @@ func (s *ConversationService) prepareSuggestion(ctx context.Context, base *Valua
 		}
 		if err := ensureSuggestionCatalogValue(patch.Field, working.Fields[patch.Field].Value, contextualCatalog); err != nil {
 			reject(patch.Field, err.Error())
+			continue
+		}
+		current := base.Fields[patch.Field]
+		if current.State == DraftFieldValue && current.Source == "user" {
+			proposed := working.Fields[patch.Field]
+			if draftValuesEqual(current.Value, proposed.Value) {
+				working.Fields[patch.Field] = current
+				delete(changed, patch.Field)
+				continue
+			}
+			proposed = resolveSuggestionConflict(current, DraftField{State: DraftFieldCandidate, Source: proposed.Source, Evidence: proposed.Evidence,
+				Candidates: []DraftCandidate{{Value: proposed.Value, Source: proposed.Source, Evidence: proposed.Evidence}}})
+			working.Fields[patch.Field] = proposed
+			changed[patch.Field] = proposed
 		}
 	}
 	for _, patch := range modelResult.Patches {

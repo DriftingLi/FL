@@ -154,11 +154,7 @@ func (r *suggestionRunner) run(ctx context.Context, operationKey string, message
 			Timeout:         r.config.Timeout,
 		})
 	if err != nil {
-		code := ErrorCodeSuggestionUnavailable
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			code = ErrorCodeSuggestionTimeout
-		}
-		r.fail(operationKey, code)
+		r.fail(operationKey, suggestionModelErrorCode(err))
 		return
 	}
 	modelResult, err := decodeSuggestionResult(content)
@@ -178,6 +174,17 @@ func (r *suggestionRunner) run(ctx context.Context, operationKey string, message
 		return
 	}
 	r.logger.Info("估值草稿建议完成", zap.String("operation_key", operationKey), zap.String("status", status))
+}
+
+func suggestionModelErrorCode(err error) string {
+	switch {
+	case errors.Is(err, aiassistant.ErrFeatureModelUnbound):
+		return ErrorCodeSuggestionNotConfigured
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		return ErrorCodeSuggestionTimeout
+	default:
+		return ErrorCodeSuggestionUnavailable
+	}
 }
 
 func (r *suggestionRunner) fail(operationKey, code string) {
