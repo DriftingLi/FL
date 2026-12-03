@@ -27,22 +27,28 @@ import (
 
 // UserModelDTO 用户自定义模型展示对象（api_key 脱敏）。
 type UserModelDTO struct {
-	ID        int       `json:"id"`
-	Name      string    `json:"name"`
-	APIKey    string    `json:"api_key"` // 脱敏后的 API Key
-	BaseURL   string    `json:"base_url"`
-	Model     string    `json:"model"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              int             `json:"id"`
+	Name            string          `json:"name"`
+	APIKey          string          `json:"api_key"` // 脱敏后的 API Key
+	BaseURL         string          `json:"base_url"`
+	Model           string          `json:"model"`
+	ReasoningEffort ReasoningEffort `json:"reasoning_effort"`
+	Temperature     *float64        `json:"temperature" extensions:"x-nullable"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
 }
 
 // SaveUserModelReq 创建/更新用户自定义模型请求。
+// 整行 UPSERT（不是增量补丁）：省略的字段会落成零值/NULL，所以温度这里用一级指针即可
+// ——nil 表示存 NULL（用上游默认），不存在「不改」这一档。
 type SaveUserModelReq struct {
-	ID      int    `json:"id"` // 0 表示新建，>0 表示更新
-	Name    string `json:"name"`
-	APIKey  string `json:"api_key"`
-	BaseURL string `json:"base_url"`
-	Model   string `json:"model"`
+	ID              int             `json:"id"` // 0 表示新建，>0 表示更新
+	Name            string          `json:"name"`
+	APIKey          string          `json:"api_key"`
+	BaseURL         string          `json:"base_url"`
+	Model           string          `json:"model"`
+	ReasoningEffort ReasoningEffort `json:"reasoning_effort"`
+	Temperature     *float64        `json:"temperature"`
 }
 
 // AIChatSessionDTO 会话展示对象。
@@ -212,6 +218,7 @@ func (s *Service) ListUserModels(ctx context.Context, userID int) ([]UserModelDT
 		out[i] = UserModelDTO{
 			ID: r.ID, Name: r.Name, APIKey: MaskKey(key),
 			BaseURL: r.BaseURL, Model: r.Model,
+			ReasoningEffort: ReasoningEffort(r.ReasoningEffort), Temperature: r.Temperature,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}
 	}
@@ -238,13 +245,18 @@ func (s *Service) SaveUserModel(ctx context.Context, userID int, req SaveUserMod
 	if err != nil {
 		return fmt.Errorf("加密 API Key 失败: %w", err)
 	}
+	// 归一要在写库前做：这两条路径用的是 map / 显式字段，GORM 的「零值走列默认」不生效，
+	// 空串会直接撞上 CHECK (reasoning_effort IN (...))。
+	effort := string(req.ReasoningEffort.orDefault())
 
 	if req.ID > 0 {
 		// 更新
 		updates := map[string]any{
 			"name": req.Name, "api_key": encKey,
 			"base_url": req.BaseURL, "model": req.Model,
-			"updated_at": time.Now(),
+			"reasoning_effort": effort,
+			"temperature":      req.Temperature,
+			"updated_at":       time.Now(),
 		}
 		res := s.db.WithContext(ctx).Model(&model.AIUserModel{}).
 			Where("id = ? AND user_id = ?", req.ID, userID).Updates(updates)
@@ -260,6 +272,8 @@ func (s *Service) SaveUserModel(ctx context.Context, userID int, req SaveUserMod
 	row := model.AIUserModel{
 		UserID: userID, Name: req.Name, APIKey: encKey,
 		BaseURL: req.BaseURL, Model: req.Model,
+		ReasoningEffort: effort,
+		Temperature:     req.Temperature,
 	}
 	return s.db.WithContext(ctx).Create(&row).Error
 }

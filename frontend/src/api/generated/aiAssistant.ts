@@ -23,7 +23,7 @@
 //   GET  /ai-assistant/diagnosis/health
 //   GET  /ai-assistant/diagnosis/ossimg/{filepath}
 //
-// 覆盖的 Go 类型：AIAssistantModeModels / AIChatMessageDTO / AIChatMessageMeta / AIChatSessionDTO / AIImageUploadResultDTO / AISessionRenameResultDTO / DiagnosisBadge / DiagnosisCatalogItem / DiagnosisCatalogItems / DiagnosisCodeHint / DiagnosisFAQ / DiagnosisHealth / DiagnosisIntentBrand / DiagnosisIntents / DiagnosisSource / DiagnosisSourceMetadata / ModelOption / UserModelDTO
+// 覆盖的 Go 类型：AIAssistantModeModels / AIChatMessageDTO / AIChatMessageMeta / AIChatSessionDTO / AIImageUploadResultDTO / AISessionRenameResultDTO / DiagnosisBadge / DiagnosisCatalogItem / DiagnosisCatalogItems / DiagnosisCodeHint / DiagnosisFAQ / DiagnosisHealth / DiagnosisIntentBrand / DiagnosisIntents / DiagnosisSource / DiagnosisSourceMetadata / ModelOption / ReasoningEffort / UserModelDTO
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -138,6 +138,8 @@ export interface ModelOption {
   name: string
 }
 
+export type ReasoningEffort = 'default' | 'none' | 'low' | 'medium' | 'high' | 'max'
+
 export interface UserModelDTO {
   api_key: string
   base_url: string
@@ -145,5 +147,7 @@ export interface UserModelDTO {
   id: number
   model: string
   name: string
+  reasoning_effort: ReasoningEffort
+  temperature: number | null
   updated_at: string
 }

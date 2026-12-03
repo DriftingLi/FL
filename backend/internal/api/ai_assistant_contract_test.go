@@ -238,13 +238,63 @@ func TestAIAssistantEnvelopeContract(t *testing.T) {
 	if len(models) != 1 {
 		t.Fatalf("用户模型列表应有 1 条，got %s", string(env.Data))
 	}
-	aiWantKeys(t, aiKeys(t, models[0]), "api_key", "base_url", "created_at", "id", "model", "name", "updated_at")
+	aiWantKeys(t, aiKeys(t, models[0]), "api_key", "base_url", "created_at", "id", "model", "name",
+		"reasoning_effort", "temperature", "updated_at")
 	var userModel map[string]json.RawMessage
 	if err := json.Unmarshal(models[0], &userModel); err != nil {
 		t.Fatalf("解析用户模型失败: %v", err)
 	}
+	// 没给档位与温度时：档位落 default（列上 NOT NULL + CHECK），温度落 null。
+	// 这两条钉的是「用户自定义模型与管理端配置同口径」——档位不许因为模型来源不同而缺一格。
+	if string(userModel["reasoning_effort"]) != `"default"` {
+		t.Fatalf("新建用户模型默认档位应为 default，got %s", string(userModel["reasoning_effort"]))
+	}
+	if string(userModel["temperature"]) != "null" {
+		t.Fatalf("未给 temperature 时应为 null（用上游默认），got %s", string(userModel["temperature"]))
+	}
 	var modelID int
 	_ = json.Unmarshal(userModel["id"], &modelID)
+
+	// ---- 用户自定义模型：档位与温度可写可回显，越界判 400 ----
+	// 这条与上面「默认值」一组配对：默认之外还要能真的写进去，否则「同口径」只是形状对齐。
+	env = aiOK(t, doWithToken(t, r, token, http.MethodPost, "/api/ai-assistant/user-models", map[string]any{
+		"name": "带档位的模型", "api_key": "sk-test2", "base_url": "https://api.test",
+		"model": "test-model-2", "reasoning_effort": "high", "temperature": 0.4,
+	}))
+	if string(env.Data) != "null" {
+		t.Fatalf("POST /user-models 有意无载荷（data 为 null），got %s", string(env.Data))
+	}
+	env = aiOK(t, doWithToken(t, r, token, http.MethodGet, "/api/ai-assistant/user-models", nil))
+	allModels := aiArray(t, env.Data)
+	var stored map[string]json.RawMessage
+	for _, raw := range allModels {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatalf("解析用户模型失败: %v", err)
+		}
+		if string(m["name"]) == `"带档位的模型"` {
+			stored = m
+		}
+	}
+	if stored == nil {
+		t.Fatalf("未找到刚保存的用户模型，got %s", string(env.Data))
+	}
+	if string(stored["reasoning_effort"]) != `"high"` {
+		t.Fatalf("档位未落库，got %s", string(stored["reasoning_effort"]))
+	}
+	if string(stored["temperature"]) != "0.4" {
+		t.Fatalf("温度未落库，got %s", string(stored["temperature"]))
+	}
+	// 越界：温度用同一句文案，档位用词表判据（入参类型不生成，binding tag 在这条路径上没有落点）。
+	for _, bad := range []map[string]any{
+		{"name": "坏温度", "api_key": "sk-bad", "base_url": "https://api.test", "model": "m-bad", "temperature": 2.5},
+		{"name": "坏档位", "api_key": "sk-bad", "base_url": "https://api.test", "model": "m-bad2", "reasoning_effort": "ultra"},
+	} {
+		res := doWithToken(t, r, token, http.MethodPost, "/api/ai-assistant/user-models", bad)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("%v 应判 400，got %d: %s", bad, res.Code, res.Body)
+		}
+	}
 
 	// ---- POST /upload-image（可选认证）：裸 fetch 也走信封，data=aiassistant.AIImageUploadResultDTO ----
 	env = aiOK(t, uploadAIImage(t, r, "chat.png"))

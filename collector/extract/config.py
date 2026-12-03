@@ -20,6 +20,7 @@ class ModelConfig:
     api_key: str
     base_url: str
     model: str
+    reasoning_effort: str = "default"
 
 
 def resolve_config(conn: Any, feature_key: str, secret_key: str) -> ModelConfig:
@@ -27,7 +28,7 @@ def resolve_config(conn: Any, feature_key: str, secret_key: str) -> ModelConfig:
     if feature_key != FEATURE_KEY:
         raise ValueError(f"无效的 feature_key: {feature_key}")
     row = conn.execute(
-        "SELECT c.api_key, c.base_url, c.model "
+        "SELECT c.api_key, c.base_url, c.model, c.reasoning_effort "
         "FROM ai_configs c "
         "JOIN ai_feature_bindings b ON b.config_id = c.id "
         "WHERE b.feature_key = %s AND c.is_active = TRUE "
@@ -36,9 +37,10 @@ def resolve_config(conn: Any, feature_key: str, secret_key: str) -> ModelConfig:
     ).fetchone()
     if row is None:
         raise RuntimeError(f"功能 {feature_key} 未绑定有效 AI 配置（需生产首次配置）")
-    encrypted_key, base_url, model = row
+    encrypted_key, base_url, model, reasoning_effort = row
     return ModelConfig(
         api_key=decrypt_api_key(encrypted_key, secret_key),
         base_url=base_url,
         model=model,
+        reasoning_effort=reasoning_effort,
     )

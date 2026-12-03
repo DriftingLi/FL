@@ -13,6 +13,8 @@ import (
 
 	"github.com/cloudwego/eino/schema"
 	"go.uber.org/zap"
+
+	"forklift-training/internal/testutil"
 )
 
 type structuredResolverStub struct {
@@ -89,6 +91,63 @@ func TestCompleteStructuredSingleGenerateAndSchemaCacheSignature(t *testing.T) {
 	}
 	if calls.Load() != 3 {
 		t.Fatalf("Generate 次数 = %d, want 3", calls.Load())
+	}
+}
+
+func TestCompleteStructuredRebuildsClientForConfiguredReasoning(t *testing.T) {
+	type requestSettings struct {
+		Thinking struct {
+			Type string `json:"type"`
+		} `json:"thinking"`
+		Effort string `json:"reasoning_effort"`
+	}
+	requests := make(chan requestSettings, 5)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var settings requestSettings
+		if err := json.NewDecoder(r.Body).Decode(&settings); err != nil {
+			t.Errorf("解码模型参数失败: %v", err)
+		}
+		requests <- settings
+		writeStructuredCompletion(t, w)
+	}))
+	t.Cleanup(server.Close)
+
+	ctx := context.Background()
+	logger := zap.NewNop()
+	configs := NewConfigService(testutil.NewMemoryDB(t), "test-master-key", logger)
+	if err := configs.CreateConfig(ctx, "估值", "test-key", server.URL, "deepseek-flash", "", ReasoningDefault, nil); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := configs.ListConfigs(ctx)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("读取配置失败: count=%d err=%v", len(rows), err)
+	}
+	if err := configs.SetBinding(ctx, FeatureValuationDraftSuggest, rows[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	adapter := NewEinoModel(configs, logger)
+	for _, tc := range []struct {
+		effort   ReasoningEffort
+		thinking string
+		wire     string
+	}{
+		{ReasoningDefault, "", ""},
+		{ReasoningNone, "disabled", ""},
+		{ReasoningMedium, "enabled", "high"},
+		{ReasoningMax, "enabled", "max"},
+		{ReasoningDefault, "", ""},
+	} {
+		if err := configs.UpdateConfig(ctx, rows[0].ID, "估值", "", server.URL, "deepseek-flash", "", nil, &tc.effort, OptionalFloat{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := adapter.CompleteStructured(ctx, FeatureValuationDraftSuggest,
+			[]*schema.Message{schema.UserMessage("test")}, `{"type":"object"}`, StructuredCompleteOptions{Timeout: time.Second}); err != nil {
+			t.Fatal(err)
+		}
+		got := <-requests
+		if got.Thinking.Type != tc.thinking || got.Effort != tc.wire {
+			t.Fatalf("档位 %s: thinking=%q reasoning_effort=%q", tc.effort, got.Thinking.Type, got.Effort)
+		}
 	}
 }
 

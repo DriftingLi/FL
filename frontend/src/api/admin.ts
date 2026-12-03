@@ -150,12 +150,17 @@ export interface AuditLogsQuery {
   keyword?: string
 }
 
+export type AIReasoningEffort = AIConfigDTO['reasoning_effort']
+
 export interface CreateAIConfigPayload {
   name: string
   api_key: string
   base_url: string
   model: string
   description?: string
+  reasoning_effort?: AIReasoningEffort
+  /** null / 省略 = 用服务商默认 */
+  temperature?: number | null
 }
 
 export interface UpdateAIConfigPayload {
@@ -164,6 +169,13 @@ export interface UpdateAIConfigPayload {
   base_url: string
   model: string
   description?: string
+  reasoning_effort?: AIReasoningEffort
+  /**
+   * 三态，后果不同：
+   *   省略键 → 不改；给数 → 设值；给 null → 清空回服务商默认。
+   * 想「清空」必须显式传 null，写成 undefined 会被当成「不改」。
+   */
+  temperature?: number | null
   is_active?: boolean
 }
 

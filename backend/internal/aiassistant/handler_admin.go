@@ -79,7 +79,7 @@ func (h *configHandler) ListConfigs(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param body body object false "配置请求 {name,api_key,base_url,model,description}"
+// @Param body body object false "配置请求 {name,api_key,base_url,model,description,reasoning_effort,temperature}"
 // @Success 200 {object} response.R "配置已创建"
 // @Failure 400 {object} response.R "请求参数错误"
 // @Failure 401 {object} response.R "未认证"
@@ -89,19 +89,22 @@ func (h *configHandler) CreateConfig(c *gin.Context) {
 	httpx.Endpoint[createConfigReq, struct{}]{
 		Parse: func(c *gin.Context) (*createConfigReq, error) {
 			var req struct {
-				Name        string `json:"name" binding:"required"`
-				APIKey      string `json:"api_key" binding:"required"`
-				BaseURL     string `json:"base_url" binding:"required"`
-				Model       string `json:"model" binding:"required"`
-				Description string `json:"description"`
+				Name            string          `json:"name" binding:"required"`
+				APIKey          string          `json:"api_key" binding:"required"`
+				BaseURL         string          `json:"base_url" binding:"required"`
+				Model           string          `json:"model" binding:"required"`
+				Description     string          `json:"description"`
+				ReasoningEffort ReasoningEffort `json:"reasoning_effort" binding:"omitempty,oneof=default none low medium high max"`
+				Temperature     *float64        `json:"temperature" binding:"omitempty,gte=0,lte=2"`
 			}
 			if err := c.ShouldBindJSON(&req); err != nil {
 				return nil, httpx.BadRequest("请求参数错误: " + err.Error())
 			}
-			return &createConfigReq{Name: req.Name, APIKey: req.APIKey, BaseURL: req.BaseURL, Model: req.Model, Description: req.Description}, nil
+			return &createConfigReq{Name: req.Name, APIKey: req.APIKey, BaseURL: req.BaseURL, Model: req.Model,
+				Description: req.Description, ReasoningEffort: req.ReasoningEffort, Temperature: req.Temperature}, nil
 		},
 		Invoke: func(ctx context.Context, req *createConfigReq) (*struct{}, error) {
-			return &struct{}{}, h.svc.CreateConfig(ctx, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description)
+			return &struct{}{}, h.svc.CreateConfig(ctx, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description, req.ReasoningEffort, req.Temperature)
 		},
 		ErrStatus: httpx.ErrStatusAllPrefix(http.StatusInternalServerError, "创建失败: "),
 		Render: func(c *gin.Context, _ *createConfigReq, _ *struct{}) {
@@ -117,7 +120,7 @@ func (h *configHandler) CreateConfig(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "配置 ID"
-// @Param body body object false "配置请求 {name,api_key,base_url,model,description,is_active}"
+// @Param body body object false "配置请求 {name,api_key,base_url,model,description,is_active,reasoning_effort,temperature}"
 // @Success 200 {object} response.R "配置已更新"
 // @Failure 400 {object} response.R "请求参数错误"
 // @Failure 401 {object} response.R "未认证"
@@ -132,20 +135,31 @@ func (h *configHandler) UpdateConfig(c *gin.Context) {
 				return nil, err
 			}
 			var body struct {
-				Name        string `json:"name" binding:"required"`
-				APIKey      string `json:"api_key"`
-				BaseURL     string `json:"base_url" binding:"required"`
-				Model       string `json:"model" binding:"required"`
-				Description string `json:"description"`
-				IsActive    *bool  `json:"is_active"`
+				Name            string           `json:"name" binding:"required"`
+				APIKey          string           `json:"api_key"`
+				BaseURL         string           `json:"base_url" binding:"required"`
+				Model           string           `json:"model" binding:"required"`
+				Description     string           `json:"description"`
+				IsActive        *bool            `json:"is_active"`
+				ReasoningEffort *ReasoningEffort `json:"reasoning_effort" binding:"omitempty,oneof=default none low medium high max"`
+				// 三态由 OptionalFloat 承载（键缺失 / 有值 / 显式 null），见其类型注释。
+				// 范围在下面手判：validator 对自定义解码类型的拆包行为不可依赖。
+				Temperature OptionalFloat `json:"temperature"`
 			}
 			if err := c.ShouldBindJSON(&body); err != nil {
 				return nil, httpx.BadRequest("请求参数错误: " + err.Error())
 			}
-			return &updateConfigReq{ID: id, Name: body.Name, APIKey: body.APIKey, BaseURL: body.BaseURL, Model: body.Model, Description: body.Description, IsActive: body.IsActive}, nil
+			if body.Temperature.Value != nil {
+				if v := *body.Temperature.Value; v < 0 || v > 2 {
+					return nil, httpx.BadRequest("temperature 必须在 0 到 2 之间")
+				}
+			}
+			return &updateConfigReq{ID: id, Name: body.Name, APIKey: body.APIKey, BaseURL: body.BaseURL, Model: body.Model,
+				Description: body.Description, IsActive: body.IsActive, ReasoningEffort: body.ReasoningEffort,
+				Temperature: body.Temperature}, nil
 		},
 		Invoke: func(ctx context.Context, req *updateConfigReq) (*struct{}, error) {
-			return &struct{}{}, h.svc.UpdateConfig(ctx, req.ID, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description, req.IsActive)
+			return &struct{}{}, h.svc.UpdateConfig(ctx, req.ID, req.Name, req.APIKey, req.BaseURL, req.Model, req.Description, req.IsActive, req.ReasoningEffort, req.Temperature)
 		},
 		ErrStatus: configUpdateErrStatus,
 		Render: func(c *gin.Context, _ *updateConfigReq, _ *struct{}) {
@@ -291,22 +305,27 @@ func (h *configHandler) UnbindConfig(c *gin.Context) {
 
 // createConfigReq 新建 AI 配置请求体。
 type createConfigReq struct {
-	Name        string
-	APIKey      string
-	BaseURL     string
-	Model       string
-	Description string
+	Name            string
+	APIKey          string
+	BaseURL         string
+	Model           string
+	Description     string
+	ReasoningEffort ReasoningEffort
+	Temperature     *float64
 }
 
 // updateConfigReq 更新 AI 配置请求（路径 id + body）。
+// Temperature 是三态（键缺失 / 有值 / null 清空），语义见 OptionalFloat。
 type updateConfigReq struct {
-	ID          int
-	Name        string
-	APIKey      string
-	BaseURL     string
-	Model       string
-	Description string
-	IsActive    *bool
+	ID              int
+	Name            string
+	APIKey          string
+	BaseURL         string
+	Model           string
+	Description     string
+	IsActive        *bool
+	ReasoningEffort *ReasoningEffort
+	Temperature     OptionalFloat
 }
 
 // setBindingReq 设置功能绑定请求（路径 feature_key + body config_id）。

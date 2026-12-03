@@ -18,10 +18,24 @@ from .prompt import build_messages, parse_response
 Extractor = Callable[[list[dict[str, str]], ModelConfig], str]
 
 
+def _reasoning_parameters(config: ModelConfig) -> dict:
+    effort = config.reasoning_effort
+    if effort in ("", "default"):
+        return {}
+    if config.model.rsplit("/", 1)[-1].lower().startswith("deepseek-"):
+        if effort == "none":
+            return {"thinking": {"type": "disabled"}}
+        return {
+            "thinking": {"type": "enabled"},
+            "reasoning_effort": "high" if effort == "medium" else effort,
+        }
+    return {"reasoning_effort": "xhigh" if effort == "max" else effort}
+
+
 def call_llm(messages: list[dict[str, str]], config: ModelConfig) -> str:
     url = config.base_url.rstrip("/") + "/chat/completions"
     body = json.dumps(
-        {"model": config.model, "messages": messages, "temperature": 0},
+        {"model": config.model, "messages": messages, "temperature": 0, **_reasoning_parameters(config)},
         ensure_ascii=False,
     ).encode("utf-8")
     req = urllib.request.Request(

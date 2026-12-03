@@ -7,15 +7,17 @@ import "time"
 
 // AIConfig AI 服务配置（多套命名配置，可绑定到不同 AI 功能）。
 type AIConfig struct {
-	ID          int       `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
-	Name        string    `gorm:"column:name;uniqueIndex" json:"name"`
-	APIKey      string    `gorm:"column:api_key" json:"api_key"`
-	BaseURL     string    `gorm:"column:base_url" json:"base_url"`
-	Model       string    `gorm:"column:model" json:"model"`
-	Description string    `gorm:"column:description" json:"description"`
-	IsActive    bool      `gorm:"column:is_active" json:"is_active"`
-	CreatedAt   time.Time `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updated_at"`
+	ID              int       `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
+	Name            string    `gorm:"column:name;uniqueIndex" json:"name"`
+	APIKey          string    `gorm:"column:api_key" json:"api_key"`
+	BaseURL         string    `gorm:"column:base_url" json:"base_url"`
+	Model           string    `gorm:"column:model" json:"model"`
+	ReasoningEffort string    `gorm:"column:reasoning_effort;not null;default:default" json:"reasoning_effort"`
+	Temperature     *float64  `gorm:"column:temperature;type:numeric(3,2)" json:"temperature"`
+	Description     string    `gorm:"column:description" json:"description"`
+	IsActive        bool      `gorm:"column:is_active" json:"is_active"`
+	CreatedAt       time.Time `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt       time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (AIConfig) TableName() string { return "ai_configs" }
@@ -62,15 +64,19 @@ type AIChatMessage struct {
 func (AIChatMessage) TableName() string { return "ai_chat_messages" }
 
 // AIUserModel 用户自定义 AI 模型配置（openai 兼容格式，归属 valuation_users）。
+// reasoning_effort / temperature 与管理端 AIConfig 同口径：同一个功能不该因为模型来源不同
+// 而少了几格参数（决议见「用户自定义模型补齐参数」）。
 type AIUserModel struct {
-	ID        int       `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
-	UserID    int       `gorm:"column:user_id" json:"user_id"`
-	Name      string    `gorm:"column:name" json:"name"`
-	APIKey    string    `gorm:"column:api_key" json:"api_key"`
-	BaseURL   string    `gorm:"column:base_url" json:"base_url"`
-	Model     string    `gorm:"column:model" json:"model"`
-	CreatedAt time.Time `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt time.Time `gorm:"column:updated_at" json:"updated_at"`
+	ID              int       `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
+	UserID          int       `gorm:"column:user_id" json:"user_id"`
+	Name            string    `gorm:"column:name" json:"name"`
+	APIKey          string    `gorm:"column:api_key" json:"api_key"`
+	BaseURL         string    `gorm:"column:base_url" json:"base_url"`
+	Model           string    `gorm:"column:model" json:"model"`
+	ReasoningEffort string    `gorm:"column:reasoning_effort;not null;default:default" json:"reasoning_effort"`
+	Temperature     *float64  `gorm:"column:temperature;type:numeric(3,2)" json:"temperature"`
+	CreatedAt       time.Time `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt       time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (AIUserModel) TableName() string { return "ai_user_models" }

@@ -326,6 +326,14 @@ definitions:
         type: string
       name:
         type: string
+      reasoning_effort:
+        $ref: '#/definitions/aiassistant.ReasoningEffort'
+      temperature:
+        description: |-
+          temperature 是标量指针而非集合，故不带 nullability 标签（那把锁只扫集合字段）；
+          键恒在、未配置时为 null，由 extensions 表态。
+        type: number
+        x-nullable: true
       updated_at:
         type: string
     type: object
@@ -471,6 +479,22 @@ definitions:
       name:
         type: string
     type: object
+  aiassistant.ReasoningEffort:
+    enum:
+    - default
+    - none
+    - low
+    - medium
+    - high
+    - max
+    type: string
+    x-enum-varnames:
+    - ReasoningDefault
+    - ReasoningNone
+    - ReasoningLow
+    - ReasoningMedium
+    - ReasoningHigh
+    - ReasoningMax
   aiassistant.UserModelDTO:
     properties:
       api_key:
@@ -486,6 +510,11 @@ definitions:
         type: string
       name:
         type: string
+      reasoning_effort:
+        $ref: '#/definitions/aiassistant.ReasoningEffort'
+      temperature:
+        type: number
+        x-nullable: true
       updated_at:
         type: string
     type: object
@@ -6413,7 +6442,7 @@ paths:
       - application/json
       description: 管理员新建多 AI 配置（api_key 落库前加密），响应 data 为 null
       parameters:
-      - description: 配置请求 {name,api_key,base_url,model,description}
+      - description: 配置请求 {name,api_key,base_url,model,description,reasoning_effort,temperature}
         in: body
         name: body
         schema:
@@ -6477,7 +6506,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: 配置请求 {name,api_key,base_url,model,description,is_active}
+      - description: 配置请求 {name,api_key,base_url,model,description,is_active,reasoning_effort,temperature}
         in: body
         name: body
         schema:

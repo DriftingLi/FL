@@ -75,7 +75,7 @@
 //   GET  /admin/export/questions
 //   GET  /admin/export/evaluations
 //
-// 覆盖的 Go 类型：AdminAccountDTO / AdminAccountListDTO / AdminCapabilitiesDTO / AdminOverviewDTO / AdminRoleDTO / AdminRoleListDTO / AdminStatisticsDTO / CourseStatDTO / HrwaiUserCreatedDTO / HrwaiUserPageResult / HrwaiUserSummary / StatusResultDTO / TutorCourseAssignResult / TutorCourseAssignmentDTO / TutorCourseAssignmentListDTO / TutorDTO / TutorDeletedDTO / TutorListDTO / TutorRoleDTO / TutorRoleListDTO / AIConfigDTO / FeatureBindingDTO / AuditLogPageResult / ProfileChangeRequestDTO / ProfileChangeRequestPageResult / RecruiterCreatedDTO / RecruiterListItem / RecruiterListResult / RecruiterPasswordResetResult / RecruiterUpdatedDTO / TutorRegisterResultDTO / ChapterGenResult / GenTaskStatus / GenerateContentResultDTO / AdminCourseDetailDTO / BatchApproveResult / BatchRejectResult / BatchReviewFailureDTO / CertificateTemplateDTO / ChapterDTO / ChapterFileDTO / ChapterReviewQueueItemDTO / ChapterReviewQueueResult / ChapterReviewSnapshotDTO / CourseBriefDTO / CourseDTO / CourseFacetCount / CourseFacets / CoursePageResult / CourseSortNeighbors / CredentialBriefDTO / DeleteChapterResult / DeleteCourseResult / LevelBriefDTO / SpecialtyBriefDTO / AuditLog / CategoryRef / Eligibility / PublicState / Reason
+// 覆盖的 Go 类型：AdminAccountDTO / AdminAccountListDTO / AdminCapabilitiesDTO / AdminOverviewDTO / AdminRoleDTO / AdminRoleListDTO / AdminStatisticsDTO / CourseStatDTO / HrwaiUserCreatedDTO / HrwaiUserPageResult / HrwaiUserSummary / StatusResultDTO / TutorCourseAssignResult / TutorCourseAssignmentDTO / TutorCourseAssignmentListDTO / TutorDTO / TutorDeletedDTO / TutorListDTO / TutorRoleDTO / TutorRoleListDTO / AIConfigDTO / FeatureBindingDTO / ReasoningEffort / AuditLogPageResult / ProfileChangeRequestDTO / ProfileChangeRequestPageResult / RecruiterCreatedDTO / RecruiterListItem / RecruiterListResult / RecruiterPasswordResetResult / RecruiterUpdatedDTO / TutorRegisterResultDTO / ChapterGenResult / GenTaskStatus / GenerateContentResultDTO / AdminCourseDetailDTO / BatchApproveResult / BatchRejectResult / BatchReviewFailureDTO / CertificateTemplateDTO / ChapterDTO / ChapterFileDTO / ChapterReviewQueueItemDTO / ChapterReviewQueueResult / ChapterReviewSnapshotDTO / CourseBriefDTO / CourseDTO / CourseFacetCount / CourseFacets / CoursePageResult / CourseSortNeighbors / CredentialBriefDTO / DeleteChapterResult / DeleteCourseResult / LevelBriefDTO / SpecialtyBriefDTO / AuditLog / CategoryRef / Eligibility / PublicState / Reason
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -227,6 +227,8 @@ export interface AIConfigDTO {
   is_active: boolean
   model: string
   name: string
+  reasoning_effort: ReasoningEffort
+  temperature: number | null
   updated_at: string
 }
 
@@ -236,6 +238,8 @@ export interface FeatureBindingDTO {
   feature_key: string
   feature_label: string
 }
+
+export type ReasoningEffort = 'default' | 'none' | 'low' | 'medium' | 'high' | 'max'
 
 export interface AuditLogPageResult {
   items: AuditLog[]
