@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { conversationApi, type EvaluationSubmission, type ExplanationCard } from '@/api/valuation/conversation'
 import type {
   ConversationOperation, DraftField, EvaluationDetail, TrialResponse, ValuationDraft, ValuationExplanationResult,
@@ -8,15 +8,33 @@ import type {
 import { confirmedValues, fieldKeys, formatMoney, trialFields, type FieldKey } from './fields'
 
 export type ConversationEntry =
-  | { kind: 'user' | 'reply'; text: string }
+  | { kind: 'user'; text: string }
+  | { kind: 'reply'; text: string; recalculateFrom?: string }
   | { kind: 'suggestion'; draftId: string; result: ValuationSuggestionResult }
   | { kind: 'formal'; evaluation: EvaluationDetail; operation: string; version: number }
   | { kind: 'trial'; result: TrialResponse; version: number }
 
+export interface ExplanationTarget {
+  card: ExplanationCard
+  version: number
+  label: string
+  fallback: string
+}
+
+type PendingTurn = { key: string; text: string; acceptedID?: string } & (
+  | { kind: 'suggestion'; draft: string; version: number }
+  | { kind: 'explanation'; target: ExplanationTarget }
+)
+
 interface Recovery {
-  draft: string
+  draft?: string
   formal?: string
   formalVersion?: number
+  entries?: ConversationEntry[]
+  message?: string
+  question?: string
+  target?: ExplanationTarget
+  turn?: PendingTurn
 }
 
 const storageKey = 'valuation:active-estimate'
@@ -25,11 +43,16 @@ const trialUnavailable = new Set(['global_disabled', 'policy_disabled', 'policy_
 function readRecovery(): Recovery | undefined {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
-    if (typeof value?.draft === 'string') {
+    if (value && typeof value === 'object') {
       return {
-        draft: value.draft,
+        draft: typeof value.draft === 'string' ? value.draft : undefined,
         formal: typeof value.formal === 'string' ? value.formal : undefined,
-        formalVersion: typeof value.formalVersion === 'number' ? value.formalVersion : undefined
+        formalVersion: typeof value.formalVersion === 'number' ? value.formalVersion : undefined,
+        entries: Array.isArray(value.entries) ? value.entries : undefined,
+        message: typeof value.message === 'string' ? value.message : undefined,
+        question: typeof value.question === 'string' ? value.question : undefined,
+        target: value.target?.card ? value.target : undefined,
+        turn: typeof value.turn?.key === 'string' && typeof value.turn?.text === 'string' ? value.turn : undefined
       }
     }
   } catch {
@@ -42,16 +65,26 @@ function statusOf(error: unknown) {
 }
 
 class OperationResolutionError extends Error {
-  constructor(message: string, readonly pending = false) {
+  constructor(message: string, readonly pending = false, readonly retryable = true) {
     super(message)
   }
+}
+
+const operationFailures: Record<string, string> = {
+  suggestion_not_configured: '智能填写和追问尚未启用。你可以直接编辑车辆草稿，或查看结果卡里的评估依据。',
+  suggestion_unavailable: '智能处理暂时不可用。你可以直接编辑车辆草稿，或查看结果卡里的评估依据。',
+  suggestion_timeout: '智能处理超时，输入已保留。你可以重试。',
+  suggestion_validation_failed: '这次未能整理出可用的信息。请换一种说法，或直接核对车辆草稿。',
+  evaluation_rejected: '本次评估未通过校验。请核对车辆草稿后再次确认。'
 }
 
 function errorMessage(error: unknown, fallback: string) {
   if (!isAxiosError<{ message?: string }>(error)) return error instanceof Error ? error.message : fallback
   const status = error.response?.status
-  if (status === 429) return '本次对话的智能处理暂不可用，你可以直接编辑车辆草稿。'
+  if (status === 429) return '智能处理次数已达上限。你可以直接编辑车辆草稿，或查看结果卡里的评估依据。'
+  if (status === 409) return '草稿已更新。请核对最新资料后再试，当前输入已保留。'
   if (status === 404) return '找不到这份草稿或操作，可能已过期。'
+  if (!status) return '连接中断。请检查网络后重试。'
   const message = error.response?.data?.message
   return status && status < 500 && message ? message : fallback
 }
@@ -71,17 +104,29 @@ function explanationText(result: ValuationExplanationResult) {
 }
 
 export function useValuationConversation() {
+  const saved = readRecovery()
   const draft = shallowRef<ValuationDraft>()
-  const entries = ref<ConversationEntry[]>([])
+  const entries = ref<ConversationEntry[]>(saved?.entries ?? [])
+  const draftMessage = ref(saved?.message ?? '')
+  const question = ref(saved?.question ?? '')
+  const target = ref<ExplanationTarget | undefined>(saved?.target)
+  const message = computed({
+    get: () => (target.value ? question.value : draftMessage.value),
+    set: (value: string) => { if (target.value) question.value = value; else draftMessage.value = value }
+  })
   const busy = ref('')
   const error = ref('')
+  const slow = ref(false)
+  const retry = shallowRef<() => Promise<unknown>>()
   const trialState = ref<'idle' | 'attempted' | 'closed'>('idle')
   const lastTrialVersion = ref<number>()
-  const hasActiveResult = ref(false)
+  const hasActiveResult = ref(entries.value.some(entry => entry.kind === 'formal' && entry.operation === saved?.formal))
   let active = true
-  let submittedKey: string | undefined
+  let draftID = saved?.draft
+  let submittedKey = saved?.formal
+  let formalVersion = saved?.formalVersion
   let confirmation: EvaluationSubmission | undefined
-  let sending: { draft: string; version: number; text: string; key: string } | undefined
+  let pendingTurn = saved?.turn
 
   const editing = computed(() => draft.value?.status !== 'submitted' && !hasActiveResult.value)
   const verifiedCount = computed(() => Object.keys(confirmedValues(draft.value?.fields ?? {})).length)
@@ -89,47 +134,68 @@ export function useValuationConversation() {
     trialState.value !== 'closed' && draft.value?.version !== lastTrialVersion.value && editing.value)
 
   function saveState() {
-    if (!draft.value) return
+    if (!active) return
     try {
       sessionStorage.setItem(storageKey, JSON.stringify({
-        draft: draft.value.id, formal: submittedKey, formalVersion: confirmation?.draft_version
+        draft: draftID, formal: submittedKey, formalVersion, entries: entries.value,
+        message: draftMessage.value, question: question.value, target: target.value, turn: pendingTurn
       }))
     } catch {
       // Session storage is an optional convenience.
     }
   }
 
-  async function run(label: string, work: () => Promise<void>) {
-    if (busy.value) return
+  watch([entries, draftMessage, question, target], saveState, { deep: true, flush: 'sync' })
+
+  async function run(label: string, work: () => Promise<void>, retryWork?: () => Promise<unknown>) {
+    if (!active || busy.value) return
     busy.value = label
     error.value = ''
+    retry.value = undefined
+    const waiting = setTimeout(() => { slow.value = true }, 5000)
     try {
       await work()
     } catch (cause) {
-      if (active) error.value = errorMessage(cause, '请求未完成。请重试，或继续核对车辆草稿。')
+      if (!active) return
+      error.value = errorMessage(cause, '请求未完成。请重试，或继续核对车辆草稿。')
       const status = statusOf(cause)
-      if (active && draft.value && (status === 404 || status === 409)) {
+      if (retryWork && (!status || status >= 500) && (!(cause instanceof OperationResolutionError) || cause.retryable)) {
+        retry.value = retryWork
+      }
+      if (draft.value && (status === 404 || status === 409)) {
         try {
           draft.value = await conversationApi.getDraft(draft.value.id)
         } catch (refreshError) {
           if (statusOf(refreshError) === 404) {
-            draft.value = undefined
-            confirmation = undefined
-            submittedKey = undefined
-            lastTrialVersion.value = undefined
-            if (trialState.value !== 'closed') trialState.value = 'idle'
+            expireDraft()
             error.value = '这份草稿已过期。发送消息或编辑字段即可开始新草稿。'
           }
         }
       }
     } finally {
+      clearTimeout(waiting)
+      slow.value = false
       busy.value = ''
     }
+  }
+
+  function expireDraft() {
+    draft.value = undefined
+    draftID = undefined
+    confirmation = undefined
+    pendingTurn = undefined
+    lastTrialVersion.value = undefined
+    if (trialState.value !== 'closed') trialState.value = 'idle'
+    const results = entries.value.filter(entry => entry.kind === 'formal')
+    entries.value = results
+    if (target.value?.card.kind !== 'formal') target.value = undefined
+    saveState()
   }
 
   async function ensureDraft() {
     if (!draft.value) {
       draft.value = await conversationApi.createDraft()
+      draftID = draft.value.id
       saveState()
     }
     return draft.value
@@ -144,8 +210,15 @@ export function useValuationConversation() {
       result = await conversationApi.getOperation(result.id || result.operation_id)
     }
     if (result.status === 'pending') throw new OperationResolutionError('处理仍在进行，请重试查看结果。', true)
-    if (result.status === 'stale') throw new OperationResolutionError('草稿已更新，请按当前资料重新提交。')
-    if (result.status !== 'succeeded') throw new OperationResolutionError('本次处理未完成，请重试或直接修改草稿。')
+    if (result.status === 'stale') {
+      if (draft.value) draft.value = await conversationApi.getDraft(draft.value.id)
+      throw new OperationResolutionError('草稿已更新，请按当前资料重新提交。')
+    }
+    if (result.status !== 'succeeded') {
+      const message = result.error_code && operationFailures[result.error_code]
+      throw new OperationResolutionError(message || '本次处理未完成，请重试或直接修改草稿。', false,
+        result.error_code !== 'suggestion_not_configured' && result.error_code !== 'evaluation_rejected')
+    }
     return result
   }
 
@@ -155,33 +228,71 @@ export function useValuationConversation() {
     let completed = false
     await run('正在提取车辆资料', async () => {
       const current = await ensureDraft()
-      const retry = sending?.draft === current.id && sending.version === current.version && sending.text === text
-      if (!retry) {
-        sending = { draft: current.id, version: current.version, text, key: crypto.randomUUID() }
+      let turn = pendingTurn
+      if (turn?.kind !== 'suggestion' || turn.draft !== current.id || turn.text !== text) {
+        turn = { kind: 'suggestion', draft: current.id, version: current.version, text, key: crypto.randomUUID() }
+        pendingTurn = turn
         entries.value.push({ kind: 'user', text })
       }
-      try {
-        const operation = await settle(await conversationApi.suggest(current, text, sending!.key))
-        const result = operation.result
-        const updated = result && result.draft_version > current.version
-        if (updated) draft.value = await conversationApi.getDraft(current.id)
-        sending = undefined
-        if (result && (updated || result.questions.length)) {
-          entries.value.push({ kind: 'suggestion', draftId: current.id, result })
-          if (updated && draft.value) await tryEstimate(draft.value)
-        } else {
-          entries.value.push({ kind: 'reply', text: '这条描述里暂时没有可更新的资料。可以补充品牌、车型、吨位或年份。' })
-        }
-        completed = true
-      } catch (cause) {
-        const status = statusOf(cause)
-        if ((status && status >= 400 && status < 500) || (cause instanceof OperationResolutionError && !cause.pending)) {
-          sending = undefined
-        }
-        throw cause
-      }
-    })
+      const request = turn.acceptedID
+        ? () => conversationApi.getOperation(turn.acceptedID!)
+        : () => conversationApi.suggest({ ...current, version: turn.version }, text, turn.key)
+      await resolveTurn(turn, request)
+      completed = true
+    }, () => send(text))
     return completed
+  }
+
+  async function resolveTurn(turn: PendingTurn, request: () => Promise<ConversationOperation>, recovering = false) {
+    let operation: ConversationOperation
+    try {
+      const accepted = await request()
+      turn.acceptedID = accepted.id || accepted.operation_id
+      saveState()
+      operation = await settle(accepted)
+    } catch (cause) {
+      const status = statusOf(cause)
+      if (recovering && status === 404) {
+        pendingTurn = undefined
+        saveState()
+        throw new OperationResolutionError('上次的对话操作已不可恢复。当前输入已保留，可以重新发送。')
+      }
+      if ((status && status >= 400 && status < 500) || (cause instanceof OperationResolutionError && !cause.pending)) {
+        pendingTurn = undefined
+        saveState()
+      }
+      throw cause
+    }
+    if (!active) return
+    if (turn.kind === 'suggestion') {
+      const result = operation.result
+      const updated = result && result.draft_version > turn.version
+      if (updated && (!draft.value || result.draft_version > draft.value.version)) {
+        draft.value = await conversationApi.getDraft(turn.draft)
+      }
+      if (result && (updated || result.questions.length)) {
+        entries.value.push({ kind: 'suggestion', draftId: turn.draft, result })
+      } else {
+        entries.value.push({ kind: 'reply', text: '这条描述里暂时没有可更新的资料。可以补充品牌、车型、吨位或年份。' })
+      }
+      finishTurn(turn)
+      if (updated && draft.value && !recovering) await tryEstimate(draft.value)
+      return
+    }
+    const result = operation.explanation
+    let text = result ? explanationText(result) : turn.target.fallback
+    if (result?.requires_user_action) text += ' 比较调整后的价格时，请修改草稿后重新评估。'
+    const card = turn.target.card
+    const recalculateFrom = result?.requires_user_action && card.kind === 'formal' ? card.operation_id : undefined
+    entries.value.push(recalculateFrom ? { kind: 'reply', text, recalculateFrom } : { kind: 'reply', text })
+    finishTurn(turn)
+  }
+
+  function finishTurn(turn: PendingTurn) {
+    pendingTurn = undefined
+    const input = turn.kind === 'suggestion' ? draftMessage : question
+    if (input.value.trim() === turn.text) input.value = ''
+    saveState()
   }
 
   async function tryEstimate(current: ValuationDraft, manual = false) {
@@ -243,6 +354,7 @@ export function useValuationConversation() {
         : { operation_id: crypto.randomUUID(), draft_id: current.id, draft_version: current.version, request }
       confirmation = input
       submittedKey = input.operation_id
+      formalVersion = input.draft_version
       saveState()
       try {
         showFormal(await settle(await conversationApi.evaluate(input)), input.operation_id)
@@ -251,22 +363,31 @@ export function useValuationConversation() {
         if ((status && status >= 400 && status < 500) || (cause instanceof OperationResolutionError && !cause.pending)) {
           confirmation = undefined
           submittedKey = undefined
+          formalVersion = undefined
           saveState()
         }
         throw cause
       }
-    })
+    }, submit)
   }
 
-  async function startAgain(copy: boolean) {
+  async function startAgain(copy: boolean, evaluation?: EvaluationDetail) {
     await run('正在创建新草稿', async () => {
       const previous = draft.value
-      draft.value = await conversationApi.createDraft(copy ? previous?.fields : undefined, copy ? previous?.supplemental : undefined)
+      const fields = evaluation ? Object.fromEntries(fieldKeys.map(key => [key, {
+        state: 'value', value: evaluation[key], source: 'user'
+      } satisfies DraftField])) : previous?.fields
+      draft.value = await conversationApi.createDraft(copy ? fields : undefined, copy && !evaluation ? previous?.supplemental : undefined)
+      draftID = draft.value.id
       if (!copy) entries.value = []
       hasActiveResult.value = false
       submittedKey = undefined
+      formalVersion = undefined
       confirmation = undefined
-      sending = undefined
+      pendingTurn = undefined
+      draftMessage.value = ''
+      question.value = ''
+      target.value = undefined
       lastTrialVersion.value = undefined
       if (trialState.value !== 'closed') trialState.value = 'idle'
       saveState()
@@ -274,50 +395,78 @@ export function useValuationConversation() {
   }
 
   async function restore() {
-    const saved = readRecovery()
-    if (!saved) return
+    if (!draftID && !submittedKey && !pendingTurn) return
     await run('正在恢复估值草稿', async () => {
-      try {
-        draft.value = await conversationApi.getDraft(saved.draft)
-      } catch (cause) {
-        if (statusOf(cause) !== 404) throw cause
-      }
-      if (saved.formal) {
+      let expired = false
+      if (draftID) {
         try {
-          showFormal(await settle(await conversationApi.getOperation(saved.formal)), saved.formal)
+          draft.value = await conversationApi.getDraft(draftID)
         } catch (cause) {
           if (statusOf(cause) !== 404) throw cause
-          if (draft.value?.can_submit && saved.formalVersion === draft.value.version) {
+          expired = true
+        }
+      }
+      if (submittedKey && !hasActiveResult.value) {
+        try {
+          showFormal(await settle(await conversationApi.getOperation(submittedKey)), submittedKey)
+        } catch (cause) {
+          if (statusOf(cause) !== 404) {
+            if (cause instanceof OperationResolutionError && !cause.pending) {
+              submittedKey = undefined
+              formalVersion = undefined
+              saveState()
+            }
+            throw cause
+          }
+          if (draft.value?.can_submit && formalVersion === draft.value.version) {
             confirmation = {
-              operation_id: saved.formal,
+              operation_id: submittedKey,
               draft_id: draft.value.id,
               draft_version: draft.value.version,
               request: confirmedValues(draft.value.fields)
             }
+          } else {
+            submittedKey = undefined
+            formalVersion = undefined
+            saveState()
           }
         }
       }
-      if (!draft.value && entries.value.length === 0) error.value = '上次的草稿已过期，可以开始新的评估。'
-    })
+      if (pendingTurn && (!expired || pendingTurn.kind === 'explanation')) {
+        const turn = pendingTurn
+        if (turn.acceptedID) {
+          await resolveTurn(turn, () => conversationApi.getOperation(turn.acceptedID!), true)
+        } else if (turn.kind === 'suggestion' && draft.value && turn.draft === draft.value.id) {
+          const current = { ...draft.value, version: turn.version }
+          await resolveTurn(turn, () => conversationApi.suggest(current, turn.text, turn.key), true)
+        } else if (turn.kind === 'explanation') {
+          const { card, version } = turn.target
+          await resolveTurn(turn, () => conversationApi.explain(card, version, turn.text, turn.key), true)
+        }
+      }
+      if (expired) {
+        expireDraft()
+        error.value = '上次的车辆草稿已过期，可以开始新的评估。'
+      }
+    }, restore)
   }
 
-  async function explain(card: ExplanationCard, version: number, question: string, fallback: string) {
+  async function explain(current: ExplanationTarget, question: string) {
     let completed = false
     await run('正在解释选中的结果', async () => {
-      entries.value.push({ kind: 'user', text: question })
-      let text = fallback
-      try {
-        const operation = await settle(await conversationApi.explain(card, version, question, crypto.randomUUID()))
-        if (operation.explanation) {
-          text = explanationText(operation.explanation)
-          if (operation.explanation.requires_user_action) text += ' 比较调整后的价格时，请修改草稿后重新评估。'
-        }
-      } catch {
-        text = '暂时无法回答这个问题。' + fallback
+      let turn = pendingTurn
+      if (turn?.kind !== 'explanation' || turn.text !== question || turn.target.version !== current.version ||
+        JSON.stringify(turn.target.card) !== JSON.stringify(current.card)) {
+        turn = { kind: 'explanation', key: crypto.randomUUID(), text: question, target: current }
+        pendingTurn = turn
+        entries.value.push({ kind: 'user', text: question })
       }
-      entries.value.push({ kind: 'reply', text })
+      const request = turn.acceptedID
+        ? () => conversationApi.getOperation(turn.acceptedID!)
+        : () => conversationApi.explain(current.card, current.version, question, turn.key)
+      await resolveTurn(turn, request)
       completed = true
-    })
+    }, () => explain(current, question))
     return completed
   }
 
@@ -325,7 +474,7 @@ export function useValuationConversation() {
   onBeforeUnmount(() => { active = false })
 
   return {
-    draft, entries, busy, error, editing, verifiedCount, canTrial, trialState,
+    draft, entries, message, target, busy, slow, error, retry, editing, verifiedCount, canTrial, trialState,
     send, edit, undo, submit, startAgain, explain,
     recalculate: () => {
       const current = draft.value

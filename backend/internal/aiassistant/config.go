@@ -25,6 +25,8 @@ import (
 // gorm.ErrRecordNotFound，经「更新失败: 」前缀把驱动原文（record not found）送进中文界面。
 var ErrAIConfigNotFound = errors.New("AI 配置不存在")
 
+var ErrFeatureModelUnbound = errors.New("未绑定配置")
+
 // AIConfigDTO 返回给前端的配置对象（API Key 脱敏）。
 type AIConfigDTO struct {
 	ID          int       `json:"id"`
@@ -470,7 +472,7 @@ func (s *ConfigService) ResolveFeatureSettings(ctx context.Context, featureKey s
 	// 空键查不到绑定（ResolveConfig 返回 unbound），与未绑定共用同一报错分支
 	cur := s.ResolveConfig(ctx, featureKey)
 	if cur.APIKey == "" {
-		return ChatSettings{}, fmt.Errorf("AI 功能 %q 未绑定配置，请在管理员后台 AI 配置页面绑定", featureKey)
+		return ChatSettings{}, fmt.Errorf("AI 功能 %q %w，请在管理员后台 AI 配置页面绑定", featureKey, ErrFeatureModelUnbound)
 	}
 	return cur, nil
 }
