@@ -17,9 +17,9 @@ const os = require('os');
 const path = require('path');
 
 const { loadUts, readText } = require('./utsHarness');
+const { forumDeltaMarkdownModule } = require('./forumChainHarness');
 
 const UTS = path.join(__dirname, 'forumWysiwygInput.uts');
-const DELTA_UTS = path.join(__dirname, 'forumDeltaMarkdown.uts');
 const PASTE_UTS = path.join(__dirname, 'forumPaste.uts');
 
 /**
@@ -125,7 +125,7 @@ describe('二级面板：full = 结构 / 记号 / 操作（#2967 决策⑤）', 
 
     it('记号组 = 引用 / 代码块 / 行内代码 / 链接，且 id 与 T1 的 MARKER_KINDS 同值', () => {
         const m = mod();
-        const t1 = loadUts(DELTA_UTS, {});
+        const t1 = forumDeltaMarkdownModule();
         const group = m.richPanelGroups()[1];
         expect(group.actions.map((a) => a.id)).toEqual(['quote', 'code-block', 'code-inline', 'link']);
         expect(group.actions.map((a) => a.id)).toEqual(t1.MARKER_KINDS);

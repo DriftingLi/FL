@@ -8,10 +8,14 @@
  */
 const path = require('path');
 const { loadUts } = require('./utsHarness');
+const { mentionTailModule, mentionTailBindingsForMention } = require('./forumChainHarness');
 
+// 载体真源（H3 要求行为守护引用仓内载体）：utils/forumMention.uts
 const MENTION_UTS = path.join(__dirname, 'forumMention.uts');
 
-const mention = () => loadUts(MENTION_UTS, {});
+// #3090 起 forumMention 白名单依赖 mentionTail leaf。这里直接 loadUts 真执行（保住行为腿的
+// 执行判据），注入面经夹具的单点映射取（不各抄一份）。
+const mention = () => loadUts(MENTION_UTS, mentionTailBindingsForMention(mentionTailModule()));
 
 const people = (...pairs) => pairs.map(([userId, name]) => ({ userId, name }));
 

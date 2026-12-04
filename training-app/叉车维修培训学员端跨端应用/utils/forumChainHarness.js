@@ -22,6 +22,16 @@ const INLINE_UTS = path.join(__dirname, 'markdownInline.uts');
 const BODY_UTS = path.join(__dirname, 'forumBody.uts');
 const DISPLAY_UTS = path.join(__dirname, 'forumDisplay.uts');
 const MENTION_UTS = path.join(__dirname, 'forumMention.uts');
+const TAIL_UTS = path.join(__dirname, 'mentionTail.uts');
+const DELTA_UTS = path.join(__dirname, 'forumDeltaMarkdown.uts');
+
+/**
+ * @ 提及尾部口径 leaf（真执行的 `utils/mentionTail.uts`；#3090 起是 forumMention 与
+ * forumDeltaMarkdown 的共同上游）。它自身零依赖（白名单锁的前提），空绑定即可载入。
+ */
+function mentionTailModule(file) {
+  return loadUts(file || TAIL_UTS, {});
+}
 
 /** 解析器与档位常量（真执行的 `utils/markdown.uts`）。`file` 传**变异副本**时用它（成对取证）。 */
 function markdownModule(file) {
@@ -36,9 +46,34 @@ function markdownInlineModule(file) {
   return loadUts(file || INLINE_UTS, {});
 }
 
-/** @ 提及纯函数（真执行的 `utils/forumMention.uts`；#3049 起是格式轴的第三个上游） */
+/**
+ * forumMention 的 leaf 注入面（#3090 单点，唯一一份映射）：只给它实际 import 的五个名字，
+ * 三个以别名映射（避免与 forumMention 自身导出/私有函数同名撞「Identifier already declared」，
+ * #1404 同族）。不整包 spread leaf —— leaf 的 activeMentionStartAtTail 与 forumMention 同名
+ * 私有函数会撞重复声明。消费方（forumMentionModule / forumMentionBehavior / 对拍成对取证）
+ * 一律经此取注入面，别各抄一份（抄一份就多一个漂移面）。
+ */
+function mentionTailBindingsForMention(tail) {
+  return {
+    isMentionBoundary: tail.isMentionBoundary,
+    isMentionedInText: tail.isMentionedInText,
+    leafTrimMentionQuery: tail.trimMentionQuery,
+    leafStripActiveMentionTail: tail.stripActiveMentionTail,
+    leafActiveMentionStartAtTail: tail.activeMentionStartAtTail,
+  };
+}
+
+/** @ 提及纯函数（真执行的 `utils/forumMention.uts`；#3049 起是格式轴的第三个上游，#3090 起注入 mentionTail leaf） */
 function forumMentionModule(file) {
-  return loadUts(file || MENTION_UTS, {});
+  return loadUts(file || MENTION_UTS, mentionTailBindingsForMention(mentionTailModule()));
+}
+
+/**
+ * delta 序列化器（真执行的 `utils/forumDeltaMarkdown.uts`；#3090 起白名单依赖 mentionTail leaf）。
+ * 白名单恰好一条（forumDeltaMarkdownBehavior「模块契约」组钉死），故注入面 = leaf 的导出，不加别的。
+ */
+function forumDeltaMarkdownModule(file) {
+  return loadUts(file || DELTA_UTS, { ...mentionTailModule() });
 }
 
 /** 格式轴（真执行的 `utils/forumBody.uts`，注入上游那三份：解析器 + 分词器 + 提及） */
@@ -81,9 +116,14 @@ module.exports = {
   BODY_UTS,
   DISPLAY_UTS,
   MENTION_UTS,
+  TAIL_UTS,
+  DELTA_UTS,
   markdownModule,
   markdownInlineModule,
+  mentionTailModule,
+  mentionTailBindingsForMention,
   forumMentionModule,
+  forumDeltaMarkdownModule,
   forumBodyModule,
   forumDisplayModule,
   forumChain,

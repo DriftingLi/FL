@@ -16,8 +16,8 @@
  */
 const path = require('path');
 const { loadUts } = require('./utsHarness');
+const { forumMentionModule } = require('./forumChainHarness');
 
-const MENTION_UTS = path.join(__dirname, 'forumMention.uts');
 const COMPOSABLE_UTS = path.join(__dirname, '..', 'composables', 'useMentionPanelTrigger.uts');
 
 function miniRef(initial) {
@@ -25,7 +25,7 @@ function miniRef(initial) {
 }
 
 function loadPanel(seed) {
-  const mention = loadUts(MENTION_UTS, {});
+  const mention = forumMentionModule();
   const panel = loadUts(COMPOSABLE_UTS, {
     ref: miniRef,
     resolveMentionTrigger: mention.resolveMentionTrigger,
@@ -257,7 +257,7 @@ describe('@ 面板派生面：过滤与提示同源（#3077）', () => {
  */
 describe('@ 提及判据：导出符号钉名（#3077）', () => {
   it('过滤 / 提示 / 插入 / 已选四类判据的导出名都在（缺一即红）', () => {
-    const m = loadUts(MENTION_UTS, {});
+    const m = forumMentionModule();
     for (const n of ['filterMentionCandidates', 'trimMentionQuery', 'mentionFilterHint',
       'pickMentionIntoText', 'stripActiveMentionTail', 'MENTION_FILTER_HINT', 'MENTION_EMPTY_TEXT']) {
       expect([n, typeof m[n]]).toEqual([n, ['function', 'string'].includes(typeof m[n]) ? typeof m[n] : 'MISSING']);

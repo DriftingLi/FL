@@ -16,12 +16,12 @@ const os = require('os');
 const path = require('path');
 
 const { loadUts, readText, importedNames } = require('./utsHarness');
-const { markdownModule, markdownInlineModule } = require('./forumChainHarness');
+const { markdownModule, markdownInlineModule, mentionTailModule, forumDeltaMarkdownModule } = require('./forumChainHarness');
 
 const UTS = path.join(__dirname, 'forumDeltaMarkdown.uts');
 
-/** 每次新实例（模块级状态不串） */
-const mod = () => loadUts(UTS, {});
+/** 每次新实例（模块级状态不串）。#3090 起白名单依赖 mentionTail leaf，经夹具注入真模块。 */
+const mod = () => forumDeltaMarkdownModule();
 const delta = (ops) => JSON.stringify({ ops });
 
 /** 论坛档解析链：真解析器 + 真分词器 */
@@ -46,7 +46,7 @@ function loadMutated(replacements) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'delta-md-'));
     const file = path.join(dir, 'forumDeltaMarkdown.uts');
     fs.writeFileSync(file, src);
-    return loadUts(file, {});
+    return forumDeltaMarkdownModule(file);
 }
 
 // ===== ① 记号构造器：4 种 × 有/无选区 = 8/8 =====
@@ -227,11 +227,38 @@ describe('保真检查与提交禁用', () => {
     });
 });
 
-// ===== ⑤ 模块契约：自包含纯函数 + 与 content_format 契约正交 =====
+// ===== ⑤ 模块契约：纯函数、白名单依赖、不碰 content_format =====
 
-describe('模块契约：纯函数、零依赖、不碰 content_format', () => {
-    it('importedNames 为空（序列化器零运行期依赖，注入不了坏上游）', () => {
-        expect(importedNames(readText(UTS))).toEqual([]);
+describe('模块契约：纯函数、白名单依赖（仅 mentionTail）、不碰 content_format', () => {
+    // #3090 裁定 1：零依赖锁白名单化。来由（#2638 seam 设计）是「序列化器注入不了坏上游」；
+    // 抽 mentionTail leaf 后该意图由「leaf 自身零依赖 + 本锁恰好一条白名单」承接：
+    // 导入名单必须**恰好等于** mentionTail 真源的导出消费面，多一条（引入第二个上游）即红。
+    // 裁定 2 的口径收敛（两处脏/陈旧查询词边缘变化）见 forumDeltaMarkdown 文件头与 #3090。
+    // 白名单单一真源（排序后）：正判与成对取证共用，别各写一份字面量（漂移面）。
+    const MENTION_TAIL_WHITELIST = ['activeMentionStartAtTail', 'isMentionedInText', 'stripActiveMentionTail', 'trimMentionQuery'];
+    it('importedNames 恰好等于 mentionTail 白名单（多一条上游即红）', () => {
+        const names = importedNames(readText(UTS)).slice().sort();
+        expect(names).toEqual(MENTION_TAIL_WHITELIST);
+    });
+    it('成对取证：多注入一条 import ⇒ 同一条白名单判据必红（证明锁有牙）', () => {
+        const anchor = "export const MARKER_QUOTE = 'quote'";
+        const injected = "import { formatMentionText } from './forumMention'\n" + anchor;
+        // 坏实现：给序列化器加第二个上游（真源注入变异，锚点失效即红）
+        const badSrc = readText(UTS).split(anchor).join(injected);
+        expect(badSrc.includes("from './forumMention'")).toBe(true);
+        const verdict = (src) => importedNames(src).slice().sort().join(',') === MENTION_TAIL_WHITELIST.join(',');
+        expect(verdict(badSrc)).toBe(false); // 坏实现：白名单判据红
+        expect(verdict(readText(UTS))).toBe(true); // 正实现（对照）：恰好一条白名单
+        // 变异副本真执行仍可载入（绑定给足）——红的是契约判据，不是载入器
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'delta-wl-'));
+        const file = path.join(dir, 'forumDeltaMarkdown.uts');
+        fs.writeFileSync(file, badSrc);
+        const bad = loadUts(file, { ...mentionTailModule(), formatMentionText: (n) => '@' + n + ' ' });
+        expect(bad.MARKER_QUOTE).toBe('quote');
+    });
+    it('mentionTail 自身零依赖（leaf 注入不了坏上游，白名单的前提）', () => {
+        const tail = path.join(__dirname, 'mentionTail.uts');
+        expect(importedNames(readText(tail))).toEqual([]);
     });
     it('API 与产物都不含 content_format（契约腿由 forumContentFormatBehavior 守）', () => {
         const m = mod();

@@ -17,8 +17,19 @@
  *
  * 唯一例外是文件末尾的 settleMarkerInsert（#2659）：它把 reconcileMarkerInsert 的结论写回编辑器。
  * 判定与落地是同一件事的两半，分开放会让「什么算缺陷形」与「缺陷形怎么修」漂成两套口径；
- * 它不引入任何 import，模块仍是零依赖。
+ * 它不引入任何 import。
+ *
+ * 运行期依赖白名单（#3090 裁定 1）：**只允许 utils/mentionTail 这一条 import**（@ 提及尾部
+ * 口径的单点 leaf，自身零依赖）。「模块契约」组钉死导入名单恰好等于它的消费面，多一条即红；
+ * 「序列化器注入不了坏上游」（#2638 seam）由「leaf 零依赖 + 白名单恰好一条」承接。别加第二条。
+ *
+ * 口径收敛（#3090 裁定 2，以 forumMention 侧为准）带来**两处脏/陈旧查询词边缘行为变化**，
+ * 正常触发链（mentionQueryAt 产出的 query 不含分隔符）到不了，既有行为测试全绿、对拍用例钉住两侧一致：
+ *   ① 查询词含分隔符（如正文 `@张三，`、query=`张三，`）：旧「尾部命中、替换」→ 新「已提及、不动」；
+ *   ② 陈旧查询词 + 尾部空白（如正文 `@张三␣`、query=`张三`）：旧「不动」→ 新「与文本档一致地追加」。
+ * 两处都源于「剥全部尾部空白 + trimMentionQuery 归一化」的收敛，详见 #3090 与对拍套件。
  */
+import { isMentionedInText, trimMentionQuery, stripActiveMentionTail, activeMentionStartAtTail } from './mentionTail'
 
 export const MARKER_QUOTE = 'quote'
 export const MARKER_CODE_BLOCK = 'code-block'
@@ -399,15 +410,17 @@ export function reconcileMentionQuery(preDeltaJson : string, query : string, nam
     }
     if (root == null) return null
     const text = deltaPlainText(preDeltaJson)
-    // 尾部的行终止符不参与匹配：编辑器文档恒以换行收尾，活跃查询词永远在它之前
-    const body = trimTrailingLineBreaks(text)
-    // 正在输入的那段 @查询词 不算「已 @ 过」（同 forumMention.stripActiveMentionTail 的口径）：
-    // 打 @张三 还没点选时正文已完整包含它，不剥就会原地不动（#3077 页面观测捡回）
-    if (isMentionedInText(stripTailQuery(body, query), name)) return null
-    const needle = '@' + query
+    // 正在输入的那段 @查询词 不算「已 @ 过」（utils/mentionTail.stripActiveMentionTail，#3090 单点）：
+    // 打 @张三 还没点选时正文已完整包含它，不剥就会原地不动（#3077 页面观测捡回）。
+    // 它内部剥全部尾部空白（含编辑器恒有的收尾换行），故这里不再另剥一道。
+    if (isMentionedInText(stripActiveMentionTail(text, query), name)) return null
     const mention = '@' + name + ' '
-    if (needle.length > 0 && body.length >= needle.length && body.substring(body.length - needle.length) == needle) {
-        const at = body.length - needle.length
+    // 落点与文本档 pickMentionIntoText 共用同一条判据（activeMentionStartAtTail，不剥空白）：
+    // 编辑器文档恒以换行收尾 ⇒ 对「剥掉行终止符」的 body 量尾部 @query，命中就替换那一段。
+    const body = trimTrailingLineBreaks(text)
+    const at = activeMentionStartAtTail(body, query)
+    if (at >= 0) {
+        const needle = '@' + trimMentionQuery(query)
         return spliceDelta(preDeltaJson, at, needle.length, mention)
     }
     // 空正文单独成一档：`substring(body.length - 1)` 在 body=='' 时下标是 -1 ——
@@ -420,43 +433,9 @@ export function reconcileMentionQuery(preDeltaJson : string, query : string, nam
     return spliceDelta(preDeltaJson, body.length, 0, tail)
 }
 
-/**
- * 正文里是否**已经完整** @ 到这个人（扫描全文，右边界与 forumMention.textContainsMention 同源）。
- *
- * 为什么自带一份而不是 import：本文件是零依赖纯函数（见文件头）。**代价要记住**：这是同一口径的
- * 第二份实现，forumMention 那边改了右边界（MENTION_BOUNDARY_CHARS）这里必须同批改 ——
- * 两份的分隔符表目前逐字相同，别只在一边加字符。
- */
-function isMentionedInText(text : string, name : string) : boolean {
-    const needle = '@' + name
-    let offset = text.indexOf(needle)
-    while (offset >= 0) {
-        const end = offset + needle.length
-        if (end >= text.length) return true
-        if (isMentionTailBoundary(text.substring(end, end + 1))) return true
-        offset = text.indexOf(needle, offset + 1)
-    }
-    return false
-}
-
-/** 与 forumMention 的分隔符表同源（含中文标点：`@张三，` 是最常见的收尾写法） */
-function isMentionTailBoundary(ch : string) : boolean {
-    if (ch.length == 0) return false
-    return MENTION_TAIL_BOUNDARY_CHARS.indexOf(ch) >= 0
-}
-
-const MENTION_TAIL_BOUNDARY_CHARS : string = ' \t\n\r，,。.、！!？?；;：:）)】」』\"\'…'
-
-/** 剥掉尾部那段活跃 @查询词（与 forumMention.stripActiveMentionTail 同口径；本模块零依赖，故自带一份） */
-function stripTailQuery(text : string, query : string) : string {
-    const trimmed = trimTrailingLineBreaks(text)
-    const needle = '@' + query
-    if (trimmed.length < needle.length) return trimmed
-    if (trimmed.substring(trimmed.length - needle.length) != needle) return trimmed
-    return trimmed.substring(0, trimmed.length - needle.length)
-}
-
-/** 去掉尾部的行终止符（\n / \r）：编辑器文档恒以换行收尾，活跃查询词在它之前 */
+/** 去掉尾部的行终止符（\n / \r）：编辑器文档恒以换行收尾，活跃查询词在它之前。
+ *  只用于「追加落点」的坐标（保留尾空格，与文本档 appendMention 同口径）；
+ *  「已提及」判定的尾部剥离走 utils/mentionTail.trimTrailingWhitespace（剥全部空白）。 */
 function trimTrailingLineBreaks(text : string) : string {
     let end = text.length
     while (end > 0) {
