@@ -607,16 +607,21 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(detailPage).toContain('.clear()');
   });
 
-  it('回复浮层两态高度分工：工具态定高、输入态定高主体，工具区独立滚、发送键常驻、原讨论内容引文（#2963 第三段）', () => {
+  it('回复浮层两态高度分工：工具态定高、输入态按内容定高主体，工具区独立滚、发送键常驻、原讨论内容引文（#2963 第三段 / #3096 视觉重心）', () => {
     // 主体（输入区 + 提示带）自己滚，两态各由一方定高（#2963 第三段）：
     // 工具态面板定高、主体 flex: 0 1 auto（不定高、按内容高可缩）；输入态恢复第一段 :style 定高
     expect(replyPanel).toContain('class="reply-panel-body"');
     expect(replyPanel).toContain('bodyHeight');
-    expect(replyPanel).toContain('panelBodyMaxHeightPx');
+    // 几何仍单点在 utils/replyPanelLayout（模板不自己算）：#3096 起入口从 panelBodyMaxHeightPx
+    // 换成 replyBodyHeightPx —— 后者内部就是 min(内容高, panelBodyMaxHeightPx)，
+    // 断言改的是**同一个判据的入口**，不是放宽口径（内容高的算术仍在纯函数里真跑）
+    expect(replyPanel).toContain('replyBodyHeightPx');
     expect(replyPanel).toMatch(/\.reply-panel-body\s*\{[^}]*flex-grow:\s*0;[^}]*flex-shrink:\s*1;[^}]*flex-basis:\s*auto/);
     // 输入态回接定高（与第一段之后一致）：:style 由 bodyStyle 下发，工具态返回空串（不定高）
     expect(replyPanel).toContain(':style="bodyStyle"');
     expect(replyPanel).toMatch(/if \(toolOpen\.value\) return ''/);
+    // #3096：模板侧不得再直接调 panelBodyMaxHeightPx —— 那等于退回「恒给上限 − 160」（内容矮时留大片空白）
+    expect(replyPanel).not.toContain('panelBodyMaxHeightPx');
     expect(replyPanel).toContain("height:' + bodyHeight.value.toString() + 'px'");
     // 工具区两态：展开态吃剩余高度（flex:1）且下限走 utils 函数；收起态不撑空白（空串）
     // #2964：下限不是常量 200，而是 min(200, 当前档位可视高) —— 667 档可视只有 173
@@ -636,8 +641,14 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(actionsAt).toBeGreaterThan(zoneAt);
     // 引文：回复谁就展示谁的正文摘录（摘录口径见 utils/forumReplyQuoteBehavior.test.js）
     // #2964 起引文有两态：收起态完整块，展开态折一行常驻（v-if 条件都带 quoteText.length > 0）
+    // #3096：展开态那一行必须**带摘要正文** —— 只写「回复 @某人 · 查看原帖」时原帖上下文在展开态
+    // 整块消失，而标题行本来就写着「回复 @某人」，重复它买不到任何上下文
     expect(replyPanel).toContain('quoteText.length > 0');
     expect(replyPanel).toContain('{{ quoteText }}');
+    expect(replyPanel).toContain('{{ quoteCompactText }}');
+    expect(replyPanel).toContain('replyQuoteCompact');
+    // 提示带不超过两行（#3096 验收③）：超出的部分由 lines 裁掉，不让它把工具区入口行挤出可视区
+    expect(read('components/forum-wysiwyg-input.uvue')).toContain('lines="2"');
     expect(replyPanel).toContain('@click="onViewOriginal"');
     expect(detailPage).toContain(':quote-text="replyQuoteText"');
     expect(detailPage).toContain('@view-original="onViewOriginal"');

@@ -34,7 +34,9 @@
              无提示时整行不渲染（不占位）。粘贴提示存在时整条可点，走「粘贴」按钮同一条路径。 -->
         <view v-if="noticeBand.length > 0" class="notice-band"
             :class="{ 'notice-band-tap': pasteHint.length > 0 }" @click="onNoticeBandTap">
-            <text class="notice-band-text"
+            <!-- #3096 验收③：提示带**不超过两行**。回复面固定拼上属地与边界两条说明，实测就是两行；
+                 再长（保真 / 粘贴提示一起出现时）由 lines="2" 裁掉尾部，不把工具区入口行挤出可视区。 -->
+            <text class="notice-band-text" lines="2"
                 :class="{ 'notice-band-text-tap': pasteHint.length > 0 }">{{ noticeBand }}</text>
         </view>
     </view>

@@ -20,10 +20,10 @@
                 </view>
             </view>
             <!-- 原讨论内容引文（摘录与截断在 utils/forumReplyQuote；无引文整块不渲染）。
-                 #2964 两态分工：工具态折成一行「回复 @昵称 · 查看原帖」常驻滚动区**外**（不得随内容
-                 上滚消失，高度按 40px 记账）；收起态保持完整引文块、仍放在滚动区里随正文滚。 -->
+                 #2964 两态分工：工具态折成一行常驻滚动区**外**（不随内容上滚消失，高度按 40px 记账）；
+                 收起态保持完整引文块、随正文滚。#3096：展开态那行改装引文摘要（标题行已写「回复 @昵称」）。 -->
             <view v-if="quoteText.length > 0 && toolOpen" class="reply-quote-compact">
-                <text class="reply-quote-compact-label">{{ headerText }}</text>
+                <text class="reply-quote-compact-text" lines="1">{{ quoteCompactText }}</text>
                 <text class="reply-quote-compact-sep">·</text>
                 <view class="reply-quote-link reply-quote-compact-link" @click="onViewOriginal">
                     <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
@@ -98,22 +98,20 @@
 <script setup lang="uts">
     import { ref, computed, watch, onUnmounted } from 'vue'
     import ForumMarkdownInput from './forum-markdown-input.uvue'
-    import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL } from '../../../utils/forumReplyQuote'
+    import { REPLY_QUOTE_LABEL, REPLY_VIEW_ORIGINAL, replyQuoteCompact } from '../../../utils/forumReplyQuote'
     import ForumMentionList from './forum-mention-list.uvue'
     import { MENTION_ENTRY_TEXT, collectMentionIds, pickMentionIntoText, stripActiveMentionTail } from '../../../utils/forumMention'
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
-    import { expandedPanelMaxHeightPx, panelBodyMaxHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
+    import { expandedPanelMaxHeightPx, replyBodyHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
     import { useSafeArea } from '../../../utils/system'
     import { useMentionPanelTrigger } from '../../../composables/useMentionPanelTrigger'
-    // 工具条只用 view / text / image，平台无关 —— 放无条件区（#2963 第二段：它已不在输入组件的
-    // 平台分叉块里；条件编译棘轮对模板/import 各 2 行只减不增）
+    // 工具条只用 view / text / image、平台无关 —— 放无条件区（#2963 第二段；条件编译棘轮只减不增）
     import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
     // #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
     import ForumWysiwygInput from '../../../components/forum-wysiwyg-input.uvue'
     // #endif
 
-    /** 输入组件实例：@某人 经 expose 的 insertMention 写入；发送成功后经 clear 清正文；
-        #2963 工具条搬出后，动作与开合一律经这里的四条转回输入区（编辑器上下文只在输入组件里） */
+    /** 输入组件实例：@某人 / 清正文 / 动作 / 开合都经这里转回输入区（#2963 搬出工具条后，编辑器上下文只在输入组件里） */
     type ReplyInputInstance = {
         /** #3077：第二参是该面板当时的活跃查询词（点选要把尾部那段吃掉） */
         insertMention : (name : string, query : string) => void,
@@ -193,6 +191,8 @@
     /** 引文块两条文案单点在 utils/forumReplyQuote（模板不硬编码中文） */
     const quoteLabel : string = REPLY_QUOTE_LABEL
     const viewOriginalLabel : string = REPLY_VIEW_ORIGINAL
+    /** 展开态折一行的摘要（#3096）：与完整引文同一条清洗口径、上限更短；模板经这里消费（守护规则 S） */
+    const quoteCompactText = computed<string>(() : string => replyQuoteCompact(props.quoteText))
 
     const wysiwygRef = ref<ReplyInputInstance | null>(null)
     /** 工具条受控面（#2963）：形态/开合/点亮都是输入区的投影，本件只做镜像（事实源仍在输入组件） */
@@ -229,10 +229,13 @@
     })
 
     /**
-     * 主体定高（输入态，#2963 第三段回接第一段口径）：面板上限减去头部与底部操作区。
-     * 工具态不用它 —— 面板已定高，flex 列把余量分给工具区，主体按内容高可缩。
+     * 主体定高（输入态，#2963 第三段）：面板上限减去头部与底部操作区；工具态不用它（面板已定高）。
+     * #3096：按内容算 = min(内容高, 上限)。原先恒给「上限 − 160」，内容高远小于它 ⇒ 底部留出一大片
+     * 与内容无关的空白，正好落在提示带与工具区入口行之间（票面「空隙 / 重心不稳」）。定高不能去：
+     * 面板只有 max-height，scroll-view 在不定高父容器里不滚（docs/agents/uvue-css.md）。理由见 DESIGN.md。
      */
-    const bodyHeight = computed<number>(() : number => panelBodyMaxHeightPx(props.panelMaxHeight))
+    const bodyHeight = computed<number>(() : number =>
+        replyBodyHeightPx(props.panelMaxHeight, props.quoteText.length > 0, props.images.length > 0))
 
     /**
      * 输入态（工具收起）：恢复第一段的 :style 定高可滚（面板 auto 高度下 scroll-view 不定高不滚）；
@@ -499,12 +502,12 @@
         margin-bottom: 16rpx;
     }
 
-    /* 文本只有「回复 @昵称」这么长（headerText 有界），不写 white-space: nowrap ——
-       原生端它只支持 <text> / <button> 且要进 LEGAL_CARRIER_SITES 登记（#1113），这里不需要。 */
-    .reply-quote-compact-label {
+    /* #3096：折一行装**引文摘要**（不再是「回复 @昵称」）；单行由 lines="1" + text-overflow 裁（ui-spec L409） */
+    .reply-quote-compact-text {
         flex-shrink: 1;
         font-size: 26rpx;
         color: $text-color-secondary;
+        text-overflow: ellipsis;
     }
 
     .reply-quote-compact-sep {
