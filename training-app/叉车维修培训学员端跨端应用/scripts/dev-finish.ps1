@@ -1554,7 +1554,7 @@ if ($UnitGate) {
     # ⚠️ 预期时长行必须是**入口第一行**（#1702 验收③）：读者在开始等之前就该知道「多久算正常」，
     #    而不是等十几分钟之后才怀疑卡死（#1656 的判读纪律：慢 ≠ 卡死）。数字取自 `docs/adr/0042` 的实跑记录，
     #    只在两腿都被重跑并实测时更新 —— 别拿估算改它。
-    Write-Host '本次预期 ≈ 20 分钟（2026-10-18 两腿实测合计 1172 s）：先接线腿（test:unit，120 个纯逻辑 / 接线套件，≈ 1 分钟），再行为腿（test:behavior，70 个直接执行被测面的行为套件，≈ 19 分钟 —— 光 utils/mpWeixinGateResultLineBehavior.test.js 一套就约 8 分钟）；逐套件心跳行 JEST_SUITE i=… 会不断出现，但单个超长套件内静默数分钟属设计内（-i 串行，#1410），不是卡死' -ForegroundColor Cyan
+    Write-Host '本次预期 ≈ 20 分钟（2026-10-18 两腿实测合计 1172 s）：先接线腿（test:unit，120 个纯逻辑 / 接线套件，≈ 1 分钟），再行为腿（test:behavior，70 个直接执行被测面的行为套件，≈ 19 分钟 —— 光 utils/mpWeixinGateResultLineBehavior.test.js 一套就约 8 分钟）；逐套件心跳行 JEST_SUITE i=… 会不断出现，但单个超长套件内静默数分钟属设计内（-i 串行，#1410），不是卡死。⚠️ 但本机已知跑不完（#2988 三次写法都跑不完）：日常别为凑读数跑它，读数以 CI `ci-summary` 为准，只在需要拼接读数时才跑' -ForegroundColor Cyan
     Write-Host "  行为腿看门狗：套件级 stall=${BehaviorStallSeconds}s（自上次输出起算）/ 腿级总超时=$(if ($BehaviorTotalTimeoutSeconds -gt 0) { "${BehaviorTotalTimeoutSeconds}s" } else { 'off' })；-BehaviorResumeFrom <i> 从第 i 个套件续跑" -ForegroundColor Cyan
     Write-Host '=== ③ 门（两腿：test:unit 接线 + test:behavior 行为）：每腿 日志 +（仅红跑）失败摘要 + 一条机检行 ===' -ForegroundColor Cyan
     Write-Host "  日志（绿跑也落，落原文）：$unitLogPath / $behaviorLogPath"
