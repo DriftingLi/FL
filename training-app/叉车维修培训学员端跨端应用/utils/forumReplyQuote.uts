@@ -27,6 +27,15 @@ export const REPLY_VIEW_ORIGINAL : string = '查看原帖'
 export const REPLY_QUOTE_MAX_CHARS : number = 40
 
 /**
+ * 展开态「折一行」引文的上限（#3096）。
+ *
+ * 与 `REPLY_QUOTE_MAX_CHARS` 同一条清洗口径，只是截得更短：展开态这一行要和「查看原帖」
+ * **同排**（标题行已经写了「回复 @某人」，这里不再重复），390 宽下 26rpx 字号每字约 13px，
+ * 扣掉「查看原帖」与间隔后留给引文约 270px ⇒ 18 字仍在单行内、超出补省略号。
+ */
+export const REPLY_QUOTE_COMPACT_MAX_CHARS : number = 18
+
+/**
  * 去掉行内 / 块级 Markdown 记号，并把所有空白压成单个空格。
  *
  * 顺序有讲究：图片先删（否则 `[alt](url)` 那条规则会把 alt 留下），链接再降级成纯文字，
@@ -61,4 +70,17 @@ export function replyQuoteExcerpt(raw : string, maxChars : number = REPLY_QUOTE_
     const text = stripMarkdown(raw)
     if (text.length <= maxChars) return text
     return text.substring(0, maxChars) + '…'
+}
+
+/**
+ * 正文 → 展开态**折一行**的引文摘要（#3096）。
+ *
+ * 与 `replyQuoteExcerpt` 共用清洗与截断口径，只是默认上限更短（`REPLY_QUOTE_COMPACT_MAX_CHARS`）：
+ * 展开态这一行与「查看原帖」同排常驻滚动区之外，多一个字就多挤掉工具区一截。
+ *
+ * @param raw 被回复对象的正文（原文，可能带 Markdown）
+ * @param maxChars 截断长度，缺省 `REPLY_QUOTE_COMPACT_MAX_CHARS`；<= 0 时返回空串（整行不渲染）
+ */
+export function replyQuoteCompact(raw : string, maxChars : number = REPLY_QUOTE_COMPACT_MAX_CHARS) : string {
+    return replyQuoteExcerpt(raw, maxChars)
 }

@@ -67,3 +67,38 @@ describe('引文：Markdown 正文压成一行', () => {
     expect(REPLY_VIEW_ORIGINAL).toBe('查看原帖');
   });
 });
+describe('#3096 展开态折一行引文：与「查看原帖」同排，标题不再重复「回复 @某人」', () => {
+  it('同一条清洗口径（去记号、空白压成空格），但截得更短', () => {
+    const { replyQuoteCompact } = quote();
+    expect(replyQuoteCompact('## 标题\n> 引用一句\n这是**粗体**')).toBe('标题 引用一句 这是粗体');
+  });
+
+  it('超长只留前 N 个字符并补省略号（N 由常量给，面板与测试同源）', () => {
+    const { replyQuoteCompact, REPLY_QUOTE_COMPACT_MAX_CHARS } = quote();
+    const raw = '甲'.repeat(REPLY_QUOTE_COMPACT_MAX_CHARS + 10);
+    const out = replyQuoteCompact(raw);
+    expect(out.length).toBe(REPLY_QUOTE_COMPACT_MAX_CHARS + 1);
+    expect(out.endsWith('…')).toBe(true);
+  });
+
+  it('折一行的上限必须比完整引文更短（否则展开态折不出「一行」）', () => {
+    const { REPLY_QUOTE_COMPACT_MAX_CHARS, REPLY_QUOTE_MAX_CHARS } = quote();
+    expect(REPLY_QUOTE_COMPACT_MAX_CHARS).toBeGreaterThan(0);
+    expect(REPLY_QUOTE_COMPACT_MAX_CHARS).toBeLessThan(REPLY_QUOTE_MAX_CHARS);
+  });
+
+  it('空正文 / 上限 <= 0 返回空串（整行不渲染，不占位）', () => {
+    const { replyQuoteCompact } = quote();
+    expect(replyQuoteCompact('')).toBe('');
+    expect(replyQuoteCompact('   \n  ')).toBe('');
+    expect(replyQuoteCompact('有内容', 0)).toBe('');
+  });
+
+  it('成对取证：直接 substring 的坏实现会把 Markdown 记号带进折行（必红）', () => {
+    const { replyQuoteCompact } = quote();
+    const broken = (raw) => raw.substring(0, 18);
+    expect(broken('## 标题正文')).toBe('## 标题正文');
+    expect(replyQuoteCompact('## 标题正文')).toBe('标题正文');
+    expect(broken('## 标题正文')).not.toBe(replyQuoteCompact('## 标题正文'));
+  });
+});

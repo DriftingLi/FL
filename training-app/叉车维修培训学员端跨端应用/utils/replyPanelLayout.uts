@@ -143,7 +143,7 @@ export function expandedPanelMaxHeightPx(windowHeightPx : number, safeAreaTopPx 
 	return cap > 0 ? Math.floor(cap) : 0
 }
 
-/** 展开态引文一行的高度（px，约 80rpx）：收起态完整引文块折叠成「回复 @昵称 · 查看原帖」。 */
+/** 展开态引文一行的高度（px，约 80rpx）：收起态完整引文块折叠成「引文摘要 · 查看原帖」（#3096 起带摘要）。 */
 export const REPLY_PANEL_QUOTE_ROW_PX : number = 40
 
 /** 编辑区实测高度（px）：微信端富文本编辑器恒为 200，压不动（#2959/#2961 实测）。 */
@@ -151,6 +151,53 @@ export const REPLY_PANEL_EDITOR_PX : number = 200
 
 /** 字数行高度（px，约 44rpx）：编辑区下方那一行，必须从工具区可视高里扣掉。 */
 export const REPLY_PANEL_COUNT_ROW_PX : number = 22
+
+/**
+ * 收起态**完整引文块**的高度（px）：内距 8×2 + 标签行 17 + 正文两行 39 + 入口行 44 + 与下一段间距 8 ≈ 125（#3096 实测口径）。
+ *
+ * 它只进「收起态内容高」的账：内容高决定主体实际给多高（`replyBodyHeightPx`），
+ * 不再让主体恒吃满 `panelBodyMaxHeightPx` —— 那样内容矮时底部会留出与内容无关的大片空白，
+ * 那段空白正好落在提示带与工具区入口行之间（#3096 的「视觉重心不稳」）。
+ */
+export const REPLY_PANEL_QUOTE_BLOCK_PX : number = 125
+
+/**
+ * 提示带高度（px）：min-height 88rpx 折 44 + 与编辑区的间距 8rpx 折 4 = 48。
+ *
+ * #3096 起按「两行」记账：回复面固定拼上属地与边界两条说明，实测就是两行 —— 不按两行算，
+ * 内容高会低估 16px，主体给矮了反而要滚。
+ */
+export const REPLY_PANEL_NOTICE_BAND_PX : number = 48
+
+/** 图片带高度（px）：160rpx 缩略图 80 + 上内距 8 + 上边距 8（只有选了图才出现，见 image-area 的 visible）。 */
+export const REPLY_PANEL_IMAGE_BAND_PX : number = 96
+
+/**
+ * 收起态主体的**内容高**（px）：编辑区 + 字数行 + 提示带，有引文再加完整引文块，有图再加图片带。
+ *
+ * 为什么不含工具区：工具区在滚动区**之外**（#2963 第二段），收起态只有一行入口，已算进
+ * `REPLY_PANEL_CHROME_PX` 的外壳扣减里。
+ */
+export function replyBodyContentPx(hasQuote : boolean, hasImage : boolean) : number {
+	let h : number = REPLY_PANEL_EDITOR_PX + REPLY_PANEL_COUNT_ROW_PX + REPLY_PANEL_NOTICE_BAND_PX
+	if (hasQuote) h += REPLY_PANEL_QUOTE_BLOCK_PX
+	if (hasImage) h += REPLY_PANEL_IMAGE_BAND_PX
+	return h
+}
+
+/**
+ * 收起态主体的**实际高度**（px，定高可滚）：取 `min(内容高, panelBodyMaxHeightPx)`（#3096）。
+ *
+ * 定高的理由没变 —— 面板只有 max-height，`<scroll-view>` 在不定高父容器里不滚
+ * （docs/agents/uvue-css.md「<scroll-view> 在不定高父容器里不滚」第二种手法，先例就是本件）。
+ * 改的只是**取多高**：原先恒给「上限 − 160」，内容矮时底部凭空多出 78–203px 空白；
+ * 现在内容少就短、内容多才封顶（封顶时才有确定高度可滚）。
+ */
+export function replyBodyHeightPx(panelMaxHeightPx : number, hasQuote : boolean, hasImage : boolean) : number {
+	const cap : number = panelBodyMaxHeightPx(panelMaxHeightPx)
+	const content : number = replyBodyContentPx(hasQuote, hasImage)
+	return content < cap ? content : cap
+}
 
 /**
  * 外壳之外、工具区之上的固定项（px）：引文一行 40 + 编辑区 200 + 字数行 22 = 262（#2964 合成口径）。

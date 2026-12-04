@@ -298,3 +298,52 @@ describe('成对取证：展开态上限判据有牙（坏实现必红）', () =
     expect(broken(844)).not.toBe(expandedPanelMaxHeightPx(844, 24));
   });
 });
+describe('#3096 收起态主体高度按内容算：min(内容高, 上限)，不再恒等「上限 − 160」', () => {
+  it('内容高 = 引文块 + 编辑区 + 字数行 + 提示带（+ 图片带），四项各由常量给', () => {
+    const {
+      replyBodyContentPx, REPLY_PANEL_QUOTE_BLOCK_PX, REPLY_PANEL_EDITOR_PX,
+      REPLY_PANEL_COUNT_ROW_PX, REPLY_PANEL_NOTICE_BAND_PX, REPLY_PANEL_IMAGE_BAND_PX,
+    } = layout();
+    // 无引文、无图：编辑区 200 + 字数行 22 + 提示带 48
+    expect(replyBodyContentPx(false, false)).toBe(REPLY_PANEL_EDITOR_PX + REPLY_PANEL_COUNT_ROW_PX + REPLY_PANEL_NOTICE_BAND_PX);
+    expect(replyBodyContentPx(false, false)).toBe(270);
+    // 有引文：再加完整引文块
+    expect(replyBodyContentPx(true, false)).toBe(270 + REPLY_PANEL_QUOTE_BLOCK_PX);
+    expect(replyBodyContentPx(true, false)).toBe(395);
+    // 有图：再加图片带
+    expect(replyBodyContentPx(true, true)).toBe(395 + REPLY_PANEL_IMAGE_BAND_PX);
+    expect(replyBodyContentPx(true, true)).toBe(491);
+  });
+
+  it('内容矮于上限 ⇒ 取内容高（留白消失）；内容高于上限 ⇒ 停在上限（此时才有确定高度可滚）', () => {
+    const { replyBodyHeightPx, panelBodyMaxHeightPx, panelMaxHeightPx } = layout();
+    const cap633 = panelMaxHeightPx(844);          // 633
+    const bodyCap = panelBodyMaxHeightPx(cap633);  // 473
+    // 844 档无引文：270 < 473 ⇒ 270（现状恒给 473，多出 203px 空白）
+    expect(replyBodyHeightPx(cap633, false, false)).toBe(270);
+    // 844 档有引文：395 < 473 ⇒ 395（多出 78px 空白）
+    expect(replyBodyHeightPx(cap633, true, false)).toBe(395);
+    // 有图：491 > 473 ⇒ 封顶 473，主体自己滚
+    expect(replyBodyHeightPx(cap633, true, true)).toBe(bodyCap);
+    // 667 档有引文：395 > 340 ⇒ 封顶 340
+    expect(replyBodyHeightPx(panelMaxHeightPx(667), true, false)).toBe(340);
+  });
+
+  it('小面板仍守住主体下限：内容再矮也不低于 REPLY_PANEL_MIN_BODY_PX', () => {
+    const { replyBodyHeightPx, panelBodyMaxHeightPx, REPLY_PANEL_MIN_BODY_PX } = layout();
+    // 上限 200 ⇒ cap 被 floor 到 240；内容 270 > 240 ⇒ 240
+    expect(panelBodyMaxHeightPx(200)).toBe(REPLY_PANEL_MIN_BODY_PX);
+    expect(replyBodyHeightPx(200, false, false)).toBe(REPLY_PANEL_MIN_BODY_PX);
+    // 上限 0 同理，不产出 0 高主体
+    expect(replyBodyHeightPx(0, false, false)).toBe(REPLY_PANEL_MIN_BODY_PX);
+  });
+
+  it('成对取证：沿用「恒等于上限 − 160」的坏实现 ⇒ 844 档给 473，比真值多 78px 空白（必红）', () => {
+    const { replyBodyHeightPx, panelBodyMaxHeightPx, panelMaxHeightPx } = layout();
+    const cap = panelMaxHeightPx(844);
+    const broken = (panelMax) => panelBodyMaxHeightPx(panelMax);
+    expect(broken(cap)).toBe(473);
+    expect(replyBodyHeightPx(cap, true, false)).toBe(395);
+    expect(broken(cap)).not.toBe(replyBodyHeightPx(cap, true, false));
+  });
+});
