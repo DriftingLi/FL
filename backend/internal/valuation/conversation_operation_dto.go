@@ -14,6 +14,7 @@ type ConversationOperationRequest struct {
 	DraftID      string            `json:"draft_id"`
 	DraftVersion int               `json:"draft_version"`
 	Request      EvaluationRequest `json:"request"`
+	SessionID    int               `json:"session_id,omitempty" extensions:"x-optional"`
 }
 
 type ConversationOperation struct {
@@ -34,6 +35,7 @@ type ConversationOperation struct {
 	CardKind            string    `json:"card_kind,omitempty" extensions:"x-optional"`
 	CardKey             string    `json:"card_key,omitempty" extensions:"x-optional"`
 	FirstAcceptedUserID *int      `json:"first_accepted_user_id" extensions:"x-nullable"`
+	WorkspaceSessionID  int       `json:"-"`
 	RequestHash         string    `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
 	UpdatedAt           time.Time `json:"updated_at"`

@@ -171,7 +171,7 @@ func main() {
 			Account: res.Account, Username: res.Username, Role: res.Role,
 		}, nil
 	}
-	cleanup := setupValuation(router, cfg, deps.AuthSvc, deps.Session, vpool, st, logger, deps.AuditSvc, valuationLogin, deps.AIModelPort)
+	cleanup := setupValuation(router, cfg, deps.AuthSvc, deps.Session, vpool, st, logger, deps.AuditSvc, valuationLogin, deps.AIModelPort, deps.AIAssistantSvc)
 	defer cleanup()
 
 	// 8. 启动 HTTP 服务
@@ -224,7 +224,7 @@ func createValuationPool(cfg *config.Config, logger *zap.Logger) (*pgxpool.Pool,
 // 返回 cleanup 函数用于释放 pgx 连接池（pool 由调用方创建并共用）。
 //
 //nolint:gocritic
-func setupValuation(r *gin.Engine, cfg *config.Config, authSvc valuation.ValuationAuth, sess *security.Session, pool *pgxpool.Pool, st storage.Storage, logger *zap.Logger, auditSvc *audit.Service, login valuation.ValuationLoginFunc, model aiassistant.ModelPort) func() {
+func setupValuation(r *gin.Engine, cfg *config.Config, authSvc valuation.ValuationAuth, sess *security.Session, pool *pgxpool.Pool, st storage.Storage, logger *zap.Logger, auditSvc *audit.Service, login valuation.ValuationLoginFunc, model aiassistant.ModelPort, chat valuation.WorkspaceChatSessions) func() {
 	// 1. 装配数据访问层（手写 pgx 仓储）
 	dictRepo := valuation.NewDictionaryRepository(pool)
 	evalRepo := valuation.NewEvaluationRepository(pool)
@@ -258,8 +258,9 @@ func setupValuation(r *gin.Engine, cfg *config.Config, authSvc valuation.Valuati
 		Timeout: time.Duration(cfg.Valuation.SuggestionTimeoutSeconds) * time.Second, HMACKey: cfg.SecretKey,
 	}, logger)
 	conversationSvc.SetTrialCardReader(trialReader)
-	valuation.RegisterRoutes(r, sess, logger, auditSvc, dictRepo, evalRepo, batteryRepo, valuationSvc, batterySvc, pdfGen, st, authSvc, login, conversationSvc)
 	trialStore := valuation.NewPostgresTrialAdminStore(pool)
+	conversationSvc.EnableChatTurns(chat, trialReader, cfg.AppEnv, valuation.NewTrialHandler(trialReader, logger, cfg.AppEnv, trialStore))
+	valuation.RegisterRoutes(r, sess, logger, auditSvc, dictRepo, evalRepo, batteryRepo, valuationSvc, batterySvc, pdfGen, st, authSvc, login, conversationSvc)
 	valuation.RegisterTrialRoutes(r, trialReader, logger, cfg.AppEnv, trialStore)
 	valuation.RegisterTrialAdminRoutes(r.Group("/api"), sess, trialStore, logger, auditSvc)
 	logger.Info("valuation 路由注册完成", zap.String("prefix", "/api/valuation"))

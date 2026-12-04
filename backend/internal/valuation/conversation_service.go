@@ -21,6 +21,7 @@ type ConversationService struct {
 	suggestions  *suggestionRunner
 	explanations *explanationRunner
 	trialCards   TrialCardReader
+	turns        *valuationChat
 	now          func() time.Time
 }
 

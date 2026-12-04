@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 )
 
 // TrialReplayCase 一条 JSONL 遮挡用例；complete_request 是正式完整估值对照。
 type TrialReplayCase struct {
 	Group           string             `json:"group"`
+	SampleID        string             `json:"sample_id,omitempty"`
+	SampledAt       *time.Time         `json:"sampled_at,omitempty"`
 	Request         TrialRequest       `json:"request"`
 	CompleteRequest *EvaluationRequest `json:"complete_request,omitempty"`
 }
@@ -24,6 +27,8 @@ type TrialReplayAttempt struct {
 type TrialReplayResult struct {
 	Index            int                           `json:"index"`
 	Group            string                        `json:"group"`
+	SampleID         string                        `json:"sample_id,omitempty"`
+	SampledAt        *time.Time                    `json:"sampled_at,omitempty"`
 	MaskedDimensions int                           `json:"masked_dimensions"`
 	OcclusionRate    float64                       `json:"occlusion_rate"`
 	TrialStatus      string                        `json:"trial_status"`
@@ -115,7 +120,7 @@ func ReplayTrialBatch(ctx context.Context, snapshot *TrialSnapshot, cases []Tria
 		maskedDimensions := trialOccludedDimensions(testCase.Request)
 		group.OccludedDimensions += maskedDimensions
 		result := TrialReplayResult{
-			Index: index, Group: groupName, MaskedDimensions: maskedDimensions,
+			Index: index, Group: groupName, SampleID: testCase.SampleID, SampledAt: testCase.SampledAt, MaskedDimensions: maskedDimensions,
 			OcclusionRate: ratio(maskedDimensions, trialOcclusionDimensionCount),
 			Thresholds:    make(map[string]TrialReplayAttempt, len(trialReplayThresholds)),
 		}

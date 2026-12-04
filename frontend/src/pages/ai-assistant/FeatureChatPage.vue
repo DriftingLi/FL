@@ -61,6 +61,7 @@
     <!-- 输入区上方（诊断）：四步引导向导。形态是 UiCollapse（不是浮层）——
          林德 87 个型号在浮层里会盖住聊天区，且我方壳没有浮层槽位。 -->
     <template #input-toolbar>
+      <WorkspaceCapabilitySelect />
       <div v-if="isDiagnosis" class="mb-2">
         <UiCapsule
           :label="guideCapsuleLabel"
@@ -82,14 +83,14 @@
 
     <!-- 助手气泡上方（诊断）：能力徽章行（票 2245 的 badges） -->
     <template #assistant-caps="{ message }">
-      <DiagnosisBadges v-if="isDiagnosis" :badges="message.meta?.badges || []" />
+      <DiagnosisBadges v-if="!store.workspace && isDiagnosis" :badges="message.meta?.badges || []" />
     </template>
 
     <!-- 助手气泡下方：逐轮来源回放 + 耗时（ADR-0033；默认折叠，历史每轮独立展开），
          以及回答的复制动作（票 2280 缺陷五：2241 第 14 行要求保留，2244 曾误记为「已有」）。
          两件事分两个组件，各自判断有无可渲染内容，互不牵连。 -->
     <template #assistant-extra="{ message }">
-      <template v-if="isDiagnosis">
+      <template v-if="!store.workspace && isDiagnosis">
         <DiagnosisSources
           v-if="message.sources?.length || message.meta?.elapsed"
           :sources="message.sources || []"
@@ -135,7 +136,8 @@
 import UiIcon from '@/components/ui/UiIcon.vue'
 // 专项功能聊天页（#398）：壳（顶栏/侧栏/消息/输入/滚底）收敛进 ChatPageShell，
 // 本页只保留快捷选项、图片队列等功能差异；助手内容随壳统一 markstream escape 安全渲染。
-import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, reactive, watch, onBeforeUnmount } from 'vue'
+import WorkspaceCapabilitySelect from '@/components/ai-assistant/WorkspaceCapabilitySelect.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { UploadFile } from 'element-plus'
@@ -356,14 +358,18 @@ function handleNewSession() {
   store.startDraft()
 }
 
-onMounted(() => {
-  if (feature.value) {
-    store.initFeature(feature.value.key)
+watch(feature, (next, previous) => {
+  if (next) {
+    if (previous && previous.key !== next.key) {
+      pendingImages.value.forEach(image => URL.revokeObjectURL(image.previewUrl))
+      pendingImages.value = []
+    }
+    void store.initWorkspace(next.key)
     loadDiagnosisIntents()
   } else {
     router.replace(href('AIAssistant'))
   }
-})
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   // 离开页面时释放还没发出去的预览 blob（否则每个未发送的缩略图都留一份内存）

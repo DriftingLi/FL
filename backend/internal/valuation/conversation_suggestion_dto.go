@@ -31,6 +31,8 @@ type SuggestionModelResult struct {
 	Patches       []SuggestionPatch `json:"patches"`
 	Supplements   map[string]string `json:"supplements"`
 	Questions     []string          `json:"questions"`
+	Intent        string            `json:"intent,omitempty"`
+	Reply         string            `json:"reply,omitempty"`
 	Issues        []string          `json:"-"`
 }
 
@@ -40,6 +42,9 @@ type ValuationSuggestionResult struct {
 	Supplements   map[string]string     `json:"supplements" nullability:"nonnil"`
 	Questions     []string              `json:"questions" nullability:"nonnil"`
 	DraftVersion  int                   `json:"draft_version"`
+	Reply         string                `json:"reply,omitempty" extensions:"x-optional"`
+	Intent        string                `json:"intent,omitempty" extensions:"x-optional"`
+	Trial         *TrialResponse        `json:"trial,omitempty" extensions:"x-optional"`
 }
 
 type SuggestionConfig struct {

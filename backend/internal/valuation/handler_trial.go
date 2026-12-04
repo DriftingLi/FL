@@ -52,7 +52,7 @@ func (h *TrialHandler) Create(c *gin.Context) {
 		return
 	}
 	if prepared, _, ok := preflightTrial(req, nil, h.appEnv, false); !ok {
-		h.recordMetrics(c, req, prepared, time.Since(started))
+		h.recordMetrics(c.Request.Context(), req, prepared, time.Since(started))
 		if trialClosedReason(prepared.ReasonCode) {
 			forbiddenTrial(c, prepared)
 			return
@@ -62,25 +62,25 @@ func (h *TrialHandler) Create(c *gin.Context) {
 	}
 	if h.reader == nil {
 		h.logger.Error("参考试算快照读取器未装配")
-		h.recordMetrics(c, req, trialNeedsInfo(newTrialResponse(req), TrialReasonTrialError, "参考试算暂不可用", nil), time.Since(started))
+		h.recordMetrics(c.Request.Context(), req, trialNeedsInfo(newTrialResponse(req), TrialReasonTrialError, "参考试算暂不可用", nil), time.Since(started))
 		response.ServerError(c, "参考试算暂不可用")
 		return
 	}
 	snapshot, err := h.reader.LoadTrialSnapshot(c.Request.Context(), req)
 	if err != nil {
 		h.logger.Error("读取参考试算快照失败", zap.Error(err))
-		h.recordMetrics(c, req, trialNeedsInfo(newTrialResponse(req), TrialReasonTrialError, "参考试算快照读取失败", nil), time.Since(started))
+		h.recordMetrics(c.Request.Context(), req, trialNeedsInfo(newTrialResponse(req), TrialReasonTrialError, "参考试算快照读取失败", nil), time.Since(started))
 		response.ServerError(c, "参考试算快照读取失败")
 		return
 	}
 	result, err := CalculateTrial(c.Request.Context(), req, snapshot, h.appEnv)
 	if err != nil {
 		h.logger.Error("参考试算失败", zap.Error(err))
-		h.recordMetrics(c, req, trialNeedsInfo(newTrialResponse(req), TrialReasonTrialError, "参考试算失败", nil), time.Since(started))
+		h.recordMetrics(c.Request.Context(), req, trialNeedsInfo(newTrialResponse(req), TrialReasonTrialError, "参考试算失败", nil), time.Since(started))
 		response.ServerError(c, "参考试算失败")
 		return
 	}
-	h.recordMetrics(c, req, result, time.Since(started))
+	h.recordMetrics(c.Request.Context(), req, result, time.Since(started))
 	if trialClosedReason(result.ReasonCode) {
 		forbiddenTrial(c, result)
 		return
@@ -104,7 +104,7 @@ func forbiddenTrial(c *gin.Context, result TrialResponse) {
 	c.JSON(http.StatusForbidden, response.R{Code: http.StatusForbidden, Message: result.Message, Data: result})
 }
 
-func (h *TrialHandler) recordMetrics(c *gin.Context, req TrialRequest, result TrialResponse, duration time.Duration) {
+func (h *TrialHandler) recordMetrics(ctx context.Context, req TrialRequest, result TrialResponse, duration time.Duration) {
 	if len(h.recorders) == 0 {
 		return
 	}
@@ -113,7 +113,7 @@ func (h *TrialHandler) recordMetrics(c *gin.Context, req TrialRequest, result Tr
 		if recorder == nil {
 			continue
 		}
-		if err := recorder.RecordTrialMetric(c.Request.Context(), event); err != nil {
+		if err := recorder.RecordTrialMetric(ctx, event); err != nil {
 			h.logger.Error("记录参考试算指标失败", zap.Error(err))
 		}
 	}
