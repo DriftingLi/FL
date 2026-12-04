@@ -53,6 +53,27 @@ export const GATE_EVIDENCE = {
     "source": "[A-Za-z_][\\w.-]*\\s*=\\s*\\S+",
     "hint": "token 后面必须跟着门真打出来的键值对（如 `errors=0` / `pages=3`），只写 token 或写 `...` 都是占位"
   },
+  "evidenceSections": ["编译", "测试", "页面观测"],
+  "readingTokens": [
+    "ANDROID_SDK_SETUP_RESULT",
+    "COMPILE_RESULT",
+    "DEVICE_CAPTURE_RESULT",
+    "DEV_CLOSE_RESULT",
+    "EMULATOR_SMOKE_RESULT",
+    "GIT_QUOTEPATH_RESULT",
+    "KOTLIN_ALL_RESULT",
+    "MERGE_RESULT",
+    "MP_OBSERVE_RESULT",
+    "MP_WEIXIN_BUILDONLY_RESULT",
+    "MP_WEIXIN_RESULT",
+    "PRIVATE_COMPONENT_UI_BASELINE_RESULT",
+    "TEST_BEHAVIOR_CHANGED_RESULT",
+    "TEST_BEHAVIOR_LOCAL_RESULT",
+    "TEST_BEHAVIOR_RESULT",
+    "TEST_UNIT_CHANGED_RESULT",
+    "TEST_UNIT_LOCAL_RESULT",
+    "TEST_UNIT_RESULT"
+  ],
   "gates": [
     {
       "key": "②",
@@ -77,6 +98,74 @@ const toRe = (spec) => new RegExp(spec.source, spec.flags || '');
 
 // 报错文案里给一行可照抄的形状（判据与提示同源，别在两处各写一份）。
 const EVIDENCE_LINE_HINT = '跑于 `<sha7>` · <门读数行原样>（已退役的 ② 不要求；截图不再作为证据）';
+
+// ---- 读数 token 真实性（#3098）----
+//
+// **要防的那件事**：正文里写一行「看起来是门打的」读数，而那个 token 仓内根本没有脚本会打。
+// #3097 就是这么过的：`TEST_UNIT_GATE_RESULT ok=1 suites=158 passed`，`git grep` 全仓 0 命中
+// （真 token 是 `TEST_UNIT_RESULT`）。它比缺证据更危险——缺证据看起来是空的，编造的行看起来是绿的。
+//
+// **为什么必须在免分支之前跑**：`runtime.length === 0` 时函数直接返回，正文一个字都不读；
+// 而编造读数行的那类 PR（只改脚本 / 文档）恰好全是未命中运行时面的 ⇒ 写在后面的判据对它永不执行。
+//
+// **作用域只到「门子段 / 带 `跑于` 的行」**：`### 验收项逐条` 这类叙述子段里引用一次性探针输出
+// （如 #2900 的 `PROBE_READ_RESULT`）是正常写法，扫进去就是误红。300 个已合并 PR 上实测：
+// 全段扫 3 红（#3097 + #2900 两行），按本作用域扫 **1 红（只有 #3097）**。
+//
+// **只判 token 存在性，不判字段集**：字段集要为每个 token 维护「脚本打哪些字段」的镜像，
+// 且 `errors=env reason=…` 的 env 形态与正常形态字段不同 ⇒ 必然要豁免语法 ⇒ 正是 #2317 判据 C
+// 的「新文档语法 = 新漂移面」。token 白名单直接住进 `GATE_EVIDENCE`（加门本来就要动它），不另造清单。
+const READING_TOKEN_RE = /[A-Z][A-Z0-9_]{5,}_RESULT/g;
+
+/** 取一行里的读数 token（按标识符边界切，`X_TEST_UNIT_RESULT` 不算 `TEST_UNIT_RESULT`）。 */
+function readingTokensIn(line) {
+  const out = [];
+  READING_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = READING_TOKEN_RE.exec(line)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    const before = start > 0 ? line[start - 1] : '';
+    const after = end < line.length ? line[end] : '';
+    if (/[A-Za-z0-9_]/.test(before) || /[A-Za-z0-9_]/.test(after)) continue;
+    out.push(m[0]);
+  }
+  return out;
+}
+
+/**
+ * 找出「门面」上出现的、但不在白名单里的读数 token。
+ * 返回 [{ token, where }]（where 用来在报错里指出是哪一段）；无证据段时返回空数组（不判）。
+ */
+function findUnknownReadingTokens(bodyText) {
+  const escReLocal = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const text = String(bodyText || '').replace(/<!--[\s\S]*?-->/g, '');
+  const head = text.match(new RegExp(`^${escReLocal(GATE_EVIDENCE.heading)}\\s*$`, 'm'));
+  if (!head) return [];
+  const rest = text.slice(head.index + head[0].length);
+  const next = rest.search(/^##\s/m);
+  const section = next === -1 ? rest : rest.slice(0, next);
+
+  const known = new Set(GATE_EVIDENCE.readingTokens || []);
+  const gateSections = new Set(GATE_EVIDENCE.evidenceSections || []);
+  const RAN_AT_RE = toRe(GATE_EVIDENCE.ranAt);
+  const out = [];
+  let sub = null;
+  for (const line of section.split('\n')) {
+    const h = line.match(/^###\s*(.+?)\s*$/);
+    if (h) {
+      sub = h[1];
+      continue;
+    }
+    // 门面 = 段首（还没进任何 ### 子段）/ 门子段 / 带 `跑于` 的行；叙述子段不扫。
+    const inScope = sub === null || gateSections.has(sub) || RAN_AT_RE.test(line);
+    if (!inScope) continue;
+    for (const token of readingTokensIn(line)) {
+      if (!known.has(token)) out.push({ token, where: sub === null ? '段首' : sub });
+    }
+  }
+  return out;
+}
 
 // 「这张改动单算不算碰了交付形态」——运行时面与 ② 触发面共用同一判据，
 // 免得「门被点亮的理由」和「门证据的失效条件」两套口径各走一路。
@@ -388,9 +477,23 @@ export async function validatePrEvidence({
     '④': { required: runtime.length > 0, bound: false, commit: '', reason: '', why: runtime.slice(0, 5) },
   };
 
+  // 读数 token 真实性（#3098）：**必须在免分支之前**。编造读数行的 PR 恰好都是
+  // 「未命中运行时面」的工具链 / 文档改动 —— 放在下面任何位置，对它们都永不执行。
+  // 归属门号用 `*`：它不属于 ② / ④ 任何一道门，例外通道点名门号也就豁免不掉它。
+  const unknownTokens = findUnknownReadingTokens(body);
+  for (const { token, where } of unknownTokens) {
+    err('*', `\`## ${GATE_EVIDENCE.heading.replace(/^#+\s*/, '')}\` 段的「${where}」里出现了 \`${token}\` —— 本仓没有任何脚本会打这个读数 token，属**编造的读数行**（#3098）。真 token 见 \`.github/scripts/lib/gate-validator.mjs\` 描述符的 \`readingTokens\`；照抄门自己输出的那一行即可。`);
+  }
+
   // 未命中运行时面 ⇒ 整段免（分级判据，ADR-0008）。空正文也放行，这一条与改动前同义。
   if (runtime.length === 0) {
     notes.push(`未命中运行时面（改动 ${files.length} 个文件），按 ADR-0008 免人工门与 ④ 编译门。`);
+    if (unknownTokens.length > 0) {
+      return {
+        ok: false, errors: errors.map((e) => e.text), notes, runtime, needs4b, gates,
+        tiering: { state: 'shadow', tier: 'n/a', declared: null, verified: '不适用（未命中运行时面）', triggers: [], anomalies: [], planned: { state: 'absent', why: '未命中运行时面' } },
+      };
+    }
     return {
       ok: true, errors, notes, runtime, needs4b, gates,
       tiering: { state: 'shadow', tier: 'n/a', declared: null, verified: '不适用（未命中运行时面）', triggers: [], anomalies: [], planned: { state: 'absent', why: '未命中运行时面' } },
