@@ -1,0 +1,112 @@
+/**
+ * 「@ 提及尾部口径」单点 leaf（#3090，裁定见票）
+ *
+ * 为什么单独成文件：#3077 落地时文本档（utils/forumMention.uts）与编辑器档
+ * （utils/forumDeltaMarkdown.uts）各带一份同口径的分隔符表与尾部判据，「改一侧必须同批改
+ * 另一侧」。本件把分隔符表 + 尾部活跃 `@查询词` 的剥离 / 已提及判据收成唯一实现，两侧都
+ * import 它。口径以 forumMention 侧为准（#3090 裁定 2）：查询词经 trimMentionQuery 归一化
+ * （含分隔符的脏查询词当空串）、尾部剥全部空白（空格/\t/\n/\r）。
+ *
+ * **本件必须零依赖**（白名单锁的前提，#3090 裁定 1）：forumDeltaMarkdown 的「模块契约」组
+ * 钉死它的导入名单恰好等于本件的消费面、且本件 importedNames 为空 ——「序列化器注入不了
+ * 坏上游」的 seam 意图（#2638）由「leaf 零依赖 + 白名单恰好一条」承接。别给本件加 import。
+ *
+ * 分隔符含中文标点：回复里 `@张三，` / `@张三。` 是最常见的收尾写法，漏了它们会让
+ * 「@张三，」这种明明点过人的回复被判成「没 @」（#2973 口径，改表前先读票）。
+ */
+
+/** 「@昵称 后面这一拍算不算说完」的分隔符表（仓内唯一一份，#3090） */
+const MENTION_BOUNDARY_CHARS : string = ' \t\n\r，,。.、！!？?；;：:）)】」』\"\'…'
+
+export function isMentionBoundary(ch : string) : boolean {
+    return ch.length > 0 && MENTION_BOUNDARY_CHARS.indexOf(ch) >= 0
+}
+
+/**
+ * 去掉查询词里不该参与匹配的部分（#3077）：首尾去空白，含分隔符即当空串。
+ *
+ * 分隔符是「这个人已经 @ 完了」的信号，它出现在查询词里说明输入已经收尾，
+ * 这时不该再按它筛人（脏输入当全量处理比当「无匹配」稳妥）。
+ */
+export function trimMentionQuery(query : string) : string {
+    if (query.length == 0) return ''
+    let start = 0
+    let end = query.length
+    while (start < end && isMentionBoundary(query.substring(start, start + 1))) start = start + 1
+    while (end > start && isMentionBoundary(query.substring(end - 1, end))) end = end - 1
+    const body = query.substring(start, end)
+    for (let i = 0; i < body.length; i++) {
+        if (isMentionBoundary(body.substring(i, i + 1))) return ''
+    }
+    return body
+}
+
+/** 去掉尾部的空白与行终止符（活跃查询词永远在它们之前；只用于尾部判定，不改原串）。
+ *  本件内部用（stripActiveMentionTail）；不对外导出——两个消费方都不 import 它。 */
+function trimTrailingWhitespace(text : string) : string {
+    let end = text.length
+    while (end > 0) {
+        const ch = text.substring(end - 1, end)
+        if (ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t') break
+        end = end - 1
+    }
+    return text.substring(0, end)
+}
+
+/**
+ * 正文里是否**完整**出现过 `@昵称`（带右边界；空名一律 false）。
+ *
+ * 逐次前移而不是只看第一处：同一个人可能先被前缀命中一次（`@张三丰`），真正的 `@张三` 在后文。
+ * 右边界：`@张三` 是 `@张三丰` 的前缀（用户名只保证唯一、不保证互不为前缀），裸 indexOf 会把
+ * 「只 @ 了张三丰」的回复算成也 @ 了张三 —— 必须看 `@昵称` 后面紧跟的字符是不是分隔符 / 行尾。
+ */
+export function isMentionedInText(text : string, name : string) : boolean {
+    if (name.length == 0) return false
+    const needle = '@' + name
+    let offset = 0
+    while (offset <= text.length) {
+        const rest = text.substring(offset)
+        const idx = rest.indexOf(needle)
+        if (idx < 0) return false
+        const end = offset + idx + needle.length
+        if (end >= text.length) return true
+        if (isMentionBoundary(text.substring(end, end + 1))) return true
+        offset = offset + idx + 1
+    }
+    return false
+}
+
+/**
+ * 剥掉正文尾部那段**正在输入的**活跃 `@查询词`（#3077 页面观测捡回）。
+ *
+ * 为什么需要：打 `@张三`（还没点选、还没尾空格）时，正文已经完整包含 `@张三` ——
+ * 右边界判据会把行尾的 `@张三` 判成「已 @ 过」，于是候选行置灰、点不了，而作者恰恰是在
+ * 这一刻要点它（B 档实测抓到的死路）。
+ *
+ * 口径：**只剥尾部那一段**，别处已写好的 `@昵称 ` 一律不动 —— 去重仍只有全文判据一套，
+ * 本函数只是把「正在输入的那段」从它的输入里摘出去。尾部不是活跃查询词（既不是 `@query`
+ * 也不是裸 `@`）⇒ 原样返回。
+ */
+export function stripActiveMentionTail(text : string, query : string) : string {
+    const body = trimTrailingWhitespace(text)
+    const needle = '@' + trimMentionQuery(query)
+    if (body.length < needle.length) return text
+    if (body.substring(body.length - needle.length) != needle) return text
+    return body.substring(0, body.length - needle.length)
+}
+
+/**
+ * 正文尾部那段活跃 `@query` 的起点下标；没有则返回 -1（#3090 单点）。
+ *
+ * 「尾部」是硬约束：没有光标 API 时只有尾巴上的查询词能确定是「这次正在输入的」。
+ * 中间某处恰好有个 `@张` 而用户正拿底部入口选人 ⇒ 不该改写那句已经写好的正文。
+ * 注意：本函数**不剥尾部空白**（与 stripActiveMentionTail 的「已提及」判定不同）——
+ * 它量的是「原串末尾恰好是 @query」，文本档与编辑器档共用同一条落点口径，对拍才一致。
+ */
+export function activeMentionStartAtTail(text : string, query : string) : number {
+    const needle = '@' + trimMentionQuery(query)
+    const at = text.length - needle.length
+    if (at < 0) return -1
+    if (text.substring(at) != needle) return -1
+    return at
+}
