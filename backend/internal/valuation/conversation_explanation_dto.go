@@ -43,10 +43,12 @@ type ExplanationCard struct {
 }
 
 type ExplainCardRequest struct {
-	OperationID  string          `json:"operation_id"`
-	DraftVersion int             `json:"draft_version"`
-	Card         ExplanationCard `json:"card"`
-	Question     string          `json:"question"`
+	OperationID       string          `json:"operation_id"`
+	DraftVersion      int             `json:"draft_version"`
+	Card              ExplanationCard `json:"card"`
+	Question          string          `json:"question"`
+	SessionID         int             `json:"session_id,omitempty" extensions:"x-optional"`
+	SourceOperationID string          `json:"source_operation_id,omitempty" extensions:"x-optional"`
 }
 
 type ExplanationModelResult struct {

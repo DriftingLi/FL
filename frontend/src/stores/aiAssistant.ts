@@ -1,6 +1,6 @@
 // AI 助手模块 Pinia store（双模式：普通/专家，隐藏底层模型；专项功能：管理端单绑定模型）
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { Ref } from 'vue'
 import {
   aiAssistantApi,
@@ -12,6 +12,10 @@ import {
 } from '@/api/aiAssistant'
 import type { AIChatMessageMeta } from '@/api/generated/aiAssistant'
 import { useAuthStore } from '@/stores/auth'
+import { workspaceCapabilities, workspaceSessionKey, valuationFeatureKey } from '@/config/aiWorkspace'
+import { conversationApi, ValuationTurnError, type ExplanationCard, type ValuationTurn } from '@/api/valuation/conversation'
+import type { ConversationOperation, ValuationDraft } from '@/api/generated/valuation'
+import { fieldKeys, fieldLabels, fieldSummary } from '@/pages/valuation/fields'
 
 /** 当轮计费消耗（SSE usage 事件负载；ADR-0023 tokens 后计量） */
 export interface TurnUsage {
@@ -24,7 +28,12 @@ export interface TurnUsage {
  * 一轮发送的差异参数（#1104）：图片与结构化过滤由页面按各自差异组装，
  * 「发送编排与终态」收在本 store，页面只提交正文 + 本对象。
  */
+interface ValuationTarget { card: ExplanationCard; version: number; operationId: string }
+
 export interface SendOptions {
+  featureKey?: string
+  valuationTurn?: ValuationTurn
+  explanation?: ValuationTarget & { key: string }
   /** 多模态对话：已上传成功的图片 URL */
   images?: string[]
   /** 智能维修诊断：品牌（结构化过滤，不进正文） */
@@ -53,6 +62,12 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   // 'ai_assistant'=通用 AI 助手（双模式 normal/expert）；其余为专项功能（管理端单绑定模型）
   const featureKey: Ref<string> = ref('ai_assistant')
   const isFeatureMode = computed(() => featureKey.value !== 'ai_assistant')
+  const workspace = ref(false)
+  const vehicle = ref<ValuationDraft>()
+  const pendingValuation = ref<ValuationTurn>()
+  const valuationTarget = ref<ValuationTarget>()
+  const valuationOperations = ref<Record<string, ConversationOperation>>({})
+  const workspaceStorageKey = 'ai-assistant:web-workspace'
 
   // ===== 双模式模型（普通/专家，仅通用助手使用） =====
   const modeModels: Ref<AIAssistantModeModels> = ref({ normal: null, expert: null })
@@ -125,6 +140,14 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   // ===== 登录状态（复用主体系 auth store）=====
   const authStore = useAuthStore()
   const isLoggedIn = computed(() => authStore.isLoggedIn)
+  watch([messages, currentSessionId, vehicle, pendingValuation], () => {
+    if (!workspace.value) return
+    try {
+      sessionStorage.setItem(workspaceStorageKey, JSON.stringify(isLoggedIn.value
+        ? { sessionId: currentSessionId.value, pending: pendingValuation.value }
+        : { messages: messages.value, draftId: vehicle.value?.id, pending: pendingValuation.value }))
+    } catch { /* 当前标签页仍可继续对话。 */ }
+  }, { deep: true })
 
   // ===== 模式加载 =====
   async function loadAssistantModes() {
@@ -164,9 +187,11 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     const seq = ++sessionsSeq
     sessionsLoading.value = true
     try {
-      const list = await aiAssistantApi.listSessions(
-        isFeatureMode.value ? featureKey.value : undefined
-      )
+      const list = workspace.value
+        ? (await Promise.all([workspaceSessionKey, ...workspaceCapabilities
+          .filter(item => item.key !== valuationFeatureKey).map(item => item.key)]
+          .map(key => aiAssistantApi.listSessions(key)))).flat()
+        : await aiAssistantApi.listSessions(isFeatureMode.value ? featureKey.value : undefined)
       if (seq === sessionsSeq) sessions.value = list
     } catch {
       // 错误已由拦截器提示
@@ -175,16 +200,19 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     }
   }
 
-  async function createSession(title?: string, modelName?: string) {
+  async function createSession(title?: string, modelName?: string, shouldSelect = () => true) {
     if (!isLoggedIn.value) return null
     const session = await aiAssistantApi.createSession({
       title,
       model_name: modelName,
-      feature_key: isFeatureMode.value ? featureKey.value : undefined
+      feature_key: workspace.value ? workspaceSessionKey : isFeatureMode.value ? featureKey.value : undefined
     })
     sessions.value.unshift(session)
+    if (!shouldSelect()) return session
     currentSessionId.value = session.id
     messages.value = []
+    vehicle.value = undefined
+    valuationTarget.value = undefined
     return session
   }
 
@@ -211,6 +239,11 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   function resetConversationContext() {
     currentSessionId.value = null
     messages.value = []
+    messagesLoading.value = false
+    vehicle.value = undefined
+    pendingValuation.value = undefined
+    valuationOperations.value = {}
+    valuationTarget.value = undefined
     lastUsage.value = null
     lastSources.value = []
     lastMeta.value = null
@@ -270,7 +303,12 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     const previousSources = lastSources.value
     const previousMeta = lastMeta.value
     const previousTurnError = lastTurnError.value
+    const previousVehicle = vehicle.value
+    const previousPending = pendingValuation.value
+    if (previousId !== id) pendingValuation.value = undefined
     currentSessionId.value = id
+    vehicle.value = undefined
+    valuationTarget.value = undefined
     // 切换会话即离开「当轮」上下文，上一轮脚注/来源/元数据/失败随之失效
     lastUsage.value = null
     lastSources.value = []
@@ -278,8 +316,14 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     lastTurnError.value = null
     messagesLoading.value = true
     try {
-      messages.value = await aiAssistantApi.getSessionMessages(id)
+      const loaded = await aiAssistantApi.getSessionMessages(id)
+      if (currentSessionId.value !== id) return
+      messages.value = loaded
+      if (workspace.value && !viewingLegacySession.value && loaded.some(message => message.valuation_operation)) {
+        await loadVehicle().catch(() => {})
+      }
     } catch (e: any) {
+      if (currentSessionId.value !== id) return
       // 失败回滚选中态/消息体/当轮态：侧栏高亮、正文与脚注都回到切换前
       currentSessionId.value = previousId
       messages.value = previousMessages
@@ -287,9 +331,11 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
       lastSources.value = previousSources
       lastMeta.value = previousMeta
       lastTurnError.value = previousTurnError
+      vehicle.value = previousVehicle
+      pendingValuation.value = previousPending
       throw new Error(e?.message || '加载会话消息失败，请重试')
     } finally {
-      messagesLoading.value = false
+      if (currentSessionId.value === id || currentSessionId.value === previousId) messagesLoading.value = false
     }
   }
 
@@ -304,12 +350,15 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   function pushAssistantMessage(
     content: string,
     sources: DiagnosisSource[] | null,
-    meta: AIChatMessageMeta | null
+    meta: AIChatMessageMeta | null,
+    operation?: string
   ) {
     const assistantMsg: ChatMessage = {
       id: turnMsgId,
       role: 'assistant',
       content,
+      ...(workspace.value && turnDraft?.opts.featureKey ? { feature_key: turnDraft.opts.featureKey } : {}),
+      ...(operation ? { valuation_operation: operation } : {}),
       images: null,
       sources,
       // meta（徽章 + 耗时）：done 那一刻从 lastMeta 快照进来（票 2245 的通道，2244 渲染）。
@@ -327,16 +376,18 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
    *   原因与该轮输入进 lastTurnError —— 壳据此渲染可重试入口。
    * 只对当前在飞轮次生效：`activeTurn` 一置 null，abort 后迟到的 onDone/onChunk 即被丢弃。
    */
-  function finalizeTurn(turn: number, outcome: TurnOutcome) {
+  function finalizeTurn(turn: number, outcome: TurnOutcome, operation?: string) {
     if (turn !== activeTurn) return
     activeTurn = null
     const content = streamingContent.value
     if (outcome.kind === 'done') {
-      if (content) {
+      if (content && (!operation || !messages.value.some(message =>
+        message.role === 'assistant' && message.valuation_operation === operation))) {
         pushAssistantMessage(
           content,
           lastSources.value.length ? [...lastSources.value] : null,
-          lastMeta.value
+          lastMeta.value,
+          operation
         )
       }
       lastTurnError.value = null
@@ -372,8 +423,11 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
 
   function validateSendRequest(text: string, opts: SendOptions): { images: string[] | undefined } | null {
     const images = opts.images && opts.images.length > 0 ? opts.images : undefined
-    if ((!text.trim() && !images) || streaming.value) return null
-    if (!isFeatureMode.value) {
+    if ((!text.trim() && !images) || streaming.value || messagesLoading.value) return null
+    if (viewingLegacySession.value && (opts.featureKey !== currentSessionFeature.value || opts.featureKey === valuationFeatureKey)) {
+      throw new Error('请开启新对话后使用这项能力。')
+    }
+    if ((opts.featureKey ?? featureKey.value) === 'ai_assistant') {
       const modeAvailable = selectedMode.value === 'normal' ? !!modeModels.value.normal : !!modeModels.value.expert
       if (!modeAvailable) throw new Error('通用对话暂不可用（平台模型未配置）；可改用「智能维修诊断」等专项功能，或联系管理员配置')
     }
@@ -384,7 +438,7 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     if (isLoggedIn.value && !currentSessionId.value) {
       let session: ChatSession | null = null
       try {
-        session = await createSession()
+        session = await createSession(undefined, undefined, () => activeTurn === turn)
       } catch (e: any) {
         finalizeTurn(turn, { kind: 'error', message: e?.message || '会话创建失败，请重试' })
         return false
@@ -407,17 +461,26 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   }
 
   function buildStreamRequest(text: string, opts: SendOptions, images: string[] | undefined): StreamChatRequest {
+    const key = opts.featureKey || featureKey.value
     const historyMessages: StreamChatRequest['messages'] = messages.value
       .filter(m => m.role === 'user' || m.role === 'assistant')
+      .filter(m => !workspace.value || m.role === 'user' || (!m.valuation_operation && (m.feature_key || currentSessionFeature.value) === key))
       .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }))
+    if (workspace.value && vehicle.value) {
+      const verified = fieldKeys.filter(field => {
+        const value = vehicle.value?.fields[field]
+        return value?.source === 'user' && (value.state === 'value' || value.state === 'range')
+      }).map(field => `${fieldLabels[field]} ${fieldSummary(field, vehicle.value?.fields[field])}`)
+      if (verified.length) historyMessages.push({ role: 'user', content: `我已核对的当前车辆资料：${verified.join('，')}。` })
+    }
     historyMessages.push({ role: 'user', content: text, images })
 
     return {
       session_id: isLoggedIn.value ? currentSessionId.value ?? undefined : undefined,
-      feature_key: isFeatureMode.value ? featureKey.value : undefined,
-      mode: isFeatureMode.value ? undefined : selectedMode.value,
+      feature_key: key === 'ai_assistant' ? undefined : key,
+      mode: key === 'ai_assistant' ? selectedMode.value : undefined,
       model_source: 'admin',
-      config_id: isFeatureMode.value
+      config_id: key !== 'ai_assistant'
         ? undefined
         : (selectedMode.value === 'expert' ? modeModels.value.expert?.id : modeModels.value.normal?.id) ?? undefined,
       brand: opts.brand,
@@ -426,11 +489,13 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     }
   }
 
-  function appendOptimisticUserMessage(text: string, images: string[] | undefined) {
+  function appendOptimisticUserMessage(text: string, images: string[] | undefined, operation?: string) {
     const userMsg: ChatMessage = {
       id: Date.now(),
       role: 'user',
       content: text,
+      ...(workspace.value && turnDraft?.opts.featureKey ? { feature_key: turnDraft.opts.featureKey } : {}),
+      ...(operation ? { valuation_operation: operation } : {}),
       images: images ?? null,
       sources: null,
       meta: null,
@@ -481,16 +546,129 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
    * 三种终态仍统一由 finalizeTurn 收尾，页面只提交「正文 + 差异参数」。
    */
   async function send(text: string, opts: SendOptions = {}) {
+    if (workspace.value) opts = { ...opts, featureKey: opts.featureKey ?? featureKey.value }
     const prepared = validateSendRequest(text, opts)
     if (!prepared) return
     const { images } = prepared
     const turn = beginTurn(text, opts, images)
+    if (workspace.value && opts.featureKey === valuationFeatureKey) {
+      streaming.value = true
+      await sendValuation(turn, text, opts)
+      return
+    }
     if (!(await ensureSessionForTurn(turn))) return
 
     const req = buildStreamRequest(text, opts, images)
     appendOptimisticUserMessage(text, images)
     const controller = aiAssistantApi.streamChat(req, assembleStreamHandlers(turn))
     if (turn === activeTurn) abortController = controller
+  }
+
+  async function loadVehicle(reset = false) {
+    if (isLoggedIn.value && !currentSessionId.value) await createSession()
+    const session = currentSessionId.value
+    const next = session
+      ? await conversationApi.workspaceDraft(session, reset)
+      : reset || !vehicle.value ? await conversationApi.createDraft() : await conversationApi.getDraft(vehicle.value.id)
+    if (session === currentSessionId.value) {
+      vehicle.value = next
+      if (reset) {
+        pendingValuation.value = undefined
+        valuationTarget.value = undefined
+      }
+    }
+    return next
+  }
+
+  function publishValuationResult(operation: ConversationOperation) {
+    valuationOperations.value[operation.id] = operation
+    if (messages.value.some(message => message.valuation_operation === operation.id)) return
+    messages.value.push({
+      id: -Date.now(), role: 'assistant', content: '正式评估已生成。',
+      feature_key: valuationFeatureKey, valuation_operation: operation.id,
+      created_at: new Date().toISOString(), images: null, sources: null, meta: null
+    })
+    if (vehicle.value && vehicle.value.id === operation.draft_id) {
+      vehicle.value = { ...vehicle.value, status: 'submitted', can_submit: false }
+    }
+  }
+
+  async function sendValuation(turn: number, text: string, opts: SendOptions) {
+    const controller = new AbortController()
+    abortController = controller
+    try {
+      if (!(await ensureSessionForTurn(turn))) return
+      const session = currentSessionId.value
+      const explanation = opts.explanation ?? (valuationTarget.value
+        ? { ...valuationTarget.value, key: crypto.randomUUID() } : undefined)
+      let operation: ConversationOperation
+      if (explanation) {
+        if (turnDraft) turnDraft.opts.explanation = explanation
+        if (!opts.explanation) appendOptimisticUserMessage(text, undefined)
+        operation = await conversationApi.explain(explanation.card, explanation.version, text, explanation.key,
+          session ? { session_id: session, source_operation_id: explanation.operationId } : undefined)
+        while (operation.status === 'pending' && !controller.signal.aborted) {
+          await new Promise(resolve => setTimeout(resolve, 650))
+          if (controller.signal.aborted) return
+          operation = await conversationApi.getOperation(operation.id)
+        }
+      } else {
+        const current = opts.valuationTurn ? undefined : await loadVehicle()
+        if (turn !== activeTurn) return
+        const input = opts.valuationTurn ?? {
+          session_id: session ?? undefined,
+          draft_id: current!.id, base_version: current!.version,
+          operation_id: crypto.randomUUID(), text,
+          history: messages.value.filter(item => item.role === 'user' && (!item.valuation_operation ||
+            item.valuation_operation.startsWith(`op:${current!.id}:`))).slice(-6).map(item => item.content)
+        }
+        if (turnDraft) turnDraft.opts.valuationTurn = input
+        pendingValuation.value = input
+        const reference = `op:${input.draft_id}:${input.operation_id}`
+        if (!messages.value.some(message => message.role === 'user' && message.valuation_operation === reference)) {
+          appendOptimisticUserMessage(text, undefined, reference)
+        }
+        operation = await conversationApi.turn(input, label => {
+          if (turn === activeTurn) streamingStatus.value = label
+        }, controller.signal)
+      }
+      if (turn !== activeTurn) return
+      if (operation.status !== 'succeeded') {
+        if (operation.status === 'stale' || operation.status === 'failed') {
+          if (turnDraft) {
+            delete turnDraft.opts.valuationTurn
+            delete turnDraft.opts.explanation
+          }
+          if (!explanation) {
+            pendingValuation.value = undefined
+            await loadVehicle()
+          }
+        }
+        throw new Error(operation.status === 'stale' ? '草稿已变化，请按当前资料重试。' : '估值对话暂未完成，请重试。')
+      }
+      if (explanation) {
+        valuationOperations.value[operation.id] = operation
+        streamingContent.value = '以下依据来自你选择的估值结果。'
+        valuationTarget.value = undefined
+        finalizeTurn(turn, { kind: 'done' }, operation.id)
+        return
+      }
+      const updated = await conversationApi.getDraft(operation.draft_id).catch(() => undefined)
+      if (turn !== activeTurn) return
+      if (updated) vehicle.value = updated
+      pendingValuation.value = undefined
+      valuationOperations.value[operation.id] = operation
+      streamingContent.value = operation.result?.reply || '已核对车辆资料。'
+      finalizeTurn(turn, { kind: 'done' }, operation.id)
+    } catch (error) {
+      if (turn !== activeTurn) return
+      if (error instanceof ValuationTurnError && error.status === 409) {
+        pendingValuation.value = undefined
+        if (turnDraft) delete turnDraft.opts.valuationTurn
+        await loadVehicle().catch(() => {})
+      }
+      finalizeTurn(turn, { kind: 'error', message: error instanceof Error ? error.message : '估值对话失败' })
+    }
   }
 
   /**
@@ -548,15 +726,56 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     }
   }
 
+  const currentSessionFeature = computed(() => sessions.value.find(item => item.id === currentSessionId.value)?.feature_key || 'ai_assistant')
+  const viewingLegacySession = computed(() => workspace.value && !!currentSessionId.value && currentSessionFeature.value !== workspaceSessionKey)
+
+  async function initWorkspace(key: string) {
+    const changed = featureKey.value !== key
+    featureKey.value = key
+    if (workspace.value) {
+      if (changed && viewingLegacySession.value) startDraft()
+      return
+    }
+    workspace.value = true
+    let saved: { sessionId?: number; messages?: ChatMessage[]; draftId?: string; pending?: ValuationTurn } | undefined
+    try {
+      saved = JSON.parse(sessionStorage.getItem(workspaceStorageKey) || 'null') ?? undefined
+    } catch { /* 标签页会话可能已失效。 */ }
+    if (isLoggedIn.value) {
+      await Promise.all([loadAssistantModes(), loadSessions()])
+      const savedId = saved?.sessionId
+      if (savedId && sessions.value.some(session => session.id === savedId &&
+        (session.feature_key === workspaceSessionKey || session.feature_key === key))) {
+        await selectSession(savedId).catch(() => {})
+      }
+    } else {
+      if (saved?.messages) messages.value = saved.messages
+      if (saved?.draftId) vehicle.value = await conversationApi.getDraft(saved.draftId).catch(() => undefined)
+      await loadAssistantModes()
+    }
+    const pending = saved?.pending
+    if (pending && (isLoggedIn.value ? pending.session_id === currentSessionId.value :
+      !pending.session_id && pending.draft_id === vehicle.value?.id)) {
+      pendingValuation.value = pending
+      await send(pending.text, { featureKey: valuationFeatureKey, valuationTurn: pending })
+    }
+  }
+
   return {
     // state
     featureKey,
+    workspace,
+    vehicle,
+    valuationTarget,
+    valuationOperations,
     isFeatureMode,
     modeModels,
     selectedMode,
     modelsLoading,
     sessions,
     currentSessionId,
+    currentSessionFeature,
+    viewingLegacySession,
     messages,
     sessionsLoading,
     messagesLoading,
@@ -570,6 +789,9 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     // actions
     init,
     initFeature,
+    initWorkspace,
+    loadVehicle,
+    publishValuationResult,
     loadAssistantModes,
     selectMode,
     loadSessions,

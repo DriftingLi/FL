@@ -1,12 +1,13 @@
 <template>
   <ChatPageShell
     logo-sub="AI 叉车助手 · HRWAI"
-    login-redirect="/ai-assistant"
+    :login-redirect="route.fullPath"
     :welcome-icon="'message-circle'"
-    welcome-title="选购维保故障操作，叉车问题一问即答"
-    :suggestions="suggestions"
+    :welcome-title="estimating ? '描述叉车，查看参考估值' : '叉车问题，随时问'"
+    :suggestions="estimating ? valuationExamples : suggestions"
     enable-rename
-    raised-input
+    :raised-input="!estimating"
+    :input-placeholder="estimating ? '描述车辆或询问估值' : undefined"
     :can-send="draftReady"
     v-model:input-text="inputText"
     @send="handleSend"
@@ -15,21 +16,21 @@
   >
     <!-- 输入框上方：专项功能胶囊工具栏（方案 B；空态随输入框居中，有消息沉底跟随） -->
     <template #input-toolbar>
-      <div class="feature-toolbar flex gap-2 overflow-x-auto pb-2">
-        <UiCapsule
-          v-for="f in aiFeatures"
-          :key="f.key"
-          :icon="f.icon"
-          :label="f.title"
-          :badge="f.freePreview ? '限免' : ''"
-          @click="router.push(f.routePath)"
-        />
+      <div class="flex flex-wrap items-center gap-x-3 pb-2">
+        <WorkspaceCapabilitySelect />
+        <UiButton v-if="estimating" size="small" variant="text" @click="showDraft = !showDraft">车辆草稿</UiButton>
+      </div>
+      <div v-if="estimating && store.valuationTarget" class="flex items-center gap-2 pb-2 text-sm text-ink-2">
+        <span>正在追问所选估值结果</span>
+        <UiButton size="small" variant="text" :disabled="store.streaming" @click="store.valuationTarget = undefined">结束追问</UiButton>
       </div>
     </template>
+    <template #workspace-panel><WorkspaceValuationPanel v-if="estimating && !store.viewingLegacySession" v-model="showDraft" /></template>
 
     <!-- 输入区差异内容：双模式下拉框 -->
     <template #input-footer-left>
       <UiSelect
+        v-if="!estimating"
         v-model="selectedMode"
         size="small"
         :disabled="store.streaming"
@@ -44,7 +45,7 @@
 
     <!-- 输入区差异内容：模式未绑定提示 -->
     <template #input-extra>
-      <div v-if="isModeUnavailable" class="model-warning">
+      <div v-if="!estimating && isModeUnavailable" class="model-warning">
         通用对话暂不可用（平台模型未配置）；可改用上方「智能维修诊断」等专项功能，或联系管理员在“AI 配置”中绑定
       </div>
     </template>
@@ -54,16 +55,22 @@
 <script setup lang="ts">
 // 通用 AI 助手主页（#398）：壳（顶栏/侧栏/消息/输入/滚底）收敛进 ChatPageShell，
 // 本页仅保留双模式选择与会话重命名启用等页面差异。
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ChatPageShell from '@/components/ai-assistant/ChatPageShell.vue'
-import UiCapsule from '@/components/ai-assistant/UiCapsule.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import WorkspaceCapabilitySelect from '@/components/ai-assistant/WorkspaceCapabilitySelect.vue'
+import WorkspaceValuationPanel from '@/components/ai-assistant/WorkspaceValuationPanel.vue'
 import { useAIAssistantStore } from '@/stores/aiAssistant'
-import { AI_FEATURES } from '@/config/aiFeatures'
+import { valuationFeatureKey } from '@/config/aiWorkspace'
 
 const store = useAIAssistantStore()
-const router = useRouter()
+const route = useRoute()
+const estimating = computed(() => route.query.capability === 'valuation')
+const showDraft = ref(false)
+const valuationExamples = ['合力 3 吨柴油叉车，2020 年出厂，累计 6200 小时', '杭叉 2.5 吨电动叉车，年份大约是 2019 到 2021 年']
 
 // 输入文本是页面 UI 态（#1104 有意不搬进 store）；draftReady 只表达「草稿就绪」，
 // store 侧闸门（无在飞轮次）由壳合成，Enter 与发送按钮读同一判据。
@@ -81,7 +88,6 @@ const isModeUnavailable = computed(() => {
   return !store.modeModels.normal && !store.modeModels.expert
 })
 
-const aiFeatures = AI_FEATURES
 const suggestions = [
   '叉车日常检查项目有哪些？',
   '电动叉车电池续航下降怎么排查？',
@@ -113,9 +119,11 @@ function handleNewSession() {
   store.startDraft()
 }
 
-onMounted(() => {
-  store.init()
-})
+watch(() => [estimating.value, route.query.draft] as const, ([valuation, draft]) => {
+  if (valuation && draft === 'open') showDraft.value = true
+  if (!valuation) showDraft.value = false
+  void store.initWorkspace(valuation ? valuationFeatureKey : 'ai_assistant')
+}, { immediate: true })
 </script>
 
 <style scoped>

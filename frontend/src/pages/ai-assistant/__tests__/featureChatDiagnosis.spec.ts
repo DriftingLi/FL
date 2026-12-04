@@ -106,7 +106,7 @@ type MockFn = ReturnType<typeof vi.fn>
 interface StoreStub {
   streaming: boolean
   lastTurnError: unknown
-  initFeature: MockFn
+  initWorkspace: MockFn
   startDraft: MockFn
   send: MockFn
   uploadImage: MockFn
@@ -138,7 +138,7 @@ beforeEach(() => {
   stores.store = reactive({
     streaming: false,
     lastTurnError: null,
-    initFeature: vi.fn(),
+    initWorkspace: vi.fn(),
     startDraft: vi.fn(),
     send: vi.fn().mockResolvedValue(undefined),
     uploadImage: vi.fn().mockResolvedValue('/uploads/x.png')
@@ -159,7 +159,7 @@ describe('进页取数：拉一次，不轮询', () => {
     await flushPromises()
     expect(api.getDiagnosisHealth).toHaveBeenCalledTimes(1)
     expect(api.listDiagnosisIntents).toHaveBeenCalledTimes(1)
-    expect(store().initFeature).toHaveBeenCalledWith('fault_diagnosis')
+    expect(store().initWorkspace).toHaveBeenCalledWith('fault_diagnosis')
   })
 
   it('上游健康：三件套出现、提示条不出现', async () => {

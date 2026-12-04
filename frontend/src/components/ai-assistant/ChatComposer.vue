@@ -8,33 +8,33 @@
     <!-- 当轮失败/中断（#1104）：原因走 store.lastTurnError 独立通道（正文不再拼「[生成失败：…]」），
          这里给可重发入口；重试原样重发该轮输入与差异参数（图片/结构化过滤） -->
     <div
-      v-if="store.lastTurnError"
+      v-if="turnErrorText"
       class="turn-error mb-2 flex items-center justify-between gap-3 rounded-ctl border border-line bg-bad-soft px-3 py-2 text-sm text-bad"
     >
       <span class="turn-error-text min-w-0 flex-1 truncate">{{ turnErrorText }}</span>
-      <UiButton variant="primary" @click="handleRetry">重试</UiButton>
+      <UiButton v-if="!external || external.retry" variant="primary" @click="handleRetry">重试</UiButton>
     </div>
     <div class="input-wrap flex items-center gap-2 rounded-card border border-line bg-panel px-3 py-2 shadow-card transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] focus-within:border-ui-400" :class="[raisedInput ? 'input-wrap--raised min-h-[132px] flex-col items-stretch p-3 gap-3' : '', !raisedInput && !!slots['input-prefix'] ? 'has-image items-end' : '']" @compositionstart="onCompositionStart" @compositionend="onCompositionEnd">
       <slot v-if="!raisedInput" name="input-prefix" />
-      <UiInput :model-value="inputText" type="textarea" :rows="raisedInput ? 4 : 2" :autosize="raisedInput ? { minRows: 3, maxRows: 8 } : { minRows: 1, maxRows: 6 }" :placeholder="composerPlaceholder" resize="none" @keydown.enter="handleEnter" @update:model-value="emit('update:inputText', $event as string)" :disabled="store.streaming" />
+      <UiInput :model-value="inputText" type="textarea" :rows="raisedInput ? 4 : 2" :autosize="raisedInput ? { minRows: 3, maxRows: 8 } : { minRows: 1, maxRows: 6 }" :placeholder="composerPlaceholder" resize="none" @keydown.enter="handleEnter" @update:model-value="emit('update:inputText', $event as string)" :disabled="sending" />
       <div v-if="raisedInput" class="input-footer flex items-center justify-between gap-3">
         <div class="mode-selector flex items-center gap-2">
           <slot name="input-footer-left" />
         </div>
         <div class="input-actions shrink-0">
-          <UiButton variant="primary" v-if="!store.streaming" :icon="'send'" :disabled="!canSend" @click="emit('send')">
+          <UiButton variant="primary" v-if="!sending" :icon="'send'" :disabled="!canSend" @click="emit('send')">
             发送
           </UiButton>
-          <UiButton variant="danger" v-else :icon="'pause'" @click="store.stopStreaming">
+          <UiButton variant="danger" v-else :icon="'pause'" :disabled="!!external && !external.stop" @click="stop">
             停止
           </UiButton>
         </div>
       </div>
       <div v-else class="input-actions shrink-0">
-        <UiButton variant="primary" v-if="!store.streaming" :icon="'send'" :disabled="!canSend" @click="emit('send')">
+        <UiButton variant="primary" v-if="!sending" :icon="'send'" :disabled="!canSend" @click="emit('send')">
           发送
         </UiButton>
-        <UiButton variant="danger" v-else :icon="'pause'" @click="store.stopStreaming">
+        <UiButton variant="danger" v-else :icon="'pause'" :disabled="!!external && !external.stop" @click="stop">
           停止
         </UiButton>
       </div>
@@ -60,6 +60,7 @@ const props = withDefaults(
     /** 跨区布局状态由壳持有 */
     gridWelcome: boolean
     isWelcome: boolean
+    external?: { busy: boolean; error: string; retry?: () => Promise<unknown>; stop?: () => void }
   }>(),
   {
     inputPlaceholder: '输入您的问题...',
@@ -74,6 +75,11 @@ const emit = defineEmits<{
 
 const slots = useSlots()
 const store = useAIAssistantStore()
+const sending = computed(() => props.external?.busy ?? store.streaming)
+function stop() {
+  if (props.external) props.external.stop?.()
+  else store.stopStreaming()
+}
 
 /** 发送提示后缀（唯一一份）：页面只传任务片段，避免同一句话在四处手抄后各走各的 */
 const SEND_HINT = '（Enter 发送，Shift+Enter 换行）'
@@ -118,6 +124,7 @@ function handleEnter(e: KeyboardEvent) {
 
 // 当轮失败/中断的提示文案（#1104）：error 带后端/网络原因；aborted 只描述中断事实
 const turnErrorText = computed(() => {
+  if (props.external) return props.external.error
   const err = store.lastTurnError
   if (!err) return ''
   return err.kind === 'error' ? `生成失败：${err.message}` : '已中断生成'
@@ -126,7 +133,8 @@ const turnErrorText = computed(() => {
 /** 重试上一轮（store.retryLastTurn）：被前置校验拒绝时把可执行原因告诉用户，不静默 */
 async function handleRetry() {
   try {
-    await store.retryLastTurn()
+    if (props.external) await props.external.retry?.()
+    else await store.retryLastTurn()
   } catch (e: any) {
     ElMessage.warning(e?.message || '重试失败，请稍后再试')
   }

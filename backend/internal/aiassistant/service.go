@@ -77,13 +77,15 @@ type AIChatMessageMeta struct {
 // 硬登记进 nullableOutlets 会被「不在射程内声明 nullable 的字段集里」当场判红。它的缺席形状
 // 由 ai_assistant_contract_test.go 的「无元数据消息 meta 为 null」一条实证。
 type AIChatMessageDTO struct {
-	ID        int                `json:"id"`
-	Role      string             `json:"role"`
-	Content   string             `json:"content"`
-	Images    []string           `json:"images" extensions:"x-nullable" nullability:"nullable"`  // 用户消息附带的图片 URL（无图时键在、值为 null）
-	Sources   []DiagnosisSource  `json:"sources" extensions:"x-nullable" nullability:"nullable"` // 助手消息的诊断来源（T5 历史回放；无来源时键在、值为 null）
-	Meta      *AIChatMessageMeta `json:"meta" extensions:"x-nullable"`                           // 助手消息的能力徽章与耗时（票 2245；非诊断消息与存量行为 null）
-	CreatedAt time.Time          `json:"created_at"`
+	ID                 int                `json:"id"`
+	Role               string             `json:"role"`
+	Content            string             `json:"content"`
+	FeatureKey         string             `json:"feature_key,omitempty" extensions:"x-optional"`
+	ValuationOperation string             `json:"valuation_operation,omitempty" extensions:"x-optional"`
+	Images             []string           `json:"images" extensions:"x-nullable" nullability:"nullable"`  // 用户消息附带的图片 URL（无图时键在、值为 null）
+	Sources            []DiagnosisSource  `json:"sources" extensions:"x-nullable" nullability:"nullable"` // 助手消息的诊断来源（T5 历史回放；无来源时键在、值为 null）
+	Meta               *AIChatMessageMeta `json:"meta" extensions:"x-nullable"`                           // 助手消息的能力徽章与耗时（票 2245；非诊断消息与存量行为 null）
+	CreatedAt          time.Time          `json:"created_at"`
 }
 
 // AISessionRenameResultDTO 会话重命名响应（PATCH /ai-assistant/sessions/{id}/title：
@@ -529,7 +531,7 @@ func (s *Service) GetSessionMessages(ctx context.Context, userID, sessionID int)
 	}
 	var rows []model.AIChatMessage
 	if err := s.db.WithContext(ctx).Where("session_id = ?", sessionID).
-		Order("created_at ASC").Find(&rows).Error; err != nil {
+		Order("created_at ASC, id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]AIChatMessageDTO, len(rows))
@@ -559,6 +561,7 @@ func (s *Service) GetSessionMessages(ctx context.Context, userID, sessionID int)
 		}
 		out[i] = AIChatMessageDTO{
 			ID: r.ID, Role: r.Role, Content: r.Content, Images: imgs, Sources: sources,
+			FeatureKey: r.FeatureKey, ValuationOperation: r.ValuationOperation,
 			Meta: meta, CreatedAt: r.CreatedAt,
 		}
 	}
@@ -636,7 +639,7 @@ func (s *Service) StreamChat(ctx context.Context, userID int, req StreamChatReq,
 
 	// 持久化（仅登录用户且指定了 SessionID）
 	if userID > 0 && req.SessionID > 0 {
-		persisted, err := s.persistChatTurn(ctx, userID, req.SessionID, req.Messages, lastUserIdx, fullContent, sink)
+		persisted, err := s.persistChatTurn(ctx, userID, req.SessionID, req.Messages, lastUserIdx, fullContent, sink, req.FeatureKey)
 		if err != nil {
 			return fullContent, usage, err
 		}
@@ -671,7 +674,7 @@ func (s *Service) buildChatMessages(ctx context.Context, featureKey string, mess
 }
 
 // 各步独立提交；失败时保留已成功写入，且不再调度异步标题。
-func (s *Service) persistChatTurn(ctx context.Context, userID, sessionID int, messages []StreamMessage, lastUserIdx int, fullContent string, sink StreamSinkWithResult) (bool, error) {
+func (s *Service) persistChatTurn(ctx context.Context, userID, sessionID int, messages []StreamMessage, lastUserIdx int, fullContent string, sink StreamSinkWithResult, featureKey string) (bool, error) {
 	if lastUserIdx < 0 || lastUserIdx >= len(messages) {
 		return false, nil
 	}
@@ -688,8 +691,11 @@ func (s *Service) persistChatTurn(ctx context.Context, userID, sessionID int, me
 		}
 	}
 	now := time.Now()
+	if featureKey == "" {
+		featureKey = FeatureAIAssistant
+	}
 	if err := s.db.WithContext(ctx).Create(&model.AIChatMessage{
-		SessionID: sessionID, Role: "user", Content: lastUser.Content, Images: imagesJSON,
+		SessionID: sessionID, Role: "user", Content: lastUser.Content, Images: imagesJSON, FeatureKey: featureKey,
 	}).Error; err != nil {
 		s.logger.Error("保存用户消息失败", zap.Int("session_id", sessionID), zap.Int("user_id", userID), zap.Error(err))
 		return false, &persistError{msg: persistUserMsgFailed, cause: err}
@@ -724,7 +730,7 @@ func (s *Service) persistChatTurn(ctx context.Context, userID, sessionID int, me
 	}
 	if err := s.db.WithContext(ctx).Create(&model.AIChatMessage{
 		SessionID: sessionID, Role: "assistant", Content: fullContent,
-		Sources: sourcesJSON, Meta: metaJSON,
+		Sources: sourcesJSON, Meta: metaJSON, FeatureKey: featureKey,
 	}).Error; err != nil {
 		s.logger.Error("保存助手消息失败", zap.Int("session_id", sessionID), zap.Int("user_id", userID), zap.Error(err))
 		return false, &persistError{msg: persistAssistantMsgFailed, cause: err}

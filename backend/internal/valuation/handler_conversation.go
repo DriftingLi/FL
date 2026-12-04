@@ -307,7 +307,23 @@ func (h *ConversationHandler) CreateOperation(c *gin.Context) {
 	httpx.Endpoint[ConversationOperationRequest, ConversationOperation]{
 		Parse: httpx.BindJSON[ConversationOperationRequest],
 		Invoke: func(ctx context.Context, req *ConversationOperationRequest) (*ConversationOperation, error) {
-			return h.svc.ExecuteOperation(ctx, req, middleware.CurrentUserID(c))
+			userID := middleware.CurrentUserID(c)
+			if req.SessionID == 0 {
+				return h.svc.ExecuteOperation(ctx, req, userID)
+			}
+			draft, err := h.svc.workspaceDraft(ctx, userID, req.SessionID, false)
+			if err != nil {
+				return nil, err
+			}
+			if draft.ID != req.DraftID {
+				return nil, ErrDraftVersionConflict
+			}
+			result, err := h.svc.ExecuteOperation(ctx, req, userID)
+			if err == nil && result.Status == OperationStatusSucceeded {
+				err = h.svc.turns.sessions.SaveWorkspaceValuationTurn(ctx, userID, req.SessionID,
+					result.ID, "确认生成正式评估", "正式评估已生成。")
+			}
+			return result, err
 		},
 		ErrStatus: conversationErrStatus,
 	}.Handle(c)

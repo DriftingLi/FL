@@ -71,7 +71,7 @@ type MockFn = ReturnType<typeof vi.fn>
 interface StoreStub {
   streaming: boolean
   lastTurnError: unknown
-  initFeature: MockFn
+  initWorkspace: MockFn
   startDraft: MockFn
   send: MockFn
   uploadImage: MockFn
@@ -145,7 +145,7 @@ beforeEach(() => {
   stores.store = reactive({
     streaming: false,
     lastTurnError: null,
-    initFeature: vi.fn(),
+    initWorkspace: vi.fn(),
     startDraft: vi.fn(),
     send: vi.fn().mockResolvedValue(undefined),
     uploadImage: vi.fn()

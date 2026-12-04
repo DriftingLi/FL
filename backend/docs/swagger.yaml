@@ -259,6 +259,9 @@ definitions:
         type: string
       created_at:
         type: string
+      feature_key:
+        type: string
+        x-optional: true
       id:
         type: integer
       images:
@@ -280,6 +283,9 @@ definitions:
           $ref: '#/definitions/aiassistant.DiagnosisSource'
         type: array
         x-nullable: true
+      valuation_operation:
+        type: string
+        x-optional: true
     type: object
   aiassistant.AIChatMessageMeta:
     properties:
@@ -5084,6 +5090,9 @@ definitions:
         type: string
       request:
         $ref: '#/definitions/valuation.EvaluationRequest'
+      session_id:
+        type: integer
+        x-optional: true
     type: object
   valuation.CreateBatteryRequest:
     properties:
@@ -5500,6 +5509,12 @@ definitions:
         type: string
       question:
         type: string
+      session_id:
+        type: integer
+        x-optional: true
+      source_operation_id:
+        type: string
+        x-optional: true
     type: object
   valuation.ExplanationCard:
     properties:
@@ -6057,6 +6072,26 @@ definitions:
       sha7:
         type: string
     type: object
+  valuation.ValuationChatTurnRequest:
+    properties:
+      base_version:
+        type: integer
+      draft_id:
+        type: string
+        x-optional: true
+      history:
+        items:
+          type: string
+        type: array
+        x-optional: true
+      operation_id:
+        type: string
+      session_id:
+        type: integer
+        x-optional: true
+      text:
+        type: string
+    type: object
   valuation.ValuationDraft:
     properties:
       can_submit:
@@ -6113,6 +6148,9 @@ definitions:
     properties:
       draft_version:
         type: integer
+      intent:
+        type: string
+        x-optional: true
       patches:
         additionalProperties:
           $ref: '#/definitions/valuation.DraftField'
@@ -6121,12 +6159,19 @@ definitions:
         items:
           type: string
         type: array
+      reply:
+        type: string
+        x-optional: true
       schema_version:
         type: integer
       supplements:
         additionalProperties:
           type: string
         type: object
+      trial:
+        allOf:
+        - $ref: '#/definitions/valuation.TrialResponse'
+        x-optional: true
     type: object
   valuation.VehicleType:
     properties:
@@ -6138,6 +6183,15 @@ definitions:
         type: string
       power_type:
         type: string
+    type: object
+  valuation.WorkspaceDraftRequest:
+    properties:
+      reset:
+        type: boolean
+      session_id:
+        type: integer
+    required:
+    - session_id
     type: object
   wrongquestion.WrongQuestionBatchRemoveResultDTO:
     properties:
@@ -22678,6 +22732,68 @@ paths:
       summary: 读取估值操作
       tags:
       - 估值-对话
+  /valuation/conversation/turns:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 估值轮次
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.ValuationChatTurnRequest'
+      produces:
+      - application/json
+      - text/event-stream
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ConversationOperation'
+              type: object
+      summary: 受理估值聊天轮次
+      tags:
+      - 残值-对话
+  /valuation/conversation/workspace-draft:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作台会话与重置标记
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/valuation.WorkspaceDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/valuation.ValuationDraft'
+              type: object
+      summary: 打开聊天工作台车辆草稿
+      tags:
+      - 残值-对话
   /valuation/dictionaries/algorithm-parameters:
     get:
       consumes:

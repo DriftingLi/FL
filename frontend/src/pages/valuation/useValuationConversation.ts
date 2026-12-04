@@ -22,7 +22,7 @@ export interface ExplanationTarget {
 }
 
 type PendingTurn = { key: string; text: string; acceptedID?: string } & (
-  | { kind: 'suggestion'; draft: string; version: number }
+  | { kind: 'suggestion'; draft: string; version: number; chat?: boolean }
   | { kind: 'explanation'; target: ExplanationTarget }
 )
 
@@ -61,7 +61,8 @@ function readRecovery(): Recovery | undefined {
 }
 
 function statusOf(error: unknown) {
-  return isAxiosError(error) ? error.response?.status : undefined
+  if (isAxiosError(error)) return error.response?.status
+  if (error instanceof Error && 'status' in error && typeof error.status === 'number') return error.status
 }
 
 class OperationResolutionError extends Error {
@@ -103,7 +104,7 @@ function explanationText(result: ValuationExplanationResult) {
   })
 }
 
-export function useValuationConversation() {
+export function useValuationConversation(chatTurns = false) {
   const saved = readRecovery()
   const draft = shallowRef<ValuationDraft>()
   const entries = ref<ConversationEntry[]>(saved?.entries ?? [])
@@ -127,6 +128,8 @@ export function useValuationConversation() {
   let formalVersion = saved?.formalVersion
   let confirmation: EvaluationSubmission | undefined
   let pendingTurn = saved?.turn
+  let turnController: AbortController | undefined
+  const canStop = ref(false)
 
   const editing = computed(() => draft.value?.status !== 'submitted' && !hasActiveResult.value)
   const verifiedCount = computed(() => Object.keys(confirmedValues(draft.value?.fields ?? {})).length)
@@ -230,17 +233,38 @@ export function useValuationConversation() {
       const current = await ensureDraft()
       let turn = pendingTurn
       if (turn?.kind !== 'suggestion' || turn.draft !== current.id || turn.text !== text) {
-        turn = { kind: 'suggestion', draft: current.id, version: current.version, text, key: crypto.randomUUID() }
+        turn = { kind: 'suggestion', draft: current.id, version: current.version, text, key: crypto.randomUUID(), chat: chatTurns }
         pendingTurn = turn
         entries.value.push({ kind: 'user', text })
       }
       const request = turn.acceptedID
         ? () => conversationApi.getOperation(turn.acceptedID!)
-        : () => conversationApi.suggest({ ...current, version: turn.version }, text, turn.key)
+        : () => requestSuggestion(turn, current)
       await resolveTurn(turn, request)
       completed = true
     }, () => send(text))
     return completed
+  }
+
+  async function requestSuggestion(turn: Extract<PendingTurn, { kind: 'suggestion' }>, current: ValuationDraft) {
+    if (!turn.chat) return conversationApi.suggest({ ...current, version: turn.version }, turn.text, turn.key)
+    const controller = new AbortController()
+    turnController = controller
+    canStop.value = true
+    try {
+      return await conversationApi.turn({
+        draft_id: turn.draft, base_version: turn.version, operation_id: turn.key, text: turn.text,
+        history: entries.value.slice(0, -1).filter(entry => entry.kind === 'user').slice(-6).map(entry => entry.text)
+      }, label => { busy.value = label }, controller.signal)
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new OperationResolutionError('已停止等待，可重试查看这轮结果。', true)
+      }
+      throw error
+    } finally {
+      turnController = undefined
+      canStop.value = false
+    }
   }
 
   async function resolveTurn(turn: PendingTurn, request: () => Promise<ConversationOperation>, recovering = false) {
@@ -270,13 +294,22 @@ export function useValuationConversation() {
       if (updated && (!draft.value || result.draft_version > draft.value.version)) {
         draft.value = await conversationApi.getDraft(turn.draft)
       }
-      if (result && (updated || result.questions.length)) {
+      if (result?.intent === 'answer' && result.reply) {
+        entries.value.push({ kind: 'reply', text: result.reply })
+      } else if (result && (updated || result.questions.length)) {
         entries.value.push({ kind: 'suggestion', draftId: turn.draft, result })
-      } else {
+      } else if (result?.reply && !result.trial) {
+        entries.value.push({ kind: 'reply', text: result.reply })
+      } else if (!result?.trial) {
         entries.value.push({ kind: 'reply', text: '这条描述里暂时没有可更新的资料。可以补充品牌、车型、吨位或年份。' })
       }
+      if (result?.trial) {
+        lastTrialVersion.value = result.draft_version
+        trialState.value = result.trial.reason_code && trialUnavailable.has(result.trial.reason_code) ? 'closed' : 'attempted'
+        entries.value.push({ kind: 'trial', result: result.trial, version: result.draft_version })
+      }
       finishTurn(turn)
-      if (updated && draft.value && !recovering) await tryEstimate(draft.value)
+      if (!turn.chat && updated && draft.value && !recovering) await tryEstimate(draft.value)
       return
     }
     const result = operation.explanation
@@ -319,7 +352,7 @@ export function useValuationConversation() {
       const current = await ensureDraft()
       const saved = await conversationApi.updateDraft(current, { [key]: value })
       draft.value = saved
-      await tryEstimate(saved)
+      await tryEstimate(saved, chatTurns && entries.value.some(entry => entry.kind === 'trial' && !!entry.result.interval))
     })
   }
 
@@ -438,7 +471,7 @@ export function useValuationConversation() {
           await resolveTurn(turn, () => conversationApi.getOperation(turn.acceptedID!), true)
         } else if (turn.kind === 'suggestion' && draft.value && turn.draft === draft.value.id) {
           const current = { ...draft.value, version: turn.version }
-          await resolveTurn(turn, () => conversationApi.suggest(current, turn.text, turn.key), true)
+          await resolveTurn(turn, () => requestSuggestion(turn, current), true)
         } else if (turn.kind === 'explanation') {
           const { card, version } = turn.target
           await resolveTurn(turn, () => conversationApi.explain(card, version, turn.text, turn.key), true)
@@ -471,11 +504,12 @@ export function useValuationConversation() {
   }
 
   onMounted(restore)
-  onBeforeUnmount(() => { active = false })
+  onBeforeUnmount(() => { active = false; turnController?.abort() })
 
   return {
     draft, entries, message, target, busy, slow, error, retry, editing, verifiedCount, canTrial, trialState,
-    send, edit, undo, submit, startAgain, explain,
+    send, edit, undo, submit, startAgain, explain, canStop,
+    stop: () => turnController?.abort(),
     recalculate: () => {
       const current = draft.value
       if (current && canTrial.value) return run('正在参考试算', () => tryEstimate(current, true))
