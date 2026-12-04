@@ -46,7 +46,7 @@ func (m *memDictStore) ListTonnagesByCascade(_ context.Context, brand, vehicleTy
 	seen := map[float64]bool{}
 	rows := make([]Tonnage, 0)
 	for _, price := range m.originalPrices {
-		if price.Brand != brand || price.VehicleType != vehicleType || price.Series != series || seen[price.Tonnage] {
+		if price.Brand != brand || price.VehicleType != vehicleType || (series != "" && price.Series != series) || seen[price.Tonnage] {
 			continue
 		}
 		seen[price.Tonnage] = true

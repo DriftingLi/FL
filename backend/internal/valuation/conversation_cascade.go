@@ -105,8 +105,11 @@ func allowedDraftValues(ctx context.Context, dictionary draftCascadeDictionary, 
 			values = append(values, row.Name)
 		}
 	case "tonnage":
-		if !brandOK || !vehicleOK || !seriesOK {
+		if !brandOK || !vehicleOK {
 			return nil, false, nil
+		}
+		if !seriesOK {
+			series = ""
 		}
 		rows, err := dictionary.ListTonnagesByCascade(ctx, brand, vehicleType, series)
 		if err != nil {

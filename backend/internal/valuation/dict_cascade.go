@@ -109,12 +109,12 @@ func (r *DictionaryRepository) ListSeriesByCascade(ctx context.Context, brand, v
 }
 
 // ListTonnagesByCascade 按品牌+车辆类型+系列级联查询吨位（数据源为 original_prices 表）
-// 管理员在原价表里填新 tonnage 后学生端立即可见，无需先在 tonnages 字典表建记录
+// 系列为空时，查该品牌和车型下的全部系列，以便验证尚未提供系列的草稿吨位。
 func (r *DictionaryRepository) ListTonnagesByCascade(ctx context.Context, brand, vehicleType, series string) ([]Tonnage, error) {
 	return listRows(r.pool, ctx, "级联查询吨位",
 		`SELECT MIN(op.id), op.tonnage
 		FROM original_prices op
-		WHERE op.brand = $1 AND op.vehicle_type = $2 AND op.series = $3
+		WHERE op.brand = $1 AND op.vehicle_type = $2 AND ($3 = '' OR op.series = $3)
 		GROUP BY op.tonnage
 		ORDER BY op.tonnage`,
 		func(rows pgx.Row) (Tonnage, error) {

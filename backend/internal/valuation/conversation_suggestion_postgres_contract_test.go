@@ -66,6 +66,106 @@ func awaitSuggestionPostgres(t *testing.T, conversation *ConversationService, op
 	return nil
 }
 
+func TestValuationSuggestionPostgresFillsDefaultExamples(t *testing.T) {
+	conversation, _, _, model := newSuggestionPostgresService(t)
+	ctx := context.Background()
+	for _, example := range []struct {
+		text         string
+		patches      string
+		values       map[string]any
+		yearSpan     *DraftRange
+		vehicleTypes []any
+	}{
+		{
+			text: "合力 3 吨柴油叉车，2020 年出厂，累计 6200 小时",
+			patches: `[
+				{"field":"brand","state":"value","value":"合力","candidate_keys":["brand:合力"]},
+				{"field":"tonnage","state":"value","value":3},
+				{"field":"vehicle_type","state":"value","value":"柴油叉车"},
+				{"field":"factory_year","state":"value","value":2020},
+				{"field":"usage_hours","state":"value","value":6200}
+			]`,
+			values: map[string]any{"brand": "合力", "tonnage": float64(3), "vehicle_type": "内燃平衡重式", "factory_year": float64(2020), "usage_hours": float64(6200)},
+		},
+		{
+			text: "杭叉 2.5 吨电动叉车，年份大约是 2019 到 2021 年",
+			patches: `[
+				{"field":"brand","state":"value","value":"杭叉"},
+				{"field":"tonnage","state":"value","value":2.5},
+				{"field":"vehicle_type","state":"value","value":"电动叉车"},
+				{"field":"factory_year","state":"range","range":{"min":2019,"max":2021}}
+			]`,
+			values:   map[string]any{"brand": "杭叉", "tonnage": 2.5, "vehicle_type": "电动平衡重式"},
+			yearSpan: &DraftRange{Min: 2019, Max: 2021},
+		},
+		{
+			text:    "3 吨",
+			patches: `[{"field":"tonnage","state":"value","value":3}]`,
+			values:  map[string]any{"tonnage": float64(3)},
+		},
+		{
+			text: "杭叉电动叉车",
+			patches: `[
+				{"field":"brand","state":"value","value":"杭叉"},
+				{"field":"vehicle_type","state":"value","value":"电动叉车"}
+			]`,
+			values:       map[string]any{"brand": "杭叉"},
+			vehicleTypes: []any{"电动前移式", "电动堆高车", "电动平衡重式", "电动托盘搬运车"},
+		},
+	} {
+		t.Run(example.text, func(t *testing.T) {
+			model.mu.Lock()
+			model.structured = func(context.Context, string, []*schema.Message, string, aiassistant.StructuredCompleteOptions) (string, error) {
+				return suggestionJSON(example.patches, `{}`, `[]`), nil
+			}
+			model.mu.Unlock()
+			draft, err := conversation.CreateDraft(ctx, &CreateDraftRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			const operationID = "example"
+			if _, err := conversation.RequestSuggestions(ctx, draft.ID, &SuggestDraftRequest{
+				OperationID: operationID, BaseVersion: draft.Version, Text: example.text,
+			}, 0, "203.0.113.10"); err != nil {
+				t.Fatal(err)
+			}
+			operation := awaitSuggestionPostgres(t, conversation, suggestionOperationKey(draft.ID, operationID))
+			if operation.Status != OperationStatusSucceeded {
+				t.Fatalf("建议处理失败: %+v", operation)
+			}
+			stored, err := conversation.GetDraft(ctx, draft.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for name, want := range example.values {
+				field := stored.Fields[name]
+				if field.State != DraftFieldValue || field.Value != want {
+					t.Errorf("%s = %+v, want %v", name, field, want)
+				}
+			}
+			if example.yearSpan != nil {
+				field := stored.Fields["factory_year"]
+				if field.State != DraftFieldRange || !reflect.DeepEqual(field.Range, example.yearSpan) {
+					t.Errorf("年份范围 = %+v, want %v", field, example.yearSpan)
+				}
+			}
+			if example.vehicleTypes != nil {
+				field := stored.Fields["vehicle_type"]
+				var values []any
+				for _, candidate := range field.Candidates {
+					values = append(values, candidate.Value)
+				}
+				if field.State != DraftFieldCandidate || !reflect.DeepEqual(values, example.vehicleTypes) {
+					t.Errorf("车型候选 = %+v, want %v", field, example.vehicleTypes)
+				}
+			}
+			if stored.Fields["series"].State != DraftFieldMissing || stored.CanSubmit {
+				t.Fatalf("未提供的系列和其他必填项应留待补充: %+v", stored.Fields["series"])
+			}
+		})
+	}
+}
+
 func TestValuationSuggestionPostgresMergedCombinationKeepsIndependentPatches(t *testing.T) {
 	conversation, pool, _, model := newSuggestionPostgresService(t)
 	ctx := context.Background()

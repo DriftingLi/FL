@@ -91,19 +91,17 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
 
 <template>
   <aside id="valuation-draft" class="draft-panel" tabindex="-1" aria-labelledby="valuation-draft-title">
-    <div class="draft-header">
-      <div class="draft-title">
-        <UiIcon name="clipboard-list" :size="19" />
-        <h2 id="valuation-draft-title">车辆草稿</h2>
+    <header class="draft-header">
+      <div class="draft-heading">
+        <h2 id="valuation-draft-title"><UiIcon name="clipboard-list" :size="18" /> 车辆草稿</h2>
+        <span>已填写 {{ count }} / {{ fieldKeys.length }}</span>
       </div>
-      <span>{{ count }} / {{ fieldKeys.length }} 项已填写</span>
-      <slot name="navigation" />
-    </div>
-    <slot name="status" />
-    <progress :value="count" :max="fieldKeys.length" aria-label="已填写的车辆资料" />
+      <progress :value="count" :max="fieldKeys.length" aria-label="已填写的车辆资料" />
+      <slot name="status" />
+    </header>
 
-    <div v-for="(group, index) in fieldGroups" :key="group.label" class="field-group">
-      <details :open="index === 0">
+    <div class="draft-fields">
+      <details v-for="(group, index) in fieldGroups" :key="group.label" class="field-group" :open="index === 0">
         <summary>
           {{ group.label }}
           <UiIcon name="chevron-down" :size="16" />
@@ -115,7 +113,7 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
             :disabled="locked || busy" @click="open(key)"
           >
             <span>{{ fieldLabels[key] }}</span>
-            <strong :class="{ filled: readValue(field(key)) !== undefined }">{{ fieldSummary(key, field(key)) }}</strong>
+            <strong :data-state="field(key)?.state">{{ fieldSummary(key, field(key)) }}</strong>
             <UiIcon name="pencil" :size="13" />
           </button>
           <div v-if="selected === key" class="field-editor">
@@ -175,30 +173,42 @@ watch([selected, entries], async ([key, params], _previous, onCleanup) => {
 </template>
 
 <style scoped>
-.draft-panel { display: grid; gap: var(--sp-4); padding: var(--sp-5); align-self: start; max-height: 100%; min-width: 0; overflow: auto; overscroll-behavior: contain; }
-.draft-header, .draft-title, summary { display: flex; align-items: center; gap: var(--sp-2); }
-.draft-header { justify-content: space-between; color: var(--color-text-secondary); font-size: var(--text-xs); }
-.draft-title { font-size: var(--text-base); color: var(--color-text-primary); }
-h2 { font-weight: 700; }
-progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: var(--radius-full); background: var(--color-border); }
-progress::-webkit-progress-bar { border-radius: var(--radius-full); background: var(--color-border); }
-progress::-webkit-progress-value { border-radius: var(--radius-full); background: var(--color-brand-600); }
-progress::-moz-progress-bar { border-radius: var(--radius-full); background: var(--color-brand-600); }
-.field-group { border-top: 1px solid var(--color-border); }
-summary { justify-content: space-between; cursor: pointer; list-style: none; padding: var(--sp-3) 0; font-weight: 600; }
+.draft-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.draft-header, .draft-actions { flex: none; }
+.draft-heading, .draft-heading h2, summary { display: flex; align-items: center; gap: var(--sp-2); }
+.draft-heading { min-height: calc(var(--panel-heading-height) - 2px); justify-content: space-between; padding-inline: var(--panel-padding); }
+.draft-heading h2 { font-size: var(--text-base); font-weight: 650; }
+.draft-heading svg, summary svg { color: var(--color-text-tertiary); flex: none; }
+.draft-heading span { color: var(--color-text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+progress { appearance: none; display: block; width: 100%; height: 2px; border: 0; background: var(--color-border); }
+progress::-webkit-progress-bar { background: var(--color-border); }
+progress::-webkit-progress-value { background: var(--color-brand-600); }
+progress::-moz-progress-bar { background: var(--color-brand-600); }
+.draft-fields { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--sp-2) var(--panel-padding) var(--sp-4); }
+.field-group + .field-group { border-top: 1px solid var(--color-border); }
+.field-group[open] { padding-bottom: var(--sp-2); }
+summary { justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; font-size: var(--text-sm); font-weight: 650; }
 summary::-webkit-details-marker { display: none; }
 details[open] summary > svg { transform: rotate(180deg); }
-.field-toggle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; text-align: start; width: 100%; min-height: 38px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); color: var(--color-text-secondary); background: transparent; }
-.field-toggle:not(:disabled):hover { background: var(--color-bg-secondary); }
-.field-toggle strong { color: var(--color-text-tertiary); font-weight: 500; white-space: normal; overflow-wrap: anywhere; text-align: end; }
-.field-toggle .filled { color: var(--color-text-primary); font-weight: 650; }
-.field-editor { display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--color-bg-secondary); border-radius: var(--radius-md); font-size: var(--text-xs); }
+.field + .field { border-top: 1px solid var(--color-border-light); }
+.field-toggle { display: grid; grid-template-columns: 6em minmax(0, 1fr) 14px; gap: var(--sp-2); align-items: center; text-align: start; width: 100%; min-height: 38px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--color-text-secondary); background: transparent; }
+.field-toggle:not(:disabled):hover, .field-toggle[aria-expanded='true'] { background: var(--color-bg-page); }
+.field-toggle svg { color: var(--color-text-tertiary); }
+.field-toggle:disabled svg { visibility: hidden; }
+.field-toggle strong { color: var(--color-text-tertiary); font-weight: 400; overflow-wrap: anywhere; text-align: end; }
+.field-toggle strong:is([data-state='value'], [data-state='range']) { color: var(--color-text-primary); font-weight: 600; }
+.field-toggle strong[data-state='candidate'] { color: var(--color-brand-600); font-weight: 600; }
+.field-editor { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-2); padding: var(--sp-3); background: var(--color-bg-page); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: var(--text-sm); }
 .field-form, .field-inputs, .field-choices, .draft-actions { display: flex; align-items: center; gap: var(--sp-2); }
 .field-inputs { flex: 1; min-width: 0; }
 .field-inputs input, select { min-width: 0; width: 100%; padding: var(--sp-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); color: var(--color-text-primary); background: var(--color-surface); }
 .field-choices { flex-wrap: wrap; }
 .field-directory { display: grid; gap: var(--sp-1); }
 .range-choice { display: flex; align-items: center; gap: var(--sp-1); }
-.draft-actions { justify-content: flex-end; flex-wrap: wrap; }
-@media (max-width: 720px) { .field-toggle { min-height: 44px; } }
+.draft-actions { justify-content: flex-end; flex-wrap: wrap; padding: var(--sp-3) var(--panel-padding); border-top: 1px solid var(--color-border); }
+@media (max-width: 820px) {
+  .draft-heading { justify-content: flex-end; min-height: 32px; }
+  .draft-heading h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .field-toggle { min-height: 44px; }
+}
 </style>
