@@ -523,6 +523,8 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 
 **B 档开工前先读方法全文**（[`docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../../../../docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)）：读完的标准是**能说出下面三条**，说不出就是没读、别急着写探针（#3077 实测：跳过这步会在短名上反复试错，42 次观测里 17 次白跑）。
 
+**交接文档必须把这一行抄进「B 档开工前置」一节**（#3073 实测代价）：#3073 的交接文档把方法文档塞进「踩过的坑」第 3 条句尾、还自造了一句错误的 `$children → 组件实例 → 调方法` 机制描述，接手会话照着写探针，第一版直接死路；全程没读过正本。写法要求：**开工前置独立成节，第一行给方法文档全路径 + 上面这个「读完标准」，命令放其下**，不要散在坑位列表里。
+
 1. **`page.$()` 进不了自定义组件**：它的选择器只覆盖页面作用域，组件内部节点与事件对它不可见 ⇒ 走 `getCurrentPages()` 末页 `$vm.$children` 拿组件实例，再读 `$scope.data`。
 2. **handler 挂在 `$scope.data` 的短名上，且短名随每次构建变**：`bind*` 属性指向短名（如 `R` → `e13_b6`），重新 publish 一次 mp-weixin 就重新编号 ⇒ 探针里**禁止硬编码短名**，一律先 dump `Object.keys($scope.data)` 再按 `bind*` 的值解引用；组件 props 面（`$props`）不参与压缩，优先从那里读。
 3. **build 产物 storage 为空**：先 `wx.login` 换 token 写回 storage（方法文档「登录态」段），否则页面落回登录页、`currentPath` 对不上。
@@ -530,6 +532,14 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 **重观测判据**（省掉不必要的重构建）：观测 PASS 之后再改的代码，落在「注释 / 纯测试 / 不影响该页面渲染与事件链」三档内 ⇒ 不触发重观测；落在「模板 / 样式 / 状态 / 事件」任一档 ⇒ **必须重出产物重观测**（一次 publish 约 3 分钟，别为一行注释付这笔钱）。
 
 **B 档其余要点**：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
+
+**迭代期别加 `-Close`**（#3073 retro，2026-12-04）：`-Close` 是**收尾**语义（关掉项目窗口），下一次调用就得冷启动重新编译。实测同批 22 次取证：带 `-Close` 的 14 次共 1020 s（均值 **73 s**），不带的 6 次共 53 s（均值 **9 s**，端口热复用）——白付约 14 min。**只有这一轮观测做完、要拆树或换票时才加。** 脚本现在会在带 `-Close` 时打一行提醒、在端口复用时打出行用读数。
+
+**整轮看门狗 `-WatchdogSeconds`（默认 600 s）**：`-ReadyTimeout` 与 runner 超时都只是**某一段**的上限，叠起来没有上界——#3073 有一次跑了 **3289 s** 才被外部 kill，期间开发者工具与自动化端口一直被占着，后续观测全撞在它的阴影里。现在每段开头检查总时限，到点写 `reason=watchdog-<阶段>` 收尾并释放互斥量；runner 段还会被压到剩余预算内跑。
+
+**探针骨架已入仓**：`scripts/probe-template.cjs`。不写模板直接从零起探针 = 每票重踩同样三个坑（#3073 一票写了 22 个探针、17 次重写）。复制到 `.ci-verify/probe-<票号>.cjs` 改 `module.exports` 那一节即可；骨架里的 `getPageVm` / `findChildIndex` / `dumpHandlers` / `readScope` / `rectInComponent` 就是上述三条硬约束的落点。
+
+**等后台任务别轮询**：`mp-observe.ps1` 这类长任务用受管后台任务启动后，取结果用 `job_output({wait:true})`；`for + Start-Sleep` 轮询日志 #3073 用了 25 次、合计 **16.8 min**（最长一次 241 s）。
 
 **`FAIL`**：看到了不对（布局错位、样式没生效、点按无响应、白屏/崩溃、返回后状态错），写清「页面 + 操作路径 + 现象 + 预期」。红就是红，别改口径成「已知限制」。
 

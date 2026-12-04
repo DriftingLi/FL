@@ -24,7 +24,7 @@ const path = require('path');
 const fs = require('fs');
 
 function parseArgs(argv) {
-  const out = { retries: 3, connectTimeout: 30, readyTimeout: 90, probe: null, screenshot: null };
+  const out = { retries: 3, connectTimeout: 30, readyTimeout: 90, probe: null, screenshot: null, wsCandidates: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -33,7 +33,7 @@ function parseArgs(argv) {
       return v;
     };
     if (a === '--module') out.module = next();
-    else if (a === '--ws') out.ws = next();
+    else if (a === '--ws') out.wsCandidates.push(next());
     else if (a === '--retries') out.retries = Math.max(1, parseInt(next(), 10) || 3);
     else if (a === '--connect-timeout') out.connectTimeout = Math.max(5, parseInt(next(), 10) || 30);
     else if (a === '--ready-timeout') out.readyTimeout = Math.max(0, parseInt(next(), 10) || 0);
@@ -61,21 +61,42 @@ function loadAutomator(moduleDir) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function connectWithRetry(automator, ws, retries, connectTimeoutSec, log) {
+// 开发者工具进程同时监听很多端口（IDE server / 编译服务 / 推送 / 自动化 …），
+// 只有其中一个真的说 automator 的 WS 协议。所以别猜「哪个是新出现的」，直接拿候选表逐个握手：
+//   实测一次 cli auto 之后进程上有 7 个 LISTENING（9445,15087,25085,32123,48897,49401,60419），
+//   只有自动化端口能 connect（44ms 成功），其余全部
+//   "check if target project window is opened with automation enabled" 或 "Connection closed"。
+// 以前按「新出现的最小端口」挑，挑中非自动化端口就报 connect-failed / no-automation-port
+// —— 这才是「微信开发者工具经常失败」的主因，不是环境坏了。
+async function connectToAnyCandidate(automator, candidates, retries, connectTimeoutSec, log) {
   let lastErr = null;
-  for (let attempt = 1; attempt <= retries; attempt++) {
+  // 第一轮：每个候选给一个短握手超时（4 s 足够分辨「说不说协议」）
+  for (const ws of candidates) {
     const t0 = Date.now();
     try {
-      const mp = await automator.connect({ wsEndpoint: ws, timeout: connectTimeoutSec * 1000 });
-      log('[connect] 第 ' + attempt + ' 次成功 ' + (Date.now() - t0) + 'ms');
-      return mp;
+      const mp = await automator.connect({ wsEndpoint: ws, timeout: Math.min(connectTimeoutSec, 4) * 1000 });
+      log('[connect] 命中 ' + ws + '（' + (Date.now() - t0) + 'ms）');
+      return { mp, ws };
     } catch (e) {
       lastErr = e;
-      log('[connect] 第 ' + attempt + '/' + retries + ' 次失败 ' + (Date.now() - t0) + 'ms: ' + e.message);
-      if (attempt < retries) await sleep(Math.min(2000 * attempt, 6000));
+      log('[connect] ' + ws + ' 不是自动化端口（' + (Date.now() - t0) + 'ms）: ' + String(e.message).slice(0, 80));
     }
   }
-  const err = new Error('connect 连续 ' + retries + ' 次失败：' + (lastErr && lastErr.message));
+  // 第二轮：可能小程序还没起来，对每个候选按 retries 再等一轮
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    await sleep(Math.min(3000 * attempt, 8000));
+    for (const ws of candidates) {
+      try {
+        const mp = await automator.connect({ wsEndpoint: ws, timeout: connectTimeoutSec * 1000 });
+        log('[connect] 第 ' + attempt + ' 轮重试命中 ' + ws);
+        return { mp, ws };
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    log('[connect] 第 ' + attempt + '/' + retries + ' 轮重试：候选 ' + candidates.length + ' 个都不应答');
+  }
+  const err = new Error('候选端口全部连不上（' + candidates.join(',') + '）：' + (lastErr && lastErr.message));
   err.code = 'connect-failed';
   throw err;
 }
@@ -167,23 +188,25 @@ async function main() {
 
   if (args.help) {
     process.stdout.write(
-      '用法: node mp-observe-runner.cjs --module <automator包目录> --ws ws://127.0.0.1:PORT ' +
+      '用法: node mp-observe-runner.cjs --module <automator包目录> --ws ws://127.0.0.1:PORT [--ws ...更多候选] ' +
         '[--retries 3] [--connect-timeout 30] [--ready-timeout 90] [--probe <probe.cjs>] [--screenshot <png>]\n'
     );
     return 0;
   }
-  if (!args.module || !args.ws) {
-    emit({ ok: false, reason: 'bad-args', detail: '需要 --module 与 --ws' });
+  if (!args.module || args.wsCandidates.length === 0) {
+    emit({ ok: false, reason: 'bad-args', detail: '需要 --module 与至少一个 --ws' });
     return 1;
   }
 
-  const payload = { ok: false, reason: null, page: null, shot: null, probe: null };
+  const payload = { ok: false, reason: null, page: null, ws: null, shot: null, probe: null };
   let mp = null;
   try {
     const loaded = loadAutomator(args.module);
     log('automator = ' + loaded.from + ' (' + require(path.join(loaded.from, 'package.json')).version + ')');
 
-    mp = await connectWithRetry(loaded.automator, args.ws, args.retries, args.connectTimeout, log);
+    const hit = await connectToAnyCandidate(loaded.automator, args.wsCandidates, args.retries, args.connectTimeout, log);
+    mp = hit.mp;
+    payload.ws = hit.ws;
 
     const readyPage = await waitForReady(mp, args.readyTimeout, log);
     payload.page = readyPage.path;
@@ -195,7 +218,7 @@ async function main() {
         const fn = require(p);
         if (typeof fn !== 'function') throw new Error('probe 模块必须 module.exports = async (mp, ctx) => result：' + p);
         log('probe = ' + p);
-        payload.probe = await fn(mp, { ws: args.ws, screenshot: args.screenshot || null });
+        payload.probe = await fn(mp, { ws: payload.ws, screenshot: args.screenshot || null });
       } else {
         log('probe = (builtin)');
         payload.probe = await builtinProbe(mp);
