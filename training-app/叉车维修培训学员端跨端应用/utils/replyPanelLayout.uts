@@ -39,6 +39,18 @@ export function panelBottomPx(
 }
 
 /**
+ * 键盘上沿以上的可用高（px）：视口高 − 键盘高，负数归零（#3103）。
+ *
+ * 为什么它是面板上限的唯一正确量尺：微信端键盘弹起时页面被整体上推，面板是遮罩里的 flex 子、
+ * 底边天然落在键盘上沿 —— 面板高按**整屏**算就会顶出屏幕。真机读数（A 档，2510DRK44C）：
+ * 视口 846.8 / 键盘 363 ⇒ 可用 483.8，而收起态面板实高 593 ⇒ 顶边 −109，标题与引文整块被顶出。
+ */
+export function keyboardUsableHeightPx(windowHeightPx : number, keyboardHeightPx : number) : number {
+	const usable = windowHeightPx - keyboardHeightPx
+	return usable > 0 ? usable : 0
+}
+
+/**
  * 面板高度上限（px）：视口 75%（向下取整），超出走面板内滚动（⑪-2）。
  *
  * #2691：原为 `windowHeight / 2`（半屏）。回复浮层加了头部与图片带后，半屏装不下
@@ -48,9 +60,21 @@ export function panelBottomPx(
  * 60% 下主体只有 346px，正好被「引文 125 + 编辑区 200 + 字数行 22」吃满，B/I/S/≡/⋯ 工具行落在折叠线以下。
  * 放到 75%（844px 视口 ⇒ 633px）后主体 473px 装得下引文 + 编辑区 + 工具行，发送键仍常驻底部；
  * 键盘避让链路（`createKeyboardHeightTracker` / `panelBottomPx`）不动 —— 只改这一个系数。
+ *
+ * #3103：键盘弹起时再叠一道**硬约束** —— 不超过「键盘上沿以上、且避开顶部安全区」的可用高。
+ * 注意是 min 叠上去，而不是把 75% 也按可用高算：75% 是「整屏不遮阅读」的舒适上限；
+ * 若改成 floor(可用高 × 0.75)，可用高 484 下只剩 363 < 主体下限 240 + 非滚动 160 ⇒ 发送键被裁掉。
+ * 键盘收起（height <= 0）时逐字退化为原口径 ⇒ 无键盘态零回归。
+ *
+ * @param keyboardHeightPx 键盘高度（uni.onKeyboardHeightChange），0 = 键盘收起
+ * @param topInsetPx 顶部安全区（状态栏高度，来自 useSafeArea），面板顶边不越过它
  */
-export function panelMaxHeightPx(windowHeightPx : number) : number {
-	return Math.floor(windowHeightPx * 0.75)
+export function panelMaxHeightPx(windowHeightPx : number, keyboardHeightPx : number = 0, topInsetPx : number = 0) : number {
+	const ratioCap = Math.floor(windowHeightPx * 0.75)
+	if (keyboardHeightPx <= 0) return ratioCap
+	const usableCap = Math.floor(keyboardUsableHeightPx(windowHeightPx, keyboardHeightPx) - topInsetPx)
+	const cap = usableCap < ratioCap ? usableCap : ratioCap
+	return cap > 0 ? cap : 0
 }
 
 /**
@@ -137,9 +161,19 @@ export const REPLY_PANEL_TOP_GAP_PX : number = 48
  *
  * @param windowHeightPx 窗口可用高（uni.getSystemInfoSync().windowHeight）
  * @param safeAreaTopPx 顶部安全区（状态栏高度，来自 useSafeArea）
+ * @param keyboardHeightPx 键盘高度（uni.onKeyboardHeightChange），0 = 键盘收起
+ *
+ * #3103：键盘弹起时同样收到「键盘上沿 − 顶部安全区」，且**不再留 48px 视觉锚点** ——
+ * 键盘本身已提供「这是浮层」的对照，空间稀缺时 48px 换不出可用工具区。
+ * 键盘收起时逐字保持 #2964 口径。
  */
-export function expandedPanelMaxHeightPx(windowHeightPx : number, safeAreaTopPx : number) : number {
-	const cap = windowHeightPx - safeAreaTopPx - REPLY_PANEL_TOP_GAP_PX
+export function expandedPanelMaxHeightPx(windowHeightPx : number, safeAreaTopPx : number, keyboardHeightPx : number = 0) : number {
+	const baseCap = windowHeightPx - safeAreaTopPx - REPLY_PANEL_TOP_GAP_PX
+	let cap = baseCap
+	if (keyboardHeightPx > 0) {
+		const usableCap = keyboardUsableHeightPx(windowHeightPx, keyboardHeightPx) - safeAreaTopPx
+		cap = usableCap < baseCap ? usableCap : baseCap
+	}
 	return cap > 0 ? Math.floor(cap) : 0
 }
 

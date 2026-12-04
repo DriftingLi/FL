@@ -70,7 +70,7 @@
              头部标题 / 引文 / 草稿与图片 / 提交与收起。 -->
         <ForumReplyPanel v-if="replyMounted" ref="replyPanelRef" :mounted="replyMounted"
             :expanded="replyExpanded" :panel-bottom="panelBottom" :panel-max-height="panelMaxHeight"
-            :header-text="replyHeaderText" :use-wysiwyg="useWysiwyg" :content="replyContent"
+            :expanded-panel-max-height="expandedPanelMaxHeight" :header-text="replyHeaderText" :use-wysiwyg="useWysiwyg" :content="replyContent"
             :images="replyImages" :preview-images="replyPreviewImages" :uploading="uploadingReplyImage"
             :submitting="submitting" :can-submit="canSubmitReply" :max-images="replyImageLimit"
             :show-add-image="showReplyAddImage" :mention-candidates="mentionCandidates"
@@ -106,7 +106,8 @@ import { goBack } from '../../utils/navigation'
     import { toReplyDisplay, mentionUsername } from '../../utils/forumDetailDisplay'
     import { resolveFileUrl, getAvatarColor, regionLabel } from '../../utils/forumDisplay'
     import { FORUM_MAX_REPLY_IMAGES } from '../../constants/app'
-    import { createKeyboardHeightTracker, panelBottomPx, panelMaxHeightPx } from '../../utils/replyPanelLayout'
+    import { createKeyboardHeightTracker, expandedPanelMaxHeightPx, panelBottomPx, panelMaxHeightPx } from '../../utils/replyPanelLayout'
+    import { useSafeArea } from '../../utils/system'
     import { replyQuoteExcerpt } from '../../utils/forumReplyQuote'
     import type { ForumReply } from '../../types/index'
 
@@ -175,8 +176,9 @@ import { goBack } from '../../utils/navigation'
         return panelBottomPx(keyboardHeight.value, replyExpanded.value)
         // #endif
     })
-    const panelMaxHeight = computed<number>(() : number => panelMaxHeightPx(windowHeight))
-
+    const safeArea = useSafeArea() // #3103：两处面板上限都按「键盘上沿以上、避开状态栏」的可用高封顶
+    const panelMaxHeight = computed<number>(() : number => panelMaxHeightPx(windowHeight, keyboardHeight.value, safeArea.value.statusBarHeight))
+    const expandedPanelMaxHeight = computed<number>(() : number => expandedPanelMaxHeightPx(windowHeight, safeArea.value.statusBarHeight, keyboardHeight.value))
     /** 正文变更（组件上抛；工具栏插入也走这条回流，故草稿由 composable 持有） */
     function onReplyContentChange(value : string) : void {
         replyContent.value = value
