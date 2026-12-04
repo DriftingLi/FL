@@ -102,8 +102,7 @@
     import ForumMentionList from './forum-mention-list.uvue'
     import { MENTION_ENTRY_TEXT, collectMentionIds, pickMentionIntoText, stripActiveMentionTail } from '../../../utils/forumMention'
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
-    import { expandedPanelMaxHeightPx, replyBodyHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
-    import { useSafeArea } from '../../../utils/system'
+    import { replyBodyHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
     import { useMentionPanelTrigger } from '../../../composables/useMentionPanelTrigger'
     // 工具条只用 view / text / image、平台无关 —— 放无条件区（#2963 第二段；条件编译棘轮只减不增）
     import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
@@ -129,8 +128,10 @@
         expanded?: boolean,
         /** 面板 bottom（px）：贴键盘上沿，由宿主按平台算好 */
         panelBottom?: number,
-        /** 收起态面板高度上限（px）：视口 75%，超出走面板内滚动 */
+        /** 收起态面板高度上限（px）：宿主算好下发（视口 75%，键盘弹起时再按可用高封顶），超出走面板内滚动 */
         panelMaxHeight?: number,
+        /** 展开态面板高度上限（px）：宿主算好下发（键盘弹起时已按可用高封顶）；0 = 宿主未给出 > 0 的值 */
+        expandedPanelMaxHeight?: number,
         /** 头部标题：有 @ 时「回复 @昵称」，否则「回复」 */
         headerText?: string,
         /** 原讨论内容引文（宿主已摘录成一行；空串 = 整块不渲染，不占位） */
@@ -160,6 +161,7 @@
         expanded: false,
         panelBottom: 0,
         panelMaxHeight: 0,
+        expandedPanelMaxHeight: 0,
         headerText: '回复帖子',
         quoteText: '',
         useWysiwyg: false,
@@ -212,12 +214,10 @@
     const mentionedIds = computed<number[]>(() : number[] =>
         collectMentionIds(stripActiveMentionTail(props.content, mentionPanel.activeQuery()), props.mentionCandidates))
 
-    /** 展开态上限（#2964）：窗口高 − 顶部安全区 − 48；窗口过小时退回收起态上限，不压成 0 高。
-        视口与宿主同源（getSystemInfoSync 一次性取值）——为一行上限再加 prop 会顶破行预算。 */
-    const safeArea = useSafeArea()
-    const viewportHeight = uni.getSystemInfoSync().windowHeight
+    /** 展开态上限（#2964 / #3103）：宿主按「窗口高 − 顶部安全区 − 48」算好下发，键盘弹起时改按「键盘上沿 − 顶部安全区」封顶
+        ——视口几何单点在页面（本件原先自读 getSystemInfoSync，与页面各说各话）；未下发（窗口过小）时退回收起态上限，不压成 0 高。 */
     const expandedMaxHeight = computed<number>(() : number => {
-        const cap = expandedPanelMaxHeightPx(viewportHeight, safeArea.value.statusBarHeight)
+        const cap = props.expandedPanelMaxHeight
         return cap > 0 ? cap : props.panelMaxHeight
     })
 

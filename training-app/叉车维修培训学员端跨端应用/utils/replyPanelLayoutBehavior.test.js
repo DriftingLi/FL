@@ -347,3 +347,52 @@ describe('#3096 收起态主体高度按内容算：min(内容高, 上限)，不
     expect(broken(cap)).not.toBe(replyBodyHeightPx(cap, true, false));
   });
 });
+describe('#3103 键盘弹起后两处上限按「键盘上沿 − 顶部安全区」封顶（不再按整屏高算）', () => {
+  // 真机读数（#3103 正文 A 档，annibale 2510DRK44C：视口 846.8 / 键盘 363 / 状态栏 47 ⇒ 可用高 483.8）
+  const WINDOW = 847;
+  const KEYBOARD = 363;
+  const STATUS_BAR = 47;
+
+  it('可用高 = 视口高 − 键盘高，不低于 0', () => {
+    const { keyboardUsableHeightPx } = layout();
+    expect(keyboardUsableHeightPx(WINDOW, KEYBOARD)).toBe(484);
+    expect(keyboardUsableHeightPx(WINDOW, 0)).toBe(WINDOW);
+    expect(keyboardUsableHeightPx(400, 500)).toBe(0);
+  });
+
+  it('收起态：键盘收起时口径逐字不变（仍 floor(视口高 × 0.75)）', () => {
+    const { panelMaxHeightPx } = layout();
+    expect(panelMaxHeightPx(WINDOW)).toBe(635);
+    expect(panelMaxHeightPx(WINDOW, 0, STATUS_BAR)).toBe(635);
+  });
+
+  it('收起态：键盘弹起 ⇒ 上限收到可用高，面板顶边落在状态栏下沿', () => {
+    const { panelMaxHeightPx, keyboardUsableHeightPx } = layout();
+    const cap = panelMaxHeightPx(WINDOW, KEYBOARD, STATUS_BAR);
+    expect(cap).toBe(437);
+    // 真机收起态面板实高 593；键盘弹起后取 min(593, 上限)
+    expect(keyboardUsableHeightPx(WINDOW, KEYBOARD) - Math.min(593, cap)).toBe(STATUS_BAR);
+  });
+
+  it('收起态：键盘矮到压不住 75% 时仍取 75%（不因键盘存在就缩）', () => {
+    const { panelMaxHeightPx } = layout();
+    expect(panelMaxHeightPx(1000, 100, 24)).toBe(750);
+  });
+
+  it('展开态：键盘收起仍留 48px 视觉锚点；弹起后同样收到可用高（锚点让位给可用区）', () => {
+    const { expandedPanelMaxHeightPx } = layout();
+    expect(expandedPanelMaxHeightPx(WINDOW, STATUS_BAR)).toBe(752);
+    expect(expandedPanelMaxHeightPx(WINDOW, STATUS_BAR, 0)).toBe(752);
+    expect(expandedPanelMaxHeightPx(WINDOW, STATUS_BAR, KEYBOARD)).toBe(437);
+  });
+
+  it('成对取证：整屏高口径必红 —— 593 高的面板顶边跑到状态栏上方（−109 < 47）', () => {
+    const { panelMaxHeightPx, keyboardUsableHeightPx } = layout();
+    const usable = keyboardUsableHeightPx(WINDOW, KEYBOARD);
+    // 坏实现：上限恒 floor(视口高 × 0.75) = 635，完全不看键盘（= 本票现象）
+    const brokenCap = (windowHeightPx) => Math.floor(windowHeightPx * 0.75);
+    expect(brokenCap(WINDOW)).toBe(635);
+    expect(usable - Math.min(593, brokenCap(WINDOW))).toBe(-109);
+    expect(usable - Math.min(593, panelMaxHeightPx(WINDOW, KEYBOARD, STATUS_BAR))).toBe(STATUS_BAR);
+  });
+});
