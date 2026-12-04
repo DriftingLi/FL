@@ -122,6 +122,12 @@ func validateSuggestionPatchShape(patch *SuggestionPatch) error {
 			return invalid("missing/unknown cannot carry value, range or candidates")
 		}
 	case DraftFieldValue:
+		if len(patch.CandidateKeys) == 1 && suggestionCatalogField(patch.Field) {
+			value, err := normalizeSuggestionValue(patch.Field, patch.Value)
+			if err == nil && patch.CandidateKeys[0] == suggestionOptionKey(patch.Field, value) {
+				patch.CandidateKeys = nil
+			}
+		}
 		if patch.Value == nil || patch.Range != nil || len(patch.CandidateKeys) != 0 {
 			return invalid("value state requires only value")
 		}
@@ -154,10 +160,6 @@ func (s *ConversationService) prepareSuggestion(ctx context.Context, base *Valua
 	if err != nil {
 		return nil, nil, err
 	}
-	catalog, err := s.buildSuggestionCatalog(ctx, base)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: catalog: %v", ErrSuggestionValidation, err)
-	}
 	changed := map[string]DraftField{}
 	issues := append([]string{}, modelResult.Issues...)
 	reject := func(name, reason string) {
@@ -169,7 +171,7 @@ func (s *ConversationService) prepareSuggestion(ctx context.Context, base *Valua
 		if patch.State == DraftFieldCandidate {
 			continue
 		}
-		field, err := s.normalizeSuggestionPatch(working, patch, catalog)
+		field, err := s.normalizeSuggestionPatch(working, patch, nil)
 		if err == nil {
 			err = validateSuggestionField(patch.Field, field, now)
 		}
@@ -180,33 +182,50 @@ func (s *ConversationService) prepareSuggestion(ctx context.Context, base *Valua
 		working.Fields[patch.Field] = field
 		changed[patch.Field] = field
 	}
+	if proposed, ok := changed["vehicle_type"]; ok && proposed.State == DraftFieldValue {
+		field, err := s.matchSuggestionVehicleType(ctx, working, proposed)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w: vehicle type catalog: %v", ErrSuggestionValidation, err)
+		}
+		field = resolveSuggestionConflict(base.Fields["vehicle_type"], field)
+		working.Fields["vehicle_type"] = field
+		changed["vehicle_type"] = field
+	}
 	contextualCatalog, err := s.buildSuggestionCatalog(ctx, working)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: catalog: %v", ErrSuggestionValidation, err)
 	}
-	for _, patch := range modelResult.Patches {
-		if patch.State != DraftFieldValue {
+	for _, name := range requiredDraftFields {
+		proposed, ok := changed[name]
+		if !ok || proposed.State != DraftFieldValue {
 			continue
 		}
-		if _, ok := changed[patch.Field]; !ok {
+		if name == "tonnage" {
+			if dictionary, ok := s.suggestionCascadeDictionary(); ok {
+				allowed, ready, err := allowedDraftValues(ctx, dictionary, working, name)
+				if err != nil {
+					return nil, nil, fmt.Errorf("%w: tonnage catalog: %v", ErrSuggestionValidation, err)
+				}
+				if ready && !draftValueAllowed(proposed.Value, allowed) {
+					reject(name, "value is not in the real catalog")
+					continue
+				}
+			}
+		} else if err := ensureSuggestionCatalogValue(name, proposed.Value, contextualCatalog); err != nil {
+			reject(name, err.Error())
 			continue
 		}
-		if err := ensureSuggestionCatalogValue(patch.Field, working.Fields[patch.Field].Value, contextualCatalog); err != nil {
-			reject(patch.Field, err.Error())
-			continue
-		}
-		current := base.Fields[patch.Field]
+		current := base.Fields[name]
 		if current.State == DraftFieldValue && current.Source == "user" {
-			proposed := working.Fields[patch.Field]
 			if draftValuesEqual(current.Value, proposed.Value) {
-				working.Fields[patch.Field] = current
-				delete(changed, patch.Field)
+				working.Fields[name] = current
+				delete(changed, name)
 				continue
 			}
 			proposed = resolveSuggestionConflict(current, DraftField{State: DraftFieldCandidate, Source: proposed.Source, Evidence: proposed.Evidence,
 				Candidates: []DraftCandidate{{Value: proposed.Value, Source: proposed.Source, Evidence: proposed.Evidence}}})
-			working.Fields[patch.Field] = proposed
-			changed[patch.Field] = proposed
+			working.Fields[name] = proposed
+			changed[name] = proposed
 		}
 	}
 	for _, patch := range modelResult.Patches {
@@ -282,6 +301,14 @@ func (s *ConversationService) prepareSuggestion(ctx context.Context, base *Valua
 	working.CanSubmit = draftComplete(*working)
 	result.DraftVersion = working.Version
 	return &storedDraft{Draft: *working, Previous: previous}, result, nil
+}
+
+func (s *ConversationService) suggestionCascadeDictionary() (draftCascadeDictionary, bool) {
+	if s.valuation == nil {
+		return nil, false
+	}
+	dictionary, ok := s.valuation.dictRepo.(draftCascadeDictionary)
+	return dictionary, ok
 }
 
 func appendSuggestionQuestion(questions []string, issue string) []string {

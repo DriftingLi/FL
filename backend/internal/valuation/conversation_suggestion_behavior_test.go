@@ -209,6 +209,21 @@ func TestValuationSuggestionNamespaceDoesNotShadowEvaluationOperation(t *testing
 	}
 }
 
+func TestValuationSuggestionRejectsConflictingCandidateKeysWithValue(t *testing.T) {
+	response := suggestionJSON(`[
+		{"field":"brand","state":"value","value":"合力","candidate_keys":["brand:杭叉"]},
+		{"field":"tonnage","state":"value","value":3,"candidate_keys":["tonnage:3","tonnage:3.5"]},
+		{"field":"usage_hours","state":"value","value":6200}
+	]`, `{}`, `[]`)
+	result, err := decodeSuggestionResult(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Patches) != 1 || result.Patches[0].Field != "usage_hours" || len(result.Issues) != 2 {
+		t.Fatalf("候选与明确值冲突时应只保留独立有效字段: %+v", result)
+	}
+}
+
 func TestValuationSuggestionSchemaRestrictsRangeToNumericFields(t *testing.T) {
 	var root map[string]any
 	if err := json.Unmarshal([]byte(valuationSuggestionSchemaJSON), &root); err != nil {

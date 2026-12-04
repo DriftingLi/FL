@@ -33,9 +33,11 @@ async function download() {
       <h3>正式评估</h3>
       <span>编号 {{ evaluation.id }}</span>
     </header>
-    <p class="vehicle">{{ evaluation.brand }} · {{ evaluation.vehicle_type }} · {{ evaluation.tonnage }} 吨</p>
-    <strong class="price">{{ formatMoney(evaluation.estimated_value) }}</strong>
-    <p class="interval">置信区间 {{ formatMoney(evaluation.confidence_low) }} – {{ formatMoney(evaluation.confidence_high) }}</p>
+    <div class="result-summary">
+      <p>{{ evaluation.brand }} · {{ evaluation.vehicle_type }} · {{ evaluation.tonnage }} 吨</p>
+      <strong class="price">{{ formatMoney(evaluation.estimated_value) }}</strong>
+      <p>置信区间 {{ formatMoney(evaluation.confidence_low) }} – {{ formatMoney(evaluation.confidence_high) }}</p>
+    </div>
     <details class="basis">
       <summary>查看评估依据</summary>
       <dl class="facts">
@@ -57,15 +59,17 @@ async function download() {
 </template>
 
 <style scoped>
-.result { padding: var(--sp-5); border: 1px solid var(--color-border-strong); background: var(--gradient-card), var(--color-surface); border-radius: var(--radius-xl); display: grid; gap: var(--sp-2); min-width: 0; }
+.result { display: grid; gap: var(--sp-4); min-width: 0; padding: var(--sp-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 header, .actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-header { font-weight: 650; color: var(--color-text-primary); }
+header { font-weight: 700; }
+header svg { color: var(--color-accent); }
 header span { margin-inline-start: auto; color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: 500; }
-.vehicle, .interval, dt { color: var(--color-text-secondary); }
-.price { font-size: var(--text-3xl); font-family: var(--font-display); font-variant-numeric: tabular-nums; line-height: 1.15; }
-.basis { border-block: 1px solid var(--color-border); padding-block: var(--sp-3); margin-block: var(--sp-2); }
+.result-summary { display: grid; gap: var(--sp-1); color: var(--color-text-secondary); font-size: var(--text-sm); }
+.price { color: var(--color-text-primary); font-size: var(--text-3xl); font-family: var(--font-display); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.basis { border-top: 1px solid var(--color-border); padding-top: var(--sp-3); font-size: var(--text-sm); }
 summary { cursor: pointer; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-3); }
-dd { font-weight: 600; overflow-wrap: anywhere; }
+dt { color: var(--color-text-secondary); }
+dd { font-weight: 600; }
 .recommendations { margin-top: var(--sp-3); padding-inline-start: var(--sp-5); list-style: disc; }
 </style>
