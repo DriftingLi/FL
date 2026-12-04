@@ -14,7 +14,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { validatePrEvidence as validate, GATE_EVIDENCE, classifyTiering, parseCoreList, parseDeclaredTier } from './lib/gate-validator.mjs';
@@ -256,7 +256,181 @@ test('注入自检：桩不被调用时该判定必须失败（防空跑假绿�
   assert.equal(called, 1, '祖先口径必须真的走 compare —— 桩没被调用说明判据空转了');
 });
 
-/* ─────────────── 例外通道（2026-10-29 review 收窄：必须点名门） ─────────────── */
+/* ─────────────── 读数 token 真实性（#3098） ─────────────── */
+//
+// 要防的那件事：正文里写一行「看起来是门打的」读数，而那个 token 仓内根本没有脚本会打。
+// #3097 就是这么过的 —— `TEST_UNIT_GATE_RESULT ok=1 suites=158 passed`，全仓 grep 0 命中。
+// 它走的是**未命中运行时面**的免分支，所以判据必须在免分支之前跑（下面第一、二条用例就是钉这个）。
+
+/** #3097 的真身：只改脚本与文档的工具链 PR（未命中运行时面）。 */
+const TOOLCHAIN_FILES = [
+  { filename: 'training-app/叉车维修培训学员端跨端应用/scripts/mp-observe.ps1', status: 'modified', patch: '' },
+  { filename: '.github/scripts/lib/gate-validator.mjs', status: 'modified', patch: '' },
+  { filename: 'docs/adr/0008-移动端验收门与证据.md', status: 'modified', patch: '' },
+];
+
+/** #3097 正文的 `### 测试` 段原样（编造行 + 完整行 + 见 CI）。 */
+const FORGED_SECTION = [
+  '## 验收证据',
+  '',
+  '### 编译',
+  '',
+  '- 免（未命中运行时面）',
+  '',
+  '### 测试',
+  '',
+  '- 见 CI `ci-summary`（③ 两腿在 CI 真跑）',
+  '- 本机 `npm run test:unit:gate`：TEST_UNIT_GATE_RESULT ok=1 suites=158 passed',
+  `- 本机 \`npm run build:kotlin-all\`：${KOTLIN}`,
+  '',
+].join('\n');
+
+test('#3097 锁：未命中运行时面 + 编造读数 token ⇒ 必须红（免分支不得把正文一起免掉）', async () => {
+  const r = await validate({ files: TOOLCHAIN_FILES, body: FORGED_SECTION, headSha: HEAD });
+  assert.equal(r.ok, false, '编造的读数行被判绿 —— 这正是 #3097 漏过的形状');
+  assert.deepEqual(r.runtime, [], '前提：这类 PR 确实未命中运行时面（否则本用例测的不是免分支）');
+  assert.ok(
+    r.errors.some((e) => e.includes('TEST_UNIT_GATE_RESULT') && e.includes('编造')),
+    `应点名编造的那个 token，实际：${r.errors.join(' / ')}`,
+  );
+});
+
+test('同一个编造 token 在**命中**运行时面的 PR 上也要红（两条路径结论一致）', async () => {
+  const r = await run({ body: FORGED_SECTION });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.includes('TEST_UNIT_GATE_RESULT')));
+});
+
+test('免分支的绿不能靠「没证据段」蒙：无 `## 验收证据` 段时本判据不生效（不判它没写的东西）', async () => {
+  const r = await validate({ files: TOOLCHAIN_FILES, body: '## 改了什么\n\nTEST_UNIT_GATE_RESULT ok=1\n', headSha: HEAD });
+  assert.equal(r.ok, true, '证据段之外出现 token 不在本判据射程内');
+});
+
+test('#2900 锁：叙述子段里引用一次性探针读数 ⇒ 不得误红（作用域只到门子段 / 带跑于的行）', async () => {
+  const body2900 = [
+    '## 验收证据',
+    '',
+    '### 编译',
+    '',
+    '- ④ 免（未命中运行时面：只改 `scripts/*.ps1`）',
+    '',
+    '### 验收项逐条（#2889 Agent Brief）',
+    '',
+    '- 改前：`PROBE_READ_RESULT iterations=4000 exceptions=137 elapsedMs=10747`',
+    '- 改后：`PROBE_READ_RESULT iterations=4000 exceptions=0 elapsedMs=13985`',
+    '',
+  ].join('\n');
+  const r = await validate({ files: TOOLCHAIN_FILES, body: body2900, headSha: HEAD });
+  assert.equal(r.ok, true, `叙述子段的探针读数被误红：${r.errors.join(' / ')}`);
+});
+
+test('段首（还没进任何 ### 子段）的编造 token 也要红', async () => {
+  const b = `## 验收证据\n\n- TEST_UNIT_GATE_RESULT ok=1 suites=158\n`;
+  const r = await validate({ files: TOOLCHAIN_FILES, body: b, headSha: HEAD });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.includes('TEST_UNIT_GATE_RESULT')));
+});
+
+test('带 `跑于` 的行即使落在叙述子段也扫（那行在自称是证据）', async () => {
+  const b = [
+    '## 验收证据',
+    '',
+    '### 验收项逐条',
+    '',
+    `- 跑于 \`${HEAD7}\` · TEST_UNIT_GATE_RESULT ok=1`,
+    '',
+  ].join('\n');
+  const r = await validate({ files: TOOLCHAIN_FILES, body: b, headSha: HEAD });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.includes('TEST_UNIT_GATE_RESULT')));
+});
+
+test('白名单里的真 token 不红：真形状（④ 行 + changed 读数 + 探针叙述）全绿', async () => {
+  const b = [
+    '## 验收证据',
+    '',
+    '### 编译',
+    '',
+    `- ④ 跑于 \`${HEAD7}\` · \`${KOTLIN}\``,
+    '',
+    '### 测试',
+    '',
+    '- 见 CI `ci-summary`（③ 两腿在 CI 真跑）',
+    '- 本机：`TEST_UNIT_CHANGED_RESULT exit=0 suites=158 suitesFailed=0 mode=changed planned=7`',
+    '- 本机：`TEST_BEHAVIOR_CHANGED_RESULT exit=0 suites=12 suitesFailed=0 mode=changed planned=12`',
+    '',
+    '### 页面观测',
+    '',
+    '- `MP_OBSERVE_RESULT ok=1 errors=0 port=9445`',
+    '',
+  ].join('\n');
+  const r = await validate({ files: [uvue()], body: b, headSha: HEAD });
+  assert.equal(r.ok, true, `真 token 被误红：${r.errors.join(' / ')}`);
+});
+
+test('标识符边界：`X_TEST_UNIT_RESULT` 不算 `TEST_UNIT_RESULT`（不是白名单里的那个 token）', async () => {
+  const b = `## 验收证据\n\n- X_TEST_UNIT_RESULT exit=0 suites=1\n`;
+  const r = await validate({ files: TOOLCHAIN_FILES, body: b, headSha: HEAD });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.includes('X_TEST_UNIT_RESULT')));
+});
+
+test('例外通道豁免不掉编造行：点名 ④ 也照红（编造不属于任何一道门）', async () => {
+  const b = [
+    '## 验收证据',
+    '',
+    '- 例外：已接受未验证风险 ④',
+    '',
+    '### 测试',
+    '',
+    '- TEST_UNIT_GATE_RESULT ok=1 suites=158',
+    '',
+  ].join('\n');
+  const r = await run({ body: b });
+  assert.equal(r.ok, false, '编造读数行被例外通道吸收 —— 通道宽到能洗白伪造');
+});
+
+test('白名单与真发射源一致：描述符里的每个 token 都能在仓内脚本/工作流里找到发射点', () => {
+  const tokens = GATE_EVIDENCE.readingTokens;
+  assert.ok(Array.isArray(tokens) && tokens.length > 0, '描述符缺 readingTokens');
+  assert.equal(new Set(tokens).size, tokens.length, '白名单有重复项');
+  // 白名单是「本仓真会打这些 token」的声明 ⇒ 每个都必须能在脚本或工作流里找到发射点。
+  // 这不是把「文档 ↔ 代码」做成一致性门（#2317 判据 C 挡的是那种），而是防止白名单
+  // 自己变成第二份臆造清单：判据靠它认「真 token」，它错了就是拿臆造清单去判臆造。
+  const roots = [
+    'training-app/叉车维修培训学员端跨端应用/scripts',
+    'training-app/叉车维修培训学员端跨端应用/utils',
+    'scripts',
+    '.github/workflows',
+    '.github/scripts',
+  ].map((r) => path.join(REPO_ROOT, r));
+
+  const walk = (dir, out) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return out; // 目录不存在（如某个 worktree 精简过）⇒ 跳过，不判红
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p, out);
+      else if (/\.(ps1|psm1|mjs|cjs|js|yml|yaml)$/.test(e.name)) out.push(p);
+    }
+    return out;
+  };
+  const files = roots.reduce((acc, r) => walk(r, acc), []);
+  assert.ok(files.length > 20, `扫描面异常（只找到 ${files.length} 个文件）—— 路径写错了会让本用例假绿`);
+  const blob = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+
+  const missing = tokens.filter((t) => !blob.includes(t));
+  assert.deepEqual(
+    missing,
+    [],
+    `白名单里有仓内找不到发射点的 token（臆造清单）：${missing.join(', ')}。` +
+      '要么删掉它，要么补上真正会打它的脚本 —— 否则判据会拿一个不存在的 token 当真。',
+  );
+});
 
 test('例外通道：点名 ④ ⇒ 放行，且把被豁免的缺项原样带进 notes', async () => {
   const r = await run({ body: `## 验收证据\n\n- 例外：已接受未验证风险 ④\n` });
