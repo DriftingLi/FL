@@ -21,9 +21,10 @@
  */
 import { ref } from 'vue'
 import type { Ref } from 'vue'
-import { resolveMentionTrigger } from '../utils/forumMention'
+import { filterMentionCandidates, mentionFilterHint, resolveMentionTrigger } from '../utils/forumMention'
+import type { ForumMentionCandidate } from '../utils/forumMention'
 
-/** 浮层要消费的三样：开合、粘住位、活跃查询词（后两样留给 #3077 的候选过滤） */
+/** 浮层要消费的：开合、粘住位、活跃查询词，以及由查询词派生的两个消费面（#3077） */
 export type MentionPanelState = {
     open : Ref<boolean>,
     pinned : Ref<boolean>,
@@ -31,6 +32,12 @@ export type MentionPanelState = {
     sync : (draft : string) => void,
     toggle : () => void,
     close : () => void,
+    /** 按活跃查询词过滤后的候选（空查询词 = 全量；判据在 utils/forumMention） */
+    filtered : (candidates : ForumMentionCandidate[]) => ForumMentionCandidate[],
+    /** 面板提示行（查询词为空时「输入 @ 筛选」，否则空串不占位） */
+    hint : () => string,
+    /** 这次点选要吃掉哪段查询词 —— 与 filtered 同源，不另读一次 ref */
+    activeQuery : () => string,
 }
 
 /**
@@ -72,10 +79,29 @@ export function useMentionPanelTrigger(seed : string) : MentionPanelState {
         pinned.value = true
     }
 
+    /**
+     * #3077 的三条派生面：过滤、提示、这次点选要吃掉哪段查询词。
+     * 三者都只读同一个 query —— 面板不自己算，免得「显示的候选」与「替换的查询词」分家。
+     */
+    function filtered(candidates : ForumMentionCandidate[]) : ForumMentionCandidate[] {
+        return filterMentionCandidates(candidates, query.value)
+    }
+
+    function hint() : string {
+        return mentionFilterHint(query.value)
+    }
+
+    function activeQuery() : string {
+        return query.value
+    }
+
     return {
         open: open, pinned: pinned, query: query,
         sync: (draft : string) : void => sync(draft),
         toggle: () : void => toggle(),
         close: () : void => close(),
+        filtered: (candidates : ForumMentionCandidate[]) : ForumMentionCandidate[] => filtered(candidates),
+        hint: () : string => hint(),
+        activeQuery: () : string => activeQuery(),
     }
 }

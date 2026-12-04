@@ -95,6 +95,23 @@
   - **被中途终止的构建不留下 dist**（60 s 预算被杀后实测目录**缺席**，不是半成品）⇒ 「盘上有完整产物」与「本轮写完了」等价，这条是收流判据敢用产物当依据的地基。
   - **mp-weixin 的 publish 不是全量重写**：14:49:07 清空目录、14:53:54 写完的产物里**最旧**文件 mtime 是 14:31:09（有些文件是带原 mtime 拷进来的）⇒ 新鲜度只能看**最新**文件；照抄 ④c 那条「每个 `.kt` 都晚于基准」的完成度代理（`Test-PublishExportCompleteness`）在这一面会**永不成立**，门会退化成「有产物也照烧预算」。
 
+## 编译档位：按改动面选（2026-12-03 #3076 立）
+
+**先判改动面，再选档位**——不是「改完都跑一遍」：
+
+| 改了什么 | 跑什么 |
+| --- | --- |
+| 只改测试 / 注释 / `.md` | 受影响那条腿的单测（`npm run test:unit:changed`）；**不跑编译** |
+| `.uts` 判据 / 逻辑 | `npm run hx:compile-only`（只拿诊断、不推设备） |
+| 模板 / 样式 / 三份 json / 新增页 | `npm run hx:compile-only`；命中三份 json 再加 `npm run build:compile`（**必清缓存**，见执行单第 4 步） |
+
+两条硬判据：
+
+- **同一 head 上不重跑已绿的档位**。「我再看一眼」不是改动面变化；只有 diff 落到该档位的输入面才重跑。
+- **编译读数只对跑它的那个 sha 成立**。评审后改过代码 ⇒ 该档位重跑；把旧 sha 的读数挂到新 head 下不是省时间，是伪造证据（#3076 贴证据前自查，把 `跑于` 从旧 sha 纠正回最终 head）。
+
+实测账（#3076 会话，作业墙钟 83 min）：编译 / 构建族 **43.9 min（53%）**；`hx:compile-only` 跑 8 次，其中 **2 次只改了注释 / 测试**。档位判错与「再看一眼」是同一笔浪费的两个形态——复盘里那句「不要为了做个样子去编译」，落点就是这张表。
+
 ## 全量 ③ 门落盘与入口（#1546 落地 · #1556 登记指针）
 
 **入口 = `npm run test:unit:gate`**（= `pwsh scripts/dev-finish.ps1 -UnitGate [-PostToPr <PR号>]`；命令注册在
@@ -504,7 +521,15 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 
 **`PASS`** 要同时满足：① 真的运行在 A / B / C **某一档**，且正文写明是哪一档；② **看着的那一页就是要改的那一页**（A 档看设备前台页面，B 档看 `currentPage().path`）；③ 文字写清「环境 + 页面 + 看的是什么」；④ **交互类必须实操**——A 档点进去、退出来、切状态、再返回；B 档用 `mp.evaluate` 派发组件内事件并**读回组件内状态**（短名先 dump，别猜），且留一个阳性对照。只看了静态一帧就写「交互正常」= 假 PASS。
 
-**B 档要点**（方法全文见 [`docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../../../../docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)）：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
+**B 档开工前先读方法全文**（[`docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../../../../docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)）：读完的标准是**能说出下面三条**，说不出就是没读、别急着写探针（#3077 实测：跳过这步会在短名上反复试错，42 次观测里 17 次白跑）。
+
+1. **`page.$()` 进不了自定义组件**：它的选择器只覆盖页面作用域，组件内部节点与事件对它不可见 ⇒ 走 `getCurrentPages()` 末页 `$vm.$children` 拿组件实例，再读 `$scope.data`。
+2. **handler 挂在 `$scope.data` 的短名上，且短名随每次构建变**：`bind*` 属性指向短名（如 `R` → `e13_b6`），重新 publish 一次 mp-weixin 就重新编号 ⇒ 探针里**禁止硬编码短名**，一律先 dump `Object.keys($scope.data)` 再按 `bind*` 的值解引用；组件 props 面（`$props`）不参与压缩，优先从那里读。
+3. **build 产物 storage 为空**：先 `wx.login` 换 token 写回 storage（方法文档「登录态」段），否则页面落回登录页、`currentPath` 对不上。
+
+**重观测判据**（省掉不必要的重构建）：观测 PASS 之后再改的代码，落在「注释 / 纯测试 / 不影响该页面渲染与事件链」三档内 ⇒ 不触发重观测；落在「模板 / 样式 / 状态 / 事件」任一档 ⇒ **必须重出产物重观测**（一次 publish 约 3 分钟，别为一行注释付这笔钱）。
+
+**B 档其余要点**：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
 
 **`FAIL`**：看到了不对（布局错位、样式没生效、点按无响应、白屏/崩溃、返回后状态错），写清「页面 + 操作路径 + 现象 + 预期」。红就是红，别改口径成「已知限制」。
 
