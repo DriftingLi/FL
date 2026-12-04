@@ -48,6 +48,10 @@
 .PARAMETER Close
     取证结束后调 cli.bat close 收掉项目窗口（收尾时它占着产物目录会让 dev-close 判 tree-leftover）。
 
+    **迭代期不要加**（#3073 retro）：`-Close` 是「收尾」语义，它关掉项目窗口后下一次调用必须冷启动
+    重新编译。实测同一批取证里带 `-Close` 的 14 次均值 73 s、不带 `-Close` 的 6 次均值 9 s
+    （端口热复用），白付约 14 min。只有「这一轮观测做完、准备拆树/换票」时才加。
+
 .PARAMETER CliPath
     微信开发者工具 cli.bat。缺省按常见安装位置自动探测。
 
@@ -62,6 +66,12 @@
 
 .PARAMETER ConnectTimeoutSeconds
     单次 connect 超时，默认 30 s。
+
+.PARAMETER WatchdogSeconds
+    整轮总时限，默认 600 s。`-ReadyTimeout` 与 runner 超时都只是「某一段的上限」，
+    叠加起来没有上界：实测一次跑了 3289 s 才被外部 kill，期间开发者工具与自动化端口一直被占着，
+    后续观测全部撞在它的阴影里（#3073 retro）。到点即以 `errors=env-blocked reason=watchdog-<阶段>`
+    收尾并释放互斥量，不再往下走。
 
 .PARAMETER DryRun
     只打印一行 MP_OBSERVE_PLAN {json} 后退出：不跑 npm、不启开发者工具、不连端口、不写工作树。
@@ -91,6 +101,7 @@ param(
     [string]$AutomatorVersion = '0.13.0',
     [int]$ConnectRetries = 3,
     [int]$ConnectTimeoutSeconds = 30,
+    [int]$WatchdogSeconds = 600,
     [switch]$DryRun
 )
 
@@ -112,6 +123,8 @@ $WxCliPatterns = @(
 if (-not $AutomatorDir) { $AutomatorDir = Join-Path $env:LOCALAPPDATA 'fl-mpautomator' }
 $ModuleDir = Join-Path $AutomatorDir 'node_modules\miniprogram-automator'
 $script:startedAt = Get-Date
+# 整轮看门狗（#3073 retro）：各段自己的超时相乘没有上界，必须有一条总时限兜住。
+$script:watchdogDeadline = $script:startedAt.AddSeconds($WatchdogSeconds)
 
 # 跨进程互斥：覆盖 auto→connect→probe→screenshot→close 全生命周期。
 # 与 hx-busy 锁分离：这里串行的是微信开发者工具自动化会话，不是 HBuilderX CLI。
@@ -165,6 +178,15 @@ function Stop-Env([string]$Reason, [string]$Detail) {
     Write-Result 2
 }
 
+# 整轮看门狗：每个阶段开头调一次。到点就整轮收尾（释放互斥量、写结果行），
+# 不再把下一段超时叠上去 —— 否则「各段上限之和」才是真实上界，#3073 实测 3289 s。
+function Assert-Watchdog([string]$Stage) {
+    if ((Get-Date) -lt $script:watchdogDeadline) { return }
+    $script:Fields['errors'] = 'env-blocked'; $script:Fields['reason'] = "watchdog-$Stage"
+    Write-Host "[warn] 整轮看门狗到点（WatchdogSeconds=$WatchdogSeconds，阶段=$Stage）：按超时收尾，释放互斥量" -ForegroundColor Yellow
+    Write-Result 2
+}
+
 # ---------- -DryRun：只打计划，不碰外部命令 ----------
 function Write-Plan {
     $plan = [ordered]@{
@@ -180,6 +202,7 @@ function Write-Plan {
         automator = [ordered]@{ dir = $AutomatorDir; module = $ModuleDir; version = $AutomatorVersion }
         runner = $Runner
         mutex = $script:MpObserveMutexName
+        watchdogSeconds = $WatchdogSeconds
         steps = @('acquire-mutex', 'ensure-automator', 'cli-auto', 'wait-port', 'wait-ready', 'restore-window', 'connect+probe', 'screenshot', 'disconnect', 'close', 'release-mutex')
     }
     Write-Output ('MP_OBSERVE_PLAN ' + ($plan | ConvertTo-Json -Depth 8 -Compress))
@@ -275,37 +298,34 @@ function Test-PortOpen([int]$P, [int]$TimeoutMs = 1200) {
         return $client.Connected
     } catch { return $false } finally { if ($client) { try { $client.Dispose() } catch { } } }
 }
-# 陷阱 10：--auto-port 未必生效 ⇒ 端口以「启动前后 开发者工具进程新监听的那一个」为准。
-# 4A：优先只认 cli auto 之后“新出现”的 devtools 监听端口。
-# 已存在的 Want 端口不再盲信：并发面由命名互斥量消除（拿不到 mutex 根本走不到这里），
-# 所以「上一次会话没 -Close 留下来的端口」可以顺序复用，但要打标记 —— 复用后由
-# Assert-PageBelongsToProject 用 runner 报的页面路径复核「连的确实是本产物的项目」。
-function Resolve-AutomationPort {
-    param([hashtable]$Before, [int]$Want, [int]$TimeoutSeconds = 90)
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    $wantWasOpen = $Before.ContainsKey($Want)
-    while ((Get-Date) -lt $deadline) {
-        $now = Get-ListenMap
-        $pids = Get-DevtoolsPids
-        $fresh = @()
-        foreach ($kv in $now.GetEnumerator()) {
-            if ($Before.ContainsKey($kv.Key)) { continue }
-            if ($pids -contains $kv.Value) { $fresh += $kv.Key }
-        }
-        $fresh = @($fresh | Sort-Object)
-        foreach ($p in $fresh) { if (Test-PortOpen $p) { return [int]$p } }
-        Start-Sleep -Seconds 2
+# 陷阱 10 的修正（2026-12-04 实测）：--auto-port 未必生效，而「启动前后新出现的最小 devtools 端口」
+# 也**不能**当作自动化端口 —— 开发者工具进程同时监听 7 个端口
+# （实测 9445,15087,25085,32123,48897,49401,60419），只有其中一个说 automator 的 WS 协议，
+# 其余返回 "check if target project window is opened with automation enabled" 或 "Connection closed"。
+# 旧逻辑取「新出现的最小端口」，于是频繁选中 25085 之类的非自动化口 ⇒ no-automation-port / connect-failed，
+# 这就是「微信开发者工具经常失败」的主因。
+# 现在：这里只负责收集**候选**（期望端口优先，其后新出现的、其余 devtools 监听端口），
+# 由 runner 用 connectToAnyCandidate 逐个握手，让协议本身决定谁是自动化端口。
+function Get-CandidatePorts {
+    param([hashtable]$Before, [int]$Want)
+    $now = Get-ListenMap
+    $pids = Get-DevtoolsPids
+    $fresh = @()
+    $owned = @()
+    foreach ($kv in $now.GetEnumerator()) {
+        if (-not ($pids -contains $kv.Value)) { continue }
+        $owned += [int]$kv.Key
+        if (-not $Before.ContainsKey($kv.Key)) { $fresh += [int]$kv.Key }
     }
-    if ($wantWasOpen -and (Test-PortOpen $Want)) {
-        $now = Get-ListenMap
-        $owner = if ($now.ContainsKey($Want)) { [int]$now[$Want] } else { -1 }
-        $devtoolsPids = Get-DevtoolsPids
-        if ($devtoolsPids -contains $owner) {
-            $script:PortReused = $true
-            return $Want
-        }
+    $list = @()
+    if ($now.ContainsKey($Want) -and ($pids -contains [int]$now[$Want])) {
+        $list += $Want
+        $script:PortReused = $Before.ContainsKey($Want)
     }
-    return $null
+    foreach ($p in (@($fresh | Sort-Object) + @($owned | Sort-Object))) {
+        if ($list -notcontains $p) { $list += $p }
+    }
+    return @($list)
 }
 
 # ---------- 窗口：只还原被最小化的，不抢前台（陷阱 9） ----------
@@ -416,10 +436,15 @@ if (-not (Acquire-MpObserveMutex)) {
 }
 
 try {
+    Assert-Watchdog 'ensure-automator'
     Ensure-Automator
     $script:Fields['automator'] = Get-AutomatorVersion -Dir $AutomatorDir
 
     # 1) cli auto
+    Assert-Watchdog 'cli-auto'
+    if ($Close) {
+        Write-Host ">>> 提醒：带了 -Close，本轮收尾会关掉项目窗口 ⇒ 下一轮冷启动（迭代期别加，#3073 实测 73 s vs 9 s）" -ForegroundColor Yellow
+    }
     $listenBefore = Get-ListenMap
     $auto = Invoke-Captured -FilePath $devtoolsCli -Tag 'cli-auto' -TimeoutSeconds 120 -Arguments @(
         'auto', '--project', $Project, '--auto-port', "$Port"
@@ -427,37 +452,72 @@ try {
     Write-Host $auto.Output
     if ($auto.TimedOut) { Stop-Env 'cli-auto-timeout' 'cli.bat auto 120 s 未返回' }
 
-    # 2) 真实端口 + 就绪
-    $actualPort = Resolve-AutomationPort -Before $listenBefore -Want $Port -TimeoutSeconds 90
-    if (-not $actualPort) { Stop-Env 'no-automation-port' "90 s 内没等到自动化端口（期望 $Port；用 netstat -ano | findstr :<port> 看真实监听）" }
-    if ($script:PortReused) {
-        Write-Host ">>> 端口 $actualPort 在 cli auto 前已监听：顺序复用（互斥量在手，无并发会话）；连上后用页面路径复核归属"
-    } elseif ($actualPort -ne $Port) {
-        Write-Host ">>> --auto-port 未生效：真实端口 $actualPort（期望 $Port）"
-    }
-    $script:Fields['port'] = [string]$actualPort
+    # 2) 等窗口拉起
+    Assert-Watchdog 'wait-port'
     if ($WaitReady -gt 0) {
         Write-Host ">>> 等开发者工具拉起（$WaitReady s）；页面是否真就绪交给 runner 轮询（上限 $ReadyTimeout s）"
         Start-Sleep -Seconds $WaitReady
     }
 
     # 3) 还原被最小化的项目窗口
+    Assert-Watchdog 'restore-window'
     $restored = Restore-DevtoolsWindows
     Write-Host ">>> 还原最小化窗口：$restored 个（ShowWindow SW_RESTORE；不抢前台）"
 
     # 4) connect + 同进程 probe + 截图
-    $runnerArgs = @($Runner, '--module', $ModuleDir, '--ws', "ws://127.0.0.1:$actualPort", '--retries', "$ConnectRetries", '--connect-timeout', "$ConnectTimeoutSeconds", '--ready-timeout', "$ReadyTimeout")
-    if ($Probe) { $runnerArgs += @('--probe', $Probe) }
-    if ($Screenshot) { $runnerArgs += @('--screenshot', $Screenshot) }
-    $run = Invoke-Captured -FilePath (Get-Command node -CommandType Application).Source -Tag 'observe' -TimeoutSeconds ($ConnectRetries * ($ConnectTimeoutSeconds + 10) + $ReadyTimeout + 120) -Arguments $runnerArgs
-
+    # 自动化端口**出现得比 cli auto 返回更晚**（实测：auto 返回时 9445 还没起来，几秒后才在
+    # 新的 devtools 子进程上监听）。所以不能扫一次就把候选表钉死 —— 那样恰好漏掉真正的那一个，
+    # 于是又变成 connect-failed。这里改成「扫 → 试 → 没连上就重新扫」，直到用光预算或连上。
+    Assert-Watchdog 'observe'
+    $run = $null
     $payloadLine = $null
-    foreach ($ln in ($run.Output -split '\r?\n')) {
-        if ($ln -like 'MP_OBSERVE_PAYLOAD *') { $payloadLine = $ln; continue }
-        if ($ln.Trim()) { Write-Host $ln }
+    $attemptNo = 0
+    while ($true) {
+        $attemptNo++
+        $candidates = @(Get-CandidatePorts -Before $listenBefore -Want $Port)
+        if ($script:PortReused -and $attemptNo -eq 1) {
+            $hint = if ($Close) { "（注意：本次带了 -Close，收尾会废掉端口，下一轮又要冷启）" } else { "（热复用：迭代期就该这样跑，#3073 实测 9 s vs 73 s）" }
+            Write-Host ">>> 期望端口 $Port 在 cli auto 前已监听：作为首选候选$hint"
+        }
+        if ($candidates.Count -eq 0) {
+            $left = [int]($script:watchdogDeadline - (Get-Date)).TotalSeconds
+            if ($left -lt 20) { Stop-Env 'no-automation-port' "开发者工具进程没有任何监听端口（期望 $Port；用 netstat -ano | findstr :<port> 看真实监听）" }
+            Write-Host ">>> 第 $attemptNo 次扫描：开发者工具还没有监听端口，2 s 后再扫"
+            Start-Sleep -Seconds 2
+            continue
+        }
+        Write-Host ">>> 第 $attemptNo 次扫描：候选 $($candidates.Count) 个 → $($candidates -join ',')（逐个握手，谁说 automator 协议谁是自动化口）"
+        $runnerArgs = @($Runner, '--module', $ModuleDir, '--retries', '1', '--connect-timeout', '6', '--ready-timeout', "$ReadyTimeout")
+        foreach ($p in $candidates) { $runnerArgs += @('--ws', "ws://127.0.0.1:$p") }
+        if ($Probe) { $runnerArgs += @('--probe', $Probe) }
+        if ($Screenshot) { $runnerArgs += @('--screenshot', $Screenshot) }
+        $observeBudget = 6 * $candidates.Count + $ReadyTimeout + 60
+        $remaining = [int]($script:watchdogDeadline - (Get-Date)).TotalSeconds
+        if ($remaining -lt $observeBudget) {
+            Write-Host ">>> 看门狗剩余 " + $remaining + "s < 本段预算 " + $observeBudget + "s：按剩余时间跑（不留尾巴占端口）"
+            $observeBudget = [Math]::Max(30, $remaining)
+        }
+        $run = Invoke-Captured -FilePath (Get-Command node -CommandType Application).Source -Tag 'observe' -TimeoutSeconds $observeBudget -Arguments $runnerArgs
+        $payloadLine = $null
+        foreach ($ln in ($run.Output -split '\r?\n')) {
+            if ($ln -like 'MP_OBSERVE_PAYLOAD *') { $payloadLine = $ln; continue }
+            if ($ln.Trim()) { Write-Host $ln }
+        }
+        if ($Screenshot) { $script:Fields['shot'] = $Screenshot }
+        $peek = $null
+        if ($payloadLine) { try { $peek = ($payloadLine.Substring('MP_OBSERVE_PAYLOAD '.Length) | ConvertFrom-Json) } catch { } }
+        if ($peek -and $peek.ok) { break }
+        if ($peek -and [string]$peek.reason -ne 'connect-failed') { break }   # 连上了但 probe 失败：不再重扫
+        $left = [int]($script:watchdogDeadline - (Get-Date)).TotalSeconds
+        if ($left -lt 20) {
+            Write-Host ">>> 候选都连不上且预算只剩 $left s：停在 connect-failed"
+            break
+        }
+        Write-Host ">>> 候选都连不上，3 s 后重新扫描（自动化口可能刚起来）"
+        Start-Sleep -Seconds 3
     }
+    $script:Fields['port'] = '-'
     if ($payloadLine) { Write-Host $payloadLine }
-    if ($Screenshot) { $script:Fields['shot'] = $Screenshot }
 
     if (-not $payloadLine) {
         $script:Fields['errors'] = 'observe'
@@ -469,6 +529,16 @@ try {
     if ($null -eq $payload) {
         $script:Fields['errors'] = 'observe'; $script:Fields['reason'] = 'payload-unparsable'
         Write-Result 1
+    }
+    # 先把「实际连上的自动化口」写进结果行：连上了但页面没就绪时，port 仍是排查的关键读数
+    if ($payload.ws) {
+        $m = [regex]::Match([string]$payload.ws, ':(\d+)$')
+        if ($m.Success) {
+            $script:Fields['port'] = $m.Groups[1].Value
+            if (-not $script:PortReused -and [int]$m.Groups[1].Value -ne $Port) {
+                Write-Host ">>> --auto-port 未生效：真实自动化端口 $($m.Groups[1].Value)（期望 $Port）"
+            }
+        }
     }
     if (-not $payload.ok) {
         $script:Fields['errors'] = 'observe'

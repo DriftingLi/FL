@@ -1,6 +1,6 @@
 # 叉车维修培训学员端（移动端）执行单
 
-**本页只写一件事：一个运行时面 PR 从开工到收尾。** 参考表在按需层，别往这里抄——抄一次就是一处漂移源。为什么只剩八步见 [`docs/adr/0048-常驻层收编为一页执行单.md`](docs/adr/0048-常驻层收编为一页执行单.md)。
+**本页只写一件事：一个运行时面 PR 从开工到收尾。** 参考表在按需层，抄一次就是漂移源。为什么只剩八步见 [`docs/adr/0048-常驻层收编为一页执行单.md`](docs/adr/0048-常驻层收编为一页执行单.md)。
 
 - 系统级约定在仓库根 [`AGENTS.md`](../../AGENTS.md)；领域词汇表根 `CONTEXT.md`；派活一行 = `按 training-app/叉车维修培训学员端跨端应用/docs/agents/issue-dispatch.md 执行 <issue URL>`。
 - **移动端 ADR 是独立编号体系**（与根 `docs/adr/` 的 `ADR-0001+` 无关）⇒ 引用**写全路径** `training-app/叉车维修培训学员端跨端应用/docs/adr/…`，否则在根会解析到同名他文。
@@ -19,9 +19,9 @@
 | 7 开 PR 与合并 | `pwsh scripts/preflight-pr.ps1`（**仓库根**跑）预检绿 → `pwsh scripts/submit-pr.ps1` 建 PR | `人工验收：通过` 才可合；`待确认`/`退回` 不合；交付状态不授权 | 观测 PASS ≠ 人工验收通过；例外通道由人合并 |
 | 8 收尾 | `pwsh scripts/dev-close.ps1 -Task <票号>`（仓库根；默认 dry-run，`-Yes` 执行）；**认树看目录 `wt-<票号>`、身份看登记分支**（`fix/…` 也认，别按 `feat/<票号>` 猜；裁定见根 `docs/adr/ADR-0092-树身份-目录为入口与登记分支为身份.md`） | `DEV_CLOSE_RESULT … verdict=ok`（dry-run 只 `verdict=planned`、无动作是 `verdict=noop`，**都别当已收尾**；`ok` 只代表工程收尾、非验收通过） | `verdict=blocked reason=pr-not-merged` = 还没合并，本就不该拆；`tree-branch-mismatch` = 目录在但判据没匹配上（必红，别当无树）；树被占用 ⇒ 关掉占用的工具再跑，别 kill |
 
-**第 5 步的纪律面**：② 门已于 2026-11-05 整体退役（#2320）——日常 PR **不跑 ②**，要诊断才手动跑一次、只进日志；风险由发版前真机冒烟（ADR-0043）兜底，见 ADR-0008 顶部条。
+**第 5 步的纪律面**：② 门已于 2026-11-05 整体退役（#2320）——日常 PR 不跑，要诊断才手动跑一次；风险由发版前真机冒烟（ADR-0043）兜底，见 ADR-0008 顶部条。
 
-**成本尺**：≈12 min（同树）/ 17 min（新树）；超 2× 先查排队（HBuilderX 串行）。
+**成本尺**：≈12 min（同树）/ 17 min（新树）；超 2× 先查排队。
 
 **第 2 步四条红线**（全表在 [`docs/agents/uvue-css.md`](docs/agents/uvue-css.md)）：`<style>` 必须 `lang="scss"`；选择器只认 `.class`（tag / ID / 伪类 / 属性选择器一律不可用）；文字类样式只落 `<text>` / `<button>` / `<input>` / `<textarea>`（落 `<view>` 上静默忽略并逐处打 error，机检 `utils/uvueFontCarrierContract.test.js`）；`gap` / `calc()` / `env()` / `var(--x)` / `transition` / `animation` 原生端不支持。**WARNING 不阻断但可能不生效**（`gap` 被静默忽略就是这样把布局搞坏的）。
 
@@ -46,7 +46,7 @@
 
 ## 反模式（逐条禁）
 
-在真机验本该编译期就红的事 · 每次微调都全量重编译 + 全量门 + 提交 · kill `cli` 或 HBuilderX · 拿仿真机当热刷新 · 跑完不查工作树。原因见 [`docs/agents/dev-loop.md`](docs/agents/dev-loop.md)。
+真机验本该编译期红的事 · 每次微调都全量重编译 + 全量门 + 提交 · kill `cli` 或 HBuilderX · 拿仿真机当热刷新 · 跑完不查工作树 · B 档探针迭代期加 `-Close` · 凭交接文档跳过方法全文 · 长任务轮询日志。详见 [`docs/agents/dev-loop.md`](docs/agents/dev-loop.md)。
 
 ## 并发会话纪律（多会话并行时必读）
 

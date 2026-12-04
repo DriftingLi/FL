@@ -22,7 +22,28 @@ pwsh scripts/mp-observe.ps1 -Project 'D:\path\to\unpackage\dist\dev\mp-weixin' -
 # MP_OBSERVE_RESULT ok=1 errors=0 reason=- page=pages/dashboard/dashboard port=9420 automator=0.13.0 install=reused probe=(builtin) shot=.ci-verify\... secs=50
 ```
 
-退出码：`0` 取证完成 / `1` 取证失败（connect、探针、截图、页面没就绪，`errors=observe`，`reason=` 指出是哪一段）/ `2` 环境不可用（缺 `cli.bat`、缺 `node`、装不上依赖、90 s 没等到端口）。`-DryRun` 只打一行 `MP_OBSERVE_PLAN {json}` 就退出——不装依赖、不启工具、不连端口、不写工作树，改脚本时先用它自检。
+退出码：`0` 取证完成 / `1` 取证失败（connect、探针、截图、页面没就绪，`errors=observe`，`reason=` 指出是哪一段）/ `2` 环境不可用（缺 `cli.bat`、缺 `node`、装不上依赖、开发者工具没有任何监听端口）。`-DryRun` 只打一行 `MP_OBSERVE_PLAN {json}` 就退出——不装依赖、不启工具、不连端口、不写工作树，改脚本时先用它自检。
+
+`-WatchdogSeconds`（默认 600）是**整轮总时限**：各段自带超时相乘没有上界，实测曾跑 3289 s 被外部 kill，期间端口与开发者工具一直被占着。到点即以 `errors=env-blocked reason=watchdog-<阶段>` 收尾并释放互斥量。
+
+### 端口：不要猜「哪个是新出现的」，逐个握手（2026-12-04 实测，这是失败主因）
+
+开发者工具进程**同时监听 7 个端口**（实测 `9445,15087,25085,32123,48897,49401,60419`），只有其中一个说 automator 的 WS 协议：
+
+| 端口 | automator.connect | 说明 |
+| --- | --- | --- |
+| 自动化口（实测 9445） | 44–309 ms 成功 | 唯一可用 |
+| 15087 / 25085 / 32123 / 60419 | `Failed connecting … check if target project window is opened with automation enabled` | IDE server / 编译 / 推送 |
+| 48897 / 49401 | `Connection closed, check if wechat web DevTools is still running` | 内部服务 |
+
+所以「`cli auto` 之后新出现的最小 devtools 端口 = 自动化口」这条启发式**必错**，它经常挑中 25085 之类的非自动化口 ⇒ 报 `connect-failed` / `no-automation-port`。这就是「微信开发者工具老是连不上」的真正原因——**不是环境坏了，是选错口**。现在的做法：
+
+1. `mp-observe.ps1` 只收集**候选**（期望端口优先，其后新出现的、其余 devtools 监听端口）；
+2. `mp-observe-runner.cjs` 的 `connectToAnyCandidate` 对每个候选做短握手（4–6 s），谁说 automator 协议就连谁；
+3. 自动化端口**比 `cli auto` 返回更晚出现**（实测 auto 返回那一刻 9445 还没起来，几秒后才在新子进程上监听）⇒ 扫一次钉死候选表同样会漏。脚本改成「扫 → 试 → 没连上就 3 s 后重扫」，用光看门狗预算或连上为止；
+4. 结果行的 `port` 取**实际连上的那个**（runner 回报 `ws`），不是候选表第一个 —— 连上了但页面没就绪时，这个读数就是排查关键。
+
+实测对照（同一产物、同一台机、不 `-Close`）：修复前反复 `connect-failed` / `no-automation-port`，日志明确看到选中 25085 而 9445 全程存活；修复后同一命令连跑，`connect` 全部命中 9445（309 ms 内），其中 2 轮 `ok=1`（67 s / 100 s，含等页面 37–59 s），1 轮 `reason=page-not-ready`（连上了但页面 90 s 内没响应 —— 与端口无关，属 `ReadyTimeout` 给小了）。
 
 **它替掉的两步**（只有要自己写探针时才需要看）：
 
@@ -266,7 +287,7 @@ mock 只在同一 session 内有效；`reLaunch` / 重连后失效，重跑前�
 7. **一个会话只被一个进程消费**（#2771 实测）⇒ `mp.disconnect()` 之后该自动化端口即失效，再 `connect` 报 `check if target project window is opened with automation enabled`。**探活与取证必须写在同一个脚本里**；「先跑 ping 脚本探活、再跑取证脚本」必然失败。
 8. **`√ auto` 之后 AppService 还要 ~30s 才响应**（#2771 实测）⇒ 立刻 connect 会一路 timeout。启动会话后先等 30s 以上再连；等待放在取证脚本的同一进程里，别用第二个脚本探活（见上一条）。
 9. **别抢用户前台**（#2771 用户纠正）⇒ 还原窗口用 `ShowWindow(h, SW_RESTORE)` 就够，**不要** `SetForegroundWindow`/最小化宿主窗口；要看窗口状态是否正常，用 `PrintWindow` 后台抓图（`pwsh` + `user32!PrintWindow`），不切前台也能拍。另：`cli.bat auto` 常把项目窗口留在最小化，`ShowWindow` 还原后 App.* 才恢复响应。
-10. **`--auto-port` 未必生效**（#2771 实测）⇒ 连不上时先 `netstat -ano | findstr LISTENING` 看真实监听端口（当时反复指定 9421/9422/…，实际只有 `:9420` 在听）。
+10. **`--auto-port` 未必生效，而「新出现的最小端口」也不是自动化口**（#2771 首见，2026-12-04 定位到根因）⇒ 一个进程上有 7 个监听端口，只有一个说 automator 协议。别用「新出现的最小端口」猜，交给 `connectToAnyCandidate` 逐个握手（见上文「端口」小节）；连不上时 `netstat -ano | findstr LISTENING` 只能看到端口在听，看不出哪个是自动化口。
 11. **收起 ≠ 卸载，但会让矩形变零**（#2963 实测）⇒ `v-if="mounted"` + `display:none` 掩藏时，同一 `$scope`、同一选择器仍 `entered`，结果却是 `[{top:0, height:0}]`，与「未命中」的 `[null]` 是两回事 —— 判「可见」必须判 `height > 0`。另外，页面级选择器**进不到组件内部**（`page.$('forum-reply-panel')` / `page.$('.reply-panel-close')` 均返回 `null`），要触达组件内元素只能从 `$children` 里按 `$options.name` 取实例再调其方法；本次用来收起的 `$children` + `$options.name` + `$emit('collapse')` 依赖组件内部结构，**仅用于本次取证控制，不作为通用自动化交互入口**。
 
 ## 与验收门的关系
