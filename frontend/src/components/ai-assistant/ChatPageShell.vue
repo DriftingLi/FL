@@ -25,7 +25,7 @@
          有消息：列表占满、输入框沉底（两态一致） -->
     <main
       class="chat-main min-w-0 flex-1 bg-panel"
-      :class="gridWelcome ? 'grid grid-rows-[1fr_auto_1fr] overflow-hidden' : 'flex flex-col overflow-hidden'"
+      :class="[gridWelcome ? 'grid grid-rows-[1fr_auto_1fr] overflow-hidden' : 'flex flex-col overflow-hidden', isMobile && 'pt-16']"
     >
       <ChatMessageList
         :ref="setMessageListRef"
@@ -105,6 +105,7 @@
       </ChatMessageList>
 
       <ChatComposer
+        v-if="!legacyCapabilityMismatch"
         :input-text="props.inputText"
         :input-placeholder="props.inputPlaceholder"
         :raised-input="raisedInput"
@@ -120,7 +121,12 @@
         <template #input-footer-left><slot name="input-footer-left" /></template>
         <template #input-extra><slot name="input-extra" /></template>
       </ChatComposer>
+      <div v-else class="flex flex-wrap items-center justify-center gap-2 border-t border-line px-4 py-3 text-sm text-ink-2">
+        这是{{ workspaceCapabilityLabel(store.currentSessionFeature) }}历史会话。
+        <UiButton size="small" @click="emit('new-session')">开启新对话</UiButton>
+      </div>
     </main>
+    <slot name="workspace-panel" />
   </div>
 </template>
 
@@ -138,6 +144,8 @@ import SuggestionArrow from '@/components/ai-assistant/SuggestionArrow.vue'
 import ChatComposer from '@/components/ai-assistant/ChatComposer.vue'
 import ChatSidebar from '@/components/ai-assistant/ChatSidebar.vue'
 import ChatMessageList from '@/components/ai-assistant/ChatMessageList.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import { workspaceCapabilityLabel } from '@/config/aiWorkspace'
 
 const props = withDefaults(
   defineProps<{
@@ -210,6 +218,7 @@ const gridWelcome = computed(() => isWelcome.value && !props.dockInput)
 // 发送判据单点（#1104）：页面草稿就绪（prop）× store 闸门（无在飞轮次）——
 // Enter 与发送按钮读同一个值，页面不再有「Enter 直通」的旁路。
 const canSend = computed(() => Boolean(props.canSend && store.canSend))
+const legacyCapabilityMismatch = computed(() => store.viewingLegacySession && store.currentSessionFeature !== store.featureKey)
 
 // ref 属性挂在 MessageList 上，壳把组件公开实例的 $el 收为根节点引用。
 const messageListRef = ref<HTMLElement>()

@@ -68,6 +68,16 @@ func (s *ConversationService) RequestExplanation(ctx context.Context, req *Expla
 	card.OperationID = strings.TrimSpace(card.OperationID)
 	card.RequestID = strings.TrimSpace(card.RequestID)
 	card.SnapshotID = strings.TrimSpace(card.SnapshotID)
+	if req.SessionID != 0 {
+		if s.turns == nil || userID <= 0 {
+			return nil, ErrOperationNotFound
+		}
+		source, err := s.GetOperation(ctx, req.SourceOperationID, userID)
+		if err != nil || source.WorkspaceSessionID != req.SessionID || source.Status != OperationStatusSucceeded ||
+			!matchesWorkspaceExplanationSource(card, source) {
+			return nil, ErrOperationNotFound
+		}
+	}
 	snapshot, err := s.loadExplanationCard(ctx, &card, req.DraftVersion, userID)
 	if err != nil {
 		return nil, err
@@ -78,6 +88,9 @@ func (s *ConversationService) RequestExplanation(ctx context.Context, req *Expla
 		return nil, err
 	}
 	if existing, err := runner.repository.GetExplanation(ctx, operationKey); err == nil {
+		if !workspaceOperationVisible(existing, userID) || existing.WorkspaceSessionID != req.SessionID {
+			return nil, ErrOperationNotFound
+		}
 		if existing.RequestHash != hash {
 			return nil, ErrOperationHashConflict
 		}
@@ -88,7 +101,7 @@ func (s *ConversationService) RequestExplanation(ctx context.Context, req *Expla
 	now := s.now()
 	op := &ConversationOperation{ID: operationKey, OperationID: operationKey, Kind: ConversationOperationKindExplanation,
 		CardKind: card.Kind, CardKey: snapshot.CardKey, DraftID: snapshot.DraftID, DraftVersion: req.DraftVersion, BaseVersion: req.DraftVersion,
-		Status: OperationStatusPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now}
+		Status: OperationStatusPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now, WorkspaceSessionID: req.SessionID}
 	if userID > 0 {
 		op.FirstAcceptedUserID = &userID
 	}
@@ -96,6 +109,9 @@ func (s *ConversationService) RequestExplanation(ctx context.Context, req *Expla
 	accepted, inserted, err := runner.repository.AcceptExplanation(ctx, op, reservation, now)
 	if err != nil {
 		return nil, err
+	}
+	if !workspaceOperationVisible(accepted, userID) || accepted.WorkspaceSessionID != req.SessionID {
+		return nil, ErrOperationNotFound
 	}
 	if accepted.RequestHash != hash {
 		return nil, ErrOperationHashConflict
@@ -108,11 +124,27 @@ func (s *ConversationService) RequestExplanation(ctx context.Context, req *Expla
 		schema.UserMessage(fmt.Sprintf("卡片类型=%s\n卡片版本=%d\n问题=%s\n事实键=%s", card.Kind, req.DraftVersion, question, strings.Join(sortedFactIDs(snapshot.Facts), ","))),
 	}
 	runner.logger.Info("估值解释已受理", zap.String("operation_key", operationKey), zap.String("card_kind", card.Kind), zap.Int("card_version", req.DraftVersion), zap.Bool("authenticated", userID > 0))
-	go runner.run(context.Background(), operationKey, messages, snapshot, counterfactualHoursQuestion(question))
+	go runner.run(context.Background(), accepted, messages, snapshot, question)
 	return accepted, nil
 }
 
-func (r *explanationRunner) run(ctx context.Context, operationKey string, messages []*schema.Message, snapshot *explanationSnapshot, counterfactual bool) {
+func matchesWorkspaceExplanationSource(card ExplanationCard, source *ConversationOperation) bool {
+	switch card.Kind {
+	case ExplanationCardFormal:
+		return source.EvaluationID > 0 && source.EvaluationID == card.EvaluationID && source.ID == card.OperationID
+	case ExplanationCardTrial:
+		if source.Result != nil && source.Result.Trial != nil {
+			trial := source.Result.Trial
+			return trial.Status == TrialStatusPriced && trial.RequestID == card.RequestID && trial.SnapshotID == card.SnapshotID
+		}
+	}
+	return false
+}
+
+const workspaceExplanationReply = "以下依据来自你选择的估值结果。"
+
+func (r *explanationRunner) run(ctx context.Context, operation *ConversationOperation, messages []*schema.Message, snapshot *explanationSnapshot, question string) {
+	operationKey := operation.ID
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
 	content, err := r.model.CompleteStructured(ctx, aiassistant.FeatureValuationDraftSuggest, messages, valuationExplanationSchemaJSON,
@@ -126,14 +158,21 @@ func (r *explanationRunner) run(ctx context.Context, operationKey string, messag
 		r.fail(operationKey, ErrorCodeSuggestionValidation)
 		return
 	}
-	result, err := prepareExplanation(snapshot, modelResult, counterfactual)
+	result, err := prepareExplanation(snapshot, modelResult, counterfactualHoursQuestion(question))
 	if err != nil {
 		r.fail(operationKey, ErrorCodeSuggestionValidation)
 		return
 	}
-	if _, err := r.repository.CompleteExplanation(ctx, operationKey, result, r.owner.now()); err != nil {
+	status, err := r.repository.CompleteExplanation(ctx, operationKey, result, r.owner.now())
+	if err != nil {
 		r.fail(operationKey, ErrorCodeSuggestionUnavailable)
 		return
+	}
+	if status == OperationStatusSucceeded && operation.WorkspaceSessionID > 0 && operation.FirstAcceptedUserID != nil {
+		if err := r.owner.turns.sessions.SaveWorkspaceValuationTurn(ctx, *operation.FirstAcceptedUserID,
+			operation.WorkspaceSessionID, operationKey, question, workspaceExplanationReply); err != nil {
+			r.logger.Warn("保存估值解释消息失败", zap.Error(err))
+		}
 	}
 	r.logger.Info("估值解释完成", zap.String("operation_key", operationKey), zap.String("action", result.Action))
 }
@@ -155,6 +194,9 @@ func (s *ConversationService) GetExplanation(ctx context.Context, operationKey s
 	if err != nil {
 		return nil, err
 	}
+	if !workspaceOperationVisible(op, userID) {
+		return nil, ErrOperationNotFound
+	}
 	switch op.CardKind {
 	case ExplanationCardDraft:
 		if _, err := s.GetDraft(ctx, op.DraftID); err != nil {
@@ -162,7 +204,7 @@ func (s *ConversationService) GetExplanation(ctx context.Context, operationKey s
 		}
 	case ExplanationCardFormal:
 		original, err := s.operations.GetOperation(ctx, op.CardKey)
-		if err != nil || (userID > 0 && (original.FirstAcceptedUserID == nil || *original.FirstAcceptedUserID != userID)) {
+		if err != nil || !workspaceOperationVisible(original, userID) || (userID > 0 && (original.FirstAcceptedUserID == nil || *original.FirstAcceptedUserID != userID)) {
 			return nil, ErrOperationNotFound
 		}
 	}
@@ -214,7 +256,7 @@ func (s *ConversationService) loadExplanationCard(ctx context.Context, card *Exp
 			return nil, fmt.Errorf("%w: invalid formal card", ErrInvalidOperation)
 		}
 		original, err := s.operations.GetOperation(ctx, id)
-		if err != nil || original.Kind != ConversationOperationKindEvaluation {
+		if err != nil || original.Kind != ConversationOperationKindEvaluation || !workspaceOperationVisible(original, userID) {
 			return nil, ErrOperationNotFound
 		}
 		if userID > 0 && (original.FirstAcceptedUserID == nil || *original.FirstAcceptedUserID != userID) {

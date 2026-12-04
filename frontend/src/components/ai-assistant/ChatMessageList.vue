@@ -40,10 +40,12 @@
           <div v-if="msg.content" class="message-text break-words rounded-card bg-ui-600 px-4 py-3 text-sm leading-[1.7] text-white">{{ msg.content }}</div>
         </template>
         <div v-else class="message-text markstream-vue break-words rounded-card border border-line bg-panel px-4 py-3 text-sm leading-[1.7] text-ink" @click="openImagePreview">
+          <p v-if="store.workspace" class="mb-1 text-xs text-ink-2">{{ workspaceCapabilityLabel(msg.feature_key || store.currentSessionFeature) }}</p>
           <!-- 能力徽章行：刻意在正文**之前**（对方 app.js:265 的 .caps 同样在 body 之前）——
                先把「这轮用了哪些能力」交代清楚，正文再展开。槽位独立于 assistant-extra：
                后者在正文之后、语义是「补充材料」（来源、耗时），两者不共用。 -->
           <slot name="assistant-caps" :message="msg" />
+          <DiagnosisBadges v-if="store.workspace && msg.meta" :badges="msg.meta.badges || []" />
           <MarkdownRender
             mode="chat"
             :content="msg.content"
@@ -53,6 +55,10 @@
             :fade="false"
           />
           <slot name="assistant-extra" :message="msg" />
+          <DiagnosisSources v-if="store.workspace && (msg.sources?.length || msg.meta?.elapsed)"
+            :sources="msg.sources || []" :elapsed="msg.meta?.elapsed || 0" />
+          <DiagnosisAnswerActions v-if="store.workspace && (msg.feature_key || store.currentSessionFeature) === 'fault_diagnosis'" :content="msg.content" />
+          <WorkspaceValuationCard v-if="store.workspace && msg.valuation_operation" :operation-id="msg.valuation_operation" />
         </div>
       </div>
     </div>
@@ -119,12 +125,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { defineAsyncComponent, ref } from 'vue'
+import DiagnosisBadges from './DiagnosisBadges.vue'
+import DiagnosisSources from './DiagnosisSources.vue'
+import DiagnosisAnswerActions from './DiagnosisAnswerActions.vue'
+import { workspaceCapabilityLabel } from '@/config/aiWorkspace'
 import MarkdownRender from 'markstream-vue'
 import 'markstream-vue/index.css'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { MARKSTREAM_MERMAID_PROPS } from '@/utils/markstreamRuntime'
 import { useAIAssistantStore } from '@/stores/aiAssistant'
+
+const WorkspaceValuationCard = defineAsyncComponent(() => import('./WorkspaceValuationCard.vue'))
 
 defineProps<{
   /** 跨区状态由壳持有：决定欢迎区/列表宽度与回底入口 */

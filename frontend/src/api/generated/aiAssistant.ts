@@ -43,11 +43,13 @@ export interface AIAssistantModeModels {
 export interface AIChatMessageDTO {
   content: string
   created_at: string
+  feature_key?: string
   id: number
   images: string[] | null
   meta: AIChatMessageMeta | null
   role: string
   sources: DiagnosisSource[] | null
+  valuation_operation?: string
 }
 
 export interface AIChatMessageMeta {

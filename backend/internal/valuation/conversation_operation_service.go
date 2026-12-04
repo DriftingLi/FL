@@ -28,6 +28,9 @@ func (s *ConversationService) ExecuteOperation(ctx context.Context, req *Convers
 	}
 	existing, err := s.operations.GetOperation(ctx, operationID)
 	if err == nil {
+		if !workspaceOperationVisible(existing, userID) || existing.WorkspaceSessionID != req.SessionID {
+			return nil, ErrOperationNotFound
+		}
 		if existing.RequestHash != hash {
 			return nil, ErrOperationHashConflict
 		}
@@ -44,6 +47,7 @@ func (s *ConversationService) ExecuteOperation(ctx context.Context, req *Convers
 	operation := &ConversationOperation{
 		OperationID: operationID, DraftID: req.DraftID, DraftVersion: req.DraftVersion,
 		Kind: ConversationOperationKindEvaluation, Status: OperationStatusPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now,
+		WorkspaceSessionID: req.SessionID,
 	}
 	if userID > 0 {
 		operation.FirstAcceptedUserID = &userID
@@ -61,6 +65,9 @@ func (s *ConversationService) ExecuteOperation(ctx context.Context, req *Convers
 		})
 	if err != nil {
 		return nil, err
+	}
+	if !workspaceOperationVisible(accepted, userID) || accepted.WorkspaceSessionID != req.SessionID {
+		return nil, ErrOperationNotFound
 	}
 	if accepted.RequestHash != hash {
 		return nil, ErrOperationHashConflict
@@ -93,6 +100,9 @@ func (s *ConversationService) GetOperation(ctx context.Context, operationID stri
 	if strings.HasPrefix(id, "op:") && s.suggestions != nil {
 		operation, err := s.suggestions.repository.GetSuggestion(ctx, id)
 		if err == nil {
+			if !workspaceOperationVisible(operation, userID) {
+				return nil, ErrOperationNotFound
+			}
 			if operation.Status == OperationStatusPending {
 				_ = s.suggestions.repository.ExpireSuggestion(ctx, id, s.now().Add(-s.suggestions.config.Timeout), s.now())
 				return s.suggestions.repository.GetSuggestion(ctx, id)
@@ -107,6 +117,9 @@ func (s *ConversationService) GetOperation(ctx context.Context, operationID stri
 	if err != nil {
 		return nil, err
 	}
+	if !workspaceOperationVisible(operation, userID) {
+		return nil, ErrOperationNotFound
+	}
 	if operation.Kind == ConversationOperationKindSuggestion {
 		return operation, nil
 	}
@@ -114,6 +127,10 @@ func (s *ConversationService) GetOperation(ctx context.Context, operationID stri
 		return operation, nil
 	}
 	return s.operationResponse(ctx, operation)
+}
+
+func workspaceOperationVisible(operation *ConversationOperation, userID int) bool {
+	return operation.WorkspaceSessionID == 0 || (userID > 0 && operation.FirstAcceptedUserID != nil && *operation.FirstAcceptedUserID == userID)
 }
 
 func (s *ConversationService) evaluateOperationDraft(ctx context.Context, req *ConversationOperationRequest) (*EvaluationResult, error) {

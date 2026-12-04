@@ -63,6 +63,10 @@ func normalizeSuggestionConfig(config SuggestionConfig) SuggestionConfig {
 }
 
 func (s *ConversationService) RequestSuggestions(ctx context.Context, draftID string, req *SuggestDraftRequest, userID int, clientIP string) (*ConversationOperation, error) {
+	return s.requestSuggestions(ctx, draftID, req, userID, clientIP, nil)
+}
+
+func (s *ConversationService) requestSuggestions(ctx context.Context, draftID string, req *SuggestDraftRequest, userID int, clientIP string, chat *valuationChatContext) (*ConversationOperation, error) {
 	runner := s.suggestions
 	if runner == nil || runner.model == nil || runner.repository == nil || runner.config.HMACKey == "" {
 		return nil, ErrSuggestionUnavailable
@@ -86,12 +90,19 @@ func (s *ConversationService) RequestSuggestions(ctx context.Context, draftID st
 	if ip == nil {
 		return nil, ErrInvalidClientIP
 	}
-	requestHash, err := hashSuggestionRequest(req.BaseVersion, text)
+	hashText := text
+	if chat != nil {
+		hashText = fmt.Sprintf("chat:%d:%s", chat.sessionID, text)
+	}
+	requestHash, err := hashSuggestionRequest(req.BaseVersion, hashText)
 	if err != nil {
 		return nil, err
 	}
 	operationKey := suggestionOperationKey(id, operationID)
 	if existing, err := runner.repository.GetSuggestion(ctx, operationKey); err == nil {
+		if !workspaceOperationVisible(existing, userID) {
+			return nil, ErrOperationNotFound
+		}
 		if existing.RequestHash != requestHash {
 			return nil, ErrOperationHashConflict
 		}
@@ -118,11 +129,17 @@ func (s *ConversationService) RequestSuggestions(ctx context.Context, draftID st
 	if err != nil {
 		return nil, err
 	}
+	if chat != nil {
+		messages = valuationChatMessages(messages, chat.history)
+	}
 	now := s.now()
 	operation := &ConversationOperation{
 		ID: operationKey, Kind: ConversationOperationKindSuggestion, OperationID: operationKey,
 		DraftID: id, BaseVersion: req.BaseVersion, Status: OperationStatusPending, RequestHash: requestHash,
 		CreatedAt: now, UpdatedAt: now,
+	}
+	if chat != nil {
+		operation.WorkspaceSessionID = chat.sessionID
 	}
 	if userID > 0 {
 		operation.FirstAcceptedUserID = &userID
@@ -131,6 +148,9 @@ func (s *ConversationService) RequestSuggestions(ctx context.Context, draftID st
 	accepted, inserted, err := runner.repository.AcceptSuggestion(ctx, operation, reservation, now)
 	if err != nil {
 		return nil, err
+	}
+	if !workspaceOperationVisible(accepted, userID) {
+		return nil, ErrOperationNotFound
 	}
 	if accepted.RequestHash != requestHash {
 		return nil, ErrOperationHashConflict
@@ -141,15 +161,19 @@ func (s *ConversationService) RequestSuggestions(ctx context.Context, draftID st
 	runner.logger.Info("估值草稿建议已受理",
 		zap.String("operation_key", operationKey), zap.String("status", accepted.Status),
 		zap.Int("base_version", req.BaseVersion), zap.Bool("authenticated", userID > 0))
-	go runner.run(context.Background(), operationKey, messages, &base.Draft)
+	go runner.run(context.Background(), operationKey, messages, &base.Draft, chat)
 	return accepted, nil
 }
 
-func (r *suggestionRunner) run(ctx context.Context, operationKey string, messages []*schema.Message, base *ValuationDraft) {
+func (r *suggestionRunner) run(ctx context.Context, operationKey string, messages []*schema.Message, base *ValuationDraft, chat *valuationChatContext) {
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
+	modelSchema := valuationSuggestionSchemaJSON
+	if chat != nil {
+		modelSchema = valuationChatSchema
+	}
 	content, err := r.model.CompleteStructured(ctx, aiassistant.FeatureValuationDraftSuggest, messages,
-		valuationSuggestionSchemaJSON, aiassistant.StructuredCompleteOptions{
+		modelSchema, aiassistant.StructuredCompleteOptions{
 			CompleteOptions: aiassistant.CompleteOptions{MaxTokens: 1800, Temperature: 0.1},
 			Timeout:         r.config.Timeout,
 		})
@@ -162,16 +186,39 @@ func (r *suggestionRunner) run(ctx context.Context, operationKey string, message
 		r.fail(operationKey, ErrorCodeSuggestionValidation)
 		return
 	}
+	if chat != nil {
+		switch modelResult.Intent {
+		case "answer":
+			modelResult.Patches = nil
+			modelResult.Supplements = nil
+		case "estimate", "update", "review":
+		default:
+			r.fail(operationKey, ErrorCodeSuggestionValidation)
+			return
+		}
+	}
 	now := r.now()
 	next, result, err := r.owner.prepareSuggestion(ctx, base, modelResult, now)
 	if err != nil {
 		r.fail(operationKey, ErrorCodeSuggestionValidation)
 		return
 	}
+	if chat != nil {
+		current := base
+		if next != nil {
+			current = &next.Draft
+		}
+		r.owner.turns.prepareResult(ctx, current, operationKey, modelResult, result)
+	}
 	status, err := r.repository.CompleteSuggestion(ctx, operationKey, next, result, now)
 	if err != nil {
 		r.fail(operationKey, ErrorCodeSuggestionUnavailable)
 		return
+	}
+	if chat != nil && chat.sessionID > 0 && status == OperationStatusSucceeded {
+		if err := r.owner.turns.saveTurn(ctx, chat, operationKey, result.Reply); err != nil {
+			r.logger.Warn("保存估值聊天消息失败", zap.Error(err))
+		}
 	}
 	r.logger.Info("估值草稿建议完成", zap.String("operation_key", operationKey), zap.String("status", status))
 }

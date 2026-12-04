@@ -1,7 +1,10 @@
 import { isAxiosError } from 'axios'
+import { parseSSEEvent } from '@/api/aiAssistant'
+import { getValidAccessToken } from '@/api/client'
+import { getToken } from '@/utils/storage'
 import type {
   Brand, ConditionRating, ConfigOption, ConversationOperation, DraftField, MastHeight,
-  MastType, Series, Tonnage, TrialRequest, TrialResponse, ValuationDraft, VehicleType
+  MastType, Series, Tonnage, TrialRequest, TrialResponse, ValuationChatTurnRequest, ValuationDraft, VehicleType
 } from '@/api/generated/valuation'
 import client from './client'
 
@@ -12,6 +15,7 @@ export interface EvaluationSubmission {
   draft_id: string
   draft_version: number
   request: Record<string, FieldValue>
+  session_id?: number
 }
 
 export type ExplanationCard =
@@ -19,6 +23,13 @@ export type ExplanationCard =
   | { kind: 'trial'; request_id: string; snapshot_id: string }
 
 const silent = { headers: { 'X-Silent': '1' } }
+const valuationBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/api$/, '') + '/api/valuation'
+
+export type ValuationTurn = ValuationChatTurnRequest & { draft_id: string }
+
+export class ValuationTurnError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
 
 export const conversationApi = {
   createDraft(fields: DraftFields = {}, supplemental: Record<string, unknown> = {}) {
@@ -27,6 +38,48 @@ export const conversationApi = {
 
   getDraft(id: string) {
     return client.get<ValuationDraft>(`/conversation/drafts/${encodeURIComponent(id)}`, silent)
+  },
+
+  workspaceDraft(sessionId: number, reset = false) {
+    return client.post<ValuationDraft>('/conversation/workspace-draft', { session_id: sessionId, reset }, silent)
+  },
+
+  async turn(input: ValuationTurn, status: (text: string) => void, signal: AbortSignal): Promise<ConversationOperation> {
+    const hadToken = !!getToken()
+    const token = hadToken ? await getValidAccessToken() : null
+    if (input.session_id && !token) throw new ValuationTurnError('登录已过期，请登录后重试。', 401)
+    const response = await fetch(valuationBase + '/conversation/turns', {
+      method: 'POST', signal,
+      headers: {
+        'Content-Type': 'application/json', Accept: 'text/event-stream',
+        ...(token ? { Authorization: 'Bearer ' + token } : {})
+      },
+      body: JSON.stringify(input)
+    })
+    if (!response.ok || !response.body) {
+      const detail = await response.json().catch(() => undefined)
+      throw new ValuationTurnError(detail?.message || '估值请求未完成，请重试', response.status)
+    }
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) throw new Error('连接中断，请重试查看估值结果')
+        buffer += decoder.decode(value, { stream: true })
+        let end: number
+        while ((end = buffer.indexOf('\n\n')) >= 0) {
+          const frame = parseSSEEvent(buffer.slice(0, end))
+          buffer = buffer.slice(end + 2)
+          if (frame?.event === 'status') status(frame.data.text)
+          if (frame?.event === 'error') throw new Error(frame.data.message)
+          if (frame?.event === 'done') return frame.data as ConversationOperation
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
   },
 
   updateDraft(draft: ValuationDraft, fields: DraftFields, supplemental?: Record<string, unknown>) {
@@ -55,9 +108,10 @@ export const conversationApi = {
     return client.post<ConversationOperation>('/conversation/operations', input, silent)
   },
 
-  explain(card: ExplanationCard, draft_version: number, question: string, operation_id: string) {
+  explain(card: ExplanationCard, draft_version: number, question: string, operation_id: string,
+    workspace?: { session_id: number; source_operation_id: string }) {
     return client.post<ConversationOperation>('/conversation/explanations', {
-      card, draft_version, question, operation_id
+      card, draft_version, question, operation_id, ...workspace
     }, silent)
   },
 

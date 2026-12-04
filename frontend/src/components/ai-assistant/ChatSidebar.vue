@@ -191,6 +191,7 @@ import { useAIAssistantStore } from '@/stores/aiAssistant'
 import { useAuthStore } from '@/stores/auth'
 import { buildSubdomainUrl } from '@/utils/subdomain'
 import { formatShortDateTime } from '@/utils/format'
+import { workspaceCapabilityLabel } from '@/config/aiWorkspace'
 import { useConfirm } from '@/composables/useConfirm'
 
 const props = withDefaults(
@@ -247,6 +248,15 @@ const groupedSessions = computed(() => {
   const sorted = [...store.sessions].sort(
     (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
   )
+  if (store.workspace) {
+    const byCapability = new Map<string, typeof store.sessions>()
+    for (const session of sorted) {
+      const group = byCapability.get(session.feature_key) ?? []
+      group.push(session)
+      byCapability.set(session.feature_key, group)
+    }
+    return Array.from(byCapability, ([key, sessions]) => ({ label: workspaceCapabilityLabel(key), sessions }))
+  }
   for (const s of sorted) {
     const t = new Date(s.updated_at).getTime()
     if (Number.isNaN(t)) {

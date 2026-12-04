@@ -139,6 +139,8 @@ func RegisterRoutes(
 		optional.POST("/battery/evaluations", batteryHandler.Create)
 		if conversationSvc != nil {
 			conversation := NewConversationHandler(conversationSvc)
+			optional.POST("/conversation/turns", conversation.ChatTurn)
+			optional.POST("/conversation/workspace-draft", conversation.WorkspaceDraft)
 			optional.POST("/conversation/drafts", conversation.CreateDraft)
 			optional.GET("/conversation/drafts/:id", conversation.GetDraft)
 			optional.PATCH("/conversation/drafts/:id", conversation.PatchDraft)

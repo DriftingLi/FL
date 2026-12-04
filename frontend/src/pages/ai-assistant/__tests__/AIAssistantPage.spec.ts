@@ -19,7 +19,7 @@ import { epLite } from '@/test/element-lite'
 const elMessage = vi.hoisted(() => ({ warning: vi.fn(), success: vi.fn(), error: vi.fn() }))
 vi.mock('element-plus', () => ({ ElMessage: elMessage }))
 
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn() }) }))
 
 const stores = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/aiAssistant', () => ({ useAIAssistantStore: () => stores.store }))
@@ -54,7 +54,7 @@ function makeStore(overrides: Record<string, unknown> = {}) {
     selectedMode: 'normal',
     modeModels,
     selectMode: vi.fn(),
-    init: vi.fn(),
+    initWorkspace: vi.fn(),
     // 真 store 的前置校验语义（#1061）：通用模式未绑定时 send 抛可执行文案，页面不得吞掉
     send: modeAvailable
       ? vi.fn().mockResolvedValue(undefined)
@@ -91,8 +91,8 @@ describe('双模式未绑定时的空态引导（#1061）', () => {
 
   it('指引指向的专项功能确实在页内可点（胶囊同名，不是指向不存在的入口）', () => {
     wrapper = mountPage()
-    const capsule = wrapper.findAll('button').find(b => b.text().includes('智能维修诊断'))
-    expect(capsule).toBeTruthy()
+    const capability = wrapper.findAll('select option').find(option => option.text() === '智能维修诊断')
+    expect(capability).toBeTruthy()
   })
 
   it('Enter/发送路径的提示同样可执行，不再只说「联系管理员」', async () => {

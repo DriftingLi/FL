@@ -27264,6 +27264,115 @@ const docTemplate = `{
                 }
             }
         },
+        "/valuation/conversation/turns": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json",
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "残值-对话"
+                ],
+                "summary": "受理估值聊天轮次",
+                "parameters": [
+                    {
+                        "description": "估值轮次",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/valuation.ValuationChatTurnRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/valuation.ConversationOperation"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/valuation.ConversationOperation"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/valuation/conversation/workspace-draft": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "残值-对话"
+                ],
+                "summary": "打开聊天工作台车辆草稿",
+                "parameters": [
+                    {
+                        "description": "工作台会话与重置标记",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/valuation.WorkspaceDraftRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/valuation.ValuationDraft"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/valuation/dictionaries/algorithm-parameters": {
             "get": {
                 "description": "一次返回 4 类算法参数（全局系数 + 品牌系数 + 车况系数 + 区域系数）。公开端点：无需登录。",
@@ -29617,6 +29726,10 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "feature_key": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -29647,6 +29760,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/aiassistant.DiagnosisSource"
                     },
                     "x-nullable": true
+                },
+                "valuation_operation": {
+                    "type": "string",
+                    "x-optional": true
                 }
             }
         },
@@ -36732,6 +36849,10 @@ const docTemplate = `{
                 },
                 "request": {
                     "$ref": "#/definitions/valuation.EvaluationRequest"
+                },
+                "session_id": {
+                    "type": "integer",
+                    "x-optional": true
                 }
             }
         },
@@ -37335,6 +37456,14 @@ const docTemplate = `{
                 },
                 "question": {
                     "type": "string"
+                },
+                "session_id": {
+                    "type": "integer",
+                    "x-optional": true
+                },
+                "source_operation_id": {
+                    "type": "string",
+                    "x-optional": true
                 }
             }
         },
@@ -38158,6 +38287,35 @@ const docTemplate = `{
                 }
             }
         },
+        "valuation.ValuationChatTurnRequest": {
+            "type": "object",
+            "properties": {
+                "base_version": {
+                    "type": "integer"
+                },
+                "draft_id": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-optional": true
+                },
+                "operation_id": {
+                    "type": "string"
+                },
+                "session_id": {
+                    "type": "integer",
+                    "x-optional": true
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
         "valuation.ValuationDraft": {
             "type": "object",
             "properties": {
@@ -38242,6 +38400,10 @@ const docTemplate = `{
                 "draft_version": {
                     "type": "integer"
                 },
+                "intent": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "patches": {
                     "type": "object",
                     "additionalProperties": {
@@ -38254,6 +38416,10 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "reply": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "schema_version": {
                     "type": "integer"
                 },
@@ -38262,6 +38428,14 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "trial": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/valuation.TrialResponse"
+                        }
+                    ],
+                    "x-optional": true
                 }
             }
         },
@@ -38279,6 +38453,20 @@ const docTemplate = `{
                 },
                 "power_type": {
                     "type": "string"
+                }
+            }
+        },
+        "valuation.WorkspaceDraftRequest": {
+            "type": "object",
+            "required": [
+                "session_id"
+            ],
+            "properties": {
+                "reset": {
+                    "type": "boolean"
+                },
+                "session_id": {
+                    "type": "integer"
                 }
             }
         },

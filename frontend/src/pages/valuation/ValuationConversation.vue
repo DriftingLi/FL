@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { href } from '@/config/pages'
 import { useAuthStore } from '@/stores/auth'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
+import ChatComposer from '@/components/ai-assistant/ChatComposer.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiUnderlineTabs from '@/components/ui/UiUnderlineTabs.vue'
@@ -13,15 +14,16 @@ import { fieldKeys, fieldLabels, fieldSummary, formatMoney, readValue, type Fiel
 import { useValuationConversation } from './useValuationConversation'
 import ValuationDraftPanel from './ValuationDraftPanel.vue'
 import ValuationResult from './ValuationResult.vue'
+import ValuationTrialCard from './ValuationTrialCard.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
 const {
   draft, entries, message, target, busy, slow, error, retry, editing, verifiedCount, canTrial, trialState,
-  send, edit, undo, submit, startAgain, explain, recalculate
-} = useValuationConversation()
+  send, edit, undo, submit, startAgain, explain, recalculate, stop, canStop
+} = useValuationConversation(true)
 
-const composer = ref<HTMLTextAreaElement>()
+const composer = ref<HTMLElement>()
 const conversationBody = ref<HTMLElement>()
 const draftPanel = ref<InstanceType<typeof ValuationDraftPanel>>()
 const confirmationCard = ref<HTMLElement>()
@@ -32,7 +34,7 @@ const mobileViews = [
   { value: 'draft', label: '车辆草稿' }
 ]
 const viewportHeight = ref<number>()
-const nextFields = computed(() => fieldKeys.filter(key => readValue(draft.value?.fields[key]) === undefined).slice(0, 2))
+const nextFields = computed(() => fieldKeys.filter(key => readValue(draft.value?.fields[key]) === undefined).slice(0, 1))
 const status = computed(() => {
   if (busy.value) return slow.value ? `${busy.value}，仍在处理中` : busy.value
   return draft.value?.can_submit && editing.value && !target.value ? '资料已齐，可以核对并评估' : ''
@@ -70,7 +72,7 @@ onBeforeUnmount(() => window.visualViewport?.removeEventListener('resize', updat
 
 function focusComposer(text?: string) {
   if (text !== undefined) message.value = text
-  composer.value?.focus({ preventScroll: true })
+  composer.value?.querySelector('textarea')?.focus({ preventScroll: true })
 }
 
 function selectExplanation(card: ExplanationCard, version: number, label: string, fallback: string) {
@@ -84,12 +86,6 @@ async function submitMessage() {
   scrollToLatest()
   if (target.value) await explain(target.value, text)
   else await send(text)
-}
-
-function sendOnEnter(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229 || event.shiftKey || event.repeat) return
-  event.preventDefault()
-  void submitMessage()
 }
 
 async function review() {
@@ -121,10 +117,6 @@ async function revise(copy: boolean, evaluation?: EvaluationDetail) {
 function reviseResult(operation: string) {
   const entry = entries.value.find(item => item.kind === 'formal' && item.operation === operation)
   if (!editing.value && entry?.kind === 'formal') return revise(true, entry.evaluation)
-}
-
-function missingLabel(key: string) {
-  return Object.hasOwn(fieldLabels, key) ? fieldLabels[key as FieldKey] : undefined
 }
 
 function patchKeys(result: ValuationSuggestionResult) {
@@ -205,33 +197,11 @@ function patchKeys(result: ValuationSuggestionResult) {
                       '这份评估使用 ' + entry.evaluation.formula_version + '，估算残值 ' + formatMoney(entry.evaluation.estimated_value) + '。'
                     )"
                   />
-                  <article v-else-if="entry.kind === 'trial'" class="trial-card">
-                    <h3>参考试算</h3>
-                    <template v-if="entry.result.interval">
-                      <strong class="trial-price">{{ formatMoney(entry.result.interval.min) }} – {{ formatMoney(entry.result.interval.max) }}</strong>
-                      <p>区间根据目录候选和下方假设计算。</p>
-                      <details v-if="entry.result.assumptions.length || entry.result.candidates.length">
-                        <summary>查看试算依据</summary>
-                        <ul>
-                          <li v-for="assumption in entry.result.assumptions" :key="assumption">{{ assumption }}</li>
-                          <li v-for="candidate in entry.result.candidates" :key="candidate.id">
-                            {{ candidate.brand }} · {{ candidate.series }} · {{ candidate.config_type }}
-                          </li>
-                        </ul>
-                      </details>
-                      <UiButton
-                        v-if="entry.result.snapshot_id" variant="text" :disabled="!!busy"
-                        @click="selectExplanation(
-                          { kind: 'trial', request_id: entry.result.request_id, snapshot_id: entry.result.snapshot_id },
-                          entry.version, '参考试算', '这张卡的区间由卡片中列出的目录候选和假设计算。'
-                        )"
-                      >询问这份结果</UiButton>
-                    </template>
-                    <p v-else>{{ entry.result.message || '请补充资料后再试算。' }}</p>
-                    <p v-if="entry.result.missing_fields.some(missingLabel)">
-                      优先补充 {{ entry.result.missing_fields.map(missingLabel).filter(Boolean).join('、') }}
-                    </p>
-                  </article>
+                  <ValuationTrialCard v-else-if="entry.kind === 'trial'" :result="entry.result" :busy="!!busy"
+                    @explain="entry.result.snapshot_id && selectExplanation(
+                      { kind: 'trial', request_id: entry.result.request_id, snapshot_id: entry.result.snapshot_id },
+                      entry.version, '参考试算', '这张卡的区间由卡片中列出的目录候选和假设计算。'
+                    )" />
                 </template>
               </div>
 
@@ -263,29 +233,22 @@ function patchKeys(result: ValuationSuggestionResult) {
             </div>
           </div>
 
-          <div v-if="error" class="request-error">
+          <div v-if="error && !editing && !target" class="request-error">
             <p role="alert">{{ error }}</p>
             <UiButton v-if="retry" variant="text" size="small" :disabled="!!busy" @click="retry()">重试</UiButton>
             <UiButton v-if="editing" variant="text" size="small" :disabled="!!busy" @click="moveToDraft()">查看草稿</UiButton>
           </div>
-          <form v-if="editing || target" class="composer" @submit.prevent="submitMessage">
+          <div v-if="editing || target" ref="composer" class="composer">
             <div v-if="target" class="composer-target">
               <span>询问 {{ target.label }}</span>
               <UiButton variant="text" size="small" :disabled="!!busy" @click="message = ''; target = undefined">结束追问</UiButton>
             </div>
-            <label class="screen-reader" for="valuation-message">{{ target ? '输入结果问题' : '描述车辆或补充资料' }}</label>
-            <div class="composer-input">
-              <textarea
-                id="valuation-message" ref="composer" v-model="message" rows="2" maxlength="4000"
-                :placeholder="target ? '哪些因素对这个结果影响最大？' : '输入车辆信息，或补充和更正资料…'"
-                @keydown.enter="sendOnEnter"
-              />
-              <div class="composer-footer">
-                <span role="status">{{ status }}</span>
-                <UiButton variant="primary" icon="arrow-up" native-type="submit" :disabled="!message.trim() || !!busy">发送</UiButton>
-              </div>
-            </div>
-          </form>
+            <ChatComposer v-model:input-text="message" :is-welcome="false" :grid-welcome="false"
+              :can-send="!!message.trim() && !busy" :external="{ busy: !!busy, error, retry, stop: canStop ? stop : undefined }"
+              :input-placeholder="target ? '哪些因素对这个结果影响最大？' : '输入车辆信息，或补充和更正资料…'"
+              @send="submitMessage" />
+            <p v-if="status" class="px-3 pb-2 text-sm" role="status">{{ status }}</p>
+          </div>
           <p v-else-if="busy" class="standalone-status" role="status">{{ status }}</p>
         </section>
 
@@ -356,18 +319,15 @@ function patchKeys(result: ValuationSuggestionResult) {
 .examples button { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: var(--sp-2) var(--sp-3); gap: var(--sp-3); text-align: start; font-size: var(--text-sm); background: var(--color-surface); color: var(--color-text-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .examples button:hover { background: var(--color-bg-page); color: var(--color-text-primary); border-color: var(--color-border-strong); }
 .examples svg { flex: none; color: var(--color-accent); }
-.conversation-log, .review-card, .trial-card { display: grid; gap: var(--sp-4); min-width: 0; }
+.conversation-log, .review-card { display: grid; gap: var(--sp-4); min-width: 0; }
 .conversation-log:empty { display: none; }
 .user-message, .reply { padding: var(--sp-3) var(--sp-4); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-lg); }
 .user-message { justify-self: end; max-width: 90%; background: var(--color-accent-light); }
 .reply { justify-self: start; max-width: 100%; background: var(--color-bg-secondary); }
-.review-card, .trial-card { padding: var(--sp-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
-.review-card h3, .trial-card h3 { font-weight: 700; }
-.review-card p, .trial-card p, .questions { color: var(--color-text-secondary); font-size: var(--text-sm); }
-.trial-price { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
-.trial-card summary { cursor: pointer; }
-.trial-card > button { justify-self: start; }
-.trial-card ul, .questions { list-style: disc; padding-inline-start: var(--sp-4); }
+.review-card { padding: var(--sp-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.review-card h3 { font-weight: 700; }
+.review-card p, .questions { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.questions { list-style: disc; padding-inline-start: var(--sp-4); }
 .questions li + li { margin-top: var(--sp-1); }
 .card-actions, .conversation-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); }
 .draft-shortcuts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); color: var(--color-text-secondary); font-size: var(--text-sm); }
@@ -380,17 +340,9 @@ function patchKeys(result: ValuationSuggestionResult) {
 .request-error { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-2) var(--panel-padding); background: var(--color-bg-secondary); border-inline-start: 3px solid var(--color-danger); }
 .request-error p { flex: 1 1 13rem; }
 .composer { flex: none; padding-block: var(--sp-2) var(--sp-4); }
-.composer-input { padding: var(--sp-2); background: var(--color-bg-page); border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); }
-.composer-input:focus-within { border-color: var(--color-brand-600); }
-.composer textarea { display: block; padding: var(--sp-2); width: 100%; resize: none; background: transparent; border: 0; color: inherit; }
-.composer textarea:focus { outline: none; }
-.composer textarea::placeholder { color: var(--color-text-tertiary); }
-.composer-target, .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); color: var(--color-text-secondary); font-size: var(--text-sm); }
+.composer-target { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); color: var(--color-text-secondary); font-size: var(--text-sm); }
 .composer-target { flex-wrap: wrap; padding-inline: var(--sp-2); margin-bottom: var(--sp-1); }
-.composer-footer { padding-inline-start: var(--sp-2); }
-.composer-footer > button { flex: none; }
 .standalone-status { padding: var(--sp-3) var(--panel-padding); }
-.screen-reader { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 820px) {
   .valuation-workspace { --panel-padding: var(--sp-4); }
   .header-inner { width: calc(100% - 32px); min-height: 52px; }

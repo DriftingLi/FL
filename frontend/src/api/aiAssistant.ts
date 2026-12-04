@@ -365,7 +365,7 @@ export const aiAssistantApi = {
 }
 
 // 解析单条 SSE 事件块（非生成面：SSE 事件解析单点）
-function parseSSEEvent(raw: string): { event: string; data: any } | null {
+export function parseSSEEvent(raw: string): { event: string; data: any } | null {
   const lines = raw.split('\n')
   let event = 'message'
   const dataLines: string[] = []

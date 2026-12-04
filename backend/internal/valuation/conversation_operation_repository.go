@@ -35,7 +35,7 @@ func NewOperationRepository(pool *pgxpool.Pool) OperationRepository {
 }
 
 const operationColumns = `operation_key, request_hash, draft_id, draft_version,
-	first_accepted_user_id, evaluation_id, status, error_code, operation_kind, result_json, created_at, updated_at, card_kind, card_key`
+	first_accepted_user_id, evaluation_id, status, error_code, operation_kind, result_json, created_at, updated_at, card_kind, card_key, workspace_session_id`
 
 func (r *operationRepository) GetOperation(ctx context.Context, operationID string) (*ConversationOperation, error) {
 	row := r.pool.QueryRow(ctx, `SELECT `+operationColumns+` FROM valuation_operations WHERE operation_key = $1`, operationID)
@@ -125,11 +125,11 @@ func tryAcceptValuationOperation(ctx context.Context, pool *pgxpool.Pool, operat
 			draftID = operation.CardKey
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO valuation_operations
-			(operation_key, request_hash, draft_id, draft_version, first_accepted_user_id, status, operation_kind, card_kind, card_key)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (operation_key) DO NOTHING`,
+			(operation_key, request_hash, draft_id, draft_version, first_accepted_user_id, status, operation_kind, card_kind, card_key, workspace_session_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (operation_key) DO NOTHING`,
 			operation.OperationID, operation.RequestHash, draftID, draftVersion,
 			operation.FirstAcceptedUserID, OperationStatusPending, kind,
-			nullableString(operation.CardKind), nullableString(operation.CardKey))
+			nullableString(operation.CardKind), nullableString(operation.CardKey), operation.WorkspaceSessionID)
 		if err != nil {
 			return fmt.Errorf("reserve valuation %s operation: %w", kind, err)
 		}
@@ -216,7 +216,7 @@ func scanOperation(row pgx.Row) (*ConversationOperation, error) {
 	var cardKind, cardKey *string
 	var createdAt, updatedAt time.Time
 	if err := row.Scan(&operation.OperationID, &operation.RequestHash, &operation.DraftID, &operation.DraftVersion,
-		&userID, &evaluationID, &operation.Status, &errorCode, &operationKind, &resultJSON, &createdAt, &updatedAt, &cardKind, &cardKey); err != nil {
+		&userID, &evaluationID, &operation.Status, &errorCode, &operationKind, &resultJSON, &createdAt, &updatedAt, &cardKind, &cardKey, &operation.WorkspaceSessionID); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, ErrOperationNotFound
 		}

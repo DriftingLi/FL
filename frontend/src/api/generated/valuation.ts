@@ -34,6 +34,8 @@
 //   POST /valuation/evaluations
 //   POST /valuation/battery/evaluations
 //   POST /valuation/conversation/drafts
+//   POST /valuation/conversation/turns
+//   POST /valuation/conversation/workspace-draft
 //   GET  /valuation/conversation/drafts/{id}
 //   PATCH /valuation/conversation/drafts/{id}
 //   DELETE /valuation/conversation/drafts/{id}
@@ -85,7 +87,7 @@
 //   DELETE /valuation/admin/condition-ratings/{id}
 //   DELETE /valuation/admin/region-coefficients/{id}
 //
-// 覆盖的 Go 类型：AlgorithmParameters / BatteryEvaluation / BatteryEvaluationSummary / BatteryType / BatteryTypeDict / Brand / CoefficientConfig / ConditionRating / ConfigOption / ConversationOperation / CreateBatteryResponse / CycleFeature / DimensionScore / DraftCandidate / DraftField / DraftFieldState / DraftRange / EngineType / EvaluationDetail / EvaluationResponse / ExplanationFact / FeatureImportance / ListBatteryResponse / MastHeight / MastType / OriginalPrice / RawStats / RegionCoefficient / Series / SeriesConfigOptions / Tonnage / TransmissionType / TrialCandidate / TrialControlResponse / TrialInterval / TrialMetricSummary / TrialMetricsResponse / TrialPoliciesResponse / TrialPolicy / TrialReadiness / TrialReadinessBlocker / TrialRequest / TrialResponse / TrialSnapshotMeta / ValuationDraft / ValuationExplanationResult / ValuationSuggestionResult / VehicleType
+// 覆盖的 Go 类型：AlgorithmParameters / BatteryEvaluation / BatteryEvaluationSummary / BatteryType / BatteryTypeDict / Brand / CoefficientConfig / ConditionRating / ConfigOption / ConversationOperation / CreateBatteryResponse / CycleFeature / DimensionScore / DraftCandidate / DraftField / DraftFieldState / DraftRange / EngineType / EvaluationDetail / EvaluationResponse / ExplanationFact / FeatureImportance / ListBatteryResponse / MastHeight / MastType / OriginalPrice / RawStats / RegionCoefficient / Series / SeriesConfigOptions / Tonnage / TransmissionType / TrialCandidate / TrialControlResponse / TrialInterval / TrialMetricSummary / TrialMetricsResponse / TrialPoliciesResponse / TrialPolicy / TrialReadiness / TrialReadinessBlocker / TrialRequest / TrialResponse / TrialSnapshotMeta / ValuationChatTurnRequest / ValuationDraft / ValuationExplanationResult / ValuationSuggestionResult / VehicleType / WorkspaceDraftRequest
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -542,6 +544,15 @@ export interface TrialSnapshotMeta {
   sha7: string
 }
 
+export interface ValuationChatTurnRequest {
+  base_version: number
+  draft_id?: string
+  history?: string[]
+  operation_id: string
+  session_id?: number
+  text: string
+}
+
 export interface ValuationDraft {
   can_submit: boolean
   can_undo: boolean
@@ -569,10 +580,13 @@ export interface ValuationExplanationResult {
 
 export interface ValuationSuggestionResult {
   draft_version: number
+  intent?: string
   patches: Record<string, DraftField>
   questions: string[]
+  reply?: string
   schema_version: number
   supplements: Record<string, string>
+  trial?: TrialResponse
 }
 
 export interface VehicleType {
@@ -580,4 +594,9 @@ export interface VehicleType {
   id: number
   name: string
   power_type: string
+}
+
+export interface WorkspaceDraftRequest {
+  reset: boolean
+  session_id: number
 }
