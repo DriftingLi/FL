@@ -62,7 +62,7 @@ vi.mock('markstream-vue', () => ({
 }))
 vi.mock('markstream-vue/index.css', () => ({}))
 
-import AIAssistantPage from '../AIAssistantPage.vue'
+import FeatureChatPage from '../FeatureChatPage.vue'
 
 const router = testRouter()
 
@@ -86,7 +86,8 @@ let wrapper: ReturnType<typeof mount> | null = null
 
 /** 挂载页面并等 init（模式 + 会话列表）落定 */
 async function mountPage() {
-  wrapper = mount(AIAssistantPage, { global: { plugins: [epLite(), router] } })
+  await router.push({ name: 'AIGeneral' })
+  wrapper = mount(FeatureChatPage, { global: { plugins: [epLite(), router] } })
   await flushPromises()
   return wrapper
 }

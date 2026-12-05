@@ -812,6 +812,7 @@ class Deployer:
         add("JWT_REFRESH_EXPIRES_DAYS", gv("JWT_REFRESH_EXPIRES_DAYS", "7"))
         add("AUTH_COOKIE_NAME", env_val(gv("AUTH_COOKIE_NAME", "hrwai_token")))
         add("AUTH_COOKIE_DOMAIN", env_val(gv("AUTH_COOKIE_DOMAIN")))
+        add("AI_VALUATION_OUTPUT_FORMAT", env_val(gv("AI_VALUATION_OUTPUT_FORMAT")))
         add("AUTH_COOKIE_SECURE", gv("AUTH_COOKIE_SECURE", "true"))
 
         add("ADMIN_DEFAULT_PASSWORD", env_val(gv("ADMIN_DEFAULT_PASSWORD")))

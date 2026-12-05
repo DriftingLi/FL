@@ -161,11 +161,11 @@ func (s *ConversationService) requestSuggestions(ctx context.Context, draftID st
 	runner.logger.Info("估值草稿建议已受理",
 		zap.String("operation_key", operationKey), zap.String("status", accepted.Status),
 		zap.Int("base_version", req.BaseVersion), zap.Bool("authenticated", userID > 0))
-	go runner.run(context.Background(), operationKey, messages, &base.Draft, chat)
+	go runner.run(context.Background(), operationKey, messages, &base.Draft, chat, text, catalog["brand"])
 	return accepted, nil
 }
 
-func (r *suggestionRunner) run(ctx context.Context, operationKey string, messages []*schema.Message, base *ValuationDraft, chat *valuationChatContext) {
+func (r *suggestionRunner) run(ctx context.Context, operationKey string, messages []*schema.Message, base *ValuationDraft, chat *valuationChatContext, text string, brands []suggestionCatalogOption) {
 	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
 	modelSchema := valuationSuggestionSchemaJSON
@@ -197,6 +197,7 @@ func (r *suggestionRunner) run(ctx context.Context, operationKey string, message
 			return
 		}
 	}
+	normalizeExplicitBrand(modelResult.Patches, text, brands)
 	now := r.now()
 	next, result, err := r.owner.prepareSuggestion(ctx, base, modelResult, now)
 	if err != nil {
@@ -225,6 +226,8 @@ func (r *suggestionRunner) run(ctx context.Context, operationKey string, message
 
 func suggestionModelErrorCode(err error) string {
 	switch {
+	case errors.Is(err, aiassistant.ErrIncompleteModelOutput), errors.Is(err, aiassistant.ErrEmptyModelOutput):
+		return ErrorCodeSuggestionValidation
 	case errors.Is(err, aiassistant.ErrFeatureModelUnbound):
 		return ErrorCodeSuggestionNotConfigured
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):

@@ -1,3 +1,4 @@
+import { AI_AGENTS } from './aiFeatures'
 import type { IconName } from '@/icons/registry'
 // 页面描述符（ADR-0047 §2 / spec #930）：**一个页面的唯一事实源**。
 //
@@ -20,14 +21,13 @@ import type { Component } from 'vue'
 import type { RouteLocationNamedRaw, RouteParamsRaw } from 'vue-router'
 import { describeRole } from '@/utils/roleWords'
 import type { AuthzCapability } from './authz'
-import { AI_FEATURE_SLUG_PATTERN } from './aiFeatures'
 
 /** 布局键：一个页面最多属于一个布局外壳。 */
 export type LayoutKey = 'training' | 'tutor' | 'manage' | 'recruit'
 
 /** 工作区（meta.workspace）：守卫据此判定子域名/回跳目标；与布局不必一一对应。 */
-export type Workspace = 'auth' | 'training' | 'tutor' | 'manage' | 'recruit' | 'valuation'
-export const VALUATION_PATH = '/valuation'
+export type Workspace = 'auth' | 'training' | 'tutor' | 'manage' | 'recruit' | 'ai'
+export const VALUATION_PATH = '/agents/valuation'
 
 /** 导航项描述（分组由 navGroups 提供标签与图标；parent 表达二级分组）。 */
 export interface PageNav {
@@ -201,13 +201,23 @@ const pagesData = [
   // 空集账号永远落不到它上面）。
   { name: 'TutorNoAccess', path: '/training/tutor/no-access', component: () => import('@/pages/tutor/NoAccess.vue'), layout: 'tutor', workspace: 'tutor', requiresAuth: true, title: '无讲师权限' },
 
-  { name: 'ValuationConversation', path: VALUATION_PATH, component: () => import('@/pages/valuation/ValuationConversation.vue'), workspace: 'valuation', requiresAuth: false, title: '整机残值评估' },
 
-  // ---------- AI 助手（顶层，可选登录；归属 training 工作区）----------
-  { name: 'AIAssistant', path: '/ai-assistant', component: () => import('@/pages/ai-assistant/AIAssistantPage.vue'), workspace: 'training', requiresAuth: false, capability: 'ai_assistant.use', nav: { group: 'interactive', label: 'AI助手', icon: 'wand-sparkles', activeRouteNames: ['AIAssistantFeature'], order: 2 } },
+  // ---------- AI 工作台----------
+  { name: 'AIAssistant', path: '/agents', component: () => import('@/pages/ai-assistant/AgentLobbyPage.vue'), workspace: 'ai', requiresAuth: false, title: 'AI 工作台' },
+  ...AI_AGENTS.map(agent => ({
+    name: agent.route_name,
+    path: '/agents/' + agent.key,
+    component: agent.key === 'valuation'
+      ? () => import('@/pages/ai-assistant/AIAssistantPage.vue')
+      : () => import('@/pages/ai-assistant/FeatureChatPage.vue'),
+    workspace: 'ai' as const,
+    requiresAuth: agent.requires_auth,
+    roles: agent.requires_auth ? ['hrwai_user'] : undefined,
+    capability: agent.requires_auth ? 'ai_assistant.use' as const : undefined,
+    title: agent.title
+  })),
   // 帮助中心（#1079）：分类 + 手风琴 Q&A，搜索走端上过滤（不新增搜索接口、不进全局搜索域）
   { name: 'StudentHelpCenter', path: '/training/help', component: () => import('@/pages/student/HelpCenter.vue'), layout: 'training', workspace: 'training', requiresAuth: true, capability: 'faq.read', nav: { group: 'interactive', label: '帮助中心', icon: 'circle-question-filled', order: 3 } },
-  { name: 'AIAssistantFeature', path: '/ai-assistant/:featureKey(' + AI_FEATURE_SLUG_PATTERN + ')', component: () => import('@/pages/ai-assistant/FeatureChatPage.vue'), workspace: 'training', requiresAuth: false, capability: 'ai_assistant.use' },
 
   // ---------- 管理端（AdminLayout）----------
   { name: 'AdminDashboard', path: '/admin/dashboard', component: () => import('@/pages/admin/Dashboard.vue'), layout: 'manage', workspace: 'manage', requiresAuth: true, capability: 'admin.access', keepAlive: true, nav: { group: 'home', label: ADMIN_WORKBENCH_LABEL, icon: 'house-filled', order: 1 } },
@@ -296,6 +306,7 @@ export interface ExternalNavItem {
 
 export const externalNavItems: Record<string, ExternalNavItem[]> = {
   training: [
+    { key: 'ai-workspace', label: 'AI 工作台', group: 'interactive', icon: 'wand-sparkles', externalUrl: 'https://ai.gdyidao.cn/' },
     // 门户已迁 EdgeOne（票 #1742）：主域 www.hrwai.cn；旧域只留「301 + API」。
     { key: 'featured', label: '内容精选', group: 'interactive', icon: 'file-text', externalUrl: 'https://www.hrwai.cn/news' }
   ]

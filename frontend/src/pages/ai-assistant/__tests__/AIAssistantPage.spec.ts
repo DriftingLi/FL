@@ -1,15 +1,3 @@
-// AIAssistantPage 空态引导（#1061）与发送委派（#1104）。
-//
-// 背景（#1044）：线上 `ai_assistant_normal` / `ai_assistant_expert` 均未绑定 ⇒ 通用对话
-// 在 Web 完全发不出消息，而旧文案只说「当前模式未配置，请联系管理员在"AI 配置"中绑定」——
-// 学员端 Web 没有自助配置入口（`/admin/ai-settings` 需 admin 权限，userModels 是移动端专属），
-// 提示说了等于没说。本 spec 守：
-//   ① 空态文案说明状态 + 指向页内仍可用的专项功能（与功能胶囊同名，学员点得到）；
-//   ② Enter/发送路径的提示同样可执行 —— 壳的 Enter 与发送按钮读同一判据（#1104），而
-//      「模式未绑定」**不在**该判据内（否则 Enter 会被静默拦掉，学员反而拿不到提示）：
-//      发送被 store 的前置校验拒绝时，页面把原因转成 toast，并把问题留在输入框；
-//   ③ #1104：发送编排收进 store —— 页面只做「清空输入 → store.send(正文)」，失败/中断
-//      走 store.lastTurnError（壳渲染重试入口），页面不再自己拼「[生成失败：…]」。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
@@ -81,76 +69,37 @@ afterEach(() => {
   wrapper = null
 })
 
-describe('双模式未绑定时的空态引导（#1061）', () => {
-  it('空态渲染可执行指引：说明哪条通道不可用，并点到专项功能', () => {
+describe('残值评估助手入口', () => {
+  it('初始化估值会话并显示草稿入口，聊天内没有智能体切换项', () => {
     wrapper = mountPage()
-    const text = wrapper.text()
-    expect(text).toContain('通用对话暂不可用')
-    expect(text).toContain('智能维修诊断')
+    expect((stores.store as any).initWorkspace).toHaveBeenCalledWith('valuation_draft_suggest')
+    expect(wrapper.text()).toContain('车辆草稿')
+    expect(wrapper.find('select').exists()).toBe(false)
   })
 
-  it('指引指向的专项功能确实在页内可点（胶囊同名，不是指向不存在的入口）', () => {
-    wrapper = mountPage()
-    const capability = wrapper.findAll('select option').find(option => option.text() === '智能维修诊断')
-    expect(capability).toBeTruthy()
-  })
-
-  it('Enter/发送路径的提示同样可执行，不再只说「联系管理员」', async () => {
-    wrapper = mountPage()
-    await wrapper.find('.stub-type').trigger('click')
-    await wrapper.find('.stub-send').trigger('click')
-
-    expect(elMessage.warning).toHaveBeenCalledTimes(1)
-    const msg = String(elMessage.warning.mock.calls[0][0])
-    expect(msg).toContain('通用对话暂不可用')
-    expect(msg).toContain('智能维修诊断')
-  })
-
-  it('发送被拒绝时不吞掉问题：可执行文案进 toast，输入文本留在输入框', async () => {
+  it('发送失败时保留输入和反馈', async () => {
     wrapper = mountPage()
     await wrapper.find('.stub-type').trigger('click')
     await wrapper.find('.stub-send').trigger('click')
     await flushPromises()
-
-    // 未发出：store.send 被调用但拒绝；问题原样还给学员（页面清空后按失败回填）
     expect((stores.store as any).send).toHaveBeenCalledWith('叉车液压压力不足怎么查？')
-    expect(elMessage.warning).toHaveBeenCalledTimes(1)
+    expect(elMessage.warning).toHaveBeenCalledOnce()
     expect(wrapper.find('.stub-input').text()).toBe('叉车液压压力不足怎么查？')
   })
 
-  it('模式可用时不出现空态指引（守卫只在真不可用时出现）', () => {
-    stores.store = makeStore({
-      modeModels: { normal: { id: 1, name: '默认', model: 'deepseek-chat', base_url: 'https://api.test' }, expert: null }
-    })
-    wrapper = mountPage()
-    expect(wrapper.text()).not.toContain('通用对话暂不可用')
-  })
-})
-
-describe('发送委派（#1104：编排与终态收进 store）', () => {
-  it('模式可用：页面只清空输入并调用 store.send(正文)，不再自带 streaming 守卫与吞错', async () => {
-    stores.store = makeStore({
-      modeModels: { normal: { id: 1, name: '默认', model: 'deepseek-chat', base_url: 'https://api.test' }, expert: null }
-    })
+  it('成功发送后清空输入', async () => {
+    stores.store = makeStore({ send: vi.fn().mockResolvedValue(undefined) })
     wrapper = mountPage()
     await wrapper.find('.stub-type').trigger('click')
     await wrapper.find('.stub-send').trigger('click')
     await flushPromises()
-
-    const store = stores.store as any
-    expect(store.send).toHaveBeenCalledTimes(1)
-    expect(store.send).toHaveBeenCalledWith('叉车液压压力不足怎么查？')
-    // 输入文本是页面 UI 态：发出即清空（失败才回填）
+    expect((stores.store as any).send).toHaveBeenCalledOnce()
     expect(wrapper.find('.stub-input').text()).toBe('')
   })
 
-  it('空输入不发起：连 store.send 都不调（判据在壳的 canSend，页面兜底不误发）', async () => {
-    stores.store = makeStore({
-      modeModels: { normal: { id: 1, name: '默认', model: 'deepseek-chat', base_url: 'https://api.test' }, expert: null }
-    })
+  it('空输入不发起请求', async () => {
     wrapper = mountPage()
     await wrapper.find('.stub-send').trigger('click')
-
     expect((stores.store as any).send).not.toHaveBeenCalled()
   })
 })

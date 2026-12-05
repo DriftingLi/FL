@@ -270,7 +270,7 @@ const { sending: codeSending, remaining: countdown, send: sendCode } = useSendCo
 const subdomain: SubdomainType = getSubdomain()
 const currentRole = getRoleForSubdomain()
 // 学员登录入口：training 子域名显示注册链接
-const isStudentSubdomain = subdomain === 'training'
+const isStudentSubdomain = subdomain === 'training' || subdomain === 'ai'
 
 const subtitleMap: Record<SubdomainType, string> = {
   main: '登录您的HRWAI账户',
@@ -278,7 +278,7 @@ const subtitleMap: Record<SubdomainType, string> = {
   tutor: '登录讲师工作台',
   admin: '登录管理后台',
   recruit: '登录企业招聘端',
-  valuation: '登录叉车估值'
+  ai: '登录 AI 工作台'
 }
 const subtitleByRole = computed(() => subtitleMap[subdomain])
 

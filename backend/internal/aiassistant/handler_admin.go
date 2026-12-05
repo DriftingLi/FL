@@ -194,6 +194,7 @@ func (h *configHandler) DeleteConfig(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "配置 ID"
+// @Param structured query bool false "使用估值结构化输出探测"
 // @Success 200 {object} response.R "连接成功"
 // @Failure 400 {object} response.R "配置不存在/连接失败"
 // @Failure 401 {object} response.R "未认证"
@@ -206,7 +207,11 @@ func (h *configHandler) TestConfig(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	if err := h.svc.TestConfig(c.Request.Context(), cfgID); err != nil {
+	probe := h.svc.TestConfig
+	if c.Query("structured") == "true" {
+		probe = h.svc.TestValuationOutput
+	}
+	if err := probe(c.Request.Context(), cfgID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.BadRequest(c, "配置不存在")
 			return

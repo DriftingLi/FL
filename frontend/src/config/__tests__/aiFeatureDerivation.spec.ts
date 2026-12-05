@@ -1,7 +1,7 @@
 // AI 功能派生面结构锁（ADR-0047 §7 / spec #934 决策 3；代码审查补交）。
 //
 // 锁的是「前端不再手写注册表已经给出的事实」：
-//   1. 路由白名单必须来自生成物 AI_FEATURE_SLUG_PATTERN，pages.ts 里不得再出现手写 slug 字面量；
+//   1. 智能体路由来自生成物 AI_AGENTS，pages.ts 不再手写专项 slug；
 //   2. 展示数据文件 aiFeatureUI.ts 不得再手写 routePath（它由注册表 slug 派生）；
 //   3. 设置页不得再硬编码助手模式键。
 //
@@ -15,7 +15,7 @@ const read = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8'
 describe('AI 功能派生面：前端不重复注册表已给出的事实', () => {
   it('路由白名单来自生成物，pages.ts 无手写 slug 字面量', () => {
     const pages = read('pages.ts')
-    expect(pages).toContain('AI_FEATURE_SLUG_PATTERN')
+    expect(pages).toContain('AI_AGENTS.map')
     for (const slug of ['maintenance', 'drawing', 'exercise', 'fault-diagnosis']) {
       expect(pages).not.toContain(':featureKey(' + slug)
     }

@@ -155,7 +155,6 @@ describe('导航树 ↔ 路由表', () => {
 // 新增公开页必须同时改这张表（评审时看得见），忘写 requiresAuth 则根本编译不过。
 const PUBLIC_PAGES = [
   'AIAssistant',
-  'AIAssistantFeature',
   'ForgotPassword',
   'Login',
   'PublicCourseDetail',

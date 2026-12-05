@@ -300,6 +300,9 @@ definitions:
     type: object
   aiassistant.AIChatSessionDTO:
     properties:
+      agent_key:
+        type: string
+        x-optional: true
       created_at:
         type: string
       feature_key:
@@ -6598,6 +6601,10 @@ paths:
         name: id
         required: true
         type: integer
+      - description: 使用估值结构化输出探测
+        in: query
+        name: structured
+        type: boolean
       produces:
       - application/json
       responses:
@@ -11719,7 +11726,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 可选认证的 SSE 流式响应（ADR-0048 决策 6：**不走统一 JSON 信封，不在契约生成面**）；事件 message/sources/usage/error/done
+      description: 学员登录后的 SSE 流式响应（ADR-0048 决策 6：**不走统一 JSON 信封，不在契约生成面**）；事件 message/sources/usage/error/done
       parameters:
       - description: 消息
         in: body
@@ -11736,6 +11743,10 @@ paths:
             type: string
         "400":
           description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: 请先登录
           schema:
             $ref: '#/definitions/response.R'
       summary: AI 流式对话（SSE）
@@ -11975,6 +11986,11 @@ paths:
       consumes:
       - application/json
       description: 列出登录用户的会话
+      parameters:
+      - description: Web 智能体标识
+        in: query
+        name: agent_key
+        type: string
       produces:
       - application/json
       responses:
@@ -12003,7 +12019,7 @@ paths:
       - application/json
       description: 创建新会话
       parameters:
-      - description: 标题/模型
+      - description: 标题、模型及可选智能体
         in: body
         name: body
         schema:
@@ -12040,6 +12056,10 @@ paths:
         name: id
         required: true
         type: integer
+      - description: Web 智能体标识
+        in: query
+        name: agent_key
+        type: string
       produces:
       - application/json
       responses:
@@ -12071,6 +12091,10 @@ paths:
         name: id
         required: true
         type: integer
+      - description: Web 智能体标识
+        in: query
+        name: agent_key
+        type: string
       produces:
       - application/json
       responses:
@@ -12115,6 +12139,10 @@ paths:
         required: true
         schema:
           type: object
+      - description: Web 智能体标识
+        in: query
+        name: agent_key
+        type: string
       produces:
       - application/json
       responses:
@@ -12144,7 +12172,7 @@ paths:
     post:
       consumes:
       - multipart/form-data
-      description: 可选认证；校验格式/大小后保存，返回可访问 URL（随消息提交）
+      description: 学员登录后校验格式和大小并保存，返回可访问 URL（随消息提交）
       parameters:
       - description: 图片文件
         in: formData
@@ -12165,6 +12193,10 @@ paths:
               type: object
         "400":
           description: 参数错误
+          schema:
+            $ref: '#/definitions/response.R'
+        "401":
+          description: 请先登录
           schema:
             $ref: '#/definitions/response.R'
       summary: 上传 AI 对话图片

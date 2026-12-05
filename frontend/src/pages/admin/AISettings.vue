@@ -337,12 +337,12 @@ async function handleDelete(row: AIConfig) {
   }
 }
 
-async function handleTest(row: AIConfig) {
+async function handleTest(row: AIConfig, structured = false) {
   testingId.value = row.id
   try {
     // 该端点响应 data 为 null（域声明 NoData），成败由信封 message/errcode 表达，拦截器已统一处理
-    await adminApi.testAIConfig(row.id)
-    ElMessage.success('连接成功')
+    await adminApi.testAIConfig(row.id, structured)
+    ElMessage.success(structured ? '估值结构化输出验证通过' : '连接成功')
   } catch {
     // 拦截器已统一 toast 业务失败信息
   } finally {
@@ -355,6 +355,9 @@ async function handleAction(cmd: string, row: AIConfig) {
   switch (cmd) {
     case 'test':
       await handleTest(row)
+      break
+    case 'test-valuation':
+      await handleTest(row, true)
       break
     case 'edit':
       openEditDialog(row)
@@ -381,7 +384,8 @@ onMounted(() => {
 /** 行内「操作」菜单：测试 / 编辑 / 删除走菜单收纳（登记表「菜单收纳」行） */
 function actionItems(_row: AIConfig): UiMoreMenuItem[] {
   return [
-    { key: 'test', label: '测试' },
+    { key: 'test', label: '测试连接' },
+    { key: 'test-valuation', label: '测试估值结构化输出' },
     { key: 'edit', label: '编辑' },
     { key: 'delete', label: '删除', divided: true }
   ]

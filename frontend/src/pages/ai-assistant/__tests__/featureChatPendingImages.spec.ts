@@ -20,9 +20,9 @@ import { epLite } from '@/test/element-lite'
 const elMessage = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn() }))
 vi.mock('element-plus', () => ({ ElMessage: elMessage }))
 
-// 图纸识别（drawing_recognition）：supportsImage=true、maxImages=4、非诊断适配器
+// 维修诊断：支持图片上传
 // ⇒ 页面渲染图片上传按钮与待发队列，且不拉品牌/故障码目录。
-const route = vi.hoisted(() => ({ path: '/ai-assistant/drawing', fullPath: '/ai-assistant/drawing' }))
+const route = vi.hoisted(() => ({ name: 'AIAssistantFeature', path: '/agents/diagnosis', fullPath: '/agents/diagnosis' }))
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
