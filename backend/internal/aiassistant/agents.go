@@ -2,16 +2,11 @@ package aiassistant
 
 import (
 	"context"
-	"errors"
 	"slices"
-	"strconv"
 
-	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"forklift-training/internal/middleware"
 	"forklift-training/internal/model"
-	"forklift-training/pkg/response"
 )
 
 type AgentDescriptor struct {
@@ -36,23 +31,6 @@ func agentByKey(key string) *AgentDescriptor {
 		}
 	}
 	return nil
-}
-
-func (h *handler) requireScopedSession(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "无效会话")
-		c.Abort()
-		return
-	}
-	_, err = h.svc.scopedSession(c.Request.Context(), middleware.CurrentUserID(c), id, c.Query("agent_key"))
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		response.NotFound(c, "会话不存在")
-		c.Abort()
-	} else if err != nil {
-		response.ServerErrorCause(c, "会话信息读取失败", err)
-		c.Abort()
-	}
 }
 
 func (s *Service) scopedSession(ctx context.Context, userID, id int, agentKey string) (*model.AIChatSession, error) {

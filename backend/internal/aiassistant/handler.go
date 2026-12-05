@@ -218,6 +218,23 @@ func (h *handler) DeleteUserModel(c *gin.Context) {
 	}.Handle(c)
 }
 
+func (h *handler) requireScopedSession(c *gin.Context) {
+	id, err := httpx.PathInt(c, "id", "无效会话")
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		c.Abort()
+		return
+	}
+	_, err = h.svc.scopedSession(c.Request.Context(), middleware.CurrentUserID(c), id, c.Query("agent_key"))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		response.NotFound(c, "会话不存在")
+		c.Abort()
+	} else if err != nil {
+		response.ServerErrorCause(c, "会话信息读取失败", err)
+		c.Abort()
+	}
+}
+
 // ListSessions 会话列表
 // @Summary AI 会话列表
 // @Description 列出登录用户的会话
