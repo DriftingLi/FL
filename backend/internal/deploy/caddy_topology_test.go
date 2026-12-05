@@ -82,7 +82,7 @@ func TestCaddyfileHostMatrixLock(t *testing.T) {
 		"mentor.{$DOMAIN}",
 		"manage.{$DOMAIN}",
 		"recruit.{$DOMAIN}",
-		"valuation.{$DOMAIN}",
+		"ai.{$DOMAIN}",
 		"cdn.{$DOMAIN}",
 		"dify.{$DOMAIN}",
 	}
@@ -91,9 +91,9 @@ func TestCaddyfileHostMatrixLock(t *testing.T) {
 			t.Errorf("Caddyfile 缺少站点块：%s", addr)
 		}
 	}
-	val := blockAt(src, "valuation.{$DOMAIN}")
+	val := blockAt(src, "ai.{$DOMAIN}")
 	if !strings.Contains(val, "import spa_workspace") || strings.Contains(val, "redir") {
-		t.Error("valuation 站点必须同源提供对话估值 SPA 与 API")
+		t.Error("AI 站点必须同源提供 SPA 与 API")
 	}
 
 	// 根域与 www 用逗号合并写法，单独断言。

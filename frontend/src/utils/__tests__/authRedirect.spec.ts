@@ -14,10 +14,9 @@ describe('PATH_AUTH_ENTRIES 单点表（路径前缀 → 允许身份）', () =>
   it('包含所有工作区路径前缀', () => {
     expect(PATH_AUTH_ENTRIES.map(e => e.prefix)).toEqual([
       '/training/tutor',
-      '/ai-assistant',
-      '/valuation',
       '/training',
       '/recruit',
+      '/agents',
       '/admin'
     ])
   })
@@ -29,8 +28,7 @@ describe('PATH_AUTH_ENTRIES 单点表（路径前缀 → 允许身份）', () =>
       '/training/tutor': 'tutor',
       '/admin': 'admin',
       '/training': 'hrwai_user',
-      '/valuation': 'hrwai_user',
-      '/ai-assistant': 'hrwai_user'
+      '/agents': 'hrwai_user'
     })
   })
 })
@@ -60,19 +58,19 @@ describe('isSafeRedirect（同身份工作台内回跳白名单）', () => {
     ['admin', '/training', false],
     ['admin', '/training/tutor', false],
     ['admin', '/valuation', false],
-    ['admin', '/ai-assistant', false],
+    ['admin', '/agents', false],
     ['admin', '/foo', false],
     // ===== tutor：仅 /training/tutor 前缀 =====
     ['tutor', '/training/tutor', true],
     ['tutor', '/training/tutor/courses', true],
     ['tutor', '/training', false],
     ['tutor', '/admin/dashboard', false],
-    ['tutor', '/ai-assistant', false],
+    ['tutor', '/agents', false],
     // ===== hrwai_user：允许 /training / ai-assistant 前缀 =====
     ['hrwai_user', '/training', true],
     ['hrwai_user', '/training/courses', true],
-    ['hrwai_user', '/ai-assistant', true],
-    ['hrwai_user', '/ai-assistant/chat', true],
+    ['hrwai_user', '/agents', true],
+    ['hrwai_user', '/agents/general', true],
     ['hrwai_user', '/admin/dashboard', false],
     ['hrwai_user', '/recruit', false],
     ['hrwai_user', '/foo', false],
@@ -132,8 +130,8 @@ describe('getTargetSubdomainForPath（子域名归属，与旧行为一致）', 
     ['/recruit', 'recruit'],
     ['/recruit/resumes', 'recruit'],
     // AI 助手归 training 子域名
-    ['/ai-assistant', 'training'],
-    ['/ai-assistant/chat', 'training'],
+    ['/agents', 'ai'],
+    ['/agents/general', 'ai'],
     // 其余在主域名
     ['/', 'main'],
     ['/foo', 'main'],

@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,7 @@ type ChatSettings struct {
 // 声明（自 StreamChatReq 投影，不含解析知识）；专项单绑定 → Mode 双模式 → 旧
 // ModelSource 的优先级与降级全部由 ConfigResolver 实现承载（ADR-0029 决策 2）。
 type ModelSelector struct {
+	AgentKey      string
 	FeatureKey    string        // 专项功能键（管理端单绑定，防绕过最优先）
 	Mode          AssistantMode // 通用助手：normal | expert
 	ModelSource   string        // 兼容旧： "admin" | "user" | "custom"
@@ -167,8 +170,9 @@ func aiBlockingContext() (context.Context, context.CancelFunc) {
 // 凭证解析经注入 resolver；client 签名缓存收敛于此（阻塞/流式同一签名复用同一 client，
 // 流式不再每请求重建——原两副面孔的单点归一）。
 type einoAIAdapter struct {
-	resolver ConfigResolver
-	logger   *zap.Logger
+	resolver         ConfigResolver
+	logger           *zap.Logger
+	structuredFormat string
 
 	mu        sync.Mutex            // 保护 client 重建并发安全
 	client    *einoopenai.ChatModel // 当前签名的 eino client
@@ -179,7 +183,7 @@ type einoAIAdapter struct {
 // 使阻塞/流式共享同一 client 缓存）。返回接口：caller 只依赖 ModelPort，
 // adapter 类型保持未导出（seam 收口在 port）。
 func NewEinoModel(resolver ConfigResolver, logger *zap.Logger) ModelPort {
-	return &einoAIAdapter{resolver: resolver, logger: logger}
+	return &einoAIAdapter{resolver: resolver, logger: logger, structuredFormat: strings.TrimSpace(os.Getenv("AI_VALUATION_OUTPUT_FORMAT"))}
 }
 
 var _ ModelPort = (*einoAIAdapter)(nil)
@@ -231,7 +235,7 @@ func (a *einoAIAdapter) Complete(featureKey string, msgs []*schema.Message, opts
 
 // CompleteStructured 单次结构化 Generate。严格 schema 同时作为上游 response_format
 // 与本地 client 签名的一部分；任何失败原样返回，绝不重试。
-func (a *einoAIAdapter) CompleteStructured(ctx context.Context, featureKey string, msgs []*schema.Message, schemaJSON string, opts StructuredCompleteOptions) (string, error) {
+func (a *einoAIAdapter) CompleteStructured(ctx context.Context, featureKey string, msgs []*schema.Message, schemaJSON string, opts StructuredCompleteOptions) (_ string, resultErr error) {
 	if strings.TrimSpace(schemaJSON) == "" || !json.Valid([]byte(schemaJSON)) {
 		return "", errors.New("结构化补全 schema 必须是有效 JSON")
 	}
@@ -249,7 +253,17 @@ func (a *einoAIAdapter) CompleteStructured(ctx context.Context, featureKey strin
 	if err != nil {
 		return "", err
 	}
-	chatModel, err := a.ensureClient(ctx, mc, featureKey, schemaJSON)
+	started := time.Now()
+	defer func() { a.recordModelCall("valuation", featureKey, mc.Model, started, resultErr) }()
+	format, err := structuredOutputFormat(mc.BaseURL, a.structuredFormat)
+	if err != nil {
+		return "", err
+	}
+	schemaForClient := schemaJSON
+	if format == "json_object" {
+		schemaForClient = jsonObjectFormat
+	}
+	chatModel, err := a.ensureClient(ctx, mc, featureKey, schemaForClient)
 	if err != nil {
 		return "", fmt.Errorf("构建模型失败: %w", err)
 	}
@@ -260,20 +274,28 @@ func (a *einoAIAdapter) CompleteStructured(ctx context.Context, featureKey strin
 	if err != nil {
 		return "", err
 	}
-	content, _ := responseContent(resp)
+	content, reason := responseContent(resp)
+	if reason != "" && reason != "stop" {
+		return "", fmt.Errorf("%w: %s", ErrIncompleteModelOutput, reason)
+	}
+	if content == "" {
+		return "", ErrEmptyModelOutput
+	}
 	return content, nil
 }
 
 // Stream 流式调用（ModelPort 实现）：300s 超时纪律 → resolver 解析 → 签名缓存取 client
 // → eino Stream → Recv 收集循环单点（错误文案与原流式栈逐字一致）。裸传输不产生计量产出
 // （闸门在 meteredAIModel 装饰器内）。
-func (a *einoAIAdapter) Stream(ctx context.Context, sel ModelSelector, msgs []*schema.Message, sink StreamSink) (string, *Usage, error) {
+func (a *einoAIAdapter) Stream(ctx context.Context, sel ModelSelector, msgs []*schema.Message, sink StreamSink) (_ string, _ *Usage, resultErr error) {
 	ctx, cancel := context.WithTimeout(ctx, aiStreamTimeout)
 	defer cancel()
 	mc, err := a.resolver.ResolveChatSettings(ctx, sel)
 	if err != nil {
 		return "", nil, err
 	}
+	started := time.Now()
+	defer func() { a.recordModelCall(sel.AgentKey, sel.FeatureKey, mc.Model, started, resultErr) }()
 	chatModel, err := a.ensureClient(ctx, mc, sel.FeatureKey)
 	if err != nil {
 		return "", nil, fmt.Errorf("构建模型失败: %w", err)
@@ -337,7 +359,9 @@ func newEinoChatModel(ctx context.Context, mc ChatSettings, structuredSchema ...
 		Model:   mc.Model,
 	}
 	configureReasoning(config, mc.ReasoningEffort)
-	if len(structuredSchema) > 0 && structuredSchema[0] != "" {
+	if len(structuredSchema) > 0 && structuredSchema[0] == jsonObjectFormat {
+		config.ResponseFormat = &einoopenai.ChatCompletionResponseFormat{Type: "json_object"}
+	} else if len(structuredSchema) > 0 && structuredSchema[0] != "" {
 		var parsed jsonschema.Schema
 		if err := json.Unmarshal([]byte(structuredSchema[0]), &parsed); err != nil {
 			return nil, fmt.Errorf("解析结构化 schema 失败: %w", err)
@@ -350,6 +374,46 @@ func newEinoChatModel(ctx context.Context, mc ChatSettings, structuredSchema ...
 		}
 	}
 	return einoopenai.NewChatModel(ctx, config)
+}
+
+var (
+	ErrIncompleteModelOutput = errors.New("模型回复未完成，请重试")
+	ErrEmptyModelOutput      = errors.New("模型未返回内容，请重试")
+)
+
+const jsonObjectFormat = "json_object"
+
+func (a *einoAIAdapter) recordModelCall(agent, feature, providerModel string, started time.Time, err error) {
+	status := "done"
+	switch {
+	case errors.Is(err, ErrIncompleteModelOutput):
+		status = "incomplete"
+	case errors.Is(err, ErrEmptyModelOutput):
+		status = "empty"
+	case errors.Is(err, context.DeadlineExceeded):
+		status = "timeout"
+	case errors.Is(err, context.Canceled):
+		status = "canceled"
+	case err != nil:
+		status = "unavailable"
+	}
+	a.logger.Info("AI 调用结束", zap.String("agent", agent), zap.String("feature", feature),
+		zap.String("model", providerModel), zap.String("status", status), zap.Duration("elapsed", time.Since(started)))
+}
+
+func structuredOutputFormat(baseURL, configured string) (string, error) {
+	switch configured {
+	case "json_schema", jsonObjectFormat:
+		return configured, nil
+	case "":
+		endpoint, err := url.Parse(baseURL)
+		if err == nil && strings.EqualFold(endpoint.Hostname(), "api.deepseek.com") {
+			return jsonObjectFormat, nil
+		}
+		return "json_schema", nil
+	default:
+		return "", errors.New("估值结构化输出格式配置无效")
+	}
 }
 
 func configureReasoning(config *einoopenai.ChatModelConfig, effort ReasoningEffort) {
@@ -390,13 +454,23 @@ func streamGenOptions(temperature *float64) []model.Option {
 func collectStreamReader(reader *schema.StreamReader[*schema.Message], sink StreamSink) (string, error) {
 	defer reader.Close()
 	var sb strings.Builder
+	reason := ""
 	for {
 		msg, err := reader.Recv()
 		if errors.Is(err, io.EOF) {
+			if reason != "" && reason != "stop" {
+				return sb.String(), fmt.Errorf("%w: %s", ErrIncompleteModelOutput, reason)
+			}
+			if strings.TrimSpace(sb.String()) == "" {
+				return "", ErrEmptyModelOutput
+			}
 			return sb.String(), nil
 		}
 		if err != nil {
 			return sb.String(), err
+		}
+		if msg != nil && msg.ResponseMeta != nil && msg.ResponseMeta.FinishReason != "" {
+			reason = msg.ResponseMeta.FinishReason
 		}
 		if msg != nil && msg.Content != "" {
 			sb.WriteString(msg.Content)

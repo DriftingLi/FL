@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -51,7 +52,7 @@ func newSuggestionPostgresService(t *testing.T) (*ConversationService, *pgxpool.
 
 func awaitSuggestionPostgres(t *testing.T, conversation *ConversationService, operationKey string) *ConversationOperation {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(max(5*time.Second, conversation.suggestions.config.Timeout+time.Second))
 	for time.Now().Before(deadline) {
 		operation, err := conversation.suggestions.repository.GetSuggestion(context.Background(), operationKey)
 		if err != nil {
@@ -67,9 +68,42 @@ func awaitSuggestionPostgres(t *testing.T, conversation *ConversationService, op
 }
 
 func TestValuationSuggestionPostgresFillsDefaultExamples(t *testing.T) {
-	conversation, _, _, model := newSuggestionPostgresService(t)
+	checkDefaultExamples(t, nil)
+}
+
+type liveValuationModel struct {
+	settings aiassistant.ChatSettings
+}
+
+func (m liveValuationModel) ResolveFeatureSettings(context.Context, string) (aiassistant.ChatSettings, error) {
+	return m.settings, nil
+}
+
+func (m liveValuationModel) ResolveChatSettings(context.Context, aiassistant.ModelSelector) (aiassistant.ChatSettings, error) {
+	return m.settings, nil
+}
+
+func TestValuationSuggestionDeepSeekLive(t *testing.T) {
+	key := os.Getenv("DEEPSEEK_TEST_API_KEY")
+	if key == "" {
+		t.Skip("DEEPSEEK_TEST_API_KEY 未配置")
+	}
+	model := aiassistant.NewEinoModel(liveValuationModel{settings: aiassistant.ChatSettings{
+		APIKey: key, BaseURL: "https://api.deepseek.com", Model: "deepseek-v4-flash", ReasoningEffort: aiassistant.ReasoningNone,
+	}}, zap.NewNop())
+	checkDefaultExamples(t, model)
+}
+
+func checkDefaultExamples(t *testing.T, live aiassistant.ModelPort) {
+	conversation, pool, _, model := newSuggestionPostgresService(t)
+	if live != nil {
+		config := defaultSuggestionConfig()
+		config.Timeout = 45 * time.Second
+		conversation.EnableSuggestions(live, NewSuggestionRepository(pool), config, zap.NewNop())
+		conversation.EnableChatTurns(nil, NewPostgresTrialSnapshotReader(pool), "test", nil)
+	}
 	ctx := context.Background()
-	for _, example := range []struct {
+	examples := []struct {
 		text         string
 		patches      string
 		values       map[string]any
@@ -90,7 +124,7 @@ func TestValuationSuggestionPostgresFillsDefaultExamples(t *testing.T) {
 		{
 			text: "杭叉 2.5 吨电动叉车，年份大约是 2019 到 2021 年",
 			patches: `[
-				{"field":"brand","state":"value","value":"杭叉"},
+				{"field":"brand","state":"candidate","candidate_keys":["brand:杭叉"],"evidence":["杭叉"]},
 				{"field":"tonnage","state":"value","value":2.5},
 				{"field":"vehicle_type","state":"value","value":"电动叉车"},
 				{"field":"factory_year","state":"range","range":{"min":2019,"max":2021}}
@@ -112,7 +146,11 @@ func TestValuationSuggestionPostgresFillsDefaultExamples(t *testing.T) {
 			values:       map[string]any{"brand": "杭叉"},
 			vehicleTypes: []any{"电动前移式", "电动堆高车", "电动平衡重式", "电动托盘搬运车"},
 		},
-	} {
+	}
+	if live != nil {
+		examples = examples[:2]
+	}
+	for _, example := range examples {
 		t.Run(example.text, func(t *testing.T) {
 			model.mu.Lock()
 			model.structured = func(context.Context, string, []*schema.Message, string, aiassistant.StructuredCompleteOptions) (string, error) {
@@ -124,9 +162,13 @@ func TestValuationSuggestionPostgresFillsDefaultExamples(t *testing.T) {
 				t.Fatal(err)
 			}
 			const operationID = "example"
-			if _, err := conversation.RequestSuggestions(ctx, draft.ID, &SuggestDraftRequest{
+			var chat *valuationChatContext
+			if live != nil {
+				chat = &valuationChatContext{text: example.text}
+			}
+			if _, err := conversation.requestSuggestions(ctx, draft.ID, &SuggestDraftRequest{
 				OperationID: operationID, BaseVersion: draft.Version, Text: example.text,
-			}, 0, "203.0.113.10"); err != nil {
+			}, 0, "203.0.113.10", chat); err != nil {
 				t.Fatal(err)
 			}
 			operation := awaitSuggestionPostgres(t, conversation, suggestionOperationKey(draft.ID, operationID))

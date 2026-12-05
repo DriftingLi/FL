@@ -296,8 +296,8 @@ func TestAIAssistantEnvelopeContract(t *testing.T) {
 		}
 	}
 
-	// ---- POST /upload-image（可选认证）：裸 fetch 也走信封，data=aiassistant.AIImageUploadResultDTO ----
-	env = aiOK(t, uploadAIImage(t, r, "chat.png"))
+	// ---- POST /upload-image（要求登录）：裸 fetch 也走信封，data=aiassistant.AIImageUploadResultDTO ----
+	env = aiOK(t, uploadAIImage(t, r, token, "chat.png"))
 	aiWantKeys(t, aiKeys(t, env.Data), "url")
 	var uploaded map[string]string
 	if err := json.Unmarshal(env.Data, &uploaded); err != nil {
@@ -597,8 +597,8 @@ func newDiagnosisStub(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// uploadAIImage 以 multipart/form-data 直发上传端点（handler 走 OptionalAuth，无需 token）。
-func uploadAIImage(t *testing.T, r *gin.Engine, filename string) *httptest.ResponseRecorder {
+// uploadAIImage 以登录用户身份提交 multipart 图片。
+func uploadAIImage(t *testing.T, r *gin.Engine, token, filename string) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -614,6 +614,7 @@ func uploadAIImage(t *testing.T, r *gin.Engine, filename string) *httptest.Respo
 	}
 	req, _ := http.NewRequest(http.MethodPost, "/api/ai-assistant/upload-image", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+token)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w

@@ -566,8 +566,8 @@ export const adminApi = {
     return unwrappedRequest.delete<null>(`/admin/ai-configs/${id}`)
   },
 
-  testAIConfig(id: number) {
-    return unwrappedRequest.post<null>(`/admin/ai-configs/${id}/test`)
+  testAIConfig(id: number, structured = false) {
+    return unwrappedRequest.post<null>(`/admin/ai-configs/${id}/test`, undefined, structured ? { params: { structured } } : undefined)
   },
 
   // ===== 功能绑定 =====

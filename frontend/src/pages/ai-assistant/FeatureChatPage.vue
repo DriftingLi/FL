@@ -1,12 +1,13 @@
 <template>
   <ChatPageShell
-    :logo-sub="`AI 叉车助手 · ${feature?.title || ''}`"
+    :logo-sub="isDiagnosis ? '智能维修诊断' : '通用助手'"
+    enable-rename
     :login-redirect="route.fullPath"
     :back-link-to="href('AIAssistant')"
-    back-link-text="返回 AI 助手"
+    back-link-text="返回大厅"
     :welcome-icon="feature?.icon || 'message-circle'"
-    :welcome-title="feature?.title || ''"
-    :suggestions="feature?.suggestions || []"
+    :welcome-title="isDiagnosis ? '智能维修诊断' : (feature?.title || '通用助手')"
+    :suggestions="feature?.suggestions || ['叉车日常检查项目有哪些？', '液压系统压力不足的常见原因？']"
     :dock-input="isDiagnosis"
     :input-placeholder="inputPlaceholder"
     :can-send="draftReady"
@@ -45,6 +46,19 @@
       </div>
     </template>
 
+    <template #input-footer-left>
+      <UiSelect v-if="!isDiagnosis && toolKey === 'ai_assistant'" v-model="selectedMode"
+        size="small" aria-label="问答模式" :disabled="store.streaming" class="w-28"
+        :options="[
+          { label: '普通模式', value: 'normal', disabled: !store.modeModels?.normal },
+          { label: '专家模式', value: 'expert', disabled: !store.modeModels?.expert }
+        ]" />
+    </template>
+    <template #input-extra>
+      <p v-if="!isDiagnosis && toolKey === 'ai_assistant' && !store.modeModels?.normal && !store.modeModels?.expert"
+        class="text-center text-xs text-ink-2">日常问答暂未配置，可选择其他工具。</p>
+    </template>
+
     <!-- 欢迎区底部（诊断）：上游不可用时的唯一提示条。**不轮询**——只解决「打开就发现坏了」，
          运营期的抖动交给发送失败时的 turn-error 条（壳的既有通道，同信号不画两遍）。 -->
     <template #welcome-bottom>
@@ -61,7 +75,8 @@
     <!-- 输入区上方（诊断）：四步引导向导。形态是 UiCollapse（不是浮层）——
          林德 87 个型号在浮层里会盖住聊天区，且我方壳没有浮层槽位。 -->
     <template #input-toolbar>
-      <WorkspaceCapabilitySelect />
+      <UiSelect v-if="toolOptions.length > 1 && !isDiagnosis" v-model="toolKey" aria-label="通用助手工具" size="small"
+        :disabled="store.streaming" :options="toolOptions" class="mb-2 w-36" />
       <div v-if="isDiagnosis" class="mb-2">
         <UiCapsule
           :label="guideCapsuleLabel"
@@ -137,16 +152,15 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 // 专项功能聊天页（#398）：壳（顶栏/侧栏/消息/输入/滚底）收敛进 ChatPageShell，
 // 本页只保留快捷选项、图片队列等功能差异；助手内容随壳统一 markstream escape 安全渲染。
 import { ref, computed, reactive, watch, onBeforeUnmount } from 'vue'
-import WorkspaceCapabilitySelect from '@/components/ai-assistant/WorkspaceCapabilitySelect.vue'
-import { useRoute, useRouter } from 'vue-router'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { UploadFile } from 'element-plus'
 import { href } from '@/config/pages'
 import ChatPageShell from '@/components/ai-assistant/ChatPageShell.vue'
 import { useAIAssistantStore, type SendOptions } from '@/stores/aiAssistant'
 import {
-  getAIFeatureByRoute,
-  isDiagnosisFeature
+  AI_AGENTS, AI_FEATURES
 } from '@/config/aiFeatures'
 import DiagnosisSources from '@/components/ai-assistant/DiagnosisSources.vue'
 import DiagnosisAnswerActions from '@/components/ai-assistant/DiagnosisAnswerActions.vue'
@@ -162,15 +176,23 @@ import { aiAssistantApi, type DiagnosisFAQ, type DiagnosisIntentBrand } from '@/
 import { compressImage } from '@/utils/imageCompress'
 
 const store = useAIAssistantStore()
-const router = useRouter()
 const route = useRoute()
 
 // 按完整路由路径匹配配置（路由 slug 是连字符缩写，与 feature key 下划线全名不同，见 #332）
-const feature = computed(() => getAIFeatureByRoute(route.path))
+const agent = computed(() => AI_AGENTS.find(item => item.route_name === route.name))
+const agentFeatures = computed<readonly string[]>(() => agent.value?.features ?? [])
+const isDiagnosis = computed(() => agentFeatures.value[0] === 'fault_diagnosis')
+const toolKey = ref('ai_assistant')
+const selectedMode = computed({
+  get: () => store.selectedMode,
+  set: (value: 'normal' | 'expert') => store.selectMode(value)
+})
+const tools = computed(() => AI_FEATURES.filter(item => agentFeatures.value.includes(item.key)))
+const toolOptions = computed(() => [{ value: 'ai_assistant', label: '日常问答' }, ...tools.value.map(item => ({ value: item.key, label: item.title }))])
+const feature = computed(() => AI_FEATURES.find(item => item.key === (isDiagnosis.value ? 'fault_diagnosis' : toolKey.value)))
 const supportsImage = computed(() => feature.value?.supportsImage === true)
 const maxImages = computed(() => feature.value?.maxImages ?? 4)
 // 智能维修诊断（fault_diagnosis）：四级引导向导 + 欢迎区三件套 + 徽章/耗时回放
-const isDiagnosis = computed(() => isDiagnosisFeature(feature.value?.key))
 
 const inputText = ref('')
 // 只给任务片段：统一的「（Enter 发送，Shift+Enter 换行）」由壳拼上（文案单点在 ChatPageShell）
@@ -288,9 +310,11 @@ async function handleSend() {
     return
   }
 
-  inputText.value = ''
-  pendingImages.value = []
-  await sendText(buildContent(text), images.length > 0 ? { images } : {})
+  if (await sendText(buildContent(text), images.length > 0 ? { images } : {})) {
+    inputText.value = ''
+    pendingImages.value.forEach(image => URL.revokeObjectURL(image.previewUrl))
+    pendingImages.value = []
+  }
 }
 
 /** 发送单点：输入框发送 / 向导组句 / FAQ 点击都走这里 */
@@ -299,9 +323,11 @@ async function sendText(text: string, opts: SendOptions = {}) {
   // （票 2237）。引导选出来的品牌/型号已由 diagnosisCompose 拼进正文。
   try {
     // 发送编排与终态都在 store（#1104）：失败/中断走 store.lastTurnError，由壳渲染重试入口
-    await store.send(text, opts)
+    await store.send(text, { ...opts, featureKey: feature.value?.key ?? 'ai_assistant' })
+    return true
   } catch (e: any) {
     ElMessage.error(e?.message || '发送失败，请稍后再试')
+    return false
   }
 }
 
@@ -358,17 +384,15 @@ function handleNewSession() {
   store.startDraft()
 }
 
-watch(feature, (next, previous) => {
-  if (next) {
-    if (previous && previous.key !== next.key) {
-      pendingImages.value.forEach(image => URL.revokeObjectURL(image.previewUrl))
-      pendingImages.value = []
-    }
-    void store.initWorkspace(next.key)
-    loadDiagnosisIntents()
-  } else {
-    router.replace(href('AIAssistant'))
-  }
+watch(feature, () => {
+  pendingImages.value.forEach(image => URL.revokeObjectURL(image.previewUrl))
+  pendingImages.value = []
+})
+
+watch(agent, current => {
+  toolKey.value = current?.features[0] ?? 'ai_assistant'
+  if (current) void store.initWorkspace(toolKey.value, current.key)
+  void loadDiagnosisIntents()
 }, { immediate: true })
 
 onBeforeUnmount(() => {

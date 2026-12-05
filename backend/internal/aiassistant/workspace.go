@@ -21,6 +21,7 @@ func (s *Service) ResolveWorkspaceDraft(ctx context.Context, userID, sessionID i
 		var session model.AIChatSession
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND user_id = ? AND feature_key = ?", sessionID, userID, WorkspaceSessionKey).
+			Where("agent_key = ? OR agent_key IS NULL", "valuation").
 			First(&session).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrWorkspaceSessionNotFound
@@ -40,6 +41,7 @@ func (s *Service) SaveWorkspaceValuationTurn(ctx context.Context, userID, sessio
 		var session model.AIChatSession
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("id = ? AND user_id = ? AND feature_key = ?", sessionID, userID, WorkspaceSessionKey).
+			Where("agent_key = ? OR agent_key IS NULL", "valuation").
 			First(&session).Error; err != nil {
 			return err
 		}

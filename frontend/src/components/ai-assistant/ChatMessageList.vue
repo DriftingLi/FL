@@ -63,6 +63,8 @@
       </div>
     </div>
 
+    <div id="valuation-confirmation-slot"></div>
+
     <!-- 流式输出中 -->
     <div v-if="store.streaming" class="message-item assistant mb-6 flex gap-3">
       <div class="message-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-ui-soft-strong text-ui-soft-ink">
