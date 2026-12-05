@@ -177,6 +177,11 @@ function Stop-Env([string]$Reason, [string]$Detail) {
     $script:Fields['errors'] = 'env-blocked'; $script:Fields['reason'] = $Reason
     Write-Result 2
 }
+function Stop-Product([string]$Reason, [string]$Detail) {
+    Write-Host "[error] $Detail" -ForegroundColor Red
+    $script:Fields['errors'] = 'product-invalid'; $script:Fields['reason'] = $Reason
+    Write-Result 1
+}
 
 # 整轮看门狗：每个阶段开头调一次。到点就整轮收尾（释放互斥量、写结果行），
 # 不再把下一段超时叠上去 —— 否则「各段上限之和」才是真实上界，#3073 实测 3289 s。
@@ -203,7 +208,7 @@ function Write-Plan {
         runner = $Runner
         mutex = $script:MpObserveMutexName
         watchdogSeconds = $WatchdogSeconds
-        steps = @('acquire-mutex', 'ensure-automator', 'cli-auto', 'wait-port', 'wait-ready', 'restore-window', 'connect+probe', 'screenshot', 'disconnect', 'close', 'release-mutex')
+        steps = @('acquire-mutex', 'product-preflight', 'ensure-automator', 'cli-auto', 'wait-port', 'wait-ready', 'restore-window', 'connect+probe', 'screenshot', 'disconnect', 'close', 'release-mutex')
     }
     Write-Output ('MP_OBSERVE_PLAN ' + ($plan | ConvertTo-Json -Depth 8 -Compress))
 }
@@ -410,6 +415,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $Project 'app.json') -PathType Leaf)
     Stop-Env 'project-incomplete' "产物目录缺 app.json（没构建完或路径错了）：$Project"
 }
 $Project = (Resolve-Path -LiteralPath $Project).Path
+. (Join-Path $PSScriptRoot 'lib\mp-weixin-product.ps1')
+$product = Get-MpWeixinProductReport -Dist $Project
+if (-not $product.ok) {
+    Stop-Product 'project-invalid-product' "产物冷启动前置失败（$($product.stage)：$($product.detail)）"
+}
 if ($Probe) {
     if (-not (Test-Path -LiteralPath $Probe -PathType Leaf)) { Stop-Env 'probe-missing' "probe 文件不存在：$Probe" }
     $Probe = (Resolve-Path -LiteralPath $Probe).Path
