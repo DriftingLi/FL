@@ -957,12 +957,11 @@ describe('ChatPageShell 空态与文案', () => {
     expect(w.find('.message-loading-more').exists()).toBe(true)
   })
 
-  it('游客提示只有一句：侧栏空列表与欢迎区各一处，侧栏底不再重复', () => {
+  it('游客欢迎区保留保存历史的登录入口，侧栏空列表不重复提示', () => {
     mocks.store = makeStore({ isLoggedIn: false, sessions: [] })
     const w = mountShell({})
-    expect(w.find('.guest-hint').text()).toBe('登录后可保存对话历史')
-    // 命中 2 处（侧栏空列表 + 欢迎区）；侧栏底部那行重复文案已删
-    expect(w.text().split('登录后可保存对话历史')).toHaveLength(3)
+    expect(w.find('.guest-hint').text()).toBe('登录后保存对话历史')
+    expect(w.find('.empty-sessions').exists()).toBe(false)
   })
 
   it('占位文案由壳统一拼上发送提示（页面只传任务片段）', () => {

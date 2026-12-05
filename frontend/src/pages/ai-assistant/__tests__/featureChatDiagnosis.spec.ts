@@ -171,7 +171,7 @@ describe('进页取数：拉一次，不轮询', () => {
     expect(sets('.brand-card')).toHaveLength(2)
     expect(sets('.scenario-card')).toHaveLength(6)
     expect(sets('.faq-item')).toHaveLength(1)
-    expect(wrapper!.text()).not.toContain('智能诊断服务暂未启用')
+    expect(wrapper!.text()).not.toContain('诊断引导暂不可用')
   })
 
   it('health 说 ok=false（未配置）：三件套整块不画，出提示条', async () => {
@@ -180,7 +180,7 @@ describe('进页取数：拉一次，不轮询', () => {
     await flushPromises()
     expect(sets('.brand-card')).toHaveLength(0)
     expect(sets('.scenario-card')).toHaveLength(0)
-    expect(wrapper!.text()).toContain('智能诊断服务暂未启用')
+    expect(wrapper!.text()).toContain('诊断引导暂不可用')
   })
 
   it('字典端点 502：同样只出提示条，不冒泡成未处理异常', async () => {
@@ -188,7 +188,8 @@ describe('进页取数：拉一次，不轮询', () => {
     mountPage()
     await flushPromises()
     expect(sets('.brand-card')).toHaveLength(0)
-    expect(wrapper!.text()).toContain('智能诊断服务暂未启用')
+    expect(wrapper!.text()).toContain('诊断引导暂不可用')
+    expect(wrapper!.text()).not.toContain('引导选诉求')
   })
 
   it('health 本身挂了（网络错）也不阻断页面：当不可用处理', async () => {
@@ -197,7 +198,7 @@ describe('进页取数：拉一次，不轮询', () => {
     await flushPromises()
     // health 拿不到 ⇒ 无法确认服务可用 ⇒ 按不可用处理（整块留白 + 提示条）。
     // 注意这与「intents 成功但 health 失败」不矛盾：品牌卡画出来的前提是 health 说 ok。
-    expect(wrapper!.text()).toContain('智能诊断服务暂未启用')
+    expect(wrapper!.text()).toContain('诊断引导暂不可用')
     expect(sets('.brand-card')).toHaveLength(0)
   })
 })

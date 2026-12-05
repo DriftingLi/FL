@@ -118,13 +118,6 @@
         :rows="2"
         placeholder="描述故障现象，如：举升无力，空载也起不来"
       />
-      <!-- 命中率提示：这是对方实测出来的事实（现象描述在知识库里是抖动的，故障码直问最稳），
-           与接口无关，直接成立。 -->
-      <p class="m-0 text-xs leading-[1.6] text-ink-3">
-        {{ isModelPicker
-          ? '有仪表显示的故障码或报警号？填进下面，命中率比只描述现象高得多。'
-          : '有仪表显示的故障码？填进下面，命中率最高；只描述现象时偶尔会查不到。' }}
-      </p>
       <UiInput
         v-model="extra"
         type="textarea"
@@ -137,8 +130,8 @@
       <p v-if="codeHintText" class="m-0 text-xs leading-[1.6]" :class="codeHintKnown ? 'text-ink-2' : 'text-warn'">
         {{ codeHintText }}
       </p>
-      <div class="compose-preview rounded-ctl border border-line bg-canvas px-3 py-2 text-sm leading-[1.6] text-ink-2">
-        {{ sentence || '选完上面几步，这里会显示将要发出的句子…' }}
+      <div v-if="sentence" class="compose-preview rounded-ctl border border-line bg-canvas px-3 py-2 text-sm leading-[1.6] text-ink-2">
+        {{ sentence }}
       </div>
       <div class="flex items-center justify-end gap-2">
         <UiButton variant="primary" :icon="'send'" :disabled="!sentence || disabled" @click="send">

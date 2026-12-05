@@ -27,10 +27,7 @@ function askExample(routeName: (typeof AI_AGENTS)[number]['route_name'], example
 <template>
   <div class="min-h-screen bg-canvas text-ink">
     <header class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 md:px-6">
-      <div class="flex min-w-0 items-baseline gap-2">
-        <span class="font-semibold">AI 工作台</span>
-        <span class="hidden truncate text-xs text-ink-3 sm:inline">叉车维修培训 · 残值评估</span>
-      </div>
+      <span class="font-semibold">AI 工作台</span>
       <div class="flex shrink-0 items-center gap-2">
         <ThemeToggle variant="ghost" />
         <RouterLink
@@ -47,15 +44,13 @@ function askExample(routeName: (typeof AI_AGENTS)[number]['route_name'], example
     </header>
 
     <main class="mx-auto max-w-5xl px-5 py-10 md:py-16">
-      <h1 class="mb-2 text-2xl font-semibold">选择一个智能体</h1>
-      <p class="mb-6 text-sm text-ink-3">每个智能体有独立会话；进入后从左上角返回大厅重新选择。</p>
+      <h1 class="mb-6 text-2xl font-semibold">选择一个智能体</h1>
 
       <nav aria-label="智能体" class="grid gap-4 md:grid-cols-3">
-        <RouterLink
+        <article
           v-for="agent in agents"
           :key="agent.key"
-          :to="href(agent.route_name)"
-          class="group flex flex-col gap-3 rounded-card border border-line bg-panel p-5 no-underline shadow-card transition-[box-shadow,border-color] duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:border-ui-400 hover:shadow-raised"
+          class="relative flex flex-col gap-3 rounded-card border border-line bg-panel p-5 shadow-card transition-[box-shadow,border-color] duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:border-ui-400 hover:shadow-raised focus-within:border-ui-400"
         >
           <div class="flex items-start gap-3">
             <span
@@ -66,7 +61,10 @@ function askExample(routeName: (typeof AI_AGENTS)[number]['route_name'], example
             </span>
             <span class="min-w-0 flex-1">
               <span class="flex items-center gap-2">
-                <span class="text-base font-semibold text-ink">{{ agent.title }}</span>
+                <RouterLink
+                  :to="href(agent.route_name)"
+                  class="text-base font-semibold text-ink no-underline after:absolute after:inset-0 after:rounded-card"
+                >{{ agent.title }}</RouterLink>
                 <UiTag v-if="agent.requires_auth" tone="neutral">需登录</UiTag>
                 <UiTag v-else tone="success">免登录</UiTag>
               </span>
@@ -79,14 +77,14 @@ function askExample(routeName: (typeof AI_AGENTS)[number]['route_name'], example
               v-for="example in agent.ui.examples"
               :key="example"
               type="button"
-              class="cursor-pointer rounded-ctl border border-line bg-canvas px-3 py-2 text-left text-sm leading-[1.5] text-ink-2 transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:border-ui-400 hover:bg-ui-soft hover:text-ui-soft-ink"
+              class="relative cursor-pointer rounded-ctl border border-line bg-canvas px-3 py-2 text-left text-sm leading-[1.5] text-ink-2 transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:border-ui-400 hover:bg-ui-soft hover:text-ui-soft-ink"
               :title="example"
-              @click.stop.prevent="askExample(agent.route_name, example)"
+              @click="askExample(agent.route_name, example)"
             >
               <span class="line-clamp-2">{{ example }}</span>
             </button>
           </span>
-        </RouterLink>
+        </article>
       </nav>
     </main>
   </div>

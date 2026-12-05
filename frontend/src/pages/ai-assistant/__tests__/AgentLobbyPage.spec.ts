@@ -39,7 +39,7 @@ beforeEach(async () => {
 describe('智能体卡片', () => {
   it('按 AI_AGENTS 渲染三张卡：标题、描述与登录要求标识', () => {
     const w = mountPage()
-    const cards = w.findAll('nav[aria-label="智能体"] a')
+    const cards = w.findAll('nav[aria-label="智能体"] article')
     expect(cards).toHaveLength(AI_AGENTS.length)
     for (const [i, agent] of AI_AGENTS.entries()) {
       expect(cards[i].text()).toContain(agent.title)
@@ -56,7 +56,7 @@ describe('智能体卡片', () => {
 
   it('每张卡的图标取自手写展示数据（注册表语义名）', () => {
     const w = mountPage()
-    const icons = w.findAll('nav[aria-label="智能体"] a svg')
+    const icons = w.findAll('nav[aria-label="智能体"] article svg')
     expect(icons).toHaveLength(AI_AGENTS.length)
     // UiIcon 渲染出的 svg 是装饰性图形（aria-hidden），名字由注册表决定
     for (const icon of icons) expect(icon.attributes('aria-hidden')).toBe('true')
@@ -65,10 +65,11 @@ describe('智能体卡片', () => {
 
   it('示例问句按展示数据渲染，长句带 title 兜底', () => {
     const w = mountPage()
-    const buttons = w.findAll('nav[aria-label="智能体"] a button')
+    const buttons = w.findAll('nav[aria-label="智能体"] article button')
     const expected = AI_AGENTS.flatMap(agent => aiAgentUI[agent.key].examples)
     expect(buttons).toHaveLength(expected.length)
     expect(buttons.map(b => b.attributes('title'))).toEqual(expected)
+    expect(w.find('nav[aria-label="智能体"] a button').exists()).toBe(false)
   })
 })
 
@@ -76,7 +77,7 @@ describe('点示例问句', () => {
   it('进入该智能体并带上 query.prompt（不自动发消息）', async () => {
     const w = mountPage()
     const push = vi.spyOn(router, 'push')
-    const first = w.findAll('nav[aria-label="智能体"] a button')[0]
+    const first = w.findAll('nav[aria-label="智能体"] article button')[0]
     await first.trigger('click')
     expect(push).toHaveBeenCalledTimes(1)
     expect(push.mock.calls[0][0]).toEqual({
@@ -88,7 +89,7 @@ describe('点示例问句', () => {
   it('点的是通用助手那句时，落点是通用助手而不是残值', async () => {
     const w = mountPage()
     const push = vi.spyOn(router, 'push')
-    const general = w.findAll('nav[aria-label="智能体"] a')[1].findAll('button')[0]
+    const general = w.findAll('nav[aria-label="智能体"] article')[1].findAll('button')[0]
     await general.trigger('click')
     const target = push.mock.calls.at(-1)?.[0] as { name: string; query: Record<string, string> }
     expect(target.name).toBe('AIGeneral')

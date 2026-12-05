@@ -68,7 +68,7 @@
         type="warning"
         :closable="false"
         show-icon
-        title="智能诊断服务暂未启用，可以先自由描述故障；管理员启用后这里会出现品牌与常见现象入口。"
+        title="诊断引导暂不可用"
       />
     </template>
 
@@ -77,7 +77,7 @@
     <template #input-toolbar>
       <UiSelect v-if="toolOptions.length > 1 && !isDiagnosis" v-model="toolKey" aria-label="通用助手工具" size="small"
         :disabled="store.streaming" :options="toolOptions" class="mb-2 w-36" />
-      <div v-if="isDiagnosis" class="mb-2">
+      <div v-if="isDiagnosis && brands.length" class="mb-2">
         <UiCapsule
           :label="guideCapsuleLabel"
           :icon="'list-checks'"

@@ -232,7 +232,7 @@ export const aiAssistantApi = {
 
   /** GET /api/ai-assistant/diagnosis/intents — 品牌卡与 FAQ（引导第一层） */
   listDiagnosisIntents() {
-    return client.get<DiagnosisIntents>('/diagnosis/intents')
+    return client.get<DiagnosisIntents>('/diagnosis/intents', { headers: { 'X-Silent': '1' } })
   },
 
   /** GET /api/ai-assistant/diagnosis/systems — 第二层（中力 14 系统 / 林德 87 型号） */
@@ -254,7 +254,7 @@ export const aiAssistantApi = {
 
   /** GET /api/ai-assistant/diagnosis/health — 上游健康（恒 200；ok=false 表示未配置或不可达） */
   getDiagnosisHealth() {
-    return client.get<DiagnosisHealth>('/diagnosis/health')
+    return client.get<DiagnosisHealth>('/diagnosis/health', { headers: { 'X-Silent': '1' } })
   },
 
   /**

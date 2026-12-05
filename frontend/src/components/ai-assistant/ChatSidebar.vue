@@ -109,8 +109,8 @@
     <div class="sidebar-title px-4 pb-1 pt-4 text-xs font-medium text-ink-3">会话历史</div>
     <div v-loading="store.sessionsLoading" class="session-list flex-1 overflow-y-auto px-2 pb-2">
       <UiSkeleton v-if="store.sessionsLoading" variant="list" :count="4" :rows="1" class="px-2 pt-2" />
-      <div v-else-if="store.sessions.length === 0" class="empty-sessions px-3 py-8 text-center text-sm text-ink-3">
-        {{ store.isLoggedIn ? '暂无会话，点击"开启新对话"开始' : guestLoginHint }}
+      <div v-else-if="store.isLoggedIn && store.sessions.length === 0" class="empty-sessions px-3 py-8 text-center text-sm text-ink-3">
+        暂无会话
       </div>
       <template v-if="!store.sessionsLoading">
         <template v-for="g in groupedSessions" :key="g.label">
@@ -210,8 +210,6 @@ const props = withDefaults(
     collapsed: boolean
     mobileDrawerOpen: boolean
     isMobile: boolean
-    /** 游客提示与欢迎区共用同一文案 */
-    guestLoginHint: string
   }>(),
   {
     backLinkText: '',

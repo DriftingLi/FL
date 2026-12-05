@@ -9,7 +9,6 @@
       :collapsed="collapsed"
       :mobile-drawer-open="mobileDrawerOpen"
       :is-mobile="isMobile"
-      :guest-login-hint="GUEST_LOGIN_HINT"
       @update:collapsed="collapsed = $event"
       @update:mobile-drawer-open="mobileDrawerOpen = $event"
       @new-session="emit('new-session')"
@@ -78,7 +77,7 @@
             type="button"
             class="guest-hint mt-8 inline-block cursor-pointer border-0 bg-transparent p-0 text-sm text-ink-3 transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:text-ui-soft-ink"
             @click="goLogin"
-          >{{ GUEST_LOGIN_HINT }}</button>
+          >登录后保存对话历史</button>
         </div>
 
         </template>
@@ -185,8 +184,6 @@ function goLogin() {
   router.push({ ...href('Login'), query: { redirect: props.loginRedirect } })
 }
 
-/** 游客提示唯一文案：侧栏空列表与欢迎区共用（侧栏底不再重复一遍同样的句子） */
-const GUEST_LOGIN_HINT = '登录后可保存对话历史'
 // 空状态判定（欢迎区渲染条件 + 消息列表垂直居中开关）：**加载中也算非空态** ——
 // 否则点会话那一瞬欢迎区与「会话加载中…」同屏，建议词还能点进一个尚未装载完的会话。
 const isWelcome = computed(
