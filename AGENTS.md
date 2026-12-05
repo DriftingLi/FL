@@ -26,7 +26,7 @@
 | [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md) | 动票前：Issues 在 GitHub Issues，用 `deck_*` 工具或 `gh`（`deck_*` 直接调，别包进 `run_code`——120 s 硬限会先掐断它） |
 | [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md) | 打 triage label 时：五 canonical role；移动端票用 `ready-for-mobile-agent` |
 | [`docs/agents/domain.md`](docs/agents/domain.md) | 维护词表 / ADR 时：single-context 纪律与持久 / 临时文档分层 |
-| [`docs/agents/handoff-验收门-2026-09-11.md`](docs/agents/handoff-验收门-2026-09-11.md) | 查验收门来路时（历史面，不追改） |
+| [移动端验收门历史交接](training-app/叉车维修培训学员端跨端应用/docs/handoff-验收门-2026-09-11.md) | 查验收门来路时：移动端侧历史面，不追改 |
 
 **要给 X 加守护 / 机检，或查某个 retro 候选到底立没立**：先查 `docs/design/` 的判据账本（例：移动端 `docs/design/20261107-兜底边口径机检判据边界裁定.md` = #2317「不立机检」）——裁定别只在票里翻，但也别建全量索引（那是第二个漂移面）。**根 `docs/design/` 只放跨侧文档**（全站 / Web / 后端 / 部署 / 跨端契约），移动端专题在移动端工程的 `docs/design/`。
 

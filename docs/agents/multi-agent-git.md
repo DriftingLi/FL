@@ -10,7 +10,7 @@
 > 搬迁方式：`robocopy` 整树复制（**不是移动**，E: 保留为备胎），`0 FAILED / 0 Mismatch`；对账项 = HEAD `3127e88b` / 25 个本地分支 / 89 个改动 / 54 个未跟踪 / 12 条 stash **逐项一致**、`git fsck` 干净、抽样文件字节一致。落点相关 PR：#945。
 > 判据（**每次现测，不按记忆走**）：`git -C D:\FL rev-parse --abbrev-ref HEAD` 能返回。（原判据的后半句「且 `E:\FL` 上没有活负载」**已作废** —— `E:` 盘不存在，2026-09-21 起没有备胎可查。）
 >
-> ⚠️ **本文件与 `handoff-验收门-2026-09-11.md` 里其余写死 `E:\FL` 的行，绝大多数是「2026-09-13 在 E: 上测得的**历史/现测事实**」**（exFAT 硬链接节、卷健康节、worktree 坏项的判据、重复副本读数、`E:\FL` 上的游离提交）—— **那些不要跟着改，改了就是篡改记录**。会误导人照做的只有「导航句」和「真实脚本里的绝对路径」，已单独改过。
+> ⚠️ **本文件与 `training-app/叉车维修培训学员端跨端应用/docs/handoff-验收门-2026-09-11.md` 里其余写死 `E:\FL` 的行，绝大多数是「2026-09-13 在 E: 上测得的**历史/现测事实**」**（exFAT 硬链接节、卷健康节、worktree 坏项的判据、重复副本读数、`E:\FL` 上的游离提交）—— **那些不要跟着改，改了就是篡改记录**。会误导人照做的只有「导航句」和「真实脚本里的绝对路径」，已单独改过。
 
 多个 agent 会话（含 aider / 自动化监控）若**共用同一份 checkout 操作 git，会互相踩踏**：并发会话可能擅自 `checkout master` 并清掉分支，把另一会话刚 `commit`、尚未 `push` 的提交甩成无引用游离状态；`add`/`commit`/`push` 也会抢 `.git/index.lock`。
 
@@ -199,7 +199,7 @@ cd E:\FL; git worktree list | Select-Object -Skip 1
 3. **剩下的可修路径只有一条：`chkdsk E: /f`**，而它**要卸载整卷**。卸载前必须：停掉所有会话与 HBuilderX、确认没有进程的 cwd 在 `E:`；并且**先备份只在此处、且未推送的数据**（exFAT 无日志，`chkdsk /f` 修位图/目录项时可能截断或把不可解析项丢进 `FOUND.000`）；
 4. 修完重跑一次 `git worktree add E:\wt-probe -b chore/wt-probe HEAD` 试通，再 `git worktree remove E:\wt-probe`。
 
-✅ **待办状态（2026-09-13 实测结案）**：`docs/agents/handoff-验收门-2026-09-11.md` 六、待办里那条「ACL 是否自愈未证实」**已由试通结案，结论是「没自愈、且非 ACL 可修」** —— `git worktree add` 仍然 `Permission denied`，与卷级损坏同源。
+✅ **待办状态（2026-09-13 实测结案）**：`training-app/叉车维修培训学员端跨端应用/docs/handoff-验收门-2026-09-11.md` 六、待办里那条「ACL 是否自愈未证实」**已由试通结案，结论是「没自愈、且非 ACL 可修」** —— `git worktree add` 仍然 `Permission denied`，与卷级损坏同源。
 ⇒ **多会话隔离继续用独立 clone（放 `D:`，见文末一节）；本仓主树里 `git worktree` 不可用**，替代手法是**游离提交**：临时索引 `read-tree <base>` + `update-index --cacheinfo` 只替换本次文件 + `commit-tree -p <base>`，全程不碰工作树、默认索引与 HEAD（2026-09-13 实测用它跑完了整票改动与一次跨分支同步合并）。
 
 ⚠️ **上面那句「主树里 `git worktree` 不可用」是 `E:\FL` 的结论（exFAT + `.git/worktrees` 坏项），不是 `D:\FL` 的**：2026-09-15 在 `D:\FL` 主树实测 `git worktree add D:\wt-850-docs -b docs/xxx origin/master` **一次成功**（检出 1615 个文件，`git worktree list` 正常列出三条）。⇒ **主树在 `D:` 时首选独立 worktree 做隔离**；只有「工作树已被别的会话占着、来不及另开」或「只提交一两个文件」时才用下面的游离提交。

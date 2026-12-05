@@ -9,7 +9,7 @@
 | 目录 | 入库 | 用途 |
 | --- | --- | --- |
 | `docs/adr/` | ✅ | 架构决策记录（编号 `ADR-0001`–`ADR-0115`，**篇数用时现测** `ls docs/adr/*.md | wc -l`；移动端另有独立 ADR 体系见 `training-app/…/docs/adr/`） |
-| `docs/agents/` | ✅ | AI/agent 工作约定，由根 `AGENTS.md` 导航（issue-tracker / triage-labels / domain / ui-conventions / checks / release / multi-agent-git / handoff-验收门） |
+| `docs/agents/` | ✅ | AI/agent 工作约定，由根 `AGENTS.md` 导航（issue-tracker / triage-labels / domain / ui-conventions / checks / release / multi-agent-git 等；**只放跨侧约定**，移动端专题在移动端工程的 `docs/`） |
 | `docs/README.md` | ✅ | 本索引 |
 | `docs/design/` | ✅ | 调研与实测账本（如 `1445-api-contract-test-audit.md`、`1445-p4-comment-audit.md`）——**可被引用的判据来源**，不是草稿。**只放跨侧文档**（全站 / Web / 后端 / 部署 / 跨端契约）；移动端专题在移动端工程的 `docs/design/` |
 | ~~`docs/verification/`~~ | ❌ | **2026-12-05 起不存在**：验收产物（截图 / 日志）不入仓，两条线（根 / 移动端）都由 `.gitignore` 显式忽略。来路：A1 形态（2026-10-29 #2100）起截图不再作验收证据、② 门 2026-11-05 整体退役（#2320），校验器不读图也不校路径 ⇒ 该目录只剩历史留档，已整目录移出仓库（旧提交里仍可取回） |
@@ -41,7 +41,6 @@
 | `release.md` | 发布流程（分支 + PR + ruleset 门禁 + squash 直发 production） |
 | `multi-agent-git.md` | 多 Agent 并发与 git 隔离（worktree / 游离提交 / add 纪律） |
 | `CODING_STANDARDS.md` | 编码规范（judgement 类）：新增守护 / 机检前先查「不立守护」裁定；只收判据、不接门禁（#2346） |
-| `handoff-验收门-2026-09-11.md` | **历史交接记录**（2026-09-11）。文中门 ②（2026-11-05 退役，#2320）与 ①b（2026-10-29 退役，#2103）均已作废；保留是因为 `multi-agent-git.md`、移动端 ADR-0024 等仍按历史事实引用它，**不再作为现行判据来源** |
 
 ### docs/adr/（入库）
 
