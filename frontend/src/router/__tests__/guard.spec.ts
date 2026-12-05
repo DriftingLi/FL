@@ -74,10 +74,10 @@ describe('workspaceOf / resolveTargetSubdomain（声明读法与派生）', () =
     expect(resolveTargetSubdomain(input({ meta: { workspace: 'auth' } }))).toBe('main')
   })
 
-  it('主路径读声明：/ai-assistant 声明 training，不再按前缀猜', () => {
+  it('主路径按 AI 工作区声明归属', () => {
     expect(
-      resolveTargetSubdomain(input({ meta: { workspace: 'training' }, path: '/ai-assistant' }))
-    ).toBe('training')
+      resolveTargetSubdomain(input({ meta: { workspace: 'ai' }, path: '/agents/general' }))
+    ).toBe('ai')
   })
 
   it('未声明路径（404）走前缀表兜底：/training/unknown → training；未知前缀 → main', () => {
@@ -85,8 +85,8 @@ describe('workspaceOf / resolveTargetSubdomain（声明读法与派生）', () =
       resolveTargetSubdomain(input({ meta: {}, matched: [], path: '/training/unknown' }))
     ).toBe('training')
     expect(
-      resolveTargetSubdomain(input({ meta: {}, matched: [], path: '/ai-assistant/x' }))
-    ).toBe('training')
+      resolveTargetSubdomain(input({ meta: {}, matched: [], path: '/agents/x' }))
+    ).toBe('ai')
     expect(resolveTargetSubdomain(input({ meta: {}, matched: [], path: '/foo' }))).toBe('main')
   })
 })

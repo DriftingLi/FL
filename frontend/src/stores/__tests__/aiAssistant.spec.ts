@@ -671,7 +671,7 @@ describe('会话链路（T6：序号守卫/删除对账/选中抛错/init 全清
     ])
     await store.deleteSession(1)
     await flush()
-    expect(aiAssistantApi.deleteSession).toHaveBeenCalledWith(1)
+    expect(aiAssistantApi.deleteSession).toHaveBeenCalledWith(1, undefined)
     expect(aiAssistantApi.listSessions).toHaveBeenCalled()
     expect(store.sessions.map(s => s.id)).toEqual([2])
   })

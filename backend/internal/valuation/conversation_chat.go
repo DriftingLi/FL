@@ -55,6 +55,7 @@ var chatMoneyAmount = regexp.MustCompile(`[¥￥]|[0-9０-９零一二两三四�
 func valuationChatMessages(messages []*schema.Message, history []string) []*schema.Message {
 	instructions := messages[0].Content + `
 本轮是对话。JSON 顶层另外必须输出 intent 和 reply。
+输出 intent 和 reply 的值必须是字符串；例如整理资料时，在上述 JSON 示例的顶层加入 "intent":"update","reply":""。
 intent=answer 回答估值或车辆资料概念，保持草稿；update 表示提供或纠正资料；
 estimate 表示要求试算；review 表示希望核对资料或生成正式报告。用户在试算中补充资料时使用 update。
 reply 仅在 answer 时用于解释概念。不得给出报价、价格区间或宣称已提交评估。

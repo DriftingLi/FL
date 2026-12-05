@@ -34,7 +34,7 @@ export const WORKSPACE_SUBDOMAIN: Record<Exclude<Workspace, 'auth'>, SubdomainTy
   tutor: 'tutor',
   recruit: 'recruit',
   manage: 'admin',
-  valuation: 'valuation'
+  ai: 'ai'
 }
 
 /** 守卫输入：目标路由的纯数据切片（orchestrator 从 to 投影；测试直接构造字面量） */
@@ -133,7 +133,7 @@ export const subdomainBoundaryStep: GuardStep = (input, state) => {
 export const authPageStep: GuardStep = (input, state) => {
   if (!state.isLoggedIn || !state.role) return null
   const ws = workspaceOf(input)
-  if (ws === 'auth' && state.role !== 'hrwai_user' && (state.subdomain === 'training' || state.ipDirect) &&
+  if (ws === 'auth' && state.role !== 'hrwai_user' && (state.subdomain === 'training' || state.subdomain === 'ai' || state.ipDirect) &&
     (input.name === 'Login' || input.name === 'Register')) {
     const query = new URLSearchParams(input.fullPath.split('#', 1)[0].split('?')[1])
     const targets = query.getAll('redirect')
@@ -187,7 +187,7 @@ export const subdomainRoleStep: GuardStep = (input, state) => {
  * 能力集尚未落定时，由 orchestrator 补拉后重新执行守卫。
  *
  * 触发面与 capabilityStep **同界**：只有「需要登录」的页面才判能力（公开页对任意角色开放，
- * 不因能力位被锁死），因此也只有那些页面值得等能力集 —— 管理员打开公开的 /ai-assistant 时
+ * 不因能力位被锁死），因此也只有那些页面值得等能力集 —— 管理员打开公开的 /agents 时
  * 不必为一次装载把导航拖住。静态角色完全不适用：它们的可达面由生成的能力表回答。
  */
 export const capabilityLoadStep: GuardStep = (input, state) => {
@@ -262,7 +262,7 @@ function workspaceFallback(input: GuardInput, state: GuardState): GuardDecision 
  * 步骤 5b：能力校验（ADR-0047 §1/§2；meta.capability 由页面描述符注入）。
  *
  * 语义边界：能力是**角色资格**，只对「需要登录」的页面生效——公开页（requiresAuth 全 false）
- * 今天对任意角色开放，加能力位不得把 /ai-assistant 这类页面锁死。判据来自后端能力表的
+ * 今天对任意角色开放，加能力位不得把 /agents 这类页面锁死。判据来自后端能力表的
  * codegen（config/authz.ts），前端不再各抄一份角色清单。
  */
 export const capabilityStep: GuardStep = (input, state) => {

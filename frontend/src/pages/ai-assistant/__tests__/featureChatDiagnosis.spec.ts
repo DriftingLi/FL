@@ -19,8 +19,9 @@ const elMessage = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success:
 vi.mock('element-plus', () => ({ ElMessage: elMessage }))
 
 const route = vi.hoisted(() => ({
-  path: '/ai-assistant/fault-diagnosis',
-  fullPath: '/ai-assistant/fault-diagnosis'
+  name: 'AIAssistantFeature',
+  path: '/agents/diagnosis',
+  fullPath: '/agents/diagnosis'
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => route,
@@ -159,7 +160,7 @@ describe('进页取数：拉一次，不轮询', () => {
     await flushPromises()
     expect(api.getDiagnosisHealth).toHaveBeenCalledTimes(1)
     expect(api.listDiagnosisIntents).toHaveBeenCalledTimes(1)
-    expect(store().initWorkspace).toHaveBeenCalledWith('fault_diagnosis')
+    expect(store().initWorkspace).toHaveBeenCalledWith('fault_diagnosis', 'diagnosis')
   })
 
   it('上游健康：三件套出现、提示条不出现', async () => {
@@ -249,7 +250,7 @@ describe('向导组句 → 发送', () => {
     expect(store().send).toHaveBeenCalledTimes(1)
     const [text, opts] = store().send.mock.calls[0]
     expect(text).toContain('举升无力')
-    expect(opts).toEqual({})
+    expect(opts).toEqual({ featureKey: 'fault_diagnosis' })
   })
 
   it('发完自动收起向导（下次打开不是上一轮的残局）', async () => {
@@ -271,7 +272,7 @@ describe('向导组句 → 发送', () => {
     await flushPromises()
     await sets('.faq-item')[0].trigger('click')
     await flushPromises()
-    expect(store().send).toHaveBeenCalledWith('故障码怎么看？', {})
+    expect(store().send).toHaveBeenCalledWith('故障码怎么看？', { featureKey: 'fault_diagnosis' })
   })
 })
 

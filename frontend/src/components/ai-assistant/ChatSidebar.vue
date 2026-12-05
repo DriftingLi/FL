@@ -38,6 +38,7 @@
       >
         <UiIcon name="plus" :size="16" />
       </button>
+      <RouterLink v-if="backLinkTo" :to="backLinkTo" class="px-2 py-2 text-sm text-ink-2">{{ backLinkText }}</RouterLink>
       <!-- 主题切换（三态下拉菜单） -->
       <ThemeToggle variant="ghost" />
     </div>

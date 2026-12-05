@@ -556,6 +556,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "使用估值结构化输出探测",
+                        "name": "structured",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -9053,7 +9059,7 @@ const docTemplate = `{
         },
         "/ai-assistant/chat": {
             "post": {
-                "description": "可选认证的 SSE 流式响应（ADR-0048 决策 6：**不走统一 JSON 信封，不在契约生成面**）；事件 message/sources/usage/error/done",
+                "description": "学员登录后的 SSE 流式响应（ADR-0048 决策 6：**不走统一 JSON 信封，不在契约生成面**）；事件 message/sources/usage/error/done",
                 "consumes": [
                     "application/json"
                 ],
@@ -9084,6 +9090,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    },
+                    "401": {
+                        "description": "请先登录",
                         "schema": {
                             "$ref": "#/definitions/response.R"
                         }
@@ -9478,6 +9490,14 @@ const docTemplate = `{
                     "学员端-AI助手"
                 ],
                 "summary": "AI 会话列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Web 智能体标识",
+                        "name": "agent_key",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "success",
@@ -9527,7 +9547,7 @@ const docTemplate = `{
                 "summary": "创建 AI 会话",
                 "parameters": [
                     {
-                        "description": "标题/模型",
+                        "description": "标题、模型及可选智能体",
                         "name": "body",
                         "in": "body",
                         "schema": {
@@ -9588,6 +9608,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Web 智能体标识",
+                        "name": "agent_key",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -9637,6 +9663,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Web 智能体标识",
+                        "name": "agent_key",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -9710,6 +9742,12 @@ const docTemplate = `{
                         "schema": {
                             "type": "object"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Web 智能体标识",
+                        "name": "agent_key",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -9748,7 +9786,7 @@ const docTemplate = `{
         },
         "/ai-assistant/upload-image": {
             "post": {
-                "description": "可选认证；校验格式/大小后保存，返回可访问 URL（随消息提交）",
+                "description": "学员登录后校验格式和大小并保存，返回可访问 URL（随消息提交）",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -9789,6 +9827,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    },
+                    "401": {
+                        "description": "请先登录",
                         "schema": {
                             "$ref": "#/definitions/response.R"
                         }
@@ -29786,6 +29830,10 @@ const docTemplate = `{
         "aiassistant.AIChatSessionDTO": {
             "type": "object",
             "properties": {
+                "agent_key": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "created_at": {
                     "type": "string"
                 },

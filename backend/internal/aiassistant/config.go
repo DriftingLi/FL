@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -663,6 +665,40 @@ func (s *ConfigService) TestConfig(ctx context.Context, id int) error {
 	}
 	if content, _ := responseContent(resp); content == "" {
 		return errors.New("连通性测试未返回内容：可能被 token 上限截断，或该模型不响应此端点")
+	}
+	return nil
+}
+
+func (s *ConfigService) TestValuationOutput(ctx context.Context, id int) error {
+	row, err := s.GetConfigByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	settings := boundChatSettings(row)
+	format, err := structuredOutputFormat(settings.BaseURL, strings.TrimSpace(os.Getenv("AI_VALUATION_OUTPUT_FORMAT")))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, aiConfigProbeTimeout)
+	defer cancel()
+	spec := `{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}`
+	if format == jsonObjectFormat {
+		spec = jsonObjectFormat
+	}
+	chatModel, err := newEinoChatModel(ctx, settings, spec)
+	if err != nil {
+		return errors.New("无法构建估值探测模型")
+	}
+	response, err := chatModel.Generate(ctx,
+		[]*schema.Message{schema.UserMessage(`仅返回以下 JSON：{"ok":true}`)},
+		einomodel.WithMaxTokens(effectiveMaxTokens(aiConfigProbeTokens, settings.ReasoningEffort)))
+	if err != nil {
+		return errors.New("模型未通过 " + format + " 输出探测")
+	}
+	content, finish := responseContent(response)
+	var output map[string]bool
+	if (finish != "" && finish != "stop") || json.Unmarshal([]byte(content), &output) != nil || len(output) != 1 || !output["ok"] {
+		return errors.New("模型未返回完整且符合预期的 JSON")
 	}
 	return nil
 }

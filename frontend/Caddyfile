@@ -112,7 +112,7 @@ recruit.{$DOMAIN} {
 	import spa_workspace
 }
 
-valuation.{$DOMAIN} {
+ai.{$DOMAIN} {
 	import spa_workspace
 }
 

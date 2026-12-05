@@ -225,6 +225,8 @@ func (r *suggestionRunner) run(ctx context.Context, operationKey string, message
 
 func suggestionModelErrorCode(err error) string {
 	switch {
+	case errors.Is(err, aiassistant.ErrIncompleteModelOutput), errors.Is(err, aiassistant.ErrEmptyModelOutput):
+		return ErrorCodeSuggestionValidation
 	case errors.Is(err, aiassistant.ErrFeatureModelUnbound):
 		return ErrorCodeSuggestionNotConfigured
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ func newHandler(svc *Service) *handler {
 }
 
 // RegisterRoutes 注册 /api/ai-assistant 蓝图（公开面 + 登录面）与诊断只读子组。
-// 公开路由：GET /models、GET /modes、POST /chat、POST /upload-image（可选认证）。
+// 公开路由：GET /models、GET /modes。
 // 登录路由：sessions CRUD、user-models CRUD（JWTAuth + CapabilityRequired(authz.CapAIAssistantUse)）。
 // 诊断子组（/diagnosis/*）沿用 OptionalAuth，见 handler_diagnosis.go。
 func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service, proxy *DiagnosisProxyService, catalog *DiagnosisCatalogService) {
@@ -44,19 +45,17 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 	// 公开路由：列出管理员配置的可用模型（未登录可访问）
 	g.GET("/models", h.ListPublicModels)
 	g.GET("/modes", h.ListAssistantModes)
-	// 流式对话：可选认证（未登录可临时对话，登录则可保存会话）
-	g.POST("/chat", middleware.OptionalAuth(session), h.StreamChat)
-	// 对话图片上传：可选认证（与 chat 一致，游客可上传）
-	g.POST("/upload-image", middleware.OptionalAuth(session), h.UploadImage)
+	g.POST("/chat", middleware.JWTAuth(session), middleware.CapabilityRequired(authz.CapAIAssistantUse), h.StreamChat)
+	g.POST("/upload-image", middleware.JWTAuth(session), middleware.CapabilityRequired(authz.CapAIAssistantUse), h.UploadImage)
 
 	// 需登录路由：会话管理 + 用户自定义模型管理（HRWAI 账号鉴权）
 	authed := g.Group("")
 	authed.Use(middleware.JWTAuth(session), middleware.CapabilityRequired(authz.CapAIAssistantUse))
 	authed.GET("/sessions", h.ListSessions)
 	authed.POST("/sessions", h.CreateSession)
-	authed.DELETE("/sessions/:id", h.DeleteSession)
-	authed.PATCH("/sessions/:id/title", h.RenameSession)
-	authed.GET("/sessions/:id/messages", h.GetSessionMessages)
+	authed.DELETE("/sessions/:id", h.requireScopedSession, h.DeleteSession)
+	authed.PATCH("/sessions/:id/title", h.requireScopedSession, h.RenameSession)
+	authed.GET("/sessions/:id/messages", h.requireScopedSession, h.GetSessionMessages)
 	authed.GET("/user-models", h.ListUserModels)
 	authed.POST("/user-models", h.SaveUserModel)
 	authed.DELETE("/user-models/:id", h.DeleteUserModel)
@@ -226,6 +225,7 @@ func (h *handler) DeleteUserModel(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
+// @Param agent_key query string false "Web 智能体标识"
 // @Success 200 {object} response.R{data=[]aiassistant.AIChatSessionDTO} "success"
 // @Failure 401 {object} response.R "未认证"
 // @Router /ai-assistant/sessions [get]
@@ -239,7 +239,7 @@ func (h *handler) ListSessions(c *gin.Context) {
 			return &aiUserIDReq{UserID: uid}, nil
 		},
 		Invoke: func(ctx context.Context, req *aiUserIDReq) (*[]AIChatSessionDTO, error) {
-			sessions, err := h.svc.ListSessions(c.Request.Context(), req.UserID, c.Query("feature_key"))
+			sessions, err := h.svc.ListSessions(c.Request.Context(), req.UserID, c.Query("feature_key"), c.Query("agent_key"))
 			if err != nil {
 				return nil, err
 			}
@@ -255,7 +255,7 @@ func (h *handler) ListSessions(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param body body object false "标题/模型" example({"title":"新对话","model_name":"gpt-4"})
+// @Param body body object false "标题、模型及可选智能体" example({"title":"新对话","agent_key":"general"})
 // @Success 200 {object} response.R{data=aiassistant.AIChatSessionDTO} "success"
 // @Failure 401 {object} response.R "未认证"
 // @Router /ai-assistant/sessions [post]
@@ -267,15 +267,21 @@ func (h *handler) CreateSession(c *gin.Context) {
 				return nil, &httpx.ParseError{Status: http.StatusUnauthorized, Message: "请先登录"}
 			}
 			var body struct {
+				AgentKey   string `json:"agent_key"`
 				Title      string `json:"title"`
 				ModelName  string `json:"model_name"`
 				FeatureKey string `json:"feature_key"`
 			}
-			_ = c.ShouldBindJSON(&body)
-			return &aiSessionCreateReq{UserID: uid, Title: body.Title, ModelName: body.ModelName, FeatureKey: body.FeatureKey}, nil
+			if err := c.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) {
+				return nil, &httpx.ParseError{Status: http.StatusBadRequest, Message: "请求数据无效"}
+			}
+			if body.AgentKey != "" && agentByKey(body.AgentKey) == nil {
+				return nil, &httpx.ParseError{Status: http.StatusBadRequest, Message: "未知智能体"}
+			}
+			return &aiSessionCreateReq{UserID: uid, Title: body.Title, ModelName: body.ModelName, FeatureKey: body.FeatureKey, AgentKey: body.AgentKey}, nil
 		},
 		Invoke: func(ctx context.Context, req *aiSessionCreateReq) (*AIChatSessionDTO, error) {
-			return h.svc.CreateSession(c.Request.Context(), req.UserID, req.Title, req.ModelName, req.FeatureKey)
+			return h.svc.CreateSession(c.Request.Context(), req.UserID, req.Title, req.ModelName, req.FeatureKey, req.AgentKey)
 		},
 	}.Handle(c)
 }
@@ -288,6 +294,7 @@ func (h *handler) CreateSession(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "会话ID"
+// @Param agent_key query string false "Web 智能体标识"
 // @Success 200 {object} response.R "success"
 // @Failure 401 {object} response.R "未认证"
 // @Failure 404 {object} response.R "不存在"
@@ -327,6 +334,7 @@ func (h *handler) DeleteSession(c *gin.Context) {
 // @Security BearerAuth
 // @Param id path int true "会话ID"
 // @Param body body object true "标题" example({"title":"新标题"})
+// @Param agent_key query string false "Web 智能体标识"
 // @Success 200 {object} response.R{data=aiassistant.AISessionRenameResultDTO} "success"
 // @Failure 400 {object} response.R "参数错误"
 // @Failure 401 {object} response.R "未认证"
@@ -369,6 +377,7 @@ func (h *handler) RenameSession(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "会话ID"
+// @Param agent_key query string false "Web 智能体标识"
 // @Success 200 {object} response.R{data=[]aiassistant.AIChatMessageDTO} "success"
 // @Failure 401 {object} response.R "未认证"
 // @Failure 404 {object} response.R "不存在"
@@ -422,16 +431,17 @@ func writeSSEHeaders(c *gin.Context) {
 
 // StreamChat 流式对话
 // @Summary AI 流式对话（SSE）
-// @Description 可选认证的 SSE 流式响应（ADR-0048 决策 6：**不走统一 JSON 信封，不在契约生成面**）；事件 message/sources/usage/error/done
+// @Description 学员登录后的 SSE 流式响应（ADR-0048 决策 6：**不走统一 JSON 信封，不在契约生成面**）；事件 message/sources/usage/error/done
 // @Tags 学员端-AI助手
 // @Accept json
 // @Produce text/event-stream
 // @Param body body object true "消息" example({"feature_key":"fault_consult","messages":[{"role":"user","content":"你好"}]})
 // @Success 200 {string} string "SSE stream"
 // @Failure 400 {object} response.R "参数错误"
+// @Failure 401 {object} response.R "请先登录"
 // @Router /ai-assistant/chat [post]
 func (h *handler) StreamChat(c *gin.Context) {
-	userID := middleware.CurrentUserID(c) // 可选认证，未登录为 0
+	userID := middleware.CurrentUserID(c)
 
 	var req StreamChatReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -457,7 +467,7 @@ func (h *handler) StreamChat(c *gin.Context) {
 	//
 	// 未登录（userID=0）或没给 session_id（=0）不落库，也就不需要校验，行为与从前一致
 	// —— 这条规则由 EnsureSessionOwned 自己判定，调用点不再重复一次。
-	if err := h.svc.EnsureSessionOwned(c.Request.Context(), userID, req.SessionID); err != nil {
+	if err := h.svc.validateAgentTurn(c.Request.Context(), userID, req); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			response.NotFound(c, "会话不存在")
 			return
@@ -536,13 +546,14 @@ func (h *handler) StreamChat(c *gin.Context) {
 
 // UploadImage 上传对话图片
 // @Summary 上传 AI 对话图片
-// @Description 可选认证；校验格式/大小后保存，返回可访问 URL（随消息提交）
+// @Description 学员登录后校验格式和大小并保存，返回可访问 URL（随消息提交）
 // @Tags 学员端-AI助手
 // @Accept multipart/form-data
 // @Produce json
 // @Param file formData file true "图片文件"
 // @Success 200 {object} response.R{data=aiassistant.AIImageUploadResultDTO} "success"
 // @Failure 400 {object} response.R "参数错误"
+// @Failure 401 {object} response.R "请先登录"
 // @Router /ai-assistant/upload-image [post]
 func (h *handler) UploadImage(c *gin.Context) {
 	file, err := c.FormFile("file")
@@ -579,6 +590,7 @@ type aiUserModelSaveReq struct {
 
 // aiSessionCreateReq 创建会话请求。
 type aiSessionCreateReq struct {
+	AgentKey   string
 	UserID     int
 	Title      string
 	ModelName  string

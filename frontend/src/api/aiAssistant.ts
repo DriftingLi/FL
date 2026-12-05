@@ -85,6 +85,7 @@ export type AIMode = 'normal' | 'expert'
 
 /** SSE 流式对话请求（入参，不生成） */
 export interface StreamChatReq {
+  agent_key?: string
   session_id?: number
   // 专项功能键（fault_consult 等，管理端单绑定模型）
   feature_key?: string
@@ -163,14 +164,14 @@ export const aiAssistantApi = {
   },
 
   /** GET /api/ai-assistant/sessions — 需登录，列出当前用户的会话（feature_key 过滤） */
-  listSessions(featureKey?: string) {
+  listSessions(featureKey?: string, agentKey?: string) {
     return client.get<AIChatSessionDTO[]>('/sessions', {
-      params: featureKey ? { feature_key: featureKey } : undefined
+      params: { feature_key: featureKey, agent_key: agentKey }
     })
   },
 
   /** POST /api/ai-assistant/sessions — 需登录，创建会话 */
-  createSession(data: { title?: string; model_name?: string; feature_key?: string }) {
+  createSession(data: { title?: string; model_name?: string; feature_key?: string; agent_key?: string }) {
     return client.post<AIChatSessionDTO>('/sessions', data)
   },
 
@@ -210,18 +211,18 @@ export const aiAssistantApi = {
   },
 
   /** DELETE /api/ai-assistant/sessions/:id — 需登录，删除会话（data 为 null） */
-  deleteSession(id: number) {
-    return client.delete<null>(`/sessions/${id}`)
+  deleteSession(id: number, agentKey?: string) {
+    return client.delete<null>(`/sessions/${id}`, { params: { agent_key: agentKey } })
   },
 
   /** PATCH /api/ai-assistant/sessions/:id/title — 需登录，重命名会话 */
-  renameSession(id: number, title: string) {
-    return client.patch<AISessionRenameResultDTO>(`/sessions/${id}/title`, { title })
+  renameSession(id: number, title: string, agentKey?: string) {
+    return client.patch<AISessionRenameResultDTO>(`/sessions/${id}/title`, { title }, { params: { agent_key: agentKey } })
   },
 
   /** GET /api/ai-assistant/sessions/:id/messages — 需登录，获取会话消息 */
-  getSessionMessages(id: number) {
-    return client.get<AIChatMessageDTO[]>(`/sessions/${id}/messages`)
+  getSessionMessages(id: number, agentKey?: string) {
+    return client.get<AIChatMessageDTO[]>(`/sessions/${id}/messages`, { params: { agent_key: agentKey } })
   },
 
   // ===== 诊断引导面（v2 契约的只读投影，票 2242 落地；页面消费方是票 2244）=====
