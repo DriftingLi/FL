@@ -43,11 +43,12 @@ import { href } from '@/config/pages'
 import WorkspaceValuationPanel from '@/components/ai-assistant/WorkspaceValuationPanel.vue'
 import { useAIAssistantStore } from '@/stores/aiAssistant'
 import { valuationFeatureKey } from '@/config/aiWorkspace'
+import { aiAgentUI } from '@/config/aiAgentUI'
 
 const store = useAIAssistantStore()
 const route = useRoute()
 const showDraft = ref(false)
-const valuationExamples = ['合力 3 吨柴油叉车，2020 年出厂，累计 6200 小时', '杭叉 2.5 吨电动叉车，年份大约是 2019 到 2021 年']
+const valuationExamples = aiAgentUI.valuation.examples
 
 // 输入文本是页面 UI 态（#1104 有意不搬进 store）；draftReady 只表达「草稿就绪」，
 // store 侧闸门（无在飞轮次）由壳合成，Enter 与发送按钮读同一判据。
@@ -81,5 +82,11 @@ function handleNewSession() {
 watch(() => route.query.draft, draft => {
   if (draft === 'open') showDraft.value = true
 }, { immediate: true })
+
+// 大厅示例问句（?prompt=）：只预填输入框，由用户自己按发送
+watch(() => route.query?.prompt, prompt => {
+  if (typeof prompt === 'string' && prompt) inputText.value = prompt
+}, { immediate: true })
+
 void store.initWorkspace(valuationFeatureKey)
 </script>

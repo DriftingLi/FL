@@ -68,7 +68,7 @@
         type="warning"
         :closable="false"
         show-icon
-        title="智能诊断服务暂未启用，可以先自由描述故障；管理员启用后这里会出现品牌与常见现象入口。"
+        title="诊断引导暂不可用"
       />
     </template>
 
@@ -77,7 +77,7 @@
     <template #input-toolbar>
       <UiSelect v-if="toolOptions.length > 1 && !isDiagnosis" v-model="toolKey" aria-label="通用助手工具" size="small"
         :disabled="store.streaming" :options="toolOptions" class="mb-2 w-36" />
-      <div v-if="isDiagnosis" class="mb-2">
+      <div v-if="isDiagnosis && brands.length" class="mb-2">
         <UiCapsule
           :label="guideCapsuleLabel"
           :icon="'list-checks'"
@@ -101,18 +101,14 @@
       <DiagnosisBadges v-if="!store.workspace && isDiagnosis" :badges="message.meta?.badges || []" />
     </template>
 
-    <!-- 助手气泡下方：逐轮来源回放 + 耗时（ADR-0033；默认折叠，历史每轮独立展开），
-         以及回答的复制动作（票 2280 缺陷五：2241 第 14 行要求保留，2244 曾误记为「已有」）。
-         两件事分两个组件，各自判断有无可渲染内容，互不牵连。 -->
+    <!-- 助手气泡下方：逐轮来源回放 + 耗时（ADR-0033；默认折叠，历史每轮独立展开）。
+         「复制」不在这里 —— 消息列表对每条有正文的助手回答统一出动作行（ChatMessageActions）。 -->
     <template #assistant-extra="{ message }">
-      <template v-if="!store.workspace && isDiagnosis">
-        <DiagnosisSources
-          v-if="message.sources?.length || message.meta?.elapsed"
-          :sources="message.sources || []"
-          :elapsed="message.meta?.elapsed || 0"
-        />
-        <DiagnosisAnswerActions :content="message.content" />
-      </template>
+      <DiagnosisSources
+        v-if="!store.workspace && isDiagnosis && (message.sources?.length || message.meta?.elapsed)"
+        :sources="message.sources || []"
+        :elapsed="message.meta?.elapsed || 0"
+      />
     </template>
 
     <!-- 输入区差异内容：图片待发队列（诊断来源只在回答下方逐轮展示，不在输入框上方残留） -->
@@ -163,7 +159,6 @@ import {
   AI_AGENTS, AI_FEATURES
 } from '@/config/aiFeatures'
 import DiagnosisSources from '@/components/ai-assistant/DiagnosisSources.vue'
-import DiagnosisAnswerActions from '@/components/ai-assistant/DiagnosisAnswerActions.vue'
 import DiagnosisBadges from '@/components/ai-assistant/DiagnosisBadges.vue'
 import DiagnosisWelcome from '@/components/ai-assistant/DiagnosisWelcome.vue'
 import DiagnosisGuide from '@/components/ai-assistant/DiagnosisGuide.vue'
@@ -388,6 +383,11 @@ watch(feature, () => {
   pendingImages.value.forEach(image => URL.revokeObjectURL(image.previewUrl))
   pendingImages.value = []
 })
+
+// 大厅示例问句（?prompt=）：只预填输入框，由用户自己按发送
+watch(() => route.query?.prompt, prompt => {
+  if (typeof prompt === 'string' && prompt) inputText.value = prompt
+}, { immediate: true })
 
 watch(agent, current => {
   toolKey.value = current?.features[0] ?? 'ai_assistant'

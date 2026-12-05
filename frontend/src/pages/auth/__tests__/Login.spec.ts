@@ -5,6 +5,12 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { epLite } from '@/test/element-lite'
 import { createPinia } from 'pinia'
 
+const navigation = vi.hoisted(() => ({
+  push: vi.fn(),
+  query: {} as Record<string, string>,
+  subdomain: 'training'
+}))
+
 vi.mock('@/api/auth', () => ({
   authApi: {
     login: vi.fn(), emailLogin: vi.fn(), phoneLogin: vi.fn(),
@@ -17,12 +23,12 @@ vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ userInfo: { role: 'hrwai_user' }, isLoggedIn: false, setAuthData: vi.fn(), clearAuthData: vi.fn(), refreshUserInfo: vi.fn() })
 }))
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ push: navigation.push }),
+  useRoute: () => ({ query: navigation.query }),
   RouterLink: { template: '<a><slot /></a>' }
 }))
 vi.mock('@/utils/subdomain', () => ({
-  getSubdomain: () => 'training',
+  getSubdomain: () => navigation.subdomain,
   getRoleForSubdomain: () => 'hrwai_user',
   getDefaultWorkspaceBySubdomain: () => '/training',
   getTargetSubdomainForPath: vi.fn()
@@ -33,6 +39,9 @@ import Login from '../Login.vue'
 
 describe('Login 按钮初始状态', () => {
   beforeEach(() => {
+    navigation.push.mockClear()
+    navigation.query = {}
+    navigation.subdomain = 'training'
     vi.mocked(authApi.getCaptcha).mockResolvedValue({ id: 'c1', image: 'data:image/png;base64,AA==' })
   })
 
@@ -52,5 +61,25 @@ describe('Login 按钮初始状态', () => {
     await wrapper.find('button.auth-btn').trigger('click')
     await flushPromises()
     expect(wrapper.find('button.auth-btn').classes()).not.toContain('is-loading')
+  })
+
+  it.each(['/agents', '/agents/diagnosis?prompt=E41'])('AI 工作台登录成功后回到 %s', async (redirect) => {
+    navigation.subdomain = 'ai'
+    navigation.query = { redirect }
+    vi.mocked(authApi.login).mockResolvedValueOnce({
+      account: 'testuser',
+      refresh_token: 'test-refresh',
+      token: 'test-token',
+      user_id: 1,
+      username: 'testuser',
+      role: 'hrwai_user'
+    })
+    const wrapper = mount(Login, { global: { plugins: [epLite(), createPinia()] } })
+    await wrapper.find('input[placeholder="账号或手机号"]').setValue('testuser')
+    await wrapper.find('input[type="password"]').setValue('test-password')
+    await wrapper.find('button.auth-btn').trigger('click')
+    await flushPromises()
+
+    expect(navigation.push).toHaveBeenCalledWith(redirect)
   })
 })
