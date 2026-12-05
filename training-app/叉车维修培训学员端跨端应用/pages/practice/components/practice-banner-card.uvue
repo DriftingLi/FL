@@ -1,6 +1,6 @@
 <template>
     <view class="banner-card">
-        <image class="banner-image" src="/static/practice-banner.png" mode="aspectFill" />
+        <image class="banner-image" src="/pages/practice/static/practice-banner.png" mode="aspectFill" />
     </view>
 </template>
 

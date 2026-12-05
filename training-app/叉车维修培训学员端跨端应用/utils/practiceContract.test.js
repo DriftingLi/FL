@@ -96,16 +96,16 @@ describe('题库练习原型位图契约（banner 与四入口）', () => {
   const list = read('pages/practice/components/practice-module-list.uvue');
 
   it('banner 使用包内 PNG，不再用 emoji 或渐变模拟插画', () => {
-    expect(banner).toContain('src="/static/practice-banner.png"');
-    expect(h.exists('static/practice-banner.png')).toBe(true);
+    expect(banner).toContain('src="/pages/practice/static/practice-banner.png"');
+    expect(h.exists('pages/practice/static/practice-banner.png')).toBe(true);
     expect(banner).not.toMatch(/🏗️|banner-emoji|linear-gradient/);
   });
 
   it('四入口使用同套 3D 切片，不再用 emoji 占位', () => {
     const assets = [
-      '/static/icons/practice/past-paper.png',
-      '/static/icons/practice/mock-exam.png',
-      '/static/icons/practice/mock-contest.png',
+      '/pages/practice/static/past-paper.png',
+      '/pages/practice/static/mock-exam.png',
+      '/pages/practice/static/mock-contest.png',
       '/static/icons/profile/wrong-questions.png',
     ];
     for (const asset of assets) {
