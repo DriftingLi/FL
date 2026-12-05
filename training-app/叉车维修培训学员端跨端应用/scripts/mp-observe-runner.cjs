@@ -116,14 +116,28 @@ async function waitForReady(mp, timeoutSec, log) {
       const page = await mp.currentPage();
       const p = page && page.path;
       if (p) {
+        let stack = null;
+        try {
+          stack = await mp.pageStack();
+        } catch (e) {
+          lastErr = e;
+          prevPath = null;
+          stack = null;
+        }
+        const stackPaths = (stack || []).map((item) => item && item.path).filter(Boolean);
+        if (!stackPaths.includes(p)) {
+          lastErr = new Error('currentPage=' + p + ' 不在 pageStack 中');
+          prevPath = null;
+        } else {
         // 就绪 = 同一个页面连读两次都还是它。启动页（pages/index/index）会自己 redirect 走，
         // 只认「有页面」会取证到启动页，读数就和截图对不上了。
-        if (prevPath === p) {
-          log('[ready] 就绪 ' + p + '（第 ' + attempt + ' 次探测，等 ' + Math.round((timeoutSec * 1000 - (deadline - Date.now())) / 1000) + 's）');
-          return page;
+          if (prevPath === p) {
+            log('[ready] 就绪 ' + p + '（第 ' + attempt + ' 次探测，等 ' + Math.round((timeoutSec * 1000 - (deadline - Date.now())) / 1000) + 's）');
+            return page;
+          }
+          prevPath = p;
+          log('[ready] 第 ' + attempt + ' 次见到 ' + p + '，等它稳定');
         }
-        prevPath = p;
-        log('[ready] 第 ' + attempt + ' 次见到 ' + p + '，等它稳定');
       } else {
         lastErr = new Error('currentPage 返回空');
         prevPath = null;
