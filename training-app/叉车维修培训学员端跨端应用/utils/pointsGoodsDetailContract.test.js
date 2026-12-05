@@ -138,12 +138,14 @@ describe('商品详情页（#2518 第 5 刀）契约', () => {
   describe('⑤ 切图落位（image-assets.md：包内字面量路径、禁 webp）', () => {
     it('商品图兜底与注意事项图标都写包内字面量路径', () => {
       expect(PAGE).toContain('src="/static/icons/points-goods/goods-default.png"');
-      expect(PAGE).toContain('src="/static/icons/points-goods/notice.png"');
+      expect(PAGE).toContain('src="/pages/points/static/notice.png"');
     });
 
     it('两件调色板 PNG 真的在包里', () => {
-      for (const f of ['goods-default.png', 'notice.png']) {
-        const p = path.join(ROOT, 'static', 'icons', 'points-goods', f);
+      // notice.png 已随 #3133 下沉 pages/points/static/（单包独占），goods-default 仍留主包共用
+      const where = { 'goods-default.png': path.join(ROOT, 'static', 'icons', 'points-goods'), 'notice.png': path.join(ROOT, 'pages', 'points', 'static') };
+      for (const [f, dir] of Object.entries(where)) {
+        const p = path.join(dir, f);
         expect(fs.existsSync(p)).toBe(true);
         expect(fs.statSync(p).size).toBeGreaterThan(0);
       }

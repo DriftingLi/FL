@@ -9,7 +9,7 @@
             </view>
         </view>
         <view class="progress-body">
-            <image class="progress-robot" src="/static/icons/resume/progress.png" mode="aspectFit" />
+            <image class="progress-robot" src="/pages/resume/static/progress.png" mode="aspectFit" />
             <view class="progress-track">
                 <view class="progress-fill" :style="{ width: completion + '%' }"></view>
             </view>

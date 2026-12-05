@@ -49,7 +49,7 @@
                     <view v-for="(task, ti) in g.tasks" :key="task.code"
                         :class="['task-item', { 'task-item-last': ti == g.tasks.length - 1 }]">
                         <view class="task-icon-wrap">
-                            <image class="task-icon" :src="'/static/icons/points/' + taskIconFile(task.code, task.group)" mode="aspectFit"></image>
+                            <image class="task-icon" :src="'/pages/points/static/' + taskIconFile(task.code, task.group)" mode="aspectFit"></image>
                         </view>
                         <view class="task-content">
                             <view class="task-title-row">
@@ -123,7 +123,7 @@
     /**
      * 任务图标切图文件名：原型 569:4532 是 3D 插画，切图目录「积分规则」15 张按 code 一一对应
      * （票 2730 docx ⑬ 图标替换：原 emoji 兜底退场）。插槽按 code 预留，换图不改结构。
-     * 只回文件名、目录前缀留在模板里 —— 包内图必须让 `:src` 表达式自带 `/static/`，
+     * 只回文件名、目录前缀留在模板里 —— 包内图必须让 `:src` 表达式自带 `/static/` 段（下沉后是 `/pages/points/static/`，仍含该段），
      * 否则会被 imageWebpAttrContract 当成网络图要求 `:webp="true"`（包内 PNG 不该吃 webp）。
      */
     function taskIconFile(code : string, group : string) : string {
