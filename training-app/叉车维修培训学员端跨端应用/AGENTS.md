@@ -77,7 +77,7 @@ HBuilderX 的 CLI 步骤**由仓内锁串行化**——不是平台上限（本�
 
 - 一次改动一个 commit；改动后补测试、跑过再回话。**改导出符号（常量 / 函数改名）= 同批改钉名断言**——契约测试钉死名字与字面量，只改实现必红；hint 常量同步 `docs/agents/ui-hints.md` 登记行。
 - **动图片前先读 `docs/adr/0066`**：① 包内**禁 webp**（小程序 image 不解析包内 webp，真机/体验版空白）② 喂**网络图**的 `<image>` 必须写 `:webp="true"`（后端把 jpg/png/bmp 转 webp 存，封面/头像/验证码一律网络 webp）③ 新图用**逐张取优的调色板 PNG**，不放大。
-- **动 `static/` 里的图之前先算主包余量**：`G7a` 只打读数**不判红** ⇒ 破线是静默的；读数跑 `npm run build:mp-weixin-buildonly` 拿 `mainBytes=`，别拿旧记录估。**图片音频每包合计 ≤ 204,800 B** 是验收线（三线口径见 `docs/agents/image-assets.md`）。
+- **动 `static/` 里的图之前先算主包余量**：跑 `npm run build:mp-weixin-buildonly` 拿 `mainBytes=`；**图片音频每包合计 ≤ 204,800 B**（三线口径见 `docs/agents/image-assets.md`）。三条机检红线（#3132）：体积棘轮/禁引分包图/字面量存在。
 - **切图落位按 [`docs/agents/image-assets.md`](docs/agents/image-assets.md) 执行**：五档 verdict 决定何时做（`PLACEHOLDER` 可插队、`UNIMPLEMENTED` 跟实现票、`UNUSED` 并入结构改造批），**别单开换图票**——「先补图、后改结构」的返工源。
 - 定时器挂 uni-app 生命周期，别裸用 `setTimeout`/`setInterval`。
 - 跑完 HBuilderX 步骤先 `git status`：`manifest.json` 的 appid 会被回写置空、`pages.json` 会被写入启动页 `condition`——本地开发配置、禁止提交。删树前先 `cli project close --path <项目>`。
