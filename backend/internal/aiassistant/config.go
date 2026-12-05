@@ -681,7 +681,7 @@ func (s *ConfigService) TestValuationOutput(ctx context.Context, id int) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, aiConfigProbeTimeout)
 	defer cancel()
-	spec := `{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}`
+	spec := `{"type":"object","properties":{"tonnage":{"type":"number"}},"required":["tonnage"],"additionalProperties":false}`
 	if format == jsonObjectFormat {
 		spec = jsonObjectFormat
 	}
@@ -689,15 +689,16 @@ func (s *ConfigService) TestValuationOutput(ctx context.Context, id int) error {
 	if err != nil {
 		return errors.New("无法构建估值探测模型")
 	}
-	response, err := chatModel.Generate(ctx,
-		[]*schema.Message{schema.UserMessage(`仅返回以下 JSON：{"ok":true}`)},
-		einomodel.WithMaxTokens(effectiveMaxTokens(aiConfigProbeTokens, settings.ReasoningEffort)))
+	response, err := chatModel.Generate(ctx, []*schema.Message{
+		schema.SystemMessage(`你是车辆资料提取助手。从输入提取额定吨位，只输出一个 JSON 对象，键是 tonnage，值必须是 JSON 数字（不要引号和单位）。例如「5 吨叉车」输出 {"tonnage":5}。`),
+		schema.UserMessage("这是一台 3 吨叉车。"),
+	}, einomodel.WithMaxTokens(effectiveMaxTokens(128, settings.ReasoningEffort)), einomodel.WithTemperature(0.1))
 	if err != nil {
 		return errors.New("模型未通过 " + format + " 输出探测")
 	}
 	content, finish := responseContent(response)
-	var output map[string]bool
-	if (finish != "" && finish != "stop") || json.Unmarshal([]byte(content), &output) != nil || len(output) != 1 || !output["ok"] {
+	var output map[string]float64
+	if (finish != "" && finish != "stop") || json.Unmarshal([]byte(content), &output) != nil || len(output) != 1 || output["tonnage"] != 3 {
 		return errors.New("模型未返回完整且符合预期的 JSON")
 	}
 	return nil

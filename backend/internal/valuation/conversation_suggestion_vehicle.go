@@ -6,6 +6,34 @@ import (
 	"strings"
 )
 
+func normalizeExplicitBrand(patches []SuggestionPatch, text string, brands []suggestionCatalogOption) {
+	words := strings.Fields(text)
+	if len(words) < 2 {
+		return
+	}
+	for i := range patches {
+		patch := &patches[i]
+		if patch.Field != "brand" || patch.State != DraftFieldCandidate || len(patch.CandidateKeys) != 1 {
+			continue
+		}
+		for _, brand := range brands {
+			if brand.Key != patch.CandidateKeys[0] || brand.Label != words[0] || !slices.Contains(patch.Evidence, brand.Label) {
+				continue
+			}
+			rest := strings.TrimPrefix(text, brand.Label)
+			if slices.ContainsFunc(brands, func(other suggestionCatalogOption) bool {
+				return other.Key != brand.Key && strings.Contains(rest, other.Label)
+			}) {
+				return
+			}
+			patch.State = DraftFieldValue
+			patch.Value = brand.Value
+			patch.CandidateKeys = nil
+			return
+		}
+	}
+}
+
 func (s *ConversationService) matchSuggestionVehicleType(ctx context.Context, draft *ValuationDraft, proposed DraftField) (DraftField, error) {
 	brand, brandKnown := draftStringValue(draft, "brand")
 	vehicleType, _ := proposed.Value.(string)

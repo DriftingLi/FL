@@ -124,7 +124,7 @@ func checkDefaultExamples(t *testing.T, live aiassistant.ModelPort) {
 		{
 			text: "杭叉 2.5 吨电动叉车，年份大约是 2019 到 2021 年",
 			patches: `[
-				{"field":"brand","state":"value","value":"杭叉"},
+				{"field":"brand","state":"candidate","candidate_keys":["brand:杭叉"],"evidence":["杭叉"]},
 				{"field":"tonnage","state":"value","value":2.5},
 				{"field":"vehicle_type","state":"value","value":"电动叉车"},
 				{"field":"factory_year","state":"range","range":{"min":2019,"max":2021}}
