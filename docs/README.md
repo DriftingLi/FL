@@ -1,7 +1,7 @@
 # docs/ 目录索引与存储规范
 
 > 本目录混存「入库文档」与「本地协作文档」两类，按 `.gitignore` 的 `docs/*` 例外规则区分：
-> **入库** = `adr/`（架构决策记录，核心资产）、`agents/`（AI/agent 工作约定，随 AGENTS.md 导航拆分入库，2026-09-09 起）、`verification/`（验收产物，2026-09-21 起）、`design/`（调研与实测账本，2026-10-03 起）、本 README；
+> **入库** = `adr/`（架构决策记录，核心资产）、`agents/`（AI/agent 工作约定，随 AGENTS.md 导航拆分入库，2026-09-09 起）、`design/`（跨侧调研与实测账本，2026-10-03 起）、本 README；
 > **本地不入库** = `plans/`、`reference/`、`archive/` 及其余未列外名的文件。
 
 ## 目录结构
@@ -11,8 +11,8 @@
 | `docs/adr/` | ✅ | 架构决策记录（`ADR-0001-…` ~ `ADR-0113`，112 篇；移动端另有独立 ADR 体系见 `training-app/…/docs/adr/`） |
 | `docs/agents/` | ✅ | AI/agent 工作约定，由根 `AGENTS.md` 导航（issue-tracker / triage-labels / domain / security-scan / ui-conventions / checks / release / multi-agent-git / handoff-验收门） |
 | `docs/README.md` | ✅ | 本索引 |
-| `docs/verification/` | ✅ | 历史验收产物（真机截图 / 日志），按 `<模块>/<票号>/` 分目录存放（#1770 起目录键 = 票号）。**截图自 A1 形态（2026-10-29 #2100）起不再是验收证据**，② 门亦于 2026-11-05 整体退役（#2320）；本目录只作历史留档，新 PR 不再往里加图 |
-| `docs/design/` | ✅ | 调研与实测账本（如 `1445-api-contract-test-audit.md`、`1445-p4-comment-audit.md`）——**可被引用的判据来源**，不是草稿 |
+| `docs/design/` | ✅ | 调研与实测账本（如 `1445-api-contract-test-audit.md`、`1445-p4-comment-audit.md`）——**可被引用的判据来源**，不是草稿。**只放跨侧文档**（全站 / Web / 后端 / 部署 / 跨端契约）；移动端专题在移动端工程的 `docs/design/` |
+| ~~`docs/verification/`~~ | ❌ | **2026-12-05 起不存在**：验收产物（截图 / 日志）不入仓，两条线（根 / 移动端）都由 `.gitignore` 显式忽略。来路：A1 形态（2026-10-29 #2100）起截图不再作验收证据、② 门 2026-11-05 整体退役（#2320），校验器不读图也不校路径 ⇒ 该目录只剩历史留档，已整目录移出仓库（旧提交里仍可取回） |
 | `docs/plans/` | ❌ | 产品 / 技术方案、实施计划（当前为空；命名建议 `主题-方案.md`） |
 | `docs/reference/` | ❌ | 参考资料：业务数据表、评估填报界面、代码 Wiki 等 |
 | `docs/archive/` | ❌ | 已归档 / 被取代的方案（如 try-uniapp-mvp-isolated/） |
