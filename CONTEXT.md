@@ -232,23 +232,20 @@
 - **单位按标签取（unit by label）**：价格解析的单位判定顺序是「显式标签单位（`挂牌价格（万元）`）> 值文本自带的单位 > 默认按元」，**不靠数值大小反推**（ADR-0104）。实测同一平台两种详情页单位不同：挂牌详情是万元（`2.43` ⇒ 24300 元）、成交详情是元（`199300` ⇒ 199300 元）；按大小猜必然在某类样本上错 10000 倍，残值率标签会全错。
   _Avoid_: 按数值大小猜万元/元；把两种详情页的解析共用一套硬编码单位；忘了千分位（`299,818`）与全角逗号。
 
-## 门户与内容
+## 内容与资源
 
-- **官网门户（portal）**：独立 Nuxt 4 仓库承载、**部署在腾讯云 EdgeOne** 的站点，主域 `https://www.hrwai.cn`，SSR 混合渲染（首页预渲染、内容页 SWR/ISR），面向访客与搜索引擎爬虫；只读消费后端公开 API（经 EdgeOne 同源转发 `www.hrwai.cn/api/**` 回源本机房），与培训/评估等 Vue SPA 工作区解耦。**旧域 `www.gccsmile.com` 已退为「页面 301 + API」两职能**（票 #1742）。
 - **资源域（assets host）**：对象存储直出的唯一对外宿主 `cdn.<domain>`（`R2_PUBLIC_DOMAIN` 指向它），只允许 GET/HEAD、只出登记过的存储前缀与 `/reports/`，其余路径 404；旧域同名路径 301 到它，因此图片链接不再与站点域名绑死。
   _Avoid_: 把它当第二个 API 入口或 SPA 宿主（它不反代后端、也不吐首页）。
-- **官网首页（homepage）**：门户 `/` 页面，固定区块结构（Hero/公司介绍/创始人/核心服务/合作模式/服务保障/内容精选轮播/CTA），构建时预渲染。
-  四个内容面分**两档可信级**，可信级决定渲染路径，不是实现细节：**可信面**——章节正文（讲师撰写）与内容精选（管理员撰写），走 marked 渲染栈（`v-html`，ADR-0044 的既有口径）；**不可信面**——论坛正文（学员 UGC）与 AI 助手回答（模型输出），一律走 **UGC 安全渲染单点**（markstream + raw HTML 转文本）。内容精选虽属可信面，正文子集却与门户齐平、只对移动端降级（不含公式）——2026-11 起表格放开（门户与 Web 都渲染），它面向门户访客与搜索引擎，「预览不骗人」优先于三端齐平。内容精选另有两种**正文形态**：`content_type` = `markdown`（默认）或 `docx`（导入原始 Word，读者端 docx-preview 渲染、不经 Markdown，移动端不渲染）。
 - **帮助中心（FAQ）**：学员自助答疑的内容面，两张表两个概念：**分类**（`faq_category`，`code` 是稳定标识、可排序、可停用）与**条目**（`faq`，挂在分类下）。条目**只有已发布 / 停用两态，没有草稿工作流**；答案是**纯文本、原样换行**渲染（不引入 Markdown 的内容渲染口径）。学员面 `GET /api/faq` **一次返回分类 + 全部已发布条目**（量级小），搜索走**端上过滤**——不新增搜索接口、不进全局搜索域（ADR-0049）。管理面 `/api/admin/faq/*` 是分类与条目的 CRUD，能力点 `faq.manage`（学员面为 `faq.read`）。**删分类会连带删除其下全部条目**（应用层显式级联，DDL 的 `ON DELETE CASCADE` 只作直接 SQL 删除的兜底——测试内存库不强制外键，只靠 DDL 会「测试绿但其实没验到」）。
 - **反馈（feedback）**：学员面向平台的**单向消息**（`feedback` 表，ADR-0089）——文字（1–1000 字，必填）+ 图片（0–3 张）+ 可选联系方式（**不强制格式**）。只有两态 `pending` / `handled`：管理员标记即终结，**没有**回复线程、工单号、优先级、SLA 与通知下发。学员面两条 `POST/GET /api/feedback`（能力点 `feedback.submit`），管理面 `/api/admin/feedback*`（`feedback.manage`）。图片复用论坛图片上传通道与 `images/forum/` 前缀（ADR-0066），因此**反馈行必须计入论坛悬空图片的引用集**（否则 24h 后被静默删掉）。它与相邻四面的边界：不公开发布（论坛）、不是下发通道（站内信）、不是编辑内容（内容精选）、不进治理队列（举报）。
   _Avoid_：把反馈读成「工单」（没有分配/优先级/SLA/流转）；把「已处理」读成「已回复」（标记不向学员发任何消息，学员只看到状态变了）。
 - **内容面（content surface）**：平台上「一份内容被撰写与呈现」的位置——**章节正文 / 内容精选 / 论坛正文 / AI 助手回答**四个。它跨端存在，所以谈渲染能力时必须说「哪个内容面的哪一端」（**端**：Web / 移动 / 门户），不能笼统说「学员端」；同一份内容在不同端由不同渲染器呈现，能力可以不同，但**会让内容读不出来的降级**必须在每一端补齐（口径见 ADR-0046；论坛正文链接交互的按端分档见「论坛」词条）。
+  两档可信级决定渲染路径（不是实现细节）：**可信面**——章节正文（讲师撰写）与内容精选（管理员撰写）走 marked 渲染栈（`v-html`，ADR-0044 既有口径）；**不可信面**——论坛正文（学员 UGC）与 AI 助手回答（模型输出）一律走 **UGC 安全渲染单点**（markstream + raw HTML 转文本）。
   _Avoid_: 「学员端」（那是**角色**面，跨 Web 与移动，指代不了具体渲染位置）、「页面」（渲染点随实现变化，内容面是稳定划分）。
 - **内容对象（content object）**：可被收藏、检索与跳转落点的一类业务对象的统称（课程 / 章节 / 题目 / 论坛主题 / 内容精选），每个种类单点声明**称谓、标签色、落点（路由 + 参数装配）、可检索、可收藏、进 tab** 六个槽。可检索、可收藏、进 tab 三槽**互相独立、不由称谓反推**（章节可收藏不可检索；内容精选可检索不进收藏 tab）。落点是准入判据：无落点的种类不得进搜索结果或收藏面——ADR-0049「命中后可打开」从运行期降级升为声明表必填槽。
   _Avoid_: 与「内容面」同义使用（内容面回答「内容在哪儿被撰写与呈现」，内容对象回答「结果指向什么、点开去哪里」）；在页面内手抄种类表或拼 path 字面量。
 - **内容精选（featured content）**：官网内容板块，管理端维护、门户只读公开 API。六类：公司动态/行业新闻/产品资讯/政策法规/考情/公告；报名与成绩入口由正文 Markdown 链接承载，source 只表来源名称。正文由管理端以 Markdown 撰写（ADR-0046），可插入内嵌 HTML 排版，门户与 Web 渲染、移动端退回纯文本。另有 `content_type=docx` 形态：导入原始 Word、读者端直接渲染，不经 Markdown，移动端只显示摘要。发布时间由编辑者指定（ADR-0076）：过去时刻为补录、未来时刻为定时发布，留空立即发布；`published_at` 是排序与上下篇的唯一时间轴，定时中只是草稿加 scheduled_at，不成为第三态。
   _Avoid_: 「精选内容」「精选」；把定时中当第三状态；说到点会推送（只是公开可读）。
-- **内容精选归档页（news archive）**：`/news`（全部）+ `/news/[category]`（按现行类别字典枚举）分页列表页，是每条已发布内容的可发现入口（首页轮播只展示前 6 条）；支持排序：最新资讯（按 `published_at`）/ 热点资讯（按 `view_count`）。
 - **docx 正文块（docx blocks）**：`content_type=docx` 的文章除原文（`docx_url`）之外多出的一份服务端转换产物——由 `libreoffice-sidecar` 从 `soffice --convert-to html` 的产物解析成 `{version, blocks[], media[]}`（heading / paragraph / list / image / table，行内保留粗斜体与链接，表格带 `colspan/rowspan`；块契约见 [`docs/design/2975-docx正文块契约.md`](docs/design/2975-docx正文块契约.md)，决策见 [ADR-0114](docs/adr/ADR-0114-移动端docx正文改走正文块.md)）。转换**在接收 Word 时一次完成**（`POST /api/admin/featured-content/upload-docx` 落原文即起转换），读者请求路径上永不触发；状态是行级一等字段 `pending`（转换中）/ `ready`（已就绪）/ `failed`（失败 + 原因），键是原文 URL（`featured_docx_conversion.docx_url`，上传即不可变新 URL ⇒ 重传=新行、只改标题不重转、按 URL 重转幂等）。文档内图片落 `featured/docx-media/` 前缀、块里只存 URL；公开详情一次带出正文块与状态。读者端：Web 与门户仍 `docx-preview` 渲染原文；移动端渲染块（#2977），未就绪时退回 #2707 的 docx 卡。
   _Avoid_: 说「转成 Markdown / HTML 快照」「正文页图」；在读者请求里补转；把正文块当成 Markdown 正文的渲染分支（两者是互斥的正文形态）。
 
@@ -270,23 +267,6 @@
 - **消费点对齐（fact key）**：同一件事实在对外契约上可以有两种形状的载体——**明文面**（一条错误，只在这次请求失败时出现）与**投影位**（一个常驻响应字段）。两者说的是同一件事时挂同一个 `fact:"<key>"` tag，登记在 `internal/api/consumption_fact_registry.go`（ADR-0065 决策 8）。机器核的判据是：同一事实的各个**投影位同名**、错误载体那句对外句子**逐字出现在每一个投影位的契约描述里**、投影位所在类型确实出现在某个 2xx 响应里（`internal/api/consumption_fact_lock_test.go` + `internal/apitypes/fact_reachability_lock_test.go`）。首例是 `company_unavailable`：一句 `企业账号已停用或已注销` 与两格 `company_disabled`。
   _Avoid_: 靠注释互指（「与明文位置同键同措辞的那一格」不是锁，改一半不会红）；给只有单侧载体的事实挂 tag（单侧谈不上对齐）；用「把投影降级成错误面那句」来统一——那会把「曾授权但企业被处置」与「从没授权」压回同一个值；以为这把锁证明那句话**发得出去**（它读的是生成物的静态描述，那一半归 HTTP 级断言）。
 - **阅读量（view count）**：文章被真实浏览器访问的次数。门户侧详情接口带 `no_view=1` 时不计入（SSR/爬虫路径），由 hydration 后客户端计数端点累加——与「详情请求次数」语义区分；论坛侧为详情请求即计数（`GET /api/forum/topics/:id` 每次 +1），**已补防刷**：排除作者自访问、区分「详情请求次数」与「真实浏览」，口径照门户 `no_view` 先例——因为 `hot` 排序的第三键正是 `view_count`，不设防即可被自刷推热。
-
-## 架构深化术语（2026-11-12 / 2026-11-27）
-
-- **StreamSink（流式事件接收器）**：AI 域流式对话的事件出口 interface——OnChunk / OnStatus / OnSources / OnMeta 四方法，替代原先 3 个诊断 context 旁路 key（DiagnosisSources / DiagnosisMeta / DiagnosisStatusSink）。sink 自身累积事件供持久化消费（sink.Result()），同时作为 SSE writer 直接写出帧。ModelPort.Stream 接收 sink 而非裸 callback。
-  _Avoid_: 把 metering 的 3 个 ctx key（RequestID / MeterFree / PromptMessages）也塞进 sink——它们是计量管线内部，生命周期局限在一次调用内。
-- **动态能力装载（dynamic capability load）**：管理员与讲师登录后对运行时能力集的装载过程；以当前身份 key 隔离在途请求，明确区分 loading、ready 与 failed，失败时 fail closed 并允许显式重试。
-  _Avoid_: 把 loading 当成没有能力；把网络失败呈现为无权限；让旧账号请求覆盖新账号能力集。
-- **部署拓扑（deployment topology）**：一次部署所采用的数据库模式、compose 组合、期望容器、迁移入口、备份与巡检策略的统称；由部署面单一解析。
-  _Avoid_: 让 workflow、CLI 与 shell 各自解释 `DB_MODE`；把拓扑策略藏进多个 adapter。
-- **部署拓扑快照（deployment topology snapshot）**：部署成功后原子发布、带发布标识的非敏感拓扑结论；watchdog 与每日备份只消费快照，缺失、损坏或标识不匹配即失败。
-  _Avoid_: 把快照当配置默认值；让 shell 从快照重算策略；接受无发布标识的旧快照。
-- **ReleaseTransaction（发布事务）**：部署面的应用发布生命周期 module——plan → execute → rollback → verify。自动与手工回滚都从同一版本化发布计划恢复 transaction；回滚只覆盖应用，数据库恢复仍是独立 runbook。部分失败继续尝试其余服务、汇总失败并 verify 最终状态。
-  _Avoid_: 把环境准备（pull images / registry proxy / docker login）塞进 Transaction；让手工回滚另写一套编排；把数据库恢复塞进应用事务。
-- **EffectiveConfig（有效部署配置）**：部署环境变量的统一优先级 resolve module——输入声明表 + 环境 secrets + 显式覆盖，输出 resolved map。消灭「4 层各自投影有效值」和「手工例外清单」。compose 的 ${VAR:-default} 退居纯兜底。
-  _Avoid_: 把密钥类变量排除在外——它们也在 resolved map 中，只是值来自环境而非声明表默认值。
-- **ReleaseEvidence（发布证据）**：CI/CD 证据判定 module——SHA 对齐的 run 真 success 且最新一次 deployment 真 success 才为 green；failure/error/cancelled 立即 red，pending/in_progress 等待，超时或查询失败 fail closed。workflow 只提供输入并消费 verdict。
-  _Avoid_: 把 deployment 记录存在当成功；让各 workflow 自行轮询或判断 SHA；用旧部署记录覆盖最新失败。
 
 ## 工程协作（仓库级）
 
