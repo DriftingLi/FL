@@ -9,7 +9,8 @@
  * 直接落 `#e8e8e8` 灰块 ⇒ 同一件商品在「热门」与「课程」两个分区长得不一样。名称 → 书封的映射
  * 从此只在本文件写一份，消费面只管拼路径。
  *
- * 路径拼接刻意留在模板里（`'/static/icons/mall/cover-' + courseCoverName(title) + '.png'`），
+ * 路径拼接刻意留在模板里（`前缀 + courseCoverName(title) + '.png'`；前缀是书封所在分包 static 目录，
+ * 自带 `/static/` 段，全字面量不落在本文件——前缀守护禁止主包文件引用分包图），
  * 不在这里返回整条路径：`utils/imageWebpAttrContract.test.js` 的豁免判据是「动态 :src 的表达式里
  * 含 /static/」，把路径搬进本文件会让那几处变成违规。包内素材是 PNG（ADR-0066 ①：包内 webp
  * 一律不解析），故模板也不挂 `:webp`。
