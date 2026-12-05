@@ -43,6 +43,7 @@ type AIChatSession struct {
 	Title            string    `gorm:"column:title" json:"title"`
 	ModelName        string    `gorm:"column:model_name" json:"model_name"`
 	FeatureKey       string    `gorm:"column:feature_key" json:"feature_key"` // 所属功能（旧数据为 ai_assistant）
+	AgentKey         *string   `gorm:"column:agent_key" json:"-"`
 	ValuationDraftID string    `gorm:"column:valuation_draft_id" json:"-"`
 	CreatedAt        time.Time `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt        time.Time `gorm:"column:updated_at" json:"updated_at"`

@@ -58,6 +58,7 @@ export interface AIChatMessageMeta {
 }
 
 export interface AIChatSessionDTO {
+  agent_key?: string
   created_at: string
   feature_key: string
   id: number

@@ -6,6 +6,7 @@
 package aiassistant
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -180,7 +181,15 @@ func RenderFrontendAIFeaturesTS(rows []FeatureExport) (string, error) {
 
 // GenerateFrontendAIFeaturesTS 渲染当前注册表（cmd/gen-aifeatures 与契约测试共用入口）。
 func GenerateFrontendAIFeaturesTS() (string, error) {
-	return RenderFrontendAIFeaturesTS(ExportAIFeatureRegistry())
+	features, err := RenderFrontendAIFeaturesTS(ExportAIFeatureRegistry())
+	if err != nil {
+		return "", err
+	}
+	registry, err := json.MarshalIndent(agents, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return features + "\nexport const AI_AGENTS = " + string(registry) + " as const\n", nil
 }
 
 // FrontendAIFeaturesGen gen-aifeatures 的生成器声明：输出定位与渲染函数同源，

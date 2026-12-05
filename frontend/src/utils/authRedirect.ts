@@ -4,7 +4,6 @@
 // 表按前缀长度降序排列：/training/tutor 必须先于 /training 匹配，否则会被吞掉。
 
 import type { SubdomainType } from '@/utils/subdomain'
-import { VALUATION_PATH } from '@/config/pages'
 
 // 系统允许的角色（身份）
 export type AllowedRole = 'admin' | 'tutor' | 'hrwai_user' | 'recruiter'
@@ -14,7 +13,7 @@ export interface PathAuthEntry {
   prefix: string
   /** 允许访问该前缀的角色 */
   role: AllowedRole
-  /** 该前缀归属的子域名（getTargetSubdomainForPath 派生，/ai-assistant 归 training） */
+  /** 该前缀归属的子域名（getTargetSubdomainForPath 派生，/agents 归 ai） */
   subdomain: SubdomainType
 }
 
@@ -22,23 +21,26 @@ export interface PathAuthEntry {
 // isSafeRedirect 从 role 派生。两函数必须共享本表以保持前缀数据单一来源。
 export const PATH_AUTH_ENTRIES: PathAuthEntry[] = [
   { prefix: '/training/tutor', role: 'tutor', subdomain: 'tutor' },
-  { prefix: '/ai-assistant', role: 'hrwai_user', subdomain: 'training' },
-  { prefix: VALUATION_PATH, role: 'hrwai_user', subdomain: 'valuation' },
   { prefix: '/training', role: 'hrwai_user', subdomain: 'training' },
   { prefix: '/recruit', role: 'recruiter', subdomain: 'recruit' },
+  { prefix: '/agents', role: 'hrwai_user', subdomain: 'ai' },
   { prefix: '/admin', role: 'admin', subdomain: 'admin' }
 ]
+
+function matchesPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?') || path.startsWith(prefix + '#')
+}
 
 /** 返回目标路径命中的首条（最长）前缀条目；表已按前缀长度降序，首条匹配即最长前缀。 */
 export function findPathEntry(path: string): PathAuthEntry | undefined {
   if (typeof path !== 'string') return undefined
-  return PATH_AUTH_ENTRIES.find(entry => path.startsWith(entry.prefix))
+  return PATH_AUTH_ENTRIES.find(entry => matchesPrefix(path, entry.prefix))
 }
 
 // 同身份工作台内回跳白名单：仅当目标路径落在当前角色允许的前缀之内才放行，防止越权/钓鱼回跳。
 export function isSafeRedirect(role: string | undefined, target: string): boolean {
   if (!role || typeof target !== 'string') return false
-  return PATH_AUTH_ENTRIES.some(entry => entry.role === role && target.startsWith(entry.prefix))
+  return PATH_AUTH_ENTRIES.some(entry => entry.role === role && matchesPrefix(target, entry.prefix))
 }
 
 export function courseLearningReturn(target: unknown): string | undefined {

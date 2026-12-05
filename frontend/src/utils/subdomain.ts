@@ -7,7 +7,7 @@
 //   - mentor.主域名：导师登录与工作区
 //   - manage.主域名：管理员登录与后台（hostname 前缀为 manage，内部类型仍为 admin）
 //   - recruit.主域名：企业招聘者登录与工作区
-//   - valuation.主域名：公开整机对话估值
+//   - ai.主域名：AI 工作台与公开估值
 //
 // 注意：不使用根域名（example.com），主站统一走 www 子域名。
 // 根域名的请求由 nginx 一跳 301 到新站主域（门户迁 EdgeOne 后是 https://www.hrwai.cn，
@@ -18,9 +18,8 @@
 
 import { getToken } from '@/utils/storage'
 import { findPathEntry, resolveWorkspaceForRole } from './authRedirect'
-import { VALUATION_PATH } from '@/config/pages'
 
-export type SubdomainType = 'main' | 'training' | 'tutor' | 'admin' | 'recruit' | 'valuation'
+export type SubdomainType = 'main' | 'training' | 'tutor' | 'admin' | 'recruit' | 'ai'
 
 // 子域名前缀到类型的映射（用于构建跨子域名 URL）
 const SUBDOMAIN_PREFIX_MAP: Record<Exclude<SubdomainType, 'main'>, string> = {
@@ -28,7 +27,7 @@ const SUBDOMAIN_PREFIX_MAP: Record<Exclude<SubdomainType, 'main'>, string> = {
   tutor: 'mentor', // 导师子域名前缀为 mentor
   admin: 'manage', // 管理员子域名前缀为 manage（内部类型 admin 保持不变）
   recruit: 'recruit',
-  valuation: 'valuation'
+  ai: 'ai'
 }
 
 // 解析当前 hostname 对应的子域名类型
@@ -38,7 +37,7 @@ export function getSubdomain(): SubdomainType {
   if (host.startsWith('mentor.')) return 'tutor'
   if (host.startsWith('manage.')) return 'admin'
   if (host.startsWith('recruit.')) return 'recruit'
-  if (host.startsWith('valuation.')) return 'valuation'
+  if (host.startsWith('ai.')) return 'ai'
   if (host.startsWith('training.')) return 'training'
   return 'main'
 }
@@ -120,7 +119,7 @@ function hostnameOf(raw: string): string {
 // 根据路径推导应该所在的子域名类型。
 // 用于路由守卫：当前子域名与目标子域名不一致时触发跨子域名跳转。
 // 注意：/login 和 /register 不在此处理，由路由守卫特殊处理（每个子域名都可有自己的登录页）。
-// 前缀归属从 authRedirect.PATH_AUTH_ENTRIES 单点派生（含 /ai-assistant 归 training）。
+// 前缀归属从 authRedirect.PATH_AUTH_ENTRIES 单点派生（含 /agents 归 ai）。
 export function getTargetSubdomainForPath(path: string): SubdomainType {
   return findPathEntry(path)?.subdomain ?? 'main'
 }
@@ -170,7 +169,7 @@ export function buildCrossDomainAuthUrl(target: SubdomainType, path: string): st
 export function getDefaultWorkspaceBySubdomain(): string {
   const sub = getSubdomain()
   if (sub === 'recruit') return '/recruit'
-  if (sub === 'valuation') return VALUATION_PATH
+  if (sub === 'ai') return '/agents'
   return resolveWorkspaceForRole(getRoleForSubdomain())
 }
 

@@ -327,7 +327,9 @@ CI 在 `.github/workflows/ci.yml` 的 `el-controls-selftest` job 里跑这些判
 | `training` / `mentor` / `manage` / `recruit`.`<domain>` | 四个工作区 SPA（同源 `/api` 反代） |
 | `cdn.<domain>` | 对象存储直出（公开 URL 基址 `R2_PUBLIC_DOMAIN`）+ `/reports/`；仅 GET/HEAD，未知前缀 404（不吐 SPA） |
 | `dify.<domain>` | 内网 Dify 与知识库图片反代（SSE 不缓冲） |
-| `valuation.<domain>` | Vue SPA（整机对话估值）与同源 `/api` |
+| `ai.<domain>` | AI 大厅与三个智能体（同源 `/api`），估值入口为 `/agents/valuation` |
+
+估值模型的结构化探测可在 AI 配置的操作菜单运行。部署变量 `AI_VALUATION_OUTPUT_FORMAT` 支持 `json_schema` 或 `json_object`。未设置时，DeepSeek 官方 Chat Completions 使用 `json_object`，其他配置沿用 `json_schema`。
 | `gdyidao.cn` | 一跳 301 到培训入口 |
 | `www.gdyidao.cn` | 公开网校，由 Caddy 反代到宿主机回环 `127.0.0.1:18090` |
 

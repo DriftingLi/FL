@@ -233,10 +233,13 @@ describe('批6 mall 补漏（裁定 A：#1595 台账行 25 判 N03，批3 清单
     expect(s).not.toContain('useStatusBarHeight');
   });
 
-  it('跨小程序 navigator 功能不丢（app-id 与素材路径原样迁入 #toolbar 槽，#2761 起右槽恒空）', () => {
+  it('跨小程序 navigator 位于胶囊安全右槽，保留跳转与 88rpx 点击区，且不额外显示工具栏', () => {
     const s = read(MALL);
-    expect(s).toMatch(/<template #toolbar>[\s\S]*?target="miniProgram"[\s\S]*?app-id="wx56ce2775c2b3aea8"[\s\S]*?<\/template>/);
+    expect(s).toMatch(/<template #right>[\s\S]*?target="miniProgram"[\s\S]*?app-id="wx56ce2775c2b3aea8"[\s\S]*?<\/template>/);
+    expect(s).not.toContain('<template #toolbar>');
+    expect(s).not.toMatch(/<AppNavBar\b[^>]*\bshow-toolbar\b/);
     expect(s).toContain('/static/icons/易拉宝-006 1-1.png');
+    expect(styleBlock(s)).toMatch(/\.header-avatar\s*\{[^}]*width:\s*88rpx;[^}]*height:\s*88rpx;/);
   });
 
   it('商城私有组件接线与证件随 /courses 下发两处行为锁不受页头迁移影响（#1609 只动页头；#2617 T1 起证件装载在 useMall）', () => {

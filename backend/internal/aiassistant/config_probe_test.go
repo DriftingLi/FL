@@ -73,6 +73,48 @@ func TestTestConfigAcceptsNonEmptyContent(t *testing.T) {
 	}
 }
 
+func TestValuationOutputProbeRequiresNumericTonnage(t *testing.T) {
+	t.Setenv("AI_VALUATION_OUTPUT_FORMAT", "json_object")
+	for _, tc := range []struct {
+		name, reply string
+		valid       bool
+	}{
+		{"numeric", `{"tonnage":3}`, true},
+		{"string", `{"tonnage":"3"}`, false},
+		{"extra", `{"tonnage":3,"price":5000}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var payload struct {
+					ResponseFormat struct {
+						Type string `json:"type"`
+					} `json:"response_format"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.ResponseFormat.Type != "json_object" {
+					t.Errorf("估值探测期望 JSON 模式，got %+v, %v", payload, err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{
+					"message": map[string]string{"role": "assistant", "content": tc.reply}, "finish_reason": "stop",
+				}}})
+			}))
+			t.Cleanup(server.Close)
+			ctx := context.Background()
+			svc := NewConfigService(testutil.NewMemoryDB(t), "probe-test-key", zap.NewNop())
+			if err := svc.CreateConfig(ctx, "探测", "local-test", server.URL, "test-model", "", ReasoningNone, nil); err != nil {
+				t.Fatal(err)
+			}
+			configs, err := svc.ListConfigs(ctx)
+			if err != nil || len(configs) != 1 {
+				t.Fatalf("读取测试配置: %v", err)
+			}
+			if err = svc.TestValuationOutput(ctx, configs[0].ID); (err == nil) != tc.valid {
+				t.Fatalf("探测结果 %v，valid=%t", err, tc.valid)
+			}
+		})
+	}
+}
+
 // TestTestConfigSendsAdequateBudget 探针预算必须容下思考余量。
 //
 // 反向语义很重要：10 个 token 在思考模式下必然被吃光 ⇒ 正文空 ⇒（修之前）判成成功。

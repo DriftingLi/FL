@@ -91,7 +91,6 @@ const legacyRedirects: RouteRecordRaw[] = [
   },
 
   { path: '/training/onboarding/credential', redirect: href('StudentDashboard') },
-  { path: '/valuation/conversation', redirect: href('ValuationConversation') },
 
   // ========== 兼容旧路由 /dashboard/* ==========
   {
@@ -109,7 +108,7 @@ const legacyRedirects: RouteRecordRaw[] = [
 
       // 特殊路径映射
       if (subPath === 'ai-generate') {
-        return '/ai-assistant'
+        return href('AIAssistant')
       }
       // 默认按角色跳转（单点函数 resolveWorkspaceForRole）
       return resolveWorkspaceForRole(authStore.userInfo?.role)

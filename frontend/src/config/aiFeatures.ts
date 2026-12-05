@@ -80,3 +80,39 @@ export function isDiagnosisFeature(key: string | undefined | null): boolean {
 export function getAIFeatureByRoute(path: string): AIFeatureConfig | undefined {
   return AI_FEATURES.find(f => f.routePath === path)
 }
+
+export const AI_AGENTS = [
+  {
+    "route_name": "ValuationConversation",
+    "key": "valuation",
+    "title": "残值评估助手",
+    "description": "核对车辆资料、查看参考区间、生成正式评估。",
+    "requires_auth": false,
+    "features": [
+      "valuation_draft_suggest"
+    ]
+  },
+  {
+    "route_name": "AIGeneral",
+    "key": "general",
+    "title": "通用助手",
+    "description": "日常问答，支持维保知识、图纸识别和习题解答。",
+    "requires_auth": true,
+    "features": [
+      "ai_assistant",
+      "maintenance_knowledge",
+      "drawing_recognition",
+      "exercise_solving"
+    ]
+  },
+  {
+    "route_name": "AIAssistantFeature",
+    "key": "diagnosis",
+    "title": "智能维修诊断",
+    "description": "按品牌、车型和故障现象整理排查方向。",
+    "requires_auth": true,
+    "features": [
+      "fault_diagnosis"
+    ]
+  }
+] as const

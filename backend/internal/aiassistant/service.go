@@ -53,6 +53,7 @@ type SaveUserModelReq struct {
 
 // AIChatSessionDTO 会话展示对象。
 type AIChatSessionDTO struct {
+	AgentKey   string    `json:"agent_key,omitempty" extensions:"x-optional"`
 	ID         int       `json:"id"`
 	Title      string    `json:"title"`
 	ModelName  string    `json:"model_name"`
@@ -118,6 +119,7 @@ type AIAssistantModeModels struct {
 // 专项功能：FeatureKey=fault_consult 等（管理端单绑定模型）；
 // 通用助手：Mode=normal|expert（隐藏底层模型，推荐）；兼容旧前端：ModelSource=admin|user|custom + ConfigID
 type StreamChatReq struct {
+	AgentKey      string        `json:"agent_key,omitempty" extensions:"x-optional"`
 	SessionID     int           `json:"session_id"`     // 可选，登录用户指定会话
 	FeatureKey    string        `json:"feature_key"`    // 专项功能键（空/"ai_assistant"=通用对话；专项功能走单绑定模型）
 	Mode          AssistantMode `json:"mode"`           // 通用助手：normal | expert
@@ -294,7 +296,7 @@ func (s *Service) DeleteUserModel(ctx context.Context, userID, modelID int) erro
 }
 
 // CreateSession 创建会话（需登录）。featureKey 为空时归入通用 AI 助手。
-func (s *Service) CreateSession(ctx context.Context, userID int, title, modelName, featureKey string) (*AIChatSessionDTO, error) {
+func (s *Service) CreateSession(ctx context.Context, userID int, title, modelName, featureKey string, agentKeys ...string) (*AIChatSessionDTO, error) {
 	if title == "" {
 		title = "新会话"
 	}
@@ -302,11 +304,17 @@ func (s *Service) CreateSession(ctx context.Context, userID int, title, modelNam
 		featureKey = FeatureAIAssistant
 	}
 	row := model.AIChatSession{UserID: userID, Title: title, ModelName: modelName, FeatureKey: featureKey}
+	agentKey := ""
+	if len(agentKeys) > 0 && agentKeys[0] != "" {
+		agentKey = agentKeys[0]
+		row.AgentKey = &agentKey
+		row.FeatureKey = WorkspaceSessionKey
+	}
 	if err := s.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return nil, err
 	}
 	return &AIChatSessionDTO{
-		ID: row.ID, Title: row.Title, ModelName: row.ModelName, FeatureKey: row.FeatureKey,
+		ID: row.ID, Title: row.Title, ModelName: row.ModelName, FeatureKey: row.FeatureKey, AgentKey: agentKey,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}, nil
 }
@@ -473,19 +481,26 @@ func (s *Service) DeleteSession(ctx context.Context, userID, sessionID int) erro
 
 // ListSessions 返回登录用户指定功能的会话列表（按创建时间倒序）。
 // featureKey 为空时归入通用 AI 助手。
-func (s *Service) ListSessions(ctx context.Context, userID int, featureKey string) ([]AIChatSessionDTO, error) {
+func (s *Service) ListSessions(ctx context.Context, userID int, featureKey string, agentKeys ...string) ([]AIChatSessionDTO, error) {
 	if featureKey == "" {
 		featureKey = FeatureAIAssistant
 	}
 	var rows []model.AIChatSession
-	if err := s.db.WithContext(ctx).Where("user_id = ? AND feature_key = ?", userID, featureKey).
-		Order("created_at DESC").Find(&rows).Error; err != nil {
+	agentKey := ""
+	query := s.db.WithContext(ctx).Where("user_id = ?", userID)
+	if len(agentKeys) > 0 && agentKeys[0] != "" {
+		agentKey = agentKeys[0]
+		query = query.Where("agent_key = ?", agentKey).Order("updated_at DESC")
+	} else {
+		query = query.Where("agent_key IS NULL AND feature_key = ?", featureKey).Order("created_at DESC")
+	}
+	if err := query.Order("id DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]AIChatSessionDTO, len(rows))
 	for i, r := range rows {
 		out[i] = AIChatSessionDTO{
-			ID: r.ID, Title: r.Title, ModelName: r.ModelName, FeatureKey: r.FeatureKey,
+			ID: r.ID, Title: r.Title, ModelName: r.ModelName, FeatureKey: r.FeatureKey, AgentKey: agentKey,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		}
 	}
@@ -601,6 +616,7 @@ const (
 // 全部在单一模型端口 Stream 内经注入 resolver 单点完成（ADR-0029 T2）。
 func (s *Service) StreamChat(ctx context.Context, userID int, req StreamChatReq, sink StreamSinkWithResult) (string, *Usage, error) {
 	sel := ModelSelector{
+		AgentKey:      req.AgentKey,
 		FeatureKey:    req.FeatureKey,
 		Mode:          req.Mode,
 		ModelSource:   req.ModelSource,

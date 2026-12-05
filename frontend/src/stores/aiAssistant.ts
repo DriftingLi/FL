@@ -12,7 +12,7 @@ import {
 } from '@/api/aiAssistant'
 import type { AIChatMessageMeta } from '@/api/generated/aiAssistant'
 import { useAuthStore } from '@/stores/auth'
-import { workspaceCapabilities, workspaceSessionKey, valuationFeatureKey } from '@/config/aiWorkspace'
+import { workspaceSessionKey, valuationFeatureKey } from '@/config/aiWorkspace'
 import { conversationApi, ValuationTurnError, type ExplanationCard, type ValuationTurn } from '@/api/valuation/conversation'
 import type { ConversationOperation, ValuationDraft } from '@/api/generated/valuation'
 import { fieldKeys, fieldLabels, fieldSummary } from '@/pages/valuation/fields'
@@ -67,7 +67,9 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   const pendingValuation = ref<ValuationTurn>()
   const valuationTarget = ref<ValuationTarget>()
   const valuationOperations = ref<Record<string, ConversationOperation>>({})
-  const workspaceStorageKey = 'ai-assistant:web-workspace'
+  const workspaceAgent = ref<string>()
+  let workspaceGeneration = 0
+  const workspaceStorageKey = () => 'ai-assistant:agent:' + workspaceAgent.value
 
   // ===== 双模式模型（普通/专家，仅通用助手使用） =====
   const modeModels: Ref<AIAssistantModeModels> = ref({ normal: null, expert: null })
@@ -141,9 +143,9 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   const authStore = useAuthStore()
   const isLoggedIn = computed(() => authStore.isLoggedIn)
   watch([messages, currentSessionId, vehicle, pendingValuation], () => {
-    if (!workspace.value) return
+    if (!workspaceAgent.value) return
     try {
-      sessionStorage.setItem(workspaceStorageKey, JSON.stringify(isLoggedIn.value
+      sessionStorage.setItem(workspaceStorageKey(), JSON.stringify(isLoggedIn.value
         ? { sessionId: currentSessionId.value, pending: pendingValuation.value }
         : { messages: messages.value, draftId: vehicle.value?.id, pending: pendingValuation.value }))
     } catch { /* 当前标签页仍可继续对话。 */ }
@@ -187,10 +189,8 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     const seq = ++sessionsSeq
     sessionsLoading.value = true
     try {
-      const list = workspace.value
-        ? (await Promise.all([workspaceSessionKey, ...workspaceCapabilities
-          .filter(item => item.key !== valuationFeatureKey).map(item => item.key)]
-          .map(key => aiAssistantApi.listSessions(key)))).flat()
+      const list = workspaceAgent.value
+        ? await aiAssistantApi.listSessions(undefined, workspaceAgent.value)
         : await aiAssistantApi.listSessions(isFeatureMode.value ? featureKey.value : undefined)
       if (seq === sessionsSeq) sessions.value = list
     } catch {
@@ -202,11 +202,14 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
 
   async function createSession(title?: string, modelName?: string, shouldSelect = () => true) {
     if (!isLoggedIn.value) return null
+    const generation = workspaceGeneration
     const session = await aiAssistantApi.createSession({
       title,
       model_name: modelName,
-      feature_key: workspace.value ? workspaceSessionKey : isFeatureMode.value ? featureKey.value : undefined
+      feature_key: workspace.value ? workspaceSessionKey : isFeatureMode.value ? featureKey.value : undefined,
+      ...(workspaceAgent.value ? { agent_key: workspaceAgent.value } : {})
     })
+    if (generation !== workspaceGeneration) return null
     sessions.value.unshift(session)
     if (!shouldSelect()) return session
     currentSessionId.value = session.id
@@ -217,7 +220,7 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   }
 
   async function deleteSession(id: number) {
-    await aiAssistantApi.deleteSession(id)
+    await aiAssistantApi.deleteSession(id, workspaceAgent.value)
     sessionsSeq++ // 作废在飞的列表请求，避免旧回包复活已删会话
     sessions.value = sessions.value.filter(s => s.id !== id)
     if (currentSessionId.value === id) {
@@ -231,7 +234,7 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   async function renameSession(id: number, title: string) {
     const trimmed = title.trim()
     if (!trimmed) throw new Error('标题不能为空')
-    await aiAssistantApi.renameSession(id, trimmed)
+    await aiAssistantApi.renameSession(id, trimmed, workspaceAgent.value)
     const target = sessions.value.find(s => s.id === id)
     if (target) target.title = trimmed
   }
@@ -316,7 +319,7 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     lastTurnError.value = null
     messagesLoading.value = true
     try {
-      const loaded = await aiAssistantApi.getSessionMessages(id)
+      const loaded = await aiAssistantApi.getSessionMessages(id, workspaceAgent.value)
       if (currentSessionId.value !== id) return
       messages.value = loaded
       if (workspace.value && !viewingLegacySession.value && loaded.some(message => message.valuation_operation)) {
@@ -476,6 +479,7 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
     historyMessages.push({ role: 'user', content: text, images })
 
     return {
+      ...(workspaceAgent.value ? { agent_key: workspaceAgent.value } : {}),
       session_id: isLoggedIn.value ? currentSessionId.value ?? undefined : undefined,
       feature_key: key === 'ai_assistant' ? undefined : key,
       mode: key === 'ai_assistant' ? selectedMode.value : undefined,
@@ -729,30 +733,34 @@ export const useAIAssistantStore = defineStore('aiAssistant', () => {
   const currentSessionFeature = computed(() => sessions.value.find(item => item.id === currentSessionId.value)?.feature_key || 'ai_assistant')
   const viewingLegacySession = computed(() => workspace.value && !!currentSessionId.value && currentSessionFeature.value !== workspaceSessionKey)
 
-  async function initWorkspace(key: string) {
-    const changed = featureKey.value !== key
+  async function initWorkspace(key: string, agent = key === valuationFeatureKey ? 'valuation' : key === 'fault_diagnosis' ? 'diagnosis' : 'general') {
     featureKey.value = key
-    if (workspace.value) {
-      if (changed && viewingLegacySession.value) startDraft()
-      return
-    }
+    if (workspaceAgent.value === agent) return
+    const generation = ++workspaceGeneration
+    sessionsSeq++
+    sessionsLoading.value = false
+    clearMessages()
+    sessions.value = []
+    workspaceAgent.value = agent
     workspace.value = true
     let saved: { sessionId?: number; messages?: ChatMessage[]; draftId?: string; pending?: ValuationTurn } | undefined
     try {
-      saved = JSON.parse(sessionStorage.getItem(workspaceStorageKey) || 'null') ?? undefined
+      saved = JSON.parse(sessionStorage.getItem(workspaceStorageKey()) || 'null') ?? undefined
     } catch { /* 标签页会话可能已失效。 */ }
     if (isLoggedIn.value) {
-      await Promise.all([loadAssistantModes(), loadSessions()])
-      const savedId = saved?.sessionId
-      if (savedId && sessions.value.some(session => session.id === savedId &&
-        (session.feature_key === workspaceSessionKey || session.feature_key === key))) {
-        await selectSession(savedId).catch(() => {})
-      }
-    } else {
+      await Promise.all([agent === 'general' ? loadAssistantModes() : undefined, loadSessions()])
+      if (generation !== workspaceGeneration) return
+      const selected = sessions.value.find(session => session.id === saved?.sessionId) ?? sessions.value[0]
+      if (selected) await selectSession(selected.id).catch(() => {})
+    } else if (agent === 'valuation') {
       if (saved?.messages) messages.value = saved.messages
-      if (saved?.draftId) vehicle.value = await conversationApi.getDraft(saved.draftId).catch(() => undefined)
-      await loadAssistantModes()
+      if (saved?.draftId) {
+        const recovered = await conversationApi.getDraft(saved.draftId).catch(() => undefined)
+        if (generation !== workspaceGeneration) return
+        vehicle.value = recovered
+      }
     }
+    if (generation !== workspaceGeneration) return
     const pending = saved?.pending
     if (pending && (isLoggedIn.value ? pending.session_id === currentSessionId.value :
       !pending.session_id && pending.draft_id === vehicle.value?.id)) {
