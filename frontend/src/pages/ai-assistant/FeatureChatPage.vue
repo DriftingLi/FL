@@ -8,7 +8,7 @@
     :welcome-icon="feature?.icon || 'message-circle'"
     :welcome-title="isDiagnosis ? '智能维修诊断' : (feature?.title || '通用助手')"
     :suggestions="feature?.suggestions || ['叉车日常检查项目有哪些？', '液压系统压力不足的常见原因？']"
-    :dock-input="isDiagnosis"
+    dock-input
     :input-placeholder="inputPlaceholder"
     :can-send="draftReady"
     v-model:input-text="inputText"
@@ -27,23 +27,6 @@
         @pick-scene="onPickScene"
         @ask="askDirectly"
       />
-      <!-- 其余专项功能：静态快捷选项 -->
-      <div v-if="!isDiagnosis && feature?.quickOptions?.length" class="quick-options-area">
-        <div v-for="group in feature.quickOptions" :key="group.label" class="quick-option-group">
-          <span class="quick-option-label">{{ group.label }}</span>
-          <div class="quick-option-chips">
-            <button
-              v-for="opt in group.options"
-              :key="opt"
-              class="quick-option-chip"
-              :class="{ active: selectedOptions[group.label] === opt }"
-              @click="toggleOption(group.label, opt)"
-            >
-              {{ opt }}
-            </button>
-          </div>
-        </div>
-      </div>
     </template>
 
     <template #input-footer-left>
@@ -54,12 +37,8 @@
           { label: '专家模式', value: 'expert', disabled: !store.modeModels?.expert }
         ]" />
     </template>
-    <template #input-extra>
-      <p v-if="!isDiagnosis && toolKey === 'ai_assistant' && !store.modeModels?.normal && !store.modeModels?.expert"
-        class="text-center text-xs text-ink-2">日常问答暂未配置，可选择其他工具。</p>
-    </template>
 
-    <!-- 欢迎区底部（诊断）：上游不可用时的唯一提示条。**不轮询**——只解决「打开就发现坏了」，
+    <!-- 欢迎区底部：上游不可用时的唯一提示条（诊断与通用助手同位置）。**不轮询**——只解决「打开就发现坏了」，
          运营期的抖动交给发送失败时的 turn-error 条（壳的既有通道，同信号不画两遍）。 -->
     <template #welcome-bottom>
       <UiAlert
@@ -70,13 +49,13 @@
         show-icon
         title="诊断引导暂不可用"
       />
+      <p v-if="!isDiagnosis && !store.modeModels?.normal && !store.modeModels?.expert"
+        class="mx-auto mt-4 text-center text-xs text-ink-2">日常问答暂未配置，请联系管理员配置。</p>
     </template>
 
     <!-- 输入区上方（诊断）：四步引导向导。形态是 UiCollapse（不是浮层）——
          林德 87 个型号在浮层里会盖住聊天区，且我方壳没有浮层槽位。 -->
     <template #input-toolbar>
-      <UiSelect v-if="toolOptions.length > 1 && !isDiagnosis" v-model="toolKey" aria-label="通用助手工具" size="small"
-        :disabled="store.streaming" :options="toolOptions" class="mb-2 w-36" />
       <div v-if="isDiagnosis && brands.length" class="mb-2">
         <UiCapsule
           :label="guideCapsuleLabel"
@@ -182,8 +161,6 @@ const selectedMode = computed({
   get: () => store.selectedMode,
   set: (value: 'normal' | 'expert') => store.selectMode(value)
 })
-const tools = computed(() => AI_FEATURES.filter(item => agentFeatures.value.includes(item.key)))
-const toolOptions = computed(() => [{ value: 'ai_assistant', label: '日常问答' }, ...tools.value.map(item => ({ value: item.key, label: item.title }))])
 const feature = computed(() => AI_FEATURES.find(item => item.key === (isDiagnosis.value ? 'fault_diagnosis' : toolKey.value)))
 const supportsImage = computed(() => feature.value?.supportsImage === true)
 const maxImages = computed(() => feature.value?.maxImages ?? 4)
@@ -275,27 +252,6 @@ const draftReady = computed(() =>
     : !pendingImages.value.some(p => p.uploading)
 )
 
-const selectedOptions = ref<Record<string, string>>({})
-
-function toggleOption(label: string, opt: string) {
-  if (selectedOptions.value[label] === opt) {
-    delete selectedOptions.value[label]
-  } else {
-    selectedOptions.value[label] = opt
-  }
-}
-
-// 组装消息内容：预设选项作为前缀注入（智能维修诊断除外——诊断的品牌/型号走引导组句）
-function buildContent(text: string): string {
-  if (isDiagnosis.value) return text
-  const groups = feature.value?.quickOptions || []
-  const tags = groups
-    .map(g => (selectedOptions.value[g.label] ? `[${g.label}：${selectedOptions.value[g.label]}]` : ''))
-    .filter(Boolean)
-  if (tags.length === 0) return text
-  return tags.join(' ') + '\n\n' + text
-}
-
 async function handleSend() {
   const text = inputText.value.trim()
   const images = pendingImages.value.map(p => p.url)
@@ -305,7 +261,7 @@ async function handleSend() {
     return
   }
 
-  if (await sendText(buildContent(text), images.length > 0 ? { images } : {})) {
+  if (await sendText(text, images.length > 0 ? { images } : {})) {
     inputText.value = ''
     pendingImages.value.forEach(image => URL.revokeObjectURL(image.previewUrl))
     pendingImages.value = []
@@ -402,59 +358,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* ===== 快捷选项（本页差异样式） ===== */
-.quick-options-area {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 24px;
-}
-
-.quick-option-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.quick-option-label {
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-  font-weight: 600;
-}
-
-.quick-option-chips {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.quick-option-chip {
-  padding: 4px 14px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-border-light);
-  background: var(--color-bg-card);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-default);
-}
-
-.quick-option-chip:hover {
-  border-color: var(--color-primary-400);
-  color: var(--color-primary-soft-ink);
-}
-
-.quick-option-chip.active {
-  border-color: var(--color-primary-600);
-  background: var(--color-primary-soft);
-  color: var(--color-primary-soft-ink);
-  font-weight: 600;
-}
-
 /* ===== 待发送图片（本页差异样式） ===== */
 .pending-images {
   display: flex;
