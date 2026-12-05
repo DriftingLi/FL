@@ -50,10 +50,11 @@ git reset --hard <sha>      # 谨慎！回退到 reflog 里的某个点
 ```
 
 ## 多任务并行（worktree）
-```bash
-git worktree add ../fl-hotfix fix/login-redirect   # 独立目录互不污染
+默认在主树切分支，**并发 / 长占用才建树**；建树只走闸门、拆树只走移除脚本（裸 `git worktree add` 会跳过 junction 初始化 ⇒ ③ 门静默 0 套件）：
+```powershell
+pwsh scripts/new-worktree.ps1 -Task <票号> -Branch <分支名>  # 建树 + bootstrap
 git worktree list
-git worktree remove ../fl-hotfix
+pwsh scripts/remove-worktree.ps1 -Task <票号> -Execute       # 拆树（默认 dry-run）
 ```
 
 ## 发布打 tag

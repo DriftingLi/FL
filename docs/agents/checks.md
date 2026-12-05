@@ -113,9 +113,17 @@ CI 的 `migration-check`（`ci.yml` Stage 6）在服务容器 `postgres:19.0-tri
 
 **反代到后端的每个 `location` 必须显式设置 `X-Forwarded-For`**（`frontend/nginx-host.conf`、`frontend/nginx.default.conf`）：nginx 只在设置时才覆写/追加该头，没设置的 location 会把客户端自带的同名头原样透传；后端信任本机对端（`TRUSTED_PROXIES`）之后会采信那个伪造值——限流键可被轮换、访问日志与审计日志写入假 IP。新增或改动反代 location 时逐条核对（#888 的 `/static/` 就是漏网的那条）。
 
-## 安全检测
+## 安全检测：DeepSec（Shield）
 
-改动触及认证/授权/密钥/DB 连接/AI 生成代码时，跑 `python -m deepsec shield scan backend frontend/src`，确认无新增 critical/high（已知误报见 `docs/agents/security-scan.md`）。
+AI 安全审计工具（Shield 代码审计 + Spear 渗透测试）。本项目**只用 Shield** 给 AI 生成代码与安全敏感改动做体检；Spear 属授权渗透测试，未经书面授权勿用。（2026-12-05 起本节即唯一落点，原独立的安全检测页已删除并入此处。）
+
+- **装**：`deepsec` 是 GitHub Release 的 whl，**PyPI 未同步**（勿 `pip install deepsec`）。下载 `deepsec-0.2.0-py3-none-any.whl` 后 `python -m pip install <whl>`。要 Python 3.10+；**L1/L2 完全本地离线，无需 API Key、不上传代码**。
+- **跑**：`python -m deepsec shield scan <path> [--layer all|l1|l2] [--format text|json|sarif|markdown|html] [-o report]`。写报告用 `--format json|markdown --output <path>`；**扫完删产物**，别留在 repo 根污染 git。
+- **扫哪儿**：后端 `backend/`、前端 `frontend/src/`。**勿扫 repo 根或含 `node_modules` 的目录**——`node_modules/.bin` 里的 npm 残留临时文件会让 `rglob` stat 崩（`OSError: WinError 1920`），按核心目录逐扫。
+- **层**：L1 = 正则 + 熵分析（幻觉包 / 硬编码密钥 / 不安全配置 / AI 错误模式，默认开）；L2 = Tree-sitter AST（SQL 注入 / XSS / SSRF / 路径穿越 / 命令注入，默认开）；L3 = LLM 语义，需 `DEEPSEC_LLM_API_KEY` 且 `--remote-l3` 显式开启，**会上传代码** ⇒ 默认关闭、勿开。
+- **什么时候跑**：改动触及 认证 / 授权 / 会话 / JWT、数据库连接串 / 密钥 / 敏感配置、文件上传 / 反序列化 / 模板渲染、或 AI 生成（参与编写）的代码时——跑一次并确认**无新增 critical/high**（下面五条除外）。
+- **已知误报**（人工判定，勿当漏洞提交）：① `backend/internal/logger/redact.go` 的 `credentialURLRe` 脱敏正则被判 Database URL；② `deploy/docker-compose.prod.yml` 的 `DATABASE_URL: postgres://${DB_USER:-forklift}:${DB_PASSWORD}@…` 是环境变量占位符（密码经 `.env` 注入）；③ `backend/docker-compose.yml` 的 `forklift123` 是本地开发栈已知密码（生产走 `.env`）；④ `backend/cmd/import-reference-content/courses.go` 的 `n1CredentialCode = "forklift_n1"` 等证件 code 是分区标识（见 `CONTEXT.md` 术语），非凭据；⑤ `backend/internal/checkin/service.go:37` 的 SQL 字符串拼接，表名/列是代码内白名单常量、值走占位符。
+- **依赖侧的已知漏洞不归 Shield 管**（它只看我们写的代码），由 Dependabot + `govulncheck` + Trivy 分头接——见下面「依赖告警面」与「前端依赖门」两节。
 
 ### 前端依赖门：`npm run audit`（better-npm-audit + `.nsprc` 有期限例外）
 
@@ -123,17 +131,23 @@ CI 的 `migration-check`（`ci.yml` Stage 6）在服务容器 `postgres:19.0-tri
 `cd frontend && npm run audit`（= `better-npm-audit audit --level high --require-notes --require-expiry`）。
 
 - **为什么改**：裸 audit 没有时间概念。只要 npm 数据源多一条**上游还没修**的 advisory，全仓所有前端 PR
-  立刻无法合并，而真正要修的地方不在我们手里。判据、例外格式与四条规矩见
-  `docs/agents/security-scan.md`「上游还没修的高危」段。
-- **例外登记在 `frontend/.nsprc`**，每条必须带 `notes`（写清不可达判据，不是「已知风险」四个字）和
-  `expiry`；缺任一条门就红，到期自动重新判红。
+  立刻无法合并，而真正要修的地方不在我们手里。2026-11-18 就撞了一次（`picomatch` CVE-2026-112366，
+  `patched: null`，上游 5 个修复 PR 全没合，`vite` / `vitest` / `vue-router` / `vue-tsc` /
+  `unplugin` / `tinyglobby` / `fdir` 全锁 `^4.0.7`）。
+- **例外登记在 `frontend/.nsprc`**（`{"<advisory id>": {"notes": "…", "expiry": "YYYY-MM-DD"}}`），四条规定：
+  ① `notes` 与 `expiry` **缺一条门就红**（命令带了 `--require-notes --require-expiry`）；
+  ② 只登记 `patched: null`（上游无修复版）或**确认不可达**的条目——能升级解决的去升级，不许登记；
+  ③ `notes` 写**可达性判据**而不是「已知风险」四个字（`picomatch` 那条的写法：构建/测试工具链、不进生产包，
+  `frontend/dist` 全量搜 `POSIX_REGEX_SOURCE|picomatch|extglobs` 零命中，且没有把攻击者可控的 glob 交给它编译的输入面）；
+  ④ **到期自动重新判红**，届时要么上游已修（升级 + 删条目）、要么重新审一遍再续期——例外交给时间，不交给遗忘。
 - **本地复现要指定官方源**：`better-npm-audit` 依赖 `npm audit --json`，npmmirror 等镜像没有
   `/-/npm/v1/security/*` 端点会报 `audit endpoint returned an error` ——
   `npm_config_registry=https://registry.npmjs.org npm run audit`。CI 走官方源无需配置。
 
 ### 依赖告警面：Dependabot alerts ≠ 可触达漏洞（2026-10-24 清理，#1873）
 
-- **「有没有漏洞」以 `govulncheck ./...` 为准**（CI 的 `security-scan` 每次跑同一条命令），不以安全页上的告警数。
+- **「有没有漏洞」以 `govulncheck ./...` 为准**（CI 的 `security-scan` 每次跑同一条命令，固定 v1.7.0），不以安全页上的告警数。它按**调用图**报「有代码路径能到达」，是排优先级的第一手依据；只按版本清单排会把大量根本没被调到的传递依赖排到前面。本地想先看见：`cd backend && go run golang.org/x/vuln/cmd/govulncheck@latest ./...`。
+- **标准库漏洞看的是构建工具链，不是 `go.mod`**：`backend/go.mod` 的 `go 1.26.0` 只是**语言版本下限**，二进制里那份标准库由构建它的 Go 决定——生产镜像 `backend/Dockerfile` 的 `FROM golang:<版本>-alpine`、CI `ci.yml` / `cd.yml` 的 `GO_VERSION`（两者必须同源）。本机 `go version` 只影响本地开发。所以「某标准库漏洞修没修」的判据是**这四处里产生产物用的那个版本 ≥ 公告修复版本**：例 `GO-2026-6859`（`net/http` MaxBytesReader header race）修在 `1.26.11` / `1.27.4`，本仓镜像与 CI 都在 `1.26.11`（不受影响）。**本机扫出一片红先别慌，先看用的是哪个 Go**——2026-11-12 实测：生产同款 `go1.26.11` 跑 `0 vulnerabilities`，本机 `go1.27.1` 跑出 `13 vulnerabilities from the Go standard library` 且全部可达，同一份代码同一天。
 - 2026-10-24 清过一批：21 条 open 告警（17 × `x/crypto` / 3 × `x/net` / 1 × `jwt/v5`）的 `dependency.manifest_path` **全是 `backend-go/go.mod`** —— 该路径在 monorepo 合并后已不存在（现为 `backend/go.mod`），是 GitHub 依赖图里留着的**已删除清单快照**（`/dependency-graph/sbom` 对同样三个包各返回新旧两条版本）。实际版本 `x/crypto v0.58.0` > 0.52.0、`x/net v0.60.0` > 0.55.0、`jwt/v5 v5.3.1` > 5.2.2，**告警范围早就越过了**；21 条已按 `inaccurate` 逐条 dismiss（评论里写了同样的话）。
 - **再冒出来先看 `manifest_path`**：`backend-go/go.mod` ⇒ 照上面 dismiss，别去升 `go.mod`（升了也不会关）；若是 `backend/go.mod` ⇒ 那是真问题，按常规升级处理。
 - 依赖图快照没有公开接口能清，只能等 GitHub 侧重算 —— 这不是可修的代码问题。
@@ -170,7 +184,7 @@ CI 的 `migration-check`（`ci.yml` Stage 6）在服务容器 `postgres:19.0-tri
 
 ## 小程序模拟器取证（诊断用，不判红；2026-11-20，#2718）
 
-要验「小程序端某个组件内部状态 / 事件链路到底走没走通」时，用 `miniprogram-automator` 驱动微信开发者工具即可，方法与陷阱见 [`20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)。三条边界：
+要验「小程序端某个组件内部状态 / 事件链路到底走没走通」时，用 `miniprogram-automator` 驱动微信开发者工具即可，方法与陷阱见移动端工程 [`20261120-小程序端自动化取证方法（miniprogram-automator）.md`](../../training-app/叉车维修培训学员端跨端应用/docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md)。三条边界：
 
 - **它进不了自定义组件**（`page.$` / `selectComponent` 只覆盖页面作用域），要么走 `getCurrentPages()` 末页的 `$vm.$children`，要么别用它下这个结论。
 - **它是诊断替代、不是 ①a 的替代品**：能证明「模拟器里逻辑成立」，证不了「真机成立」；真机仍按 ADR-0043 决策 1 在发版前冒烟。
@@ -199,5 +213,31 @@ CI 的 `migration-check`（`ci.yml` Stage 6）在服务容器 `postgres:19.0-tri
 | 同票系（降本系列）#1694 → #1705 | `4db99585` → `d3ae9530` | 19,620 → 3,829（−80.5%） | 116,519 → 41,570 | 2/4 → 1/1 |
 | 同重构系列 #1664 → #1666 | `ee275a67` → `bb3134bc` | 38,207 → 2,622（−93.1%） | 40,980 → 41,577 | 4 档·5 处 → 1/2 |
 
-判读纪律：**方向可判读、数字可复算，但不构成因果证明**（任务体量、模型档位、票类都不同）；纪律是否生效，看合并后新 run 的同一窗口。取数纪律：报数必须带「取数时刻 + log 行数或 mtime」；窗口里有 run 还在跑时全窗口汇总会继续变（本票写这一节期间两轮取数 2,517 → 2,527，差值 10 全部来自本票 run 自己：46 → 56 请求）；跨 log 版本不可比。四条纪律本身在根 `AGENTS.md`「会话纪律」。
+判读纪律：**方向可判读、数字可复算，但不构成因果证明**（任务体量、模型档位、票类都不同）；纪律是否生效，看合并后新 run 的同一窗口。取数纪律：报数必须带「取数时刻 + log 行数或 mtime」；窗口里有 run 还在跑时全窗口汇总会继续变（本票写这一节期间两轮取数 2,517 → 2,527，差值 10 全部来自本票 run 自己：46 → 56 请求）；跨 log 版本不可比。
+
+四条纪律本身在根 `AGENTS.md`「会话纪律」——**搬来此处作为权威版本**（2026-12-05 从根 AGENTS.md 迁入，那里只留指针）：**① 一模型一上游**——一个 run 内不换模型、不换上游，要换就结束本 run、另开新 run 并在台账注明换模型（混跑会让「模型档位」这个基线失去意义）；**② 优先续跑**——上下文还在就继续同一 run，别为「干净」重启（首帧重建是纯成本，实测 #1694 首帧 116,519）；**③ 长日志不整读**——只带结果行 + 按需索引（`acp_status` / `search_context`），别把日志与整文件读进上下文；**④ 折叠要赚钱**——`compress` 只为换回**足够体积**的旧内容才做，不为「看着干净」而折叠（实测同系列 run 折叠 460 → 129，成本反降一个量级）。
+
+## 只跑一个测试（两表都没写、又几乎每次会话都要用）
+
+构建 / lint / 全量测试 / 生成链 / 迁移 / 部署的**权威命令**在 `README.md`（常用命令、快速开始）与本文的提交前四件套——本节**只补「怎么只跑一个」**，不复抄那些表（抄过来正是历史上漂移的来源）。
+
+- **后端**（`backend/`；仓库根 `make test` = `go test ./... -race -cover`）
+  - 单包：`go test ./internal/core/ -race`
+  - 单用例：`go test ./internal/core/ -run TestXxx -race`（`-run` 接正则，可前缀匹配一簇）
+  - ⚠️ 命中 `testutil.NewPostgresDB` 的 Postgres 契约用例，本机无 `DATABASE_URL` 会**干净 skip** ⇒ 看到 `ok` ≠ 测过，首跑在 CI（见上面「两条纪律」）。
+- **前端**（`frontend/`；全量 `npm test` = `vitest run`）
+  - 单文件：`npx vitest run src/api/__tests__/page.spec.ts`
+  - 按名：`npx vitest run -t "用例名片段"`（vitest 5 起匹配的是 `describe > test` 全名，跨分段时用 ` > ` 或 `.*`，别用空格）
+- **移动端**（`training-app/叉车维修培训学员端跨端应用/`；③ 门自 #1702 起**两腿**：`test:unit` 接线腿 + `test:behavior` 行为腿，两腿各自 `-i` 串行）
+  - 单文件（**先 `cd` 进移动端工程再跑**；在仓根跑会报 `Error: Can't find a root directory while resolving a config file path.`）：`npx jest --config <该套件所在腿的 config> <相对路径>`；按名加 `-t "片段"`。**选错腿的 config 会让 jest 当那个套件不存在**（0 套件，长得像绿）⇒ 套件归哪一腿问 `node scripts/classify-guards.mjs`。
+  - **本地默认入口 `npm run test:unit:changed`**（接线腿全量 + 行为腿**受影响子集**）；全量两腿只在门与 CI 跑（`npm run test:unit:gate`）。实测代价（#2802 本机）：unit 全量**通常约 1.3 min**（7 次：中位 1.29 / 均值 1.53）、behavior 全量 **19–26 min** —— 慢是**结构性**的（`utils/*Behavior.test.js` 那批运行期守护会真起 `pwsh` 子进程、按 2 s / 5 s 有界预算撞 adb 超时，**不是卡住、也不会自愈**），裸跑 `npm test` 等于为同一份判据付两遍钱。
+  - 两个具名非门入口（#2713）：`npm run audit:spacing -- --all`（页面边距 / 卡内距 / 箭槽三件套机检，报 WARN / INFO / SKIP 三档，`--strict` 让 WARN 判红）；`npm run test:impact -- --changed`（改动面 → 受影响 jest 套件，区分 unit / behavior 腿）。
+  - 运行时面（① 真机 / ② 微信开发者工具——已于 #2320 退役 / ③ 契约门）另走别处、需真机环境，不在本节射程——见本文「运行时面判定…」与移动端 `AGENTS.md`。
+
+## 提交前：文件大小闸与钩子
+
+- 提交被 `.githooks/pre-commit` 拒了（**新增文件 > 20000 字节 ≈ 5000 token / 改动文件 > 100000 字节**），照报错**按功能拆文件**再提交；新克隆先跑 `pwsh scripts/install-hooks.ps1` 装钩子。
+- 同一钩子在**移动端 `AGENTS.md` 被暂存时**额外跑 `node scripts/check-resident-budget.cjs`：常驻层预算 `RESIDENT_MAX = 8000` 字符，**只降不升**（ADR-0048 ⑤）；超了先压缩措辞，别抬上限。当前读数拿 `node ../../scripts/check-resident-budget.cjs --print`。
+- 写新函数、新规则前先 `git grep` 搜项目里有没有现成的，别再造一份。
+
 

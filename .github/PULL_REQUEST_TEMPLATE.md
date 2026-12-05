@@ -62,7 +62,7 @@ master 有 ruleset「protect master」，必检有两条：`ci-summary` 与 `ens
 
 <!-- 三档定义见 training-app/叉车维修培训学员端跨端应用/docs/agents/dev-loop.md「页面观测三档：PASS / FAIL / BLOCKED」。
      观测量的是「目标运行环境里人看见的 / 人操作到的」，环境有三档：A 真机或仿真机（hx:run）；B 微信小程序运行时（微信开发者工具 + miniprogram-automator；
-     方法见 docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md）；C 其他已声明环境。三档都不可用才写 BLOCKED。
+     方法见 training-app/叉车维修培训学员端跨端应用/docs/design/20261120-小程序端自动化取证方法（miniprogram-automator）.md）；C 其他已声明环境。三档都不可用才写 BLOCKED。
      硬线：BLOCKED ≠ PASS；不许用编译结果或单测替代本段；未观测的 UI 改动不得由开发 Agent 自宣验收通过、也不得自行接受风险；
      截图不作证据（#2320），要留就留环境 + 页面路径 + 交互步骤 + 看到什么；交互类必须实操，不许只贴一帧静态图说「交互正常」。
      B 档 PASS 必须标明「非真机」——它证明 mp-weixin 运行时成立，不证明真机成立（真机仍走 ADR-0043 发版冒烟）。

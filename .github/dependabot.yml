@@ -87,7 +87,7 @@ updates:
 
   # ===== 容器基础镜像 =====
   # Go 镜像不许机器人单边升 minor/major：本仓要求「镜像里的 Go = CI 的 GO_VERSION」
-  # （见 docs/agents/security-scan.md §2），而升 Go 要同时改 ci.yml / cd.yml / Dockerfile。
+  # （见 docs/agents/checks.md「依赖告警面」段），而升 Go 要同时改 ci.yml / cd.yml / Dockerfile。
   # 补丁版（1.26.10 → 1.26.11 这类安全补丁）仍然自动开 PR。
   - package-ecosystem: docker
     directory: /backend

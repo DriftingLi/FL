@@ -12,9 +12,9 @@
 
 多个 agent 会话（含 aider / 自动化监控）若**共用同一份 checkout 操作 git，会互相踩踏**：并发会话可能擅自 `checkout master` 并清掉分支，把另一会话刚 `commit`、尚未 `push` 的提交甩成无引用游离状态；`add`/`commit`/`push` 也会抢 `.git/index.lock`。
 
-**单人单会话开发时不需要 worktree**，直接在主目录切分支即可。只有当多个 AI 会话/自动化工具同时操作同一个仓库时，才需要用 worktree 隔离：
+**默认不建工作树（2026-12-05 起）**：常规任务直接在**主树**（`D:\FL`）切分支干活——一条分支一件事，做完删分支。**只有两种情形**才建树隔离：① **多会话 / 自动化并发**同时操作同一仓；② 需要一份**长期占用的独立检出**（真机 / 模拟器 / HBuilderX 那类会把项目目录锁住的长活）。这两种情形之外新建 worktree 属多余成本：每个树要 bootstrap、③ 门要在树内重跑、容易在主树与树之间混改（#1144）。
 
-- **一会话一 worktree 一分支**：动代码前先 `git worktree add ../wt-<task> -b feat/<task> origin/master`，全程在 `../wt-<task>` 内改、提交、push、开 PR；HEAD 与 index 天然隔离，避免并发 checkout/reset 互踩。
+- **确需隔离时：一会话一 worktree 一分支**——动代码前建树，全程在 `wt-<task>` 内改、提交、push、开 PR；HEAD 与 index 天然隔离，避免并发 checkout/reset 互踩。**建树只走闸门**（见下面「建 worktree 走闸门」一条）：`pwsh training-app/叉车维修培训学员端跨端应用/scripts/new-worktree.ps1 -Task <票号> [-Branch <分支名>]`，**别裸用 `git worktree add`**。
 
 - **提交前验分支归属**：`git branch --show-current` + `git log --oneline origin/master..HEAD`，确认 HEAD 与待推提交属本会话任务，不在别的会话占用的分支上落 commit。
 
@@ -51,7 +51,7 @@
 
 Windows 本机（`E:\` 盘）上 worktree 可用，但有几处与 Linux 不同，照下面做：
 
-- **一 worktree 一分支一会话**：`git worktree add D:\FL\wt-<task> -b feat/<task> origin/master`（也可放与主树同级的 `D:\wt-<task>`），全程在该目录内改、提交、push、开 PR；用完 `git worktree remove <目录>` + `git branch -D feat/<task>`。放在主树同级而非盘符根，便于一眼看清是哪个会话的目录。**目录名不要以 `.` 开头**——理由与判据见下一条。
+- **一 worktree 一分支一会话**：建树仍走 `new-worktree.ps1 -Task <票号>`（落点 `D:\FL\wt-<task>`，与主树同级亦可），全程在该目录内改、提交、push、开 PR；用完 `git worktree remove <目录>` + `git branch -D feat/<task>`。放在主树同级而非盘符根，便于一眼看清是哪个会话的目录。**目录名不要以 `.` 开头**——理由与判据见下一条。
 
 - **⚠️ 建 worktree 走闸门，不要裸 `git worktree add`**（2026-09-19 加，#1185）：用
   `pwsh training-app/叉车维修培训学员端跨端应用/scripts/new-worktree.ps1 -Task <票号>`。

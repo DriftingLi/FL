@@ -10,7 +10,7 @@
  * 的三条硬约束做进骨架，照抄即可，不必重新发现。
  *
  * ── 用之前先读方法全文（硬性，别跳）──────────────────────────────────
- *   D:\FL\docs\design\20261120-小程序端自动化取证方法（miniprogram-automator）.md
+ *   D:\FL\training-app\叉车维修培训学员端跨端应用\docs\design\20261120-小程序端自动化取证方法（miniprogram-automator）.md
  * 读完的标准是能说出下面三条；说不出就是没读：
  *   ① 可达性三层：page.$ / page.selectComponent 都只覆盖**页面作用域**，
  *      自定义组件内部节点与事件对它们不可见（实测 count=0 / 返回 false）；

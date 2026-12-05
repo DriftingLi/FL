@@ -1,8 +1,9 @@
 /**
  * N×G 台账契约守护（#2834；判据面 = #2829 Q6 裁定「台账入仓」+ #2715「不立判红门」的边界）
  *
- * 钉住的是「台账与路由清单彼此不漂移」——台账（docs/design/20261125-移动端61页N×G归属台账.md）
- * 是本仓 N×G 全表的唯一真源，docs/ui-spec.md §7.3 只留指针。三组断言：
+ * 钉住的是「台账与路由清单彼此不漂移」——台账（docs/design/20261125-移动端61页N×G归属台账.md，
+ * 2026-12-05 起住在**本工程** docs/design/ 下，不再在根仓库）是本仓 N×G 全表的唯一真源，
+ * docs/ui-spec.md §7.3 只留指针。三组断言：
  * - A 集合相等（双向）：台账的页面路径集合 === pages.json 的路由集合，且行数相等；
  *   台账多一行（凭空写的页）与少一行（漏登记的页）都判红，并点名是哪条。
  * - B 归属合法 + 计数↔规范一致：N 列只认 N01/N02/N03/N05/N06（N04 已并入 N03，编号留洞），
@@ -20,7 +21,6 @@
  * 更新指引：新增 / 下线页面 → 同一次提交改 pages.json + 台账逐页表 + ui-spec §7.1/§7.2 成员数；
  * 只改一处的样本在下方「注入必红」组里就是反例。改扫描函数后三组必须保持全绿。
  */
-const fs = require('fs');
 const path = require('path');
 
 const h = require('./contractHarness');
@@ -28,24 +28,17 @@ const read = h.read;
 
 const ROOT = path.join(__dirname, '..');
 
-/** 仓根靠 .git 上溯找，不写死层数：工作树里 ../../ 与主树里 ../../ 不是同一个地方。 */
-function findRepoRoot(from) {
-  let d = from;
-  for (let i = 0; i < 6; i += 1) {
-    if (fs.existsSync(path.join(d, '.git'))) return d;
-    d = path.dirname(d);
-  }
-  throw new Error('找不到 git 根（台账在根仓库 docs/design/ 下，不在移动端工程内）');
-}
-
-const REPO = findRepoRoot(ROOT);
+/**
+ * 台账自 2026-12-05 起随移动端专题迁到**本工程** docs/design/ 下 ⇒ 不再上溯 git 根。
+ * 工作树 / 主树两种检出下本文件都相对本工程根解析，路径不随检出位置变。
+ */
 const LEDGER_REL = 'docs/design/20261125-移动端61页N×G归属台账.md';
 
 const PAGES_JSON = read('pages.json');
 const UI_SPEC = read('docs/ui-spec.md');
 /** 台账读文本同样经共享读者归一 EOL（ADR-0019：不得新写第二份 normalizeEol） */
 const { readText } = require('./utsHarness');
-const LEDGER = readText(path.join(REPO, LEDGER_REL));
+const LEDGER = readText(path.join(ROOT, LEDGER_REL));
 
 const N_SETS = ['N01', 'N02', 'N03', 'N05', 'N06'];
 const G_SETS = ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9'];
