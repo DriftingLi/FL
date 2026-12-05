@@ -64,3 +64,7 @@
 ## 修订记录
 
 - 2026-11-28 建立：需求讨论（19 题）结论落定，实现待规格与实施票。
+- 2026-12-02 澄清决定 2（#3063）：那里的「发布与定时发布只是翻转状态，不做转换」指**不在发布时重新转换**；
+  `featured_docx_conversion` 缺行时补一次是另一件事，四条翻状态的写路径（Create / Update / Publish /
+  `PublishDueScheduled`）都做，判据由 `ensureDocxConversion` 的「有行即 no-op」统一兜住。
+  起因：`PublishDueScheduled` 曾漏掉这一步，排期到点的 Word 文章永久停在无转换行（#3062 现象）。

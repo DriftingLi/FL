@@ -65,7 +65,11 @@ func newDocxBackfillSvc(t *testing.T) (*Service, *gorm.DB, *docxBackfillStub) {
 	db := testutil.NewMemoryDB(t)
 	fileSvc := filestore.NewFileStore("", storage.NewLocalStorage(t.TempDir()), zap.NewNop())
 	stub := newDocxBackfillStub()
-	svc := NewService(db, fileSvc, zap.NewNop(), WithDocxConverter(stub.convert))
+	// 转换必须同步：:memory: sqlite 每连接一个库，StartDocxConversion 起的后台 goroutine
+	// 拿到的是空库（与 withStubDocxConversion 同一理由）。#3063 起定时发布路径也会补转，
+	// 「调完 PublishDueScheduled 立刻读库」要可确定。
+	svc := NewService(db, fileSvc, zap.NewNop(),
+		WithDocxConverter(stub.convert), WithSynchronousDocxConversion())
 	return svc, db, stub
 }
 
@@ -401,11 +405,13 @@ func TestBackfillDocxDedupesSharedFiles(t *testing.T) {
 	}
 }
 
-// TestBackfillDocxPicksUpScheduledPublish 定时发布到点后的那批要靠重跑本命令接手。
+// TestBackfillDocxPicksUpScheduledPublish 定时发布到点后的那批由守护自己补转，
+// 不再需要重跑本命令。
 //
-// PublishDueScheduled 是一条批量 UPDATE，不经过 Service.Publish，所以它翻状态时
-// **不会**补转（上线文档 §8 把这条写成了已知边界）。这里锁住这条边界的另一半：
-// 那些篇一旦已发布，本命令就认它们、补得上——否则文档里「到点后重跑一次」的处置是空话。
+// #3063 之前这条测试锁的是反命题（PublishDueScheduled 不补转，靠重跑本命令接手）；
+// 现在锁的是新语义：草稿态不转 → 到点后守护补转 → 本命令再来一遍是空转。
+// 「已发布但始终没有转换行」的历史残行仍由本命令接手，那由
+// TestBackfillDocxSelectsPublishedDocxOnly 等用例覆盖。
 func TestBackfillDocxPicksUpScheduledPublish(t *testing.T) {
 	svc, db, stub := newDocxBackfillSvc(t)
 
@@ -428,25 +434,27 @@ func TestBackfillDocxPicksUpScheduledPublish(t *testing.T) {
 		t.Fatalf("草稿态就建了转换行（state=%q）", row.Status)
 	}
 
-	// 守护到点翻成已发布（这条不补转，故此刻仍无记录）。
+	// 守护到点翻成已发布，并在同一次 tick 里补转（#3063）。
 	// now 传未来时刻，与 schedule_test.go 的既有写法同源（sqlite 的时区往返不参与判据）。
 	if _, err := svc.PublishDueScheduled(context.Background(), clock.Now().Add(3*time.Hour)); err != nil {
 		t.Fatalf("定时发布失败: %v", err)
 	}
-	if row := svc.docxConversion(dueURL); row != nil {
-		t.Fatalf("PublishDueScheduled 竟然补转了（转换行 state=%q）——"+
-			"若这里开始补转，上线文档 §8 的「定时发布不在射程」就该删掉", row.Status)
+	if row := conversionRow(t, db, dueURL); row.Status != DocxConvertReady {
+		t.Fatalf("到点后转换行 status = %q，期望 ready（定时发布要自己补转）", row.Status)
+	}
+	if stub.total() != 1 {
+		t.Fatalf("转换器调用 %d 次，期望 1 次", stub.total())
 	}
 
-	// 重跑本命令：接手。
+	// 再跑本命令：已就绪的一篇都不碰（补转只接手历史残行）。
 	report := runBackfill(t, svc)
 	if len(report.Items) != 1 || report.Items[0].ContentID != scheduled {
-		t.Fatalf("定时发布后重跑没接手：%+v", report.Items)
+		t.Fatalf("补转命令名单不对：%+v", report.Items)
 	}
-	if report.Items[0].Outcome != DocxBackfillConverted {
-		t.Errorf("outcome = %q，期望 converted", report.Items[0].Outcome)
+	if report.Items[0].Outcome != DocxBackfillSkipped {
+		t.Errorf("outcome = %q，期望 skipped（守护已经转过）", report.Items[0].Outcome)
 	}
-	if row := conversionRow(t, db, dueURL); row.Status != DocxConvertReady {
-		t.Errorf("最终 status = %q，期望 ready", row.Status)
+	if stub.total() != 1 {
+		t.Errorf("补转命令又转了一次：calls=%d", stub.total())
 	}
 }

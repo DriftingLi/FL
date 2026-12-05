@@ -176,10 +176,10 @@ func (s *Service) countDocxPending(urls []string) int {
 
 // backfillCandidates 存量候选：已发布（status=1）且正文类型是 docx 的文章。
 //
-// 只收已发布：管理端点「发布」那条路（Service.Publish）会顺手补转一次，所以草稿不必在这里
-// 先烧一份 LibreOffice 时间。**但定时发布不算**——PublishDueScheduled 是一条批量 UPDATE，
-// 不经过 Publish，到点翻成已发布时不会补转。那批文章要靠上线后重跑本命令接手，
-// 上线步骤里写明了这一点。
+// 只收已发布：四条翻状态的写路径（Create / Update / Publish / PublishDueScheduled）
+// 都已顺手补转一次（定时发布那条见 #3063），所以草稿不必在这里先烧一份 LibreOffice 时间。
+// 本命令现在接手的是**历史与导入残行**：状态已发布、却始终没有转换行的那些
+// （#2981 上线前的老文章、外部直写库的行）。
 //
 // docx_url 为空的 docx 行一律跳过：那是写侧不变量被破坏的残行，转换器拿不到原文，
 // 让它进失败清单只会把真正的失败淹掉（读者端对这些行本来也显示「附件不可用」）。
