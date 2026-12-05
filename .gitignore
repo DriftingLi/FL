@@ -96,14 +96,15 @@ node_modules_old/
 # ===== 本地文档（不入库；ADRs 例外：架构决策记录是核心资产，必须版本化）=====
 # 2026-09-09 追加例外：docs/agents/（AI/agent 工作约定）随 AGENTS.md 导航拆分一并入库；
 # docs/README.md（docs 目录索引）同步入库
-# 2026-09-21 追加例外：docs/verification/（验收产物）。pr-evidence 认「仓库内 docs/verification/<模块>/<票号>/」
-# （#1770 起目录键 = 票号；旧 PR 号目录同为数字段、仍被接受）
-# 为可核验产物路径，但这里一直没有例外——存量 4 张图是靠 git add -f 进去的，下一个人照路径提交会被静默忽略。
+# 2026-12-05 变更：docs/verification/ 例外**已撤销**——验收产物（截图/日志）不入仓。
+# A1 形态（2026-10-29 #2100）起截图不再作验收证据，② 门 2026-11-05 整体退役（#2320），
+# 校验器既不读图也不校路径 ⇒ 该目录只剩历史留档，现已整目录移出仓库。
+# 现在两条线都显式忽略它：产物留本地、PR 正文只留门读数行。
 docs/*
 !docs/adr/
 !docs/agents/
 !docs/README.md
-!docs/verification/
+docs/verification/
 # 2026-10-03 追加例外：docs/design/（调研与实测账本的入库点，#1494）。
 # #1488 那份（docs/design/1482-app-wechat-login.md）是靠 `git add -f` 进去的，当时写明
 # 「目录级例外需另票补，否则下一份 docs/design/*.md 重蹈」——本票补上这道例外。

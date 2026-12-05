@@ -67,8 +67,8 @@ git branch -d feat/exam-timer          # 删本地
 git push origin --delete feat/exam-timer  # 删远程
 ```
 
-> 多任务并行？用 `git worktree` 开独立工作区，互不污染：
-> `git worktree add ../fl-hotfix fix/login-redirect`
+> 多任务并行才用 `git worktree` 开独立工作区（**默认在主树切分支即可**，2026-12-05 止的约定见根 `docs/agents/multi-agent-git.md`）。本仓**不许裸用 `git worktree add`**——建树走闸门：
+> `pwsh scripts/new-worktree.ps1 -Task <票号> [-Branch <分支名>]`（它顺带跑 `wt-bootstrap.ps1` 做 junction 与路径机检；跳过就没有 `node_modules`，③ 门会静默 0 套件）。
 
 ---
 

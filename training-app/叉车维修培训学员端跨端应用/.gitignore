@@ -6,5 +6,7 @@ unpackage/
 .opencode/agents/
 .opencode/node_modules/
 
-# 仿真机前置冒烟（非门）的本地产物：日志/截图留在本地，入库版走 docs/verification/
+# 本地产物：日志 / 截图 / 归档清单一律留本地，**不入仓**（2026-12-05 起）。
+# 原「入库版走 docs/verification/」已撤销：该目录整目录移出仓库，理由见根 .gitignore 同名段。
 .ci-verify/
+docs/verification/

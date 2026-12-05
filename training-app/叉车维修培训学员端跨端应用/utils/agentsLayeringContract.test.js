@@ -85,10 +85,12 @@ function isTableSeparator(t) {
  * 判据是「它是路由、不是内容」——抄路牌不开第二真源。新增必须写明理由。
  */
 const DUP_ALLOWED = [
-  'Issues 存放在 GitHub Issues（使用 `gh` CLI）。See `docs/agents/issue-tracker.md`.',
-  // ↑ triage 登记 2026-10-27 划掉（#2002 自查）：根层该句经 #2003 扩写「唯一变体」后，
-  // 移动端对应行不再与之逐字相同 ⇒ 登记失效；若日后把移动端该行同步成根层新句，须以新句重登。
-  'AI 安全审计用 DeepSec（Shield）。See `docs/agents/security-scan.md`.',
+  // 2026-12-05 清空（docs 治理票）：两条登记全部失效，理由是**根层那两句自己没了**——
+  // ① 根 AGENTS.md 收成导航后不再逐字保留 issue-tracker 句（改为表格一行「动票前」），
+  //    移动端该句保留但已无重复对象；若日后根层恢复逐字同句，须以该句重新登记。
+  // ② 「AI 安全审计用 DeepSec… See docs/agents/security-scan.md.」两侧一起删掉，
+  //    该页亦已并入 docs/agents/checks.md「安全检测」段。
+  // 空表即「当前没有任何指针句需要例外」；L2 的「登记失效」检查仍照常跑（空表自然零违规）。
 ];
 
 /**
