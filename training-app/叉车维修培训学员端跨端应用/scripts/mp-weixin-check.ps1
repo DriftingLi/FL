@@ -57,6 +57,8 @@ $DistRelative = 'unpackage\dist\build\mp-weixin'
 # 主包体积两条线（#2417）：2 MiB 是微信**硬限**（超了上传直接拒）⇒ 判失败；1.5 MiB 只是**建议**线
 # （上传面板口径）。为什么建议线不判红：minified 是**上传时**压缩（#2415 同树 A/B 实测：开关 ON/OFF
 # 产物字节只差 42 B、.js 分毫不差）⇒ 本地产物字节反映不了上传后的读数，1.5 M 的权威读数只在面板上。
+# 第三条线「图片和音频资源 200 K」不在此脚本：官方只写建议、粒度未写明，本仓口径（每个代码包内
+# 图片+音频合计 ≤ 204,800 B）与它的验收线/执行目标见 docs/adr/0079；总量由 envelope 棘轮守（#3112）。
 $MainHardLimitBytes = 2097152
 $MainAdvisoryBytes = 1572864
 # HBuilderX 发行构建会回写的两处本地配置（#2418）：manifest.json 的 mp-weixin.appid 置 null、
