@@ -60,10 +60,11 @@
 
 - **实测：行为守护 70 · 接线守护 120 · 合计 190**（`node scripts/classify-guards.mjs`，`feat/1702-split-unit-behavior`，
   拆腿 PR 内按新进程取数；含该 PR 新增的 `utils/jestSplitContract.test.js`）。拆腿后这两腿就是 ③ 门的两个入口面。
-- **`utils/guardClassification.test.js` 的 H2 钉的是「下界」，不是「现值」**：`BEHAVIOR_MIN = 70` / `TOTAL_MIN = 190`
-  （2026-10-18 按新进程读数上调；此前 35 / 138）。迁移镜像会让 behavior **上升**（**允许**），下降才红
+- **`utils/guardClassification.test.js` 的 H2 钉的是「下界」，不是「现值」**：`BEHAVIOR_MIN = 70` / `TOTAL_MIN = 298`
+  （2026-12-05 #3132 按新进程读数上调：起点 295 + 本票 3 个接线守护；此前 190 / 35）。迁移镜像会让 behavior **上升**（**允许**），下降才红
   ⇒ 本节的数字**本来就会随 master 前进而过期**（#1160 合并后即如此：master 又多了 4 个套件）。
   **要现行值请跑分类器，别读这里。**
+- **`static/` 与包内图片路径三条机检红线**（#3132，2026-12-05 落地，全在接线腿）：`utils/staticBudgetContract.test.js` = envelope 棘轮（`Σ bytes(static/**) ≤ 657,140`，只降不升、不自动下调、目录读不出即判红）；`utils/subpackageStaticRefContract.test.js` = 主包不得引用分包图（判 `pages/<root>/static/` **目录前缀**，root 取自 `pages.json`）；`utils/staticRefIntegrityContract.test.js` = 包内图片字面量必须 resolve 到真实文件。三条各守一件事：棘轮是绝对上限，防回退靠第二条，防搬走不同步靠第三条。
 - **点名：目前只是接线守护的 7 个手抄镜像模块**（迁移对象，spec §④ 的 S6 系列）：
   `checkinCalendar` · `faqDisplay` · `format` · `notebookDisplay` · `pointsDisplay` ·
   `searchDisplay` · `secureStorage`。

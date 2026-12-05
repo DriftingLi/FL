@@ -48,7 +48,17 @@ const CLI = path.join(ROOT, 'scripts', 'classify-guards.mjs');
  * 会让「行为套件被悄悄挪进接线」照样绿。
  */
 const BEHAVIOR_MIN = 70;
-const TOTAL_MIN = 190;
+/**
+ * 2026-12-05（#3132）上调到 298：**按新进程重新取数** —— `node scripts/classify-guards.mjs --json`
+ * ⇒ total 295 / behavior 137 / wiring 158（起点 master 0ae30964，含 #3134 新增的套件），
+ * 本票再加 3 个接线守护（staticBudgetContract / subpackageStaticRefContract /
+ * staticRefIntegrityContract）⇒ total 298 / behavior 137 / wiring 161。
+ *
+ * 为什么必须在这儿上调而不是照抄旧值：旧下界 190 停在 #1160（2026-10-18），到本票时已落后
+ * 105 个套件 —— 下界停在 190 意味着「降级掉 105 个守护仍判绿」，棘轮本身空转。
+ * 票面初稿写的「190 → 192」基于同一份过期读数，已在 #3132 调查轮更正。
+ */
+const TOTAL_MIN = 298;
 
 /** H4：允许「既不执行、也不引用仓内载体」的接线守护 —— 必须显式登记，新增即红 */
 const ZERO_REF_WIRING_ALLOWED = [
@@ -66,6 +76,10 @@ const ZERO_REF_WIRING_ALLOWED = [
   // #2992：被测物是「常驻字符数」这条判据本身（纯函数 + 只读 AGENTS.md 的 CLI 判定），
   // 不执行 .uts/.uvue 载体；判别力已实测：去掉 CRLF 归一或把上限改 8001 即真红。
   'agentsResidentBudget.test.js',
+  // #3132：被测物是 static/ **目录本身**（遍历求和），不是 .uts/.uvue 载体 ⇒ refs 天然为空。
+  // 判别力已实测：合成目录上「子目录算漏 / 恰好等于预算 / 超出 1 B / 目录缺失」四态成对断言，
+  // 且真源用例对目录缺失态断言真抛并打印绝对路径（fail-closed，不许吞）。
+  'staticBudgetContract.test.js',
 ];
 
 /**
