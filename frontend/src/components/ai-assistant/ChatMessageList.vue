@@ -19,11 +19,11 @@
 
     <!-- 消息列表（安全渲染单点：助手内容统一 markstream escape） -->
     <div v-for="msg in store.messages" :key="msg.id" class="message-item mb-6 flex gap-3" :class="[msg.role, msg.role === 'user' ? 'flex-row-reverse' : '']">
-      <div class="message-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl" :class="msg.role === 'user' ? 'bg-ui-600 text-white' : 'bg-ui-soft-strong text-ui-soft-ink'">
+      <div class="message-avatar flex shrink-0 items-center justify-center rounded-ctl" :class="msg.role === 'user' ? 'h-9 w-9 bg-ui-600 text-white' : 'mt-1 h-7 w-7 bg-ui-soft-strong text-ui-soft-ink'">
         <UiIcon name="user" v-if="msg.role === 'user'" :size="18" />
-        <UiIcon name="message-circle" v-else :size="18" />
+        <UiIcon name="message-circle" v-else :size="14" />
       </div>
-      <div class="message-content max-w-[75%] max-[768px]:max-w-[85%]">
+      <div class="message-content min-w-0 max-w-[75%] max-[768px]:max-w-[85%]" :class="msg.role === 'user' ? '' : 'flex-1'">
         <template v-if="msg.role === 'user'">
           <div v-if="msg.images?.length" class="message-images mb-2 flex flex-wrap justify-end gap-2">
             <el-image
@@ -39,7 +39,7 @@
           </div>
           <div v-if="msg.content" class="message-text break-words rounded-card bg-ui-600 px-4 py-3 text-sm leading-[1.7] text-white">{{ msg.content }}</div>
         </template>
-        <div v-else class="message-text markstream-vue break-words rounded-card border border-line bg-panel px-4 py-3 text-sm leading-[1.7] text-ink" @click="openImagePreview">
+        <div v-else class="message-text markstream-vue min-w-0 break-words text-sm leading-[1.7] text-ink" @click="openImagePreview">
           <p v-if="store.workspace" class="mb-1 text-xs text-ink-2">{{ workspaceCapabilityLabel(msg.feature_key || store.currentSessionFeature) }}</p>
           <!-- 能力徽章行：刻意在正文**之前**（对方 app.js:265 的 .caps 同样在 body 之前）——
                先把「这轮用了哪些能力」交代清楚，正文再展开。槽位独立于 assistant-extra：
@@ -57,8 +57,9 @@
           <slot name="assistant-extra" :message="msg" />
           <DiagnosisSources v-if="store.workspace && (msg.sources?.length || msg.meta?.elapsed)"
             :sources="msg.sources || []" :elapsed="msg.meta?.elapsed || 0" />
-          <DiagnosisAnswerActions v-if="store.workspace && (msg.feature_key || store.currentSessionFeature) === 'fault_diagnosis'" :content="msg.content" />
           <WorkspaceValuationCard v-if="store.workspace && msg.valuation_operation" :operation-id="msg.valuation_operation" />
+          <!-- 逐轮动作：每条有正文的助手回答都能复制（估值卡这类纯卡片消息没有正文，不出按钮） -->
+          <ChatMessageActions :content="msg.content" />
         </div>
       </div>
     </div>
@@ -67,11 +68,11 @@
 
     <!-- 流式输出中 -->
     <div v-if="store.streaming" class="message-item assistant mb-6 flex gap-3">
-      <div class="message-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-ctl bg-ui-soft-strong text-ui-soft-ink">
-        <UiIcon name="message-circle" :size="18" />
+      <div class="message-avatar mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-ctl bg-ui-soft-strong text-ui-soft-ink">
+        <UiIcon name="message-circle" :size="14" />
       </div>
-      <div class="message-content max-w-[75%] max-[768px]:max-w-[85%]">
-        <div v-if="store.streamingContent" class="message-text markstream-vue break-words rounded-card border border-line bg-panel px-4 py-3 text-sm leading-[1.7] text-ink" @click="openImagePreview">
+      <div class="message-content min-w-0 max-w-[75%] flex-1 max-[768px]:max-w-[85%]">
+        <div v-if="store.streamingContent" class="message-text markstream-vue min-w-0 break-words text-sm leading-[1.7] text-ink" @click="openImagePreview">
           <MarkdownRender
             mode="chat"
             :content="store.streamingContent"
@@ -130,7 +131,7 @@
 import { defineAsyncComponent, ref } from 'vue'
 import DiagnosisBadges from './DiagnosisBadges.vue'
 import DiagnosisSources from './DiagnosisSources.vue'
-import DiagnosisAnswerActions from './DiagnosisAnswerActions.vue'
+import ChatMessageActions from './ChatMessageActions.vue'
 import { workspaceCapabilityLabel } from '@/config/aiWorkspace'
 import MarkdownRender from 'markstream-vue'
 import 'markstream-vue/index.css'

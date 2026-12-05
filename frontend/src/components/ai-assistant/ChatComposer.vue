@@ -14,29 +14,17 @@
       <span class="turn-error-text min-w-0 flex-1 truncate">{{ turnErrorText }}</span>
       <UiButton v-if="!external || external.retry" variant="primary" @click="handleRetry">重试</UiButton>
     </div>
-    <div class="input-wrap flex items-center gap-2 rounded-card border border-line bg-panel px-3 py-2 shadow-card transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] focus-within:border-ui-400" :class="[raisedInput ? 'input-wrap--raised min-h-[132px] flex-col items-stretch p-3 gap-3' : '', !raisedInput && !!slots['input-prefix'] ? 'has-image items-end' : '']" @compositionstart="onCompositionStart" @compositionend="onCompositionEnd">
-      <slot v-if="!raisedInput" name="input-prefix" />
-      <UiInput :model-value="inputText" type="textarea" :rows="raisedInput ? 4 : 2" :autosize="raisedInput ? { minRows: 3, maxRows: 8 } : { minRows: 1, maxRows: 6 }" :placeholder="composerPlaceholder" resize="none" @keydown.enter="handleEnter" @update:model-value="emit('update:inputText', $event as string)" :disabled="sending" />
-      <div v-if="raisedInput" class="input-footer flex items-center justify-between gap-3">
-        <div class="mode-selector flex items-center gap-2">
+    <div class="input-wrap flex flex-col gap-2 rounded-card border border-line bg-panel p-3 shadow-card transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] focus-within:border-ui-400" @compositionstart="onCompositionStart" @compositionend="onCompositionEnd">
+      <UiInput :model-value="inputText" type="textarea" :rows="2" :autosize="{ minRows: 2, maxRows: 6 }" :placeholder="composerPlaceholder" resize="none" @keydown.enter="handleEnter" @update:model-value="emit('update:inputText', $event as string)" :disabled="sending" />
+      <div class="input-footer flex items-center justify-between gap-3">
+        <div class="input-tools flex min-w-0 items-center gap-2">
+          <slot name="input-prefix" />
           <slot name="input-footer-left" />
         </div>
         <div class="input-actions shrink-0">
-          <UiButton variant="primary" v-if="!sending" :icon="'send'" :disabled="!canSend" @click="emit('send')">
-            发送
-          </UiButton>
-          <UiButton variant="danger" v-else :icon="'pause'" :disabled="!!external && !external.stop" @click="stop">
-            停止
-          </UiButton>
+          <UiButton v-if="!sending" variant="primary" circle :icon="'send'" :disabled="!canSend" aria-label="发送" title="发送" @click="emit('send')" />
+          <UiButton v-else variant="danger" circle :icon="'pause'" :disabled="!!external && !external.stop" aria-label="停止生成" title="停止生成" @click="stop" />
         </div>
-      </div>
-      <div v-else class="input-actions shrink-0">
-        <UiButton variant="primary" v-if="!sending" :icon="'send'" :disabled="!canSend" @click="emit('send')">
-          发送
-        </UiButton>
-        <UiButton variant="danger" v-else :icon="'pause'" :disabled="!!external && !external.stop" @click="stop">
-          停止
-        </UiButton>
       </div>
     </div>
     <slot name="input-extra" />
@@ -44,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useSlots } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -54,7 +42,6 @@ const props = withDefaults(
   defineProps<{
     inputText: string
     inputPlaceholder?: string
-    raisedInput?: boolean
     /** 壳合成的唯一发送判据：页面草稿就绪 × store 闸门 */
     canSend: boolean
     /** 跨区布局状态由壳持有 */
@@ -63,8 +50,7 @@ const props = withDefaults(
     external?: { busy: boolean; error: string; retry?: () => Promise<unknown>; stop?: () => void }
   }>(),
   {
-    inputPlaceholder: '输入您的问题...',
-    raisedInput: false
+    inputPlaceholder: '输入您的问题...'
   }
 )
 
@@ -73,7 +59,6 @@ const emit = defineEmits<{
   (e: 'send'): void
 }>()
 
-const slots = useSlots()
 const store = useAIAssistantStore()
 const sending = computed(() => props.external?.busy ?? store.streaming)
 function stop() {
@@ -142,10 +127,6 @@ async function handleRetry() {
 </script>
 
 <style scoped>
-.input-wrap--raised :deep(.el-textarea) {
-  flex: 1;
-}
-
 .input-wrap :deep(.el-textarea__inner) {
   border: none;
   background: transparent;

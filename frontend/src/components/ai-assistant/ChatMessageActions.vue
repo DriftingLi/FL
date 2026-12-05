@@ -1,8 +1,7 @@
 <template>
-  <!-- 助手回答下方的动作行（票 2241 第 14 行 → 2280 缺陷五补落）。
-       「复制」是这一页唯一一个「离开本站还有用」的动作：答案要贴进工单、发到班组群。
-       对方 app.js 的答案下方同样只有复制，不做点赞/重新生成这类无消费方的按钮。 -->
-  <div v-if="content" class="answer-actions mt-2 flex items-center justify-end gap-1">
+  <!-- 助手回答下方的动作行：只有「复制」——答案是要贴进工单、发到班组群的东西，
+       离开本站还有用；不做点赞/重新生成这类没有消费方的按钮。 -->
+  <div v-if="content" class="message-actions mt-1.5 flex items-center gap-1">
     <UiButton variant="text" size="small" :icon="'copy'" @click="copy">复制</UiButton>
   </div>
 </template>

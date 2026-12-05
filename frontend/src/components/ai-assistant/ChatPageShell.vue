@@ -49,7 +49,7 @@
           :style="gridWelcome ? 'max-height: 100%; scrollbar-width: thin' : 'scrollbar-width: thin'"
         >
           <div class="welcome-head mx-auto flex max-w-[760px] items-center justify-center gap-3 text-left">
-            <div class="welcome-icon inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-card bg-[linear-gradient(135deg,var(--color-violet-500,#6366f1),#8b5cf6)] text-white">
+            <div class="welcome-icon inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-card bg-ui-soft-strong text-ui-soft-ink">
               <UiIcon :name="welcomeIcon" :size="28" />
             </div>
             <h2 class="welcome-title m-0 text-xl font-bold leading-snug text-ink">{{ welcomeTitle }}</h2>
@@ -57,32 +57,18 @@
 
           <slot name="welcome-top" />
 
-          <!-- 预设提示词：聊天气泡横向一字排开（方案 B 翻页箭头收纳；自动换行不省略） -->
-          <div v-if="suggestions.length" class="suggestion-pager mx-auto mt-5 flex max-w-[600px] items-center gap-1.5">
-            <SuggestionArrow dir="prev" :disabled="!canPagePrev" @page="pageSuggestions(-1)" />
-            <div class="suggestion-view min-w-0 flex-1 overflow-hidden">
-              <div
-                class="suggestion-track flex gap-2 transition-transform duration-[var(--duration-normal)] ease-[var(--ease-default)]"
-                :style="{ transform: `translateX(-${suggestionPage * 100}%)` }"
-              >
-                <div
-                  v-for="(page, pi) in suggestionPages"
-                  :key="pi"
-                  class="suggestion-page flex w-full shrink-0 flex-nowrap gap-2 overflow-hidden"
-                >
-                  <div
-                    v-for="s in page"
-                    :key="s"
-                    class="suggestion-bubble min-w-0 flex-1 cursor-pointer whitespace-normal break-words rounded-card border border-line bg-panel px-3.5 py-2.5 text-left text-sm leading-[1.5] text-ink-2 transition-all duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:border-ui-400 hover:bg-ui-soft hover:text-ui-soft-ink"
-                    :title="s"
-                    @click="emit('suggest', s)"
-                  >
-                    {{ s }}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <SuggestionArrow dir="next" :disabled="!canPageNext" @page="pageSuggestions(1)" />
+          <!-- 预设提示词：全部渲染成两列网格（长句可换行、不省略）；点一下即发 -->
+          <div v-if="suggestions.length" class="suggestion-grid mx-auto mt-5 grid w-full max-w-[600px] gap-2 sm:grid-cols-2">
+            <button
+              v-for="s in suggestions"
+              :key="s"
+              type="button"
+              class="suggestion-bubble cursor-pointer whitespace-normal break-words rounded-card border border-line bg-panel px-3.5 py-2.5 text-left text-sm leading-[1.5] text-ink-2 transition-all duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:border-ui-400 hover:bg-ui-soft hover:text-ui-soft-ink"
+              :title="s"
+              @click="emit('suggest', s)"
+            >
+              {{ s }}
+            </button>
           </div>
 
           <slot name="welcome-bottom" />
@@ -108,7 +94,6 @@
         v-if="!legacyCapabilityMismatch"
         :input-text="props.inputText"
         :input-placeholder="props.inputPlaceholder"
-        :raised-input="raisedInput"
         :can-send="canSend"
         :grid-welcome="gridWelcome"
         :is-welcome="isWelcome"
@@ -140,7 +125,6 @@ import type { ComponentPublicInstance } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { href } from '@/config/pages'
 import { useAIAssistantStore } from '@/stores/aiAssistant'
-import SuggestionArrow from '@/components/ai-assistant/SuggestionArrow.vue'
 import ChatComposer from '@/components/ai-assistant/ChatComposer.vue'
 import ChatSidebar from '@/components/ai-assistant/ChatSidebar.vue'
 import ChatMessageList from '@/components/ai-assistant/ChatMessageList.vue'
@@ -171,8 +155,6 @@ const props = withDefaults(
     dockInput?: boolean
     /** 会话重命名（主页专用能力） */
     enableRename?: boolean
-    /** 输入区拉高布局（主页：模式选择器 footer） */
-    raisedInput?: boolean
     /** 输入框占位文案的任务片段 —— 统一发送提示（Enter / Shift+Enter）由输入区在其后拼上 */
     inputPlaceholder?: string
     /** 页面侧草稿就绪（文本非空 / 图片队列就绪）；壳再与 store.canSend 合成唯一发送判据（#1104） */
@@ -183,7 +165,6 @@ const props = withDefaults(
     suggestions: () => [],
     dockInput: false,
     enableRename: false,
-    raisedInput: false,
     inputPlaceholder: '输入您的问题...',
     canSend: false
   }
@@ -257,30 +238,6 @@ onBeforeUnmount(() => {
 
 watch(collapsed, v => {
   localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0')
-})
-
-// ===== 预设提示词翻页（方案 B：横向一字排开、箭头收纳；suggestions 变化回第一页）=====
-// 每页条数内联常量：规格即 3 条一页横向单行，无调用方需要配置。
-const SUGGESTION_PAGE_SIZE = 3
-const suggestionPage = ref(0)
-const suggestionPages = computed(() => {
-  const pages: string[][] = []
-  for (let i = 0; i < props.suggestions.length; i += SUGGESTION_PAGE_SIZE) {
-    pages.push(props.suggestions.slice(i, i + SUGGESTION_PAGE_SIZE))
-  }
-  return pages.length ? pages : [[]]
-})
-const canPagePrev = computed(() => suggestionPage.value > 0)
-const canPageNext = computed(() => suggestionPage.value < suggestionPages.value.length - 1)
-
-function pageSuggestions(dir: number) {
-  const next = suggestionPage.value + dir
-  if (next < 0 || next >= suggestionPages.value.length) return
-  suggestionPage.value = next
-}
-
-watch(() => props.suggestions, () => {
-  suggestionPage.value = 0
 })
 
 // ===== 视口跟随（拖底）=====

@@ -108,45 +108,48 @@
     <!-- 会话列表（五档时间分组；加载态只描述列表本身，消息加载态在消息区） -->
     <div class="sidebar-title px-4 pb-1 pt-4 text-xs font-medium text-ink-3">会话历史</div>
     <div v-loading="store.sessionsLoading" class="session-list flex-1 overflow-y-auto px-2 pb-2">
-      <div v-if="store.sessions.length === 0 && !store.sessionsLoading" class="empty-sessions px-3 py-8 text-center text-sm text-ink-3">
+      <UiSkeleton v-if="store.sessionsLoading" variant="list" :count="4" :rows="1" class="px-2 pt-2" />
+      <div v-else-if="store.sessions.length === 0" class="empty-sessions px-3 py-8 text-center text-sm text-ink-3">
         {{ store.isLoggedIn ? '暂无会话，点击"开启新对话"开始' : guestLoginHint }}
       </div>
-      <template v-for="g in groupedSessions" :key="g.label">
-        <div class="px-3 pb-1 pt-3 text-xs text-ink-3">{{ g.label }}</div>
-        <div
-          v-for="s in g.sessions"
-          :key="s.id"
-          class="session-item group mb-1 flex cursor-pointer items-center gap-2 rounded-ctl px-3 py-2.5 transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:bg-panel"
-          :class="[store.currentSessionId === s.id ? 'bg-panel' : '', enableRename && editingSessionId === s.id ? 'editing bg-panel cursor-default' : '']"
-          @click="handleSelectSession(s.id)"
-        >
-          <div class="session-info flex min-w-0 flex-1 flex-col gap-0.5">
-            <UiInput
-              v-if="enableRename && editingSessionId === s.id"
-              v-model="editingTitle"
-              size="small"
-              :ref="(el: any) => { if (el) editInputRef = el }"
-              placeholder="输入新标题"
-              :maxlength="100"
-              @click.stop
-              @keydown.enter.prevent="commitRename(s.id)"
-              @keydown.esc.prevent="cancelRename"
-              @blur="commitRename(s.id)"
-            />
-            <template v-else>
-              <span class="session-title truncate text-sm font-medium text-ink" @dblclick.stop="startRename(s)">{{ s.title || '新会话' }}</span>
-              <span class="session-time text-xs text-ink-3">{{ formatShortDateTime(s.updated_at) }}</span>
-            </template>
+      <template v-if="!store.sessionsLoading">
+        <template v-for="g in groupedSessions" :key="g.label">
+          <div class="px-3 pb-1 pt-3 text-xs text-ink-3">{{ g.label }}</div>
+          <div
+            v-for="s in g.sessions"
+            :key="s.id"
+            class="session-item group mb-1 flex cursor-pointer items-center gap-2 rounded-ctl px-3 py-2.5 transition-colors duration-[var(--duration-fast)] ease-[var(--ease-default)] hover:bg-panel"
+            :class="[store.currentSessionId === s.id ? 'bg-panel' : '', enableRename && editingSessionId === s.id ? 'editing bg-panel cursor-default' : '']"
+            @click="handleSelectSession(s.id)"
+          >
+            <div class="session-info flex min-w-0 flex-1 flex-col gap-0.5">
+              <UiInput
+                v-if="enableRename && editingSessionId === s.id"
+                v-model="editingTitle"
+                size="small"
+                :ref="(el: any) => { if (el) editInputRef = el }"
+                placeholder="输入新标题"
+                :maxlength="100"
+                @click.stop
+                @keydown.enter.prevent="commitRename(s.id)"
+                @keydown.esc.prevent="cancelRename"
+                @blur="commitRename(s.id)"
+              />
+              <template v-else>
+                <span class="session-title truncate text-sm font-medium text-ink" @dblclick.stop="startRename(s)">{{ s.title || '新会话' }}</span>
+                <span class="session-time text-xs text-ink-3">{{ formatShortDateTime(s.updated_at) }}</span>
+              </template>
+            </div>
+            <div v-if="editingSessionId !== s.id" class="session-actions flex gap-0.5">
+              <button v-if="enableRename" class="session-rename shrink-0 cursor-pointer rounded-ctl border-0 bg-transparent p-1 opacity-0 transition-all duration-[var(--duration-fast)] ease-[var(--ease-default)] group-hover:opacity-100 hover:bg-ui-soft hover:text-ui-soft-ink" title="重命名" aria-label="重命名会话" @click.stop="startRename(s)">
+                <UiIcon name="pencil" :size="14" />
+              </button>
+              <button class="session-delete shrink-0 cursor-pointer rounded-ctl border-0 bg-transparent p-1 opacity-0 transition-all duration-[var(--duration-fast)] ease-[var(--ease-default)] group-hover:opacity-100 hover:bg-bad-soft hover:text-bad" title="删除" aria-label="删除会话" @click.stop="handleDeleteSession(s.id)">
+                <UiIcon name="trash-2" :size="14" />
+              </button>
+            </div>
           </div>
-          <div v-if="editingSessionId !== s.id" class="session-actions flex gap-0.5">
-            <button v-if="enableRename" class="session-rename shrink-0 cursor-pointer rounded-ctl border-0 bg-transparent p-1 opacity-0 transition-all duration-[var(--duration-fast)] ease-[var(--ease-default)] group-hover:opacity-100 hover:bg-ui-soft hover:text-ui-soft-ink" title="重命名" aria-label="重命名会话" @click.stop="startRename(s)">
-              <UiIcon name="pencil" :size="14" />
-            </button>
-            <button class="session-delete shrink-0 cursor-pointer rounded-ctl border-0 bg-transparent p-1 opacity-0 transition-all duration-[var(--duration-fast)] ease-[var(--ease-default)] group-hover:opacity-100 hover:bg-bad-soft hover:text-bad" title="删除" aria-label="删除会话" @click.stop="handleDeleteSession(s.id)">
-              <UiIcon name="trash-2" :size="14" />
-            </button>
-          </div>
-        </div>
+        </template>
       </template>
     </div>
 
@@ -187,6 +190,7 @@ import UiMoreMenu, { type UiMoreMenuItem } from '@/components/ui/UiMoreMenu.vue'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { href } from '@/config/pages'
 import { useAIAssistantStore } from '@/stores/aiAssistant'
 import { useAuthStore } from '@/stores/auth'

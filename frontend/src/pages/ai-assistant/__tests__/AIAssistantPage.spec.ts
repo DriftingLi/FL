@@ -7,7 +7,8 @@ import { epLite } from '@/test/element-lite'
 const elMessage = vi.hoisted(() => ({ warning: vi.fn(), success: vi.fn(), error: vi.fn() }))
 vi.mock('element-plus', () => ({ ElMessage: elMessage }))
 
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn() }) }))
+const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }) }))
 
 const stores = vi.hoisted(() => ({ store: undefined as unknown }))
 vi.mock('@/stores/aiAssistant', () => ({ useAIAssistantStore: () => stores.store }))
@@ -61,6 +62,7 @@ let wrapper: ReturnType<typeof mountPage> | null = null
 
 beforeEach(() => {
   elMessage.warning.mockClear()
+  route.query = {}
   stores.store = makeStore()
 })
 
@@ -100,6 +102,14 @@ describe('残值评估助手入口', () => {
   it('空输入不发起请求', async () => {
     wrapper = mountPage()
     await wrapper.find('.stub-send').trigger('click')
+    expect((stores.store as any).send).not.toHaveBeenCalled()
+  })
+
+  it('大厅示例问句（?prompt=）只预填输入框，不自动发送', async () => {
+    route.query = { prompt: '合力 3 吨柴油叉车，2020 年出厂，累计 6200 小时' }
+    wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.stub-input').text()).toBe('合力 3 吨柴油叉车，2020 年出厂，累计 6200 小时')
     expect((stores.store as any).send).not.toHaveBeenCalled()
   })
 })

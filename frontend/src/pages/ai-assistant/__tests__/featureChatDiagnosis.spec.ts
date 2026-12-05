@@ -21,7 +21,8 @@ vi.mock('element-plus', () => ({ ElMessage: elMessage }))
 const route = vi.hoisted(() => ({
   name: 'AIAssistantFeature',
   path: '/agents/diagnosis',
-  fullPath: '/agents/diagnosis'
+  fullPath: '/agents/diagnosis',
+  query: {} as Record<string, string>
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => route,
@@ -48,7 +49,7 @@ vi.mock('@/components/ai-assistant/ChatPageShell.vue', () => ({
     },
     emits: ['send', 'update:inputText', 'suggest', 'new-session'],
     template: `
-      <div class="shell-stub" :data-can-send="canSend ? '1' : '0'">
+      <div class="shell-stub" :data-can-send="canSend ? '1' : '0'" :data-input-text="inputText">
         <slot name="welcome-top" />
         <slot name="welcome-bottom" />
         <slot name="input-toolbar" />
@@ -129,6 +130,7 @@ function sets(selector: string) {
 }
 
 beforeEach(() => {
+  route.query = {}
   compress.compressImage.mockReset().mockImplementation(async (f: File) => ({ file: f, compressed: false }))
   api.getDiagnosisHealth.mockReset().mockResolvedValue(fine)
   api.listDiagnosisIntents.mockReset().mockResolvedValue({ brands, faq })
@@ -367,51 +369,31 @@ describe('助手消息的元数据流到徽章与来源', () => {
     expect(wrapper!.find('.extra-host').text()).toContain('耗时 12.3 秒')
   })
 
-  it('没有 meta 的消息：徽章行空、来源块不渲染，但复制动作仍在（票 2280 缺陷五）', async () => {
+  it('没有 meta 的消息：徽章行空、来源块不渲染（复制动作已迁到消息列表）', async () => {
     mountPage({ fakeMessage: { id: 2, role: 'assistant', content: '答案', sources: [], meta: null } })
     await flushPromises()
     expect(wrapper!.find('.caps-host').findAll('[data-cap]')).toHaveLength(0)
-    // 来源与耗时都没有 ⇒ 来源块整块不渲染（只剩复制按钮这一行）
+    // 来源与耗时都没有 ⇒ 来源块整块不渲染
     expect(wrapper!.find('.extra-host').find('.py-0\\.5').exists()).toBe(false)
     expect(wrapper!.find('.extra-host').text()).not.toContain('耗时')
-    expect(wrapper!.find('.extra-host').text()).toContain('复制')
+    expect(wrapper!.find('.extra-host').text()).not.toContain('复制')
+  })
+})
+
+describe('大厅示例问句（?prompt=）只预填输入框', () => {
+  it('query.prompt 非空时预填到壳的 inputText，且不发消息', async () => {
+    route.query = { prompt: '电动叉车行驶正常，但货叉起升无反应，应该先检查什么？' }
+    mountPage()
+    await flushPromises()
+    expect(wrapper!.find('.shell-stub').attributes('data-input-text'))
+      .toBe('电动叉车行驶正常，但货叉起升无反应，应该先检查什么？')
+    expect(store().send).not.toHaveBeenCalled()
   })
 
-  it('助手回答下方有复制按钮，点击写进剪贴板并提示成功', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    // jsdom 的 navigator.clipboard 只有 getter，必须用 defineProperty 覆盖
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-      writable: true
-    })
-
-    mountPage({ fakeMessage: { id: 3, role: 'assistant', content: '先查液压油位。', sources: [], meta: null } })
+  it('没有 query.prompt 时输入框保持为空', async () => {
+    route.query = {}
+    mountPage()
     await flushPromises()
-
-    const copyBtn = wrapper!.find('.extra-host').findAll('button').find((b) => b.text().includes('复制'))
-    expect(copyBtn).toBeTruthy()
-    await copyBtn!.trigger('click')
-    await flushPromises()
-
-    expect(writeText).toHaveBeenCalledWith('先查液压油位。')
-    expect(elMessage.success).toHaveBeenCalledWith('已复制')
-  })
-
-  it('剪贴板不可用（内网 http 非安全上下文）时给出可行动的提示，不静默失败', async () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: vi.fn().mockRejectedValue(new Error('NotAllowedError')) },
-      configurable: true,
-      writable: true
-    })
-
-    mountPage({ fakeMessage: { id: 4, role: 'assistant', content: '答案', sources: [], meta: null } })
-    await flushPromises()
-
-    const copyBtn = wrapper!.find('.extra-host').findAll('button').find((b) => b.text().includes('复制'))
-    await copyBtn!.trigger('click')
-    await flushPromises()
-
-    expect(elMessage.warning).toHaveBeenCalledWith('复制失败，请手动选择文字复制')
+    expect(wrapper!.find('.shell-stub').attributes('data-input-text')).toBe('')
   })
 })

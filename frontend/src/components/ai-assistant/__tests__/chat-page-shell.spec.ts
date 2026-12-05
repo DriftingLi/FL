@@ -159,18 +159,19 @@ describe('ChatPageShell 子件装配', () => {
     expect(w.find('.ai-chat-shell').exists()).toBe(true)
   })
 
-  it('调用方未传 input-prefix 时不出现 has-image，传入后才出现', () => {
+  it('调用方未传 input-prefix 时底部行左侧为空，传入后落在 input-tools 内', () => {
     const plain = mountShell({})
-    expect(plain.find('.input-wrap').classes()).not.toContain('has-image')
+    expect(plain.find('.input-tools').exists()).toBe(true)
+    expect(plain.find('.input-tools .upload-slot').exists()).toBe(false)
     const withPrefix = mountShell({}, {
       'input-prefix': '<button class="upload-slot">上传</button>'
     })
-    expect(withPrefix.find('.input-wrap').classes()).toContain('has-image')
+    expect(withPrefix.find('.input-tools .upload-slot').exists()).toBe(true)
   })
 })
 
 describe('ChatPageShell 槽位', () => {
-  it('空状态渲染欢迎区：welcome-top 槽位 → 预设提示词翻页 → welcome-bottom 槽位顺序', async () => {
+  it('空状态渲染欢迎区：welcome-top 槽位 → 预设提示词网格 → welcome-bottom 槽位顺序', async () => {
     const w = mountShell(
       { suggestions: ['问题一', '问题二', '问题三', '问题四'] },
       {
@@ -182,24 +183,33 @@ describe('ChatPageShell 槽位', () => {
     expect(area.exists()).toBe(true)
     const html = area.html()
     expect(html.indexOf('slot-top')).toBeGreaterThan(-1)
-    expect(html.indexOf('slot-top')).toBeLessThan(html.indexOf('suggestion-pager'))
-    expect(html.indexOf('suggestion-pager')).toBeLessThan(html.indexOf('slot-bottom'))
+    expect(html.indexOf('slot-top')).toBeLessThan(html.indexOf('suggestion-grid'))
+    expect(html.indexOf('suggestion-grid')).toBeLessThan(html.indexOf('slot-bottom'))
     // 游客提示仅未登录时渲染
     expect(w.find('.guest-hint').exists()).toBe(false)
   })
 
-  it('预设提示词横向翻页：默认 3 条一页，箭头切换页面', async () => {
+  it('预设提示词全部渲染在网格里（不翻页、不省略）', async () => {
     const w = mountShell({ suggestions: ['一', '二', '三', '四'] })
-    expect(w.find('.suggestion-pager').exists()).toBe(true)
-    expect(w.findAll('.suggestion-page').length).toBe(2)
-    // 第一页可见第一条
-    expect(w.find('.suggestion-page').text()).toContain('一')
-    const pager = w.find('.suggestion-pager')
-    const arrows = pager.findAll('button')
-    expect(arrows.length).toBe(2)
-    expect(arrows[0].attributes('disabled')).toBeDefined()
-    await arrows[1].trigger('click')
-    expect(w.findAll('.suggestion-page')[1].text()).toContain('四')
+    const grid = w.find('.suggestion-grid')
+    expect(grid.exists()).toBe(true)
+    const bubbles = grid.findAll('.suggestion-bubble')
+    expect(bubbles.length).toBe(4)
+    expect(bubbles.map(b => b.text())).toEqual(['一', '二', '三', '四'])
+    // 翻页器已退役
+    expect(w.find('.suggestion-pager').exists()).toBe(false)
+    expect(w.findAll('.suggestion-page')).toHaveLength(0)
+  })
+
+  it('建议词为空时不渲染网格', () => {
+    const w = mountShell({ suggestions: [] })
+    expect(w.find('.suggestion-grid').exists()).toBe(false)
+  })
+
+  it('点建议词发出 suggest 事件（载荷是那句原文）', async () => {
+    const w = mountShell({ suggestions: ['叉车季度保养项目有哪些？'] })
+    await w.find('.suggestion-bubble').trigger('click')
+    expect(w.emitted('suggest')).toEqual([['叉车季度保养项目有哪些？']])
   })
 
   it('欢迎区横排：只有一句话标题，没有副标题位（welcomeDesc 通道已删）', () => {
@@ -236,28 +246,31 @@ describe('ChatPageShell 槽位', () => {
     expect(html.indexOf('markdown-stub')).toBeLessThan(html.indexOf('extra-slot'))
   })
 
-  it('输入区全部槽位顺序稳定：toolbar → above → prefix/输入框/actions → extra', () => {
+  it('输入区全部槽位顺序稳定：toolbar → above → textarea → footer（prefix/footer-left/actions）→ extra', () => {
     const w = mountShell({}, {
       'input-toolbar': '<div class="toolbar-slot">工具栏</div>',
       'input-above': '<div class="above-slot">图片队列</div>',
       'input-prefix': '<button class="prefix-slot">上传</button>',
+      'input-footer-left': '<div class="footer-left-slot">模式</div>',
       'input-extra': '<div class="extra-input-slot">模式告警</div>'
     })
     const html = w.find('.chat-input-area').html()
     expect(html.indexOf('toolbar-slot')).toBeLessThan(html.indexOf('above-slot'))
-    expect(html.indexOf('above-slot')).toBeLessThan(html.indexOf('prefix-slot'))
-    expect(html.indexOf('prefix-slot')).toBeLessThan(html.indexOf('textarea'))
-    expect(html.indexOf('textarea')).toBeLessThan(html.indexOf('input-actions'))
+    expect(html.indexOf('above-slot')).toBeLessThan(html.indexOf('textarea'))
+    expect(html.indexOf('textarea')).toBeLessThan(html.indexOf('prefix-slot'))
+    expect(html.indexOf('prefix-slot')).toBeLessThan(html.indexOf('footer-left-slot'))
+    expect(html.indexOf('footer-left-slot')).toBeLessThan(html.indexOf('input-actions'))
     expect(html.indexOf('input-actions')).toBeLessThan(html.indexOf('extra-input-slot'))
+    // prefix 与 footer-left 都落在底部行左侧的工具组里
+    expect(w.find('.input-tools .prefix-slot').exists()).toBe(true)
+    expect(w.find('.input-tools .footer-left-slot').exists()).toBe(true)
   })
 
-  it('建议词更新后回到第一页', async () => {
+  it('建议词更新后网格按新内容渲染（无残留页）', async () => {
     const w = mountShell({ suggestions: ['一', '二', '三', '四'] })
-    await w.findAll('.suggestion-pager button')[1].trigger('click')
-    expect(w.find('.suggestion-track').attributes('style')).toContain('translateX(-100%)')
+    expect(w.findAll('.suggestion-bubble').map(b => b.text())).toEqual(['一', '二', '三', '四'])
     await w.setProps({ suggestions: ['新一', '新二'] })
-    expect(w.find('.suggestion-track').attributes('style')).toContain('translateX(-0%)')
-    expect(w.findAll('.suggestion-page')).toHaveLength(1)
+    expect(w.findAll('.suggestion-bubble').map(b => b.text())).toEqual(['新一', '新二'])
   })
 
   it('空态：grid 三行布局——输入框正中行精确居中、欢迎区第一行底对齐依托其上；有消息沉底 1200', async () => {
@@ -331,25 +344,26 @@ describe('ChatPageShell 槽位', () => {
     expect(w.find('.extra-slot').exists()).toBe(true)
   })
 
-  it('raised 布局渲染 input-footer-left 槽位；compact 布局渲染 input-prefix 槽位与 input-above', () => {
-    const raised = mountShell(
-      { raisedInput: true },
-      { 'input-footer-left': '<div class="mode-slot">模式</div>' }
-    )
-    expect(raised.find('.input-wrap--raised').exists()).toBe(true)
-    expect(raised.find('.mode-slot').exists()).toBe(true)
-
-    const compact = mountShell(
+  it('输入区是单一形态：整块卡 = 全宽文本框 + 底部行（左侧工具组、右侧动作），不再有 raised / has-image 分支', () => {
+    const w = mountShell(
       {},
       {
         'input-prefix': '<button class="upload-slot">上传</button>',
+        'input-footer-left': '<div class="mode-slot">模式</div>',
         'input-above': '<div class="pending-slot">图片队列</div>'
       }
     )
-    expect(compact.find('.input-wrap--raised').exists()).toBe(false)
-    expect(compact.find('.input-wrap.has-image').exists()).toBe(true)
-    expect(compact.find('.upload-slot').exists()).toBe(true)
-    expect(compact.find('.pending-slot').exists()).toBe(true)
+    // 旧的双形态分支已退役
+    expect(w.find('.input-wrap--raised').exists()).toBe(false)
+    expect(w.find('.input-wrap').classes()).not.toContain('has-image')
+    // 全宽文本框在底部行之前
+    const wrapHtml = w.find('.input-wrap').html()
+    expect(wrapHtml.indexOf('textarea')).toBeLessThan(wrapHtml.indexOf('input-footer'))
+    // 工具组（prefix + footer-left）与动作分居底部行两侧
+    expect(w.find('.input-tools .upload-slot').exists()).toBe(true)
+    expect(w.find('.input-tools .mode-slot').exists()).toBe(true)
+    expect(w.find('.input-footer .input-actions').exists()).toBe(true)
+    expect(w.find('.pending-slot').exists()).toBe(true)
   })
 })
 
@@ -383,6 +397,43 @@ describe('ChatPageShell 安全渲染', () => {
     const w = mountShell({})
     expect(w.find('.loading-status').text()).toBe('正在调取维修资料…')
     expect(w.findAll('.message-text').map(el => el.text()).join('')).not.toContain('正在调取维修资料')
+  })
+})
+
+// ===== 助手消息：去卡片化 + 逐轮动作 =====
+describe('ChatPageShell 助手消息形态', () => {
+  it('助手正文不再套卡片（无描边、无底色），用户气泡保持实心', () => {
+    mocks.store.messages = [
+      { id: 1, role: 'user', content: '问题' },
+      { id: 2, role: 'assistant', content: '回答' }
+    ]
+    const w = mountShell({})
+    const assistant = w.find('.message-item.assistant .message-text')
+    expect(assistant.classes()).not.toContain('border')
+    expect(assistant.classes()).not.toContain('bg-panel')
+    expect(assistant.classes()).not.toContain('rounded-card')
+    const user = w.find('.message-item.user .message-text')
+    expect(user.classes()).toContain('bg-ui-600')
+    expect(user.classes()).toContain('rounded-card')
+  })
+
+  it('每条有正文的助手消息都有复制动作；正文为空（纯卡片消息）时不出按钮', () => {
+    mocks.store.messages = [
+      { id: 1, role: 'assistant', content: '回答一' },
+      { id: 2, role: 'assistant', content: '回答二' },
+      { id: 3, role: 'assistant', content: '' }
+    ]
+    const w = mountShell({})
+    const actions = w.findAll('.message-item.assistant .message-actions')
+    expect(actions).toHaveLength(2)
+    expect(actions[0].text()).toContain('复制')
+  })
+
+  it('流式气泡不渲染复制动作（内容未定稿）', () => {
+    mocks.store.streaming = true
+    mocks.store.streamingContent = '生成中…'
+    const w = mountShell({})
+    expect(w.find('.message-item.assistant .message-actions').exists()).toBe(false)
   })
 })
 
@@ -539,8 +590,9 @@ describe('ChatPageShell 输入与发送', () => {
     expect(w.emitted('update:inputText')?.[0]).toEqual(['你好'])
     await w.find('textarea').trigger('keydown.enter')
     expect(w.emitted('send')).toBeTruthy()
-    const sendBtn = w.findAll('button').find(b => b.text().includes('发送'))
-    await sendBtn!.trigger('click')
+    const sendBtn = w.find('button[aria-label="发送"]')
+    expect(sendBtn.exists()).toBe(true)
+    await sendBtn.trigger('click')
     expect(w.emitted('send')!.length).toBe(2)
   })
 
@@ -548,9 +600,9 @@ describe('ChatPageShell 输入与发送', () => {
     const w = mountShell({ canSend: false })
     await w.find('textarea').trigger('keydown.enter')
     expect(w.emitted('send')).toBeFalsy()
-    const sendBtn = w.findAll('button').find(b => b.text().includes('发送'))
-    expect(sendBtn!.attributes('disabled')).toBeDefined()
-    await sendBtn!.trigger('click')
+    const sendBtn = w.find('button[aria-label="发送"]')
+    expect(sendBtn.attributes('disabled')).toBeDefined()
+    await sendBtn.trigger('click')
     expect(w.emitted('send')).toBeFalsy()
   })
 
@@ -575,9 +627,10 @@ describe('ChatPageShell 输入与发送', () => {
   it('流式中切换为停止按钮并调用 stopStreaming', async () => {
     mocks.store.streaming = true
     const w = mountShell({})
-    const stopBtn = w.findAll('button').find(b => b.text().includes('停止'))
-    expect(stopBtn).toBeTruthy()
-    await stopBtn!.trigger('click')
+    const stopBtn = w.find('button[aria-label="停止生成"]')
+    expect(stopBtn.exists()).toBe(true)
+    expect(w.find('button[aria-label="发送"]').exists()).toBe(false)
+    await stopBtn.trigger('click')
     expect(mocks.store.stopStreaming).toHaveBeenCalled()
   })
 
@@ -925,6 +978,10 @@ describe('ChatPageShell 可访问性', () => {
     const collapse = w.find('button[aria-label="收起侧栏"]')
     expect(collapse.exists()).toBe(true)
     expect(collapse.attributes('title')).toBe('收起侧栏')
-    expect(w.find('.suggestion-pager button').attributes('aria-label')).toBe('上一页')
+    // 发送 / 停止是纯图标按钮（圆形），名字挂在按钮上而不是图标自证
+    const send = w.find('button[aria-label="发送"]')
+    expect(send.exists()).toBe(true)
+    expect(send.attributes('title')).toBe('发送')
+    expect(send.text()).toBe('')
   })
 })

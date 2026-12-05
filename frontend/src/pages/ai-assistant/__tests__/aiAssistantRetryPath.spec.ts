@@ -150,8 +150,8 @@ describe('AI 助手失败 → 重试页面路径（#1104）', () => {
     expect(mocks.streamChat).toHaveBeenCalledTimes(1)
     handlersAt().onChunk?.('旧会话的一半')
     await flushPromises()
-    // 流式中：发送按钮换成「停止」
-    expect(w.findAll('button').some(b => b.text().includes('停止'))).toBe(true)
+    // 流式中：发送按钮换成「停止」（纯图标按钮，靠 aria-label 认）
+    expect(w.find('button[aria-label="停止生成"]').exists()).toBe(true)
 
     // 点侧栏会话（真壳 → store.selectSession）
     const item = w.find('.session-item')
@@ -160,7 +160,7 @@ describe('AI 助手失败 → 重试页面路径（#1104）', () => {
     await flushPromises()
 
     // 切会话后状态正确：当轮态复位（不再是流式），失败通道为空（没有重试横幅）
-    expect(w.findAll('button').some(b => b.text().includes('停止'))).toBe(false)
+    expect(w.find('button[aria-label="停止生成"]').exists()).toBe(false)
     expect(w.find('.turn-error').exists()).toBe(false)
     expect(bubbleText(w)).not.toContain('旧会话的一半')
 
@@ -172,7 +172,7 @@ describe('AI 助手失败 → 重试页面路径（#1104）', () => {
     expect(bubbleText(w)).not.toContain('迟到的增量')
     expect(bubbleText(w)).not.toContain('旧会话的一半')
     expect(w.find('.turn-error').exists()).toBe(false)
-    expect(w.findAll('button').some(b => b.text().includes('停止'))).toBe(false)
+    expect(w.find('button[aria-label="停止生成"]').exists()).toBe(false)
   })
 
   it('用户中断（停止）：部分正文保留、不出现「[已中断]」后缀，同样给重试入口', async () => {
@@ -181,9 +181,9 @@ describe('AI 助手失败 → 重试页面路径（#1104）', () => {
 
     handlersAt().onChunk?.('中断前的内容')
     await flushPromises()
-    const stopBtn = w.findAll('button').find(b => b.text().includes('停止'))
-    expect(stopBtn).toBeTruthy()
-    await stopBtn!.trigger('click')
+    const stopBtn = w.find('button[aria-label="停止生成"]')
+    expect(stopBtn.exists()).toBe(true)
+    await stopBtn.trigger('click')
     await flushPromises()
 
     expect(bubbleText(w)).toContain('中断前的内容')
