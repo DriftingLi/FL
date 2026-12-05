@@ -11,8 +11,10 @@ package featured
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 
 	"forklift-training/internal/clock"
@@ -102,26 +104,82 @@ func applyFeaturedPublishTime(targetStatus int16, raw string, now time.Time) (fe
 	return featuredPublishPlan{Status: 1, PublishedAt: &t}, nil
 }
 
+// dueScheduled 到期排期的谓词（唯一来源，SELECT 与 UPDATE 共用，避免两处 SQL 漂移）。
+//
+// `status = 0 AND scheduled_at IS NOT NULL` 这两半与部分索引 idx_featured_content_scheduled_at
+// 的谓词同形（索引侧没有 `<= now` 与 status 的时间条件 —— 时间是一个范围、索引谓词只能是
+// 常量形状），故扫的是「有排期的那一小块」。
+//
+// 参数同样折成 UTC：与写入侧同一口径（见 parseFeaturedPublishTime 的注释）。
+func (s *Service) dueScheduled(ctx context.Context, now time.Time) *gorm.DB {
+	return s.db.WithContext(ctx).Model(&model.FeaturedContent{}).
+		Where("status = ? AND scheduled_at IS NOT NULL AND scheduled_at <= ?", 0, now.UTC())
+}
+
 // PublishDueScheduled 把已到点的定时内容落成已发布，返回本次补发条数（#1748）。
 //
-// 一条幂等 UPDATE：`status = 0 AND scheduled_at IS NOT NULL` 这两半与部分索引
-// idx_featured_content_scheduled_at 的谓词同形（索引侧没有 `<= now` 与 status 的时间条件 ——
-// 时间是一个范围、索引谓词只能是常量形状），故扫的是「有排期的那一小块」。
-// Postgres 的 SET 右侧取**旧行值**，故同一句里「published_at := scheduled_at」与
-// 「scheduled_at := NULL」互不干扰；`status = 0` 的条件保证多实例 / 重跑都不会重复发布。
-// 守护停摆不会丢排期：下一轮按 `scheduled_at <= now` 全量补发（#1748 用户故事 18/19）。
+// 一条幂等 UPDATE：谓词见 dueScheduled。Postgres 的 SET 右侧取**旧行值**，故同一句里
+// 「published_at := scheduled_at」与「scheduled_at := NULL」互不干扰；`status = 0` 的条件
+// 保证多实例 / 重跑都不会重复发布。守护停摆不会丢排期：下一轮按 `scheduled_at <= now`
+// 全量补发（#1748 用户故事 18/19）。
+//
+// 补转（#3063）：本函数不经过 Service.Publish，所以 Publish 里那次 ensureDocxConversion
+// 的那一半得由它自己承担 —— 否则排期到点的 Word 文章会永久停在「已发布但没有转换行」，
+// 读者端只能退成纯下载卡（#3062 的现象）。
+//
+// 顺序是「先取名单、再 UPDATE、最后补转」，不是「转换后发布」：
+//   - 先取名单：UPDATE 会把 scheduled_at 清空，翻完就再也选不出这批行；而这一步只读，
+//     查询失败就直接返回 —— 这一分钟不发布比「翻了状态却不知道谁要补转」好，
+//     因为 status = 0 还在，下一分钟自然补上。
+//   - 只认 docx 且地址非空的行：非 docx 没有转换面，空地址是写侧不变量被破坏的残行
+//     （转换器拿不到原文），让它们进名单只会多一条必然失败的转换行。
+//   - 补转只在 RowsAffected > 0 时做：0 行说明本轮没翻动任何东西，不必白扫一遍。
+//
+// 幂等由 ensureDocxConversion 兜住（已有转换行一律 no-op，ADR-0114 决定 2 的
+// 「只改标题不重转」就是这一条）；多实例下名单可能含另一个实例刚翻的行，
+// 对它们补转同样是正确终态 —— 补转是幂等的修复动作，不是发布的副产物。
+// 补转走异步（StartDocxConversion 起 goroutine），故 sidecar 的全局串行锁拖不住本守护。
 func (s *Service) PublishDueScheduled(ctx context.Context, now time.Time) (int64, error) {
-	// 参数同样折成 UTC：与写入侧同一口径（见 parseFeaturedPublishTime 的注释）。
-	res := s.db.WithContext(ctx).Model(&model.FeaturedContent{}).
-		Where("status = ? AND scheduled_at IS NOT NULL AND scheduled_at <= ?", 0, now.UTC()).
-		Updates(map[string]any{
-			"status":       int16(1),
-			"published_at": gorm.Expr("scheduled_at"),
-			"scheduled_at": nil,
-			"updated_at":   now,
-		})
+	var dueDocx []model.FeaturedContent
+	if err := s.dueScheduled(ctx, now).
+		Where("content_type = ? AND docx_url <> ''", FeaturedContentTypeDocx).
+		Select("content_id", "docx_url").
+		Order("content_id").
+		Find(&dueDocx).Error; err != nil {
+		return 0, err
+	}
+
+	res := s.dueScheduled(ctx, now).Updates(map[string]any{
+		"status":       int16(1),
+		"published_at": gorm.Expr("scheduled_at"),
+		"scheduled_at": nil,
+		"updated_at":   now,
+	})
 	if res.Error != nil {
 		return 0, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return 0, nil
+	}
+
+	// 一次查完这批文件的现有状态（同一份原文被多篇引用时不必反复查），
+	// 已有转换行的不进 ensure 也不进日志——它们本来就是 no-op。
+	urls := make([]string, 0, len(dueDocx))
+	for _, row := range dueDocx {
+		urls = append(urls, row.DocxURL)
+	}
+	existing := s.docxConversionsByURL(urls)
+	started := 0
+	for _, url := range urls {
+		if _, ok := existing[strings.TrimSpace(url)]; ok {
+			continue
+		}
+		started++
+		s.ensureDocxConversion(url)
+	}
+	if started > 0 {
+		s.logger.Info("定时发布补转 docx 正文块",
+			zap.Int("count", started), zap.Int64("published", res.RowsAffected))
 	}
 	return res.RowsAffected, nil
 }
