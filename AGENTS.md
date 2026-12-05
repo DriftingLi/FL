@@ -9,14 +9,14 @@
 | --- | --- |
 | 系统总览 / 技术栈 / 架构大图 / 运行部署 / 全量命令 | [`README.md`](README.md)（**第一次接触本仓先读它**） |
 | 领域词汇（全站 / Web / 后端 / 跨端契约） | 根 [`CONTEXT.md`](CONTEXT.md) |
-| 架构决策（`ADR-0001`–`ADR-0114`，**114 篇**） | 根 `docs/adr/` |
+| 架构决策（编号 `ADR-0001`–`ADR-0115`；**篇数用时现测** —— `ls docs/adr/*.md \| wc -l`；`0022` / `0091` 两号各两篇） | 根 `docs/adr/` |
 | docs 目录各子目录入库 / 不入库 | [`docs/README.md`](docs/README.md) |
 
 ## 工作约定（按块导航）
 
 | 文件 | 什么时候读 |
 | --- | --- |
-| [`docs/agents/checks.md`](docs/agents/checks.md) | **每次提交前**：四栈四件套、只跑一个测试、文件大小闸、安全检测（DeepSec）、CI 触发模型、运行时面证据机器语义、成本量尺与降本四条 |
+| [`docs/agents/checks.md`](docs/agents/checks.md) | **每次提交前**：四栈四件套、只跑一个测试、文件大小闸、CI 触发模型、运行时面证据机器语义、成本量尺与降本四条 |
 | [`docs/agents/release.md`](docs/agents/release.md) | push / PR / merge / 清理工作树前：分支 + PR + ruleset + squash 直发 production，证据主键与例外通道 |
 | [`docs/agents/ui-conventions.md`](docs/agents/ui-conventions.md) | 改前端模板或样式前：UI 词汇、Tailwind 共存 R1–R4、不得触碰的边界 |
 | [`docs/agents/CODING_STANDARDS.md`](docs/agents/CODING_STANDARDS.md) | 新增 CI 门 / 守卫 / lint 规则 / 预检硬判据前（先查「不立守护」裁定）；评审 Standards 轴 |
@@ -40,7 +40,7 @@
 
 ## 建树与并发
 
-**默认不建工作树**：常规任务在主树（`D:\FL`）切分支干活即可，一条分支一件事、做完就删。**只有多会话并发、或需要隔离一份长期占用的检出时**才走闸门建树——`pwsh training-app/叉车维修培训学员端跨端应用/scripts/new-worktree.ps1 -Task <票号>`，**别裸用 `git worktree add`**（闸门在创建处校验参数并实测 `jest --listTests` 必须列出套件；目录名不合规会让 ③ 门**静默匹配 0 个套件**，血账 #1144）。拆树只走 `remove-worktree.ps1`，收尾一条命令 `pwsh scripts/dev-close.ps1 -Task <票号>`（`verdict=ok` 才算收完；主树无树时 `noop` 是**正常**）。
+**默认不建工作树**：常规任务在当前检出（主树）切分支干活即可，一条分支一件事、做完就删。**只有多会话并发、或需要隔离一份长期占用的检出时**才走闸门建树——`pwsh training-app/叉车维修培训学员端跨端应用/scripts/new-worktree.ps1 -Task <票号>`，**别裸用 `git worktree add`**（闸门在创建处校验参数并实测 `jest --listTests` 必须列出套件；目录名不合规会让 ③ 门**静默匹配 0 个套件**，血账 #1144）。拆树只走 `remove-worktree.ps1`，收尾一条命令 `pwsh scripts/dev-close.ps1 -Task <票号>`（`verdict=ok` 才算收完；主树无树时 `noop` 是**正常**）。
 
 **认树看目录名 `wt-<票号>`，身份看 worktree 里登记的分支**——别按 `feat/<票号>` 猜（[`ADR-0092`](docs/adr/ADR-0092-树身份-目录为入口与登记分支为身份.md)）。**移动端交付不用 Qoder 托管树**；宿主「本地任务的 Worktree 配置」框只填 `wt-bootstrap.ps1` 一行调用，边界见移动端 `AGENTS.md`「Qoder 托管 worktree 的使用边界」。
 

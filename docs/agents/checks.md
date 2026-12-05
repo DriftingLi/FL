@@ -113,18 +113,6 @@ CI 的 `migration-check`（`ci.yml` Stage 6）在服务容器 `postgres:19.0-tri
 
 **反代到后端的每个 `location` 必须显式设置 `X-Forwarded-For`**（`frontend/nginx-host.conf`、`frontend/nginx.default.conf`）：nginx 只在设置时才覆写/追加该头，没设置的 location 会把客户端自带的同名头原样透传；后端信任本机对端（`TRUSTED_PROXIES`）之后会采信那个伪造值——限流键可被轮换、访问日志与审计日志写入假 IP。新增或改动反代 location 时逐条核对（#888 的 `/static/` 就是漏网的那条）。
 
-## 安全检测：DeepSec（Shield）
-
-AI 安全审计工具（Shield 代码审计 + Spear 渗透测试）。本项目**只用 Shield** 给 AI 生成代码与安全敏感改动做体检；Spear 属授权渗透测试，未经书面授权勿用。（2026-12-05 起本节即唯一落点，原独立的安全检测页已删除并入此处。）
-
-- **装**：`deepsec` 是 GitHub Release 的 whl，**PyPI 未同步**（勿 `pip install deepsec`）。下载 `deepsec-0.2.0-py3-none-any.whl` 后 `python -m pip install <whl>`。要 Python 3.10+；**L1/L2 完全本地离线，无需 API Key、不上传代码**。
-- **跑**：`python -m deepsec shield scan <path> [--layer all|l1|l2] [--format text|json|sarif|markdown|html] [-o report]`。写报告用 `--format json|markdown --output <path>`；**扫完删产物**，别留在 repo 根污染 git。
-- **扫哪儿**：后端 `backend/`、前端 `frontend/src/`。**勿扫 repo 根或含 `node_modules` 的目录**——`node_modules/.bin` 里的 npm 残留临时文件会让 `rglob` stat 崩（`OSError: WinError 1920`），按核心目录逐扫。
-- **层**：L1 = 正则 + 熵分析（幻觉包 / 硬编码密钥 / 不安全配置 / AI 错误模式，默认开）；L2 = Tree-sitter AST（SQL 注入 / XSS / SSRF / 路径穿越 / 命令注入，默认开）；L3 = LLM 语义，需 `DEEPSEC_LLM_API_KEY` 且 `--remote-l3` 显式开启，**会上传代码** ⇒ 默认关闭、勿开。
-- **什么时候跑**：改动触及 认证 / 授权 / 会话 / JWT、数据库连接串 / 密钥 / 敏感配置、文件上传 / 反序列化 / 模板渲染、或 AI 生成（参与编写）的代码时——跑一次并确认**无新增 critical/high**（下面五条除外）。
-- **已知误报**（人工判定，勿当漏洞提交）：① `backend/internal/logger/redact.go` 的 `credentialURLRe` 脱敏正则被判 Database URL；② `deploy/docker-compose.prod.yml` 的 `DATABASE_URL: postgres://${DB_USER:-forklift}:${DB_PASSWORD}@…` 是环境变量占位符（密码经 `.env` 注入）；③ `backend/docker-compose.yml` 的 `forklift123` 是本地开发栈已知密码（生产走 `.env`）；④ `backend/cmd/import-reference-content/courses.go` 的 `n1CredentialCode = "forklift_n1"` 等证件 code 是分区标识（见 `CONTEXT.md` 术语），非凭据；⑤ `backend/internal/checkin/service.go:37` 的 SQL 字符串拼接，表名/列是代码内白名单常量、值走占位符。
-- **依赖侧的已知漏洞不归 Shield 管**（它只看我们写的代码），由 Dependabot + `govulncheck` + Trivy 分头接——见下面「依赖告警面」与「前端依赖门」两节。
-
 ### 前端依赖门：`npm run audit`（better-npm-audit + `.nsprc` 有期限例外）
 
 2026-11-18 起 `security-scan` 的前端半边不再跑裸 `npm audit --audit-level=high`，改跑
@@ -145,6 +133,8 @@ AI 安全审计工具（Shield 代码审计 + Spear 渗透测试）。本项目*
   `npm_config_registry=https://registry.npmjs.org npm run audit`。CI 走官方源无需配置。
 
 ### 依赖告警面：Dependabot alerts ≠ 可触达漏洞（2026-10-24 清理，#1873）
+
+**依赖侧的已知漏洞不归代码审计工具管**（它们只看我们写的代码），由本节 Dependabot + `govulncheck` + Trivy 与下面「前端依赖门」分头接。
 
 - **「有没有漏洞」以 `govulncheck ./...` 为准**（CI 的 `security-scan` 每次跑同一条命令，固定 v1.7.0），不以安全页上的告警数。它按**调用图**报「有代码路径能到达」，是排优先级的第一手依据；只按版本清单排会把大量根本没被调到的传递依赖排到前面。本地想先看见：`cd backend && go run golang.org/x/vuln/cmd/govulncheck@latest ./...`。
 - **标准库漏洞看的是构建工具链，不是 `go.mod`**：`backend/go.mod` 的 `go 1.26.0` 只是**语言版本下限**，二进制里那份标准库由构建它的 Go 决定——生产镜像 `backend/Dockerfile` 的 `FROM golang:<版本>-alpine`、CI `ci.yml` / `cd.yml` 的 `GO_VERSION`（两者必须同源）。本机 `go version` 只影响本地开发。所以「某标准库漏洞修没修」的判据是**这四处里产生产物用的那个版本 ≥ 公告修复版本**：例 `GO-2026-6859`（`net/http` MaxBytesReader header race）修在 `1.26.11` / `1.27.4`，本仓镜像与 CI 都在 `1.26.11`（不受影响）。**本机扫出一片红先别慌，先看用的是哪个 Go**——2026-11-12 实测：生产同款 `go1.26.11` 跑 `0 vulnerabilities`，本机 `go1.27.1` 跑出 `13 vulnerabilities from the Go standard library` 且全部可达，同一份代码同一天。

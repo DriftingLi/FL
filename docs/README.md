@@ -8,7 +8,7 @@
 
 | 目录 | 入库 | 用途 |
 | --- | --- | --- |
-| `docs/adr/` | ✅ | 架构决策记录（`ADR-0001-…` ~ `ADR-0114`，**114 篇**；移动端另有独立 ADR 体系见 `training-app/…/docs/adr/`） |
+| `docs/adr/` | ✅ | 架构决策记录（编号 `ADR-0001`–`ADR-0115`，**篇数用时现测** `ls docs/adr/*.md | wc -l`；移动端另有独立 ADR 体系见 `training-app/…/docs/adr/`） |
 | `docs/agents/` | ✅ | AI/agent 工作约定，由根 `AGENTS.md` 导航（issue-tracker / triage-labels / domain / ui-conventions / checks / release / multi-agent-git / handoff-验收门） |
 | `docs/README.md` | ✅ | 本索引 |
 | `docs/design/` | ✅ | 调研与实测账本（如 `1445-api-contract-test-audit.md`、`1445-p4-comment-audit.md`）——**可被引用的判据来源**，不是草稿。**只放跨侧文档**（全站 / Web / 后端 / 部署 / 跨端契约）；移动端专题在移动端工程的 `docs/design/` |
@@ -37,7 +37,7 @@
 | `triage-labels.md` | 五个 canonical triage labels + **重复票处置**（不新增 label，用 `close` + 指向评论表达） |
 | `domain.md` | Single-context 领域文档纪律（CONTEXT.md + ADR）+ **持久 / 临时文档分层** |
 | `ui-conventions.md` | 前端 UI 约定（UI 词汇 / Tailwind R1-R4 / 不得触碰的边界） |
-| `checks.md` | 测试与检查流程（后端 Windows/WSL 双环境、前端、部署配置、安全检测） |
+| `checks.md` | 测试与检查流程（后端 Windows/WSL 双环境、前端、部署配置、依赖告警面） |
 | `release.md` | 发布流程（分支 + PR + ruleset 门禁 + squash 直发 production） |
 | `multi-agent-git.md` | 多 Agent 并发与 git 隔离（worktree / 游离提交 / add 纪律） |
 | `CODING_STANDARDS.md` | 编码规范（judgement 类）：新增守护 / 机检前先查「不立守护」裁定；只收判据、不接门禁（#2346） |

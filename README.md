@@ -2,7 +2,7 @@
 
 面向叉车维修培训、学员就业对接与叉车残值评估的全栈系统：在线培训与考试练习、论坛问答、资料投稿、积分激励、AI 助手、企业招聘对接，以及整机残值与电池剩余寿命（RUL）评估。系统按角色划分工作区（学员 / 讲师 / 管理员 / 企业招聘者），前端以子域名承载。
 
-领域术语以 [`CONTEXT.md`](./CONTEXT.md) 为准，架构决策记录在 [`docs/adr/`](./docs/adr/)（当前 112 篇）。
+领域术语以 [`CONTEXT.md`](./CONTEXT.md) 为准，架构决策记录在 [`docs/adr/`](./docs/adr/)（编号到 `ADR-0115`，篇数用时现测）。
 
 ## 功能特性
 
@@ -291,8 +291,6 @@ make check-all           # 后端 check + 前端 check
 - **守卫**：改前端 UI / api 消费面 / 端点错误面 / 目录排序 / 图标字号后，跑对应的 `node scripts/check-*.mjs --all`；自检 `node --test scripts/*.test.mjs`
 - **前端**（`frontend/`）：`make frontend-typecheck`、`make frontend-test`
 - **部署配置**：`docker compose -f deploy/docker-compose.prod.yml config -q`；变更计划 `python3 deploy/deploy.py --plan`；判据测试见 `deploy/README.md`「判据物与本地校验」
-- **安全检测**：触及认证 / 授权 / 密钥 / DB 连接 / AI 生成代码时跑 DeepSec（Shield），确认无新增 critical / high
-
 ## 部署
 
 部署面自 ADR-0088 起聚合在 [`deploy/`](deploy/)，完整说明（按变更重启、回滚、PostgreSQL 大版本升级 runbook、域名 / 回源 / 生产诊断）见 [`deploy/README.md`](deploy/README.md)。

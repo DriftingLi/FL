@@ -4,13 +4,13 @@
 
 - 系统级约定在仓库根 [`AGENTS.md`](../../AGENTS.md)；领域词汇表根 `CONTEXT.md`；派活一行 = `按 training-app/叉车维修培训学员端跨端应用/docs/agents/issue-dispatch.md 执行 <issue URL>`。
 - **移动端 ADR 是独立编号体系**（与根 `docs/adr/` 的 `ADR-0001+` 无关）⇒ 引用**写全路径** `training-app/叉车维修培训学员端跨端应用/docs/adr/…`，否则在根会解析到同名他文。
-- 主树 `D:\FL`；**别照抄任何 `E:\FL` 路径**（原备胎盘已废弃）。
+- 主树 = 当前检出（`git rev-parse --show-toplevel` 现测）；**别照抄任何文档里的盘符路径**。
 
 ## 八步执行单
 
 | 步 | 命令 | 判据（读数行） | 失败先查 |
 | --- | --- | --- | --- |
-| 1 开工 | **主树 `D:\FL` 切分支即可**（默认不建树）；多会话并发 / 需隔离长占用检出才走 `scripts/new-worktree.ps1 -Task <票号>`（相对移动端工程根）；尽早推 origin | `git branch --show-current` 是本票分支、`git status --porcelain` 无越界文件 | 主树混改他人文件 = ③ 门假绿（#1144）。判据看**意图**（含未 add 的新文件），不看 `git diff` |
+| 1 开工 | **当前检出切分支即可**（默认不建树）；多会话并发 / 需隔离长占用检出才走 `scripts/new-worktree.ps1 -Task <票号>`（相对移动端工程根）；尽早推 origin | `git branch --show-current` 是本票分支、`git status --porcelain` 无越界文件 | 主树混改他人文件 = ③ 门假绿（#1144）。判据看**意图**（含未 add 的新文件），不看 `git diff` |
 | 2 改完自检（**含页面观测**） | ① `npm run hx:compile-only` 拿编译期诊断；② `.uvue` / 样式 / UI 状态改动 **PR 前看真实页面**，显示类看页面、交互类必须实操：按目标端选环境、不得跨平台替代；目标端不可观测才写 `页面观测：BLOCKED（原因）`，不许用编译或单测替代 | `HX_RUN mode=` 无 `ERROR`；页面观测写 `PASS / FAIL / BLOCKED`（三档见 dev-loop「页面观测三档」） | **编译成功 ≠ 页面验证成功**（#2804）；`style:loop` 本机未验证、**不作默认**；真运行 / 截图 / 只编译三者不可互替 |
 | 3 ③ 两腿 | `npm run test:unit:changed`（接线全量 + 行为**受影响子集**）；全量两腿 `npm run test:unit:gate` **本机不跑**（#2988），读数引 CI `ci-summary`，判据见 dev-loop「全量 ③ 门该不该跑」 | `TEST_UNIT_CHANGED_RESULT` / `TEST_BEHAVIOR_CHANGED_RESULT … mode=changed planned=N` | 子集红而 CI 绿 → 先自查，**不当 flake**；选错腿的 config = 0 套件假绿 |
 | 4 ④c（+④a） | `npm run build:kotlin-all`；命中三份 json / 新增页 / 模块手术再加 `npm run build:compile` | 退出码 0 | ④a 命中**必须清缓存**：`pages.json` 改一行不清 = 产物没更新还报编译成功 |
