@@ -85,12 +85,13 @@ const vueShim = () => ({
  */
 function makeUni(opts) {
   const o = opts || {};
-  const log = { toast: [], loading: [], hideLoading: 0, navigateTo: [], reLaunch: [], redirectTo: [], getProvider: 0, getSystemInfo: 0 };
+  const log = { toast: [], loading: [], hideLoading: 0, navigateTo: [], navigateBack: [], reLaunch: [], redirectTo: [], getProvider: 0, getSystemInfo: 0 };
   const uni = {
     showToast: (a) => { log.toast.push(a); },
     showLoading: (a) => { log.loading.push(a); },
     hideLoading: () => { log.hideLoading += 1; },
     navigateTo: (a) => { log.navigateTo.push(a.url); },
+    navigateBack: (a) => { log.navigateBack.push(a ?? {}); },
     redirectTo: (a) => { log.redirectTo.push(a.url); },
     reLaunch: (a) => { log.reLaunch.push(a.url); },
     getSystemInfoSync: () => {
@@ -284,7 +285,7 @@ describe('A. 协议门槛：未勾选 ⇒ 请求层零调用（真跑 useLanding
   });
 
   test('I5 反Duplication：着陆页 composable 不自行探测平台/provider（碰两个探测入口都抛）', () => {
-    expect(() => landingApp().face.goOtherLogin()).not.toThrow();
+    expect(() => landingApp().face.goBack()).not.toThrow();
     expect(landingSrc()).not.toContain('getSystemInfoSync');
     expect(landingSrc()).not.toContain('getProviderSync');
   });
@@ -367,13 +368,18 @@ describe('B. 失败可见：错误原因进 errorHint 与 toast，成功链路�
   });
 });
 
-// ── 次级入口与协议详情（AC 2 的 App 端出口 + 本票不改的既有口径） ────────────
+// ── 返回箭头与协议详情（#3137 起次级入口退役） ────────────
 
-describe('C. 次级入口与协议详情：出口真实存在（导航实参照数）+ 提示走全仓单点（I6）', () => {
-  test('C1 goOtherLogin 导航到独立登录页（该页降级为次级落点、未退役 #1483）', () => {
+describe('C. 返回箭头与协议详情：出口真实存在（导航实参照数）+ 提示走全仓单点（I6）', () => {
+  test('C1 goBack：正常栈走 navigateBack；栈空兜底才 navigateTo 登录页，全程不 reLaunch（#3137）', () => {
     const app = landingApp();
-    app.face.goOtherLogin();
+    app.face.goBack();
+    expect(app.log.navigateBack.length).toBe(1);
+    expect(app.log.navigateTo).toEqual([]);
+    // 栈空场景（分享 / 直达）：手动触发 navigateBack 的 fail 回调 ⇒ 兜底再进一层登录页
+    app.log.navigateBack[0].fail({});
     expect(app.log.navigateTo).toEqual(['/pages/login/login']);
+    expect(app.log.reLaunch).toEqual([]);
   });
 
   test('C2 goRegister 导航到注册页（与协议件 register 事件同一条落点）', () => {

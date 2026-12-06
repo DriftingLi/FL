@@ -1,7 +1,7 @@
 /**
  * 着陆页登录逻辑（#1478：启动页从「品牌开屏 → 登录页」两跳改为未登录着陆页）
  *
- * 职责边界：只管「协议勾选 + 微信登录 + 次级入口导航」这条着陆页独有的最小链。
+ * 职责边界：只管「协议勾选 + 微信登录 + 返回箭头」这条着陆页独有的最小链。
  * 微信登录**可用与否的判断不在这里**——那是共享探测件 `composables/useLoginProviders`
  * 的活，由页面直接引用同一符号后**注入**进来（票面判据：探测件被两页共享，而非两份实现；
  * 本文件自己不碰任何端别取数 API，否则装配期就多了一份端别取数 —— 该边界由 I5 的源文判据守着）。
@@ -32,7 +32,7 @@ export type UseLandingLoginResult = {
     toggleAgree : () => void
     showAgreement : (name : string) => void
     goRegister : () => void
-    goOtherLogin : () => void
+    goBack : () => void
     onWechatLogin : () => Promise<void>
 }
 
@@ -61,12 +61,14 @@ export function useLandingLogin(wechatLoginReady : boolean) : UseLandingLoginRes
         uni.navigateTo({ url: '/pages/register/register' })
     }
 
-    /** 次级入口：App 端探测不到微信登录时走独立登录页（该页保留、降级为次级落点，不退役 #1483） */
-    function goOtherLogin() : void {
-        uni.navigateTo({
-            url: '/pages/login/login',
-            fail: (err) => {
-                console.error('[welcome] navigateTo login failed:', err)
+    /**
+     * 返回箭头（#3137）：本页现由登录页 navigateTo 进入，退回即回登录页。
+     * 栈里只有本页时（分享 / 直达）navigateBack 无处可退，兜底再进一层登录页（不 reLaunch）。
+     */
+    function goBack() : void {
+        uni.navigateBack({
+            fail: () => {
+                uni.navigateTo({ url: '/pages/login/login' })
             }
         })
     }
@@ -123,7 +125,7 @@ export function useLandingLogin(wechatLoginReady : boolean) : UseLandingLoginRes
         toggleAgree: () => toggleAgree(),
         showAgreement: (name : string) => showAgreement(name),
         goRegister: () => goRegister(),
-        goOtherLogin: () => goOtherLogin(),
+        goBack: () => goBack(),
         onWechatLogin: () => onWechatLogin(),
     } as UseLandingLoginResult
 }

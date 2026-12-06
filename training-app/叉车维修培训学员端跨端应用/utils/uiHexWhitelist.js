@@ -88,8 +88,8 @@ module.exports = {
     // '#0066FF'/'#00CC99' 已随 #2558 收敛为 $brand-grad-start/$brand-grad-end（#2516 B0 落 token）：
     // 值成了 token 值 ⇒ 白名单行必须删（§1.6 自检：白名单值不得与 token 值重叠），index.uvue 裸字面同步清零。
     '#22C55E': 'pages/index/index.uvue cta-wechat 微信品牌绿（第三方品牌色，非本端语义位）+ forgot-password 扳手插画成套（2 处）——#2861 裁：品牌色与插画组都不绑 $success-color',
-    '#F2F4F7': 'pages/index/index.uvue cta-secondary 底——次级按钮中性浅灰，$bg-color(#F5F5F5) 近似但值不等，待真机裁',
-    '#1E9FFF': 'pages/index/index.uvue cta-secondary-text 字色——uView 系蓝文字，token 表无对应，待蓝系 token 票裁',
+    // '#F2F4F7'/'#1E9FFF' 已随 #3137 退役：着陆页「其他登录方式」次级入口删除
+    // （登录页提为冷启动第一屏，本页改由登录页 navigateTo 进入），两处承载均不存在。
     '#E0E2EA': 'pages/login/login.uvue、pages/register/register.uvue、pages/forgot-password/forgot-password.uvue 区号与输入分隔竖线——中性灰蓝分隔，$border-color(#D9D9D9) 近似但值不等，待灰阶 token 票裁',
     '#15803D': 'pages/forgot-password/forgot-password.uvue 成功态按钮按下底——#22C55E 的深一档配对（green-700），同上待成功系 token 票裁',
     '#14532D': 'pages/forgot-password/forgot-password.uvue 成功态深绿字——green-900，token 表无对应',

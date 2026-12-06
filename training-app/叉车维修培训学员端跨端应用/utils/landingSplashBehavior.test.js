@@ -23,8 +23,9 @@
 const path = require('path');
 const { loadUts, readText } = require('./utsHarness');
 
-const COMPOSABLE = path.join(__dirname, '..', 'pages', 'index', 'composables', 'useLandingSplash.uts');
-const PAGE = path.join(__dirname, '..', 'pages', 'index', 'index.uvue');
+const COMPOSABLE = path.join(__dirname, '..', 'pages', 'login', 'composables', 'useLandingSplash.uts');
+// #3137：登录页提为冷启动第一屏，闪屏随之从着陆页（pages/index）迁到登录页
+const PAGE = path.join(__dirname, '..', 'pages', 'login', 'login.uvue');
 
 /** 最小 ref：composable 只用到 `.value` 读写 */
 function miniRef(initial) {
@@ -68,7 +69,7 @@ describe('useLandingSplash 时序（#2535 Q1：1.5s 保持 + 淡出）', () => {
     expect(splash.splashVisible.value).toBe(true);
   });
 
-  it('淡出走完即摘层：opacity=0 且 visible=false（此时露出的正是着陆页内容）', () => {
+  it('淡出走完即摘层：opacity=0 且 visible=false（此时露出的正是登录页内容）', () => {
     const mod = loadSplash();
     const splash = mod.useLandingSplash();
     splash.start();
@@ -174,25 +175,25 @@ describe('useLandingSplash 时序（#2535 Q1：1.5s 保持 + 淡出）', () => {
   });
 });
 
-describe('接线（#2535：闪屏层叠在着陆页内，不建路由）', () => {
+describe('接线（#2535：闪屏层叠在冷启动首页（#3137 起 = 登录页）内，不建路由）', () => {
   const src = readText(PAGE);
 
   it('只起在未登录分支：已登录那条 reLaunch 仍是无条件落地、且不触发闪屏', () => {
     // 守卫块内仍是「restore → reLaunch」原样；落点走身份分流（招聘者会话不得被送进学员首页）
     expect(src).toMatch(/if \(auth\.isLoggedIn\.value\) \{[\s\S]*?reLaunch\(\{[\s\S]*?landingPathForActiveRole\(\)/);
-    expect(src).toMatch(/\} else \{[\s\S]*?startSplash\(\)/);
+    expect(src).toMatch(/landingPathForActiveRole\(\) \}[\s\S]*?return[\s\S]*?\}[\s\S]*?startSplash\(\)/);
   });
 
   it('计时器挂 onUnload：页面卸载必须 dispose（反模式：裸 setTimeout 不管生命周期）', () => {
-    expect(src).toMatch(/onUnload\(\(\)\s*:\s*void\s*=>\s*\{[\s\S]*?disposeSplash\(\)/);
+    expect(src).toMatch(/onUnload\(\(\)\s*=>\s*\{[\s\S]*?disposeSplash\(\)/);
   });
 
-  it('闪屏层在模板里、不在 N06 头部段内（status-bar → hero 之间必须仍零可点元素）', () => {
+  it('闪屏层在模板里、不在 N06 头部段内（status-bar → form 之间必须仍零可点元素）', () => {
     const start = src.indexOf('class="status-bar"');
-    const hero = src.indexOf('class="hero"');
+    const form = src.indexOf('class="form"');
     const splash = src.indexOf('class="splash"');
-    expect(hero).toBeGreaterThan(start);
-    expect(splash).toBeGreaterThan(hero);
+    expect(form).toBeGreaterThan(start);
+    expect(splash).toBeGreaterThan(form);
   });
 
   it('闪屏不新增任何导航：本页仍恰一条 reLaunch（唯一已登录冷启动落地路由）', () => {

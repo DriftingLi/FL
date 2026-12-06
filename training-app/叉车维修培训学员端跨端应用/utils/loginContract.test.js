@@ -167,9 +167,12 @@ const LINE_BUDGET = 600;
  * 3 处 `#ffffff` 背景 → `$card-bg`、2 处 `#ffffff` 文字 → `$text-color-inverse`；**token 值与字面量逐位
  * 相同**（#FFFFFF），像素面零变化；**块内 48 条规则数不变**，只有声明位的写法变 ⇒ 仅 STYLE_SHA256 前进，
  * 模板 sha 逐字节不变。
+ * ⚠️ **#3137 显式变更（登录页提为冷启动第一屏，经批准的改）**：模板删 .logo-box 托底板与
+ * 底部 footer，根上平级挂入自着陆页迁来的启动闪屏层（#2535）；样式删 .logo-box / .footer* 与
+ * .btn-login 阴影，.logo 120×93rpx、.app-title 间距 16rpx，并原样搬入闪屏样式 ⇒ 模板与样式两把 sha 同步前进。
  */
-const TEMPLATE_SHA256 = '9913162d4c46905fb25745fdad5b0acb54c3cb3dc5e437ea354e8e29c8f351f8';
-const STYLE_SHA256 = '4eec95041ae6c15ef5f99faa41667dd60f395d84921f8d83b645c3fc1b928935';
+const TEMPLATE_SHA256 = 'cac826c0f5e5b9c730e76d8b881055bd46f172b88f340774a034708150adaf7f';
+const STYLE_SHA256 = 'fa79e8367d37e637fc569454847ebdadb24c50f9b62f92b44bcd881651fbcade';
 
 /** 页面块（template / script / style）。模板**有嵌套** `<template v-if>` ⇒ 闭合取最后一个 */
 function block(src, tag) {
@@ -229,13 +232,13 @@ function templateRoots(tpl) {
 }
 
 /**
- * 页面作用域：两个模块私有 composable 的解构名 + 壳层自有函数 + `biometric` 实例
+ * 页面作用域：三个模块私有 composable 的解构名 + 壳层自有函数 + `biometric` 实例
  * （#1879 起登录页不再消费跨切面探测件 `useLoginProviders` —— 微信模式退役后无剩余解构面；
  * 探测件本身仍在，消费方只剩着陆页）
  */
 function pageScope() {
   const page = read(PAGE);
-  const names = new Set([...destructuredNames(page, 'useLoginForm'), ...destructuredNames(page, 'useBiometricGate')]);
+  const names = new Set([...destructuredNames(page, 'useLoginForm'), ...destructuredNames(page, 'useBiometricGate'), ...destructuredNames(page, 'useLandingSplash')]);
   for (const m of page.matchAll(/function ([A-Za-z_$][\w$]*)\(/g)) names.add(m[1]);
   for (const m of page.matchAll(/const ([A-Za-z_$][\w$]*)\s*=/g)) names.add(m[1]);
   return names;

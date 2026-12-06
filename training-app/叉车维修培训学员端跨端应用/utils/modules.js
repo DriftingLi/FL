@@ -428,7 +428,6 @@ const MODULES = {
     extraDirs: [],
     files: [
       'pages/index/composables/useLandingLogin.uts',
-      'pages/index/composables/useLandingSplash.uts',
       'pages/index/index.uvue',
     ],
     extractDirs: ['pages/index/composables'],
@@ -464,6 +463,7 @@ const MODULES = {
       'composables/useBiometric.uts',
       'pages/login/composables/useBiometricGate.uts',
       'pages/login/composables/useLoginForm.uts',
+      'pages/login/composables/useLandingSplash.uts',
       'pages/login/login.uvue',
     ],
     extractDirs: ['pages/login/composables'],
