@@ -102,12 +102,32 @@ function ghJson(args) {
   return text && text.trim() ? JSON.parse(text) : null;
 }
 
+/**
+ * git remote URL → owner/name（纯函数，四种形态钉在 preflight-pr.test.mjs）：
+ *   `git@github.com:o/n.git` / `https://github.com/o/n.git` / `https://github.com/o/n` /
+ *   `ssh://git@github.com/o/n.git`，以及带尾斜杠的 `https://github.com/o/n/`。
+ * 解析不出就返回 null（调用方回落 gh repo view），不猜。
+ */
+export function parseRepoSlug(url) {
+  const raw = String(url == null ? '' : url).trim();
+  if (!raw) return null;
+  // scp 形态（git@github.com:o/n.git）路径在冒号后；URL 形态去掉 scheme 与 user@，再丢掉 host 段。
+  const scp = raw.match(/^[^@/\s]+@[^:/\s]+:(.+)$/);
+  const rest = scp
+    ? scp[1]
+    : raw.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^[^/@\s]+@/, '').split('/').slice(1).join('/');
+  const segs = rest.split('/').filter(Boolean);
+  if (segs.length < 2) return null; // 只有 owner 没有 name（或压根不是仓库地址）不猜
+  const owner = segs[segs.length - 2];
+  const name = segs[segs.length - 1].replace(/\.git$/, '');
+  return owner && name ? `${owner}/${name}` : null;
+}
+
 function repoSlug() {
   // #3146 retro：owner/name 从 git remote 本地就能拿（GraphQL 端点最不稳，别为两个字段走它）。
   try {
-    const url = run('git', ['remote', 'get-url', 'origin']).trim();
-    const m = url.match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?$/);
-    if (m) return m[1];
+    const slug = parseRepoSlug(run('git', ['remote', 'get-url', 'origin']));
+    if (slug) return slug;
   } catch { /* remote 读不到再走 gh */ }
   const view = ghJson(['repo', 'view', '--json', 'nameWithOwner']);
   if (!view || !view.nameWithOwner) throw new Error('拿不到仓库名（git remote 与 gh repo view 都失败）');
