@@ -231,6 +231,15 @@ describe('组件接线汇总（T03 拆出物 8 组件 + 1 composable：显式 im
   });
 });
 
+describe('学员头像默认图统一', () => {
+  it('主页保留真实头像优先，无头像时使用工人默认图', () => {
+    const userRow = read('pages/profile/components/profile-user-row.uvue');
+    expect(userRow).toMatch(/<image v-if="avatarUrl\.length > 0"[^>]*:src="avatarUrl"/);
+    expect(userRow).toMatch(/<image v-else[^>]*src="\/static\/icons\/avatar\/avatar-default-worker\.png"/);
+    expect(userRow).not.toContain('avatar-default-youth.png');
+  });
+});
+
 describe('页面层零直发请求（网络一律经域 api 函数，#641 收紧口径）', () => {
   it('pages/profile/** 无源文件 import api/request 或裸调 uni.request', () => {
     const hits = [];
