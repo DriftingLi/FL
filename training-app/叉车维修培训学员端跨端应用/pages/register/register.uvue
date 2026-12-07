@@ -122,7 +122,7 @@
 				<view class="checkbox" :class="{ 'checkbox-checked': reg.agreed.value }">
 					<text v-if="reg.agreed.value" class="check-mark">✓</text>
 				</view>
-				<text class="agree-text">同意</text>
+				<text class="agree-text">我已阅读并同意</text>
 				<text class="agree-link" @click.stop="reg.showAgreement('用户协议')">《用户协议》</text>
 				<text class="agree-text">和</text>
 				<text class="agree-link" @click.stop="reg.showAgreement('用户隐私')">《用户隐私》</text>
@@ -370,8 +370,8 @@
 	}
 
 	.checkbox {
-		width: 34rpx;
-		height: 34rpx;
+		width: 36rpx;
+		height: 36rpx;
 		border-radius: 50%;
 		border: 2rpx solid #C8CDD8;
 		align-items: center;
@@ -386,16 +386,19 @@
 	}
 
 	.check-mark {
-		font-size: 24rpx;
+		font-size: 26rpx;
 		color: $text-color-inverse;
 	}
 
+	/* #3137：与登录页/着陆页的共享协议件同口径放大（.la-text 30rpx），本页是页面内联版，
+	   字号需手动跟上；链接原先没写 font-size，会退回宿主页默认字号、比正文大一号，这里显式钉死。 */
 	.agree-text {
-		font-size: 25rpx;
+		font-size: 30rpx;
 		color: $text-color-secondary;
 	}
 
 	.agree-link {
+		font-size: 30rpx;
 		color: $primary-color;
 	}
 

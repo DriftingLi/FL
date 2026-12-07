@@ -4,7 +4,7 @@
         <view class="la-checkbox" :class="{ 'la-checkbox--checked': agreed }" :style="accentBoxStyle">
             <text v-if="agreed" class="la-check-mark">✓</text>
         </view>
-        <text class="la-text">同意</text>
+        <text class="la-text">我已阅读并同意</text>
         <text class="la-link" :style="accentTextStyle" @click.stop="onAgreementTap('用户协议')">《用户协议》</text>
         <text class="la-text">和</text>
         <text class="la-link" :style="accentTextStyle" @click.stop="onAgreementTap('用户隐私')">《用户隐私》</text>
