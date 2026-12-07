@@ -75,11 +75,23 @@ function need(argv, i, flag) {
 }
 
 function run(cmd, args) {
-  return execFileSync(cmd, args, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  // #3146 retro：半死连接会让 execFileSync 永久挂起（无 timeout），且与「在跑」不可区分。
+  // 每次 spawn 限时 60s、最多 3 次尝试（重试吃掉间歇性 TLS 抖动，超时与失败都显式抛错）。
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return execFileSync(cmd, args, {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 60_000,
+      });
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 3) continue;
+    }
+  }
+  throw lastErr;
 }
 
 const git = (...args) => run("git", args);
@@ -90,9 +102,35 @@ function ghJson(args) {
   return text && text.trim() ? JSON.parse(text) : null;
 }
 
+/**
+ * git remote URL → owner/name（纯函数，四种形态钉在 preflight-pr.test.mjs）：
+ *   `git@github.com:o/n.git` / `https://github.com/o/n.git` / `https://github.com/o/n` /
+ *   `ssh://git@github.com/o/n.git`，以及带尾斜杠的 `https://github.com/o/n/`。
+ * 解析不出就返回 null（调用方回落 gh repo view），不猜。
+ */
+export function parseRepoSlug(url) {
+  const raw = String(url == null ? '' : url).trim();
+  if (!raw) return null;
+  // scp 形态（git@github.com:o/n.git）路径在冒号后；URL 形态去掉 scheme 与 user@，再丢掉 host 段。
+  const scp = raw.match(/^[^@/\s]+@[^:/\s]+:(.+)$/);
+  const rest = scp
+    ? scp[1]
+    : raw.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^[^/@\s]+@/, '').split('/').slice(1).join('/');
+  const segs = rest.split('/').filter(Boolean);
+  if (segs.length < 2) return null; // 只有 owner 没有 name（或压根不是仓库地址）不猜
+  const owner = segs[segs.length - 2];
+  const name = segs[segs.length - 1].replace(/\.git$/, '');
+  return owner && name ? `${owner}/${name}` : null;
+}
+
 function repoSlug() {
+  // #3146 retro：owner/name 从 git remote 本地就能拿（GraphQL 端点最不稳，别为两个字段走它）。
+  try {
+    const slug = parseRepoSlug(run('git', ['remote', 'get-url', 'origin']));
+    if (slug) return slug;
+  } catch { /* remote 读不到再走 gh */ }
   const view = ghJson(['repo', 'view', '--json', 'nameWithOwner']);
-  if (!view || !view.nameWithOwner) throw new Error('拿不到仓库名（gh repo view 失败）');
+  if (!view || !view.nameWithOwner) throw new Error('拿不到仓库名（git remote 与 gh repo view 都失败）');
   return view.nameWithOwner;
 }
 
