@@ -516,7 +516,7 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 | 档 | 怎么跑 | 能证明什么 | 不能证明什么 |
 | --- | --- | --- | --- |
 | **A 真机 / 仿真机（android）** | `npm run hx:run`：`HX_RUN mode=` 不是 `compile-only`，且部署判定（设备侧目录 mtime）前进 | 真机上的页面与交互 | —— |
-| **B 微信小程序运行时** | 微信开发者工具 + `miniprogram-automator`：`pwsh scripts/mp-observe.ps1 -Project <abs>\unpackage\dist\dev\mp-weixin [-Probe <探针.cjs>] [-Screenshot <png>]`（装依赖/启会话/等端口/轮询页面就绪/还原窗口/取证/收尾收进一条命令，只读 `MP_OBSERVE_RESULT` 一行）→ 探针里 `mp.evaluate` 读页面/组件状态、派发组件内事件、`mp.screenshot` | **逻辑与渲染在 mp-weixin 运行时成立**（含自定义组件内部状态与事件链路，页面选择器进不去的地方它进得去） | **不证明真机成立**——能力面仍走 ADR-0043 发版冒烟 |
+| **B 微信小程序运行时** | 微信开发者工具 + `miniprogram-automator`：`pwsh scripts/mp-observe.ps1 -Project <abs>\unpackage\dist\build\mp-weixin [-Probe <探针.cjs>] [-Screenshot <png>]`（装依赖/启会话/等端口/轮询页面就绪/还原窗口/取证/收尾收进一条命令，只读 `MP_OBSERVE_RESULT` 一行）。**路径是 `dist\build\mp-weixin`，不是 `dist\dev\mp-weixin`**（2026-12-07 #3137 实测：`-CompileOnly` 流程不产出 dev 目录，`dist/dev` 下只有 `.sourcemap`/`.tsc`/`.uvue` 加一份可能是几周前的旧 `mp-weixin`；照旧产物观测等于验旧代码）⇒ 观测前先 `npm run build:mp-weixin-buildonly` 拿 build 产物→ 探针里 `mp.evaluate` 读页面/组件状态、派发组件内事件、`mp.screenshot` | **逻辑与渲染在 mp-weixin 运行时成立**（含自定义组件内部状态与事件链路，页面选择器进不去的地方它进得去） | **不证明真机成立**——能力面仍走 ADR-0043 发版冒烟 |
 | **C 其他已声明环境**（H5 预览等） | 按该环境自己的入口 | 只证明那个环境 | 浏览器里的 DOM 测量 ≠ 运行时页面（#2825 的教训） |
 
 **`PASS`** 要同时满足：① 真的运行在 A / B / C **某一档**，且正文写明是哪一档；② **看着的那一页就是要改的那一页**（A 档看设备前台页面，B 档看 `currentPage().path`）；③ 文字写清「环境 + 页面 + 看的是什么」；④ **交互类必须实操**——A 档点进去、退出来、切状态、再返回；B 档用 `mp.evaluate` 派发组件内事件并**读回组件内状态**（短名先 dump，别猜），且留一个阳性对照。只看了静态一帧就写「交互正常」= 假 PASS。
@@ -530,6 +530,8 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 3. **build 产物 storage 为空**：先 `wx.login` 换 token 写回 storage（方法文档「登录态」段），否则页面落回登录页、`currentPath` 对不上。
 
 **重观测判据**（省掉不必要的重构建）：观测 PASS 之后再改的代码，落在「注释 / 纯测试 / 不影响该页面渲染与事件链」三档内 ⇒ 不触发重观测；落在「模板 / 样式 / 状态 / 事件」任一档 ⇒ **必须重出产物重观测**（一次 publish 约 3 分钟，别为一行注释付这笔钱）。
+
+**探针两条实测契约（#3137）**：① `ctx.screenshot` 是**输出路径字符串不是函数**（写成 `ctx.screenshot(name)` 直接 TypeError）；② **每次 automator 调用都要单独包容错** —— runner 只对整段 probe 包一个 try/catch，一处超时就把整轮判 `probe-failed`、已拿到的读数全废（两版探针各白付 224 s / 183 s）。骨架 `scripts/probe-template.cjs` 已内置 `guard(out, name, fn)`。
 
 **B 档其余要点**：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
 

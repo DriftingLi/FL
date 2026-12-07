@@ -18,11 +18,13 @@
 **一条命令（2026-12-01 起）**：`scripts/mp-observe.ps1` 把六步收进一个进程——装依赖（固定安装点 + pin 版本）、`cli auto`、等真实端口、**轮询页面就绪**、还原被最小化的窗口、`connect` + 探针 + 截图 + `disconnect`（+ 可选 `cli close`）。读数只有一行 `MP_OBSERVE_RESULT`：
 
 ```powershell
-pwsh scripts/mp-observe.ps1 -Project 'D:\path\to\unpackage\dist\dev\mp-weixin' -Probe .ci-verify\probe-<票号>.cjs -Screenshot .ci-verify\<页>.png -Close
+pwsh scripts/mp-observe.ps1 -Project 'D:\path\to\unpackage\dist\build\mp-weixin' -Probe .ci-verify\probe-<票号>.cjs -Screenshot .ci-verify\<页>.png -Close
 # MP_OBSERVE_RESULT ok=1 errors=0 reason=- page=pages/dashboard/dashboard port=9420 automator=0.13.0 install=reused probe=(builtin) shot=.ci-verify\... secs=50
 ```
 
 退出码：`0` 取证完成 / `1` 取证失败（connect、探针、截图、页面没就绪，`errors=observe`，`reason=` 指出是哪一段）/ `2` 环境不可用（缺 `cli.bat`、缺 `node`、装不上依赖、开发者工具没有任何监听端口）。`-DryRun` 只打一行 `MP_OBSERVE_PLAN {json}` 就退出——不装依赖、不启工具、不连端口、不写工作树，改脚本时先用它自检。
+
+**产物路径：`dist/build/mp-weixin`，不是 `dist/dev/mp-weixin`**（2026-12-07 #3137 实测）：日常 `hx:run.ps1 -CompileOnly` 只产编译诊断、不产 dev 产物目录；本树 `unpackage/dist/dev/` 下只有 `.sourcemap` / `.tsc` / `.uvue` 加一份几周前的旧 `mp-weixin`。照它观测 = 验旧代码，而读数看着全绿。要观测就先跑 `npm run build:mp-weixin-buildonly` 拿 build 产物（约 200–370 s）；指纹命中会打 `build=skipped(fingerprint)`，此时产物**未刷新**，改过源码要先删 `dist/build/mp-weixin/.mp-weixin-build-fingerprint.json` 再跑。
 
 `-WatchdogSeconds`（默认 600）是**整轮总时限**：各段自带超时相乘没有上界，实测曾跑 3289 s 被外部 kill，期间端口与开发者工具一直被占着。到点即以 `errors=env-blocked reason=watchdog-<阶段>` 收尾并释放互斥量。
 
@@ -49,7 +51,7 @@ pwsh scripts/mp-observe.ps1 -Project 'D:\path\to\unpackage\dist\dev\mp-weixin' -
 
 ```powershell
 # 1) 起会话：--auto-port 每个项目一个端口（真实端口以监听为准，见下文陷阱 10）
-D:\软件\微信web开发者工具\cli.bat auto --project '<abs>\unpackage\dist\dev\mp-weixin' --auto-port 9420
+D:\软件\微信web开发者工具\cli.bat auto --project '<abs>\unpackage\dist\build\mp-weixin' --auto-port 9420
 
 # 2) automator 装仓外固定目录 + pin 版本，别进 node_modules、别进 package.json
 npm i --prefix "$env:LOCALAPPDATA\fl-mpautomator" miniprogram-automator@0.13.0
@@ -64,7 +66,10 @@ const mp = await automator.connect({ wsEndpoint: 'ws://127.0.0.1:9420' });
 await mp.screenshot({ path: 'f1-empty.png' }); // 设备 iPhone 12/13 Pro 390x844，产物约 461x997
 ```
 
-**探针契约**（`-Probe` 指向的文件）：`module.exports = async (mp, ctx) => result`，`ctx = { ws, screenshot }`，返回值需可 JSON 序列化、原样进 payload 的 `probe` 段。`mp` 是连上的 MiniProgram 实例，`switchTab` / `reLaunch` / `evaluate` / `$` / `$$` 都可用。**tabBar 页面只能用 `switchTab`**，`navigateTo` 会抛 `Uncaught [object Object]`（2026-12-01 实测）。
+**探针契约**（`-Probe` 指向的文件）：`module.exports = async (mp, ctx) => result`，`ctx = { ws, screenshot }`，返回值需可 JSON 序列化、原样进 payload 的 `probe` 段
+ ⚠️ `ctx.screenshot` 是 `-Screenshot` 的**输出路径字符串**（或 null），**不是函数**——写成 `ctx.screenshot(name)` 会抛 `TypeError: ctx.screenshot is not a function`（#3137 实测）。要自定义文件名就取它的 `dirname` 再自己调 `mp.screenshot({ path })`。
+
+**逐调用容错是硬性要求**（#3137 实测）：runner 把整个 probe 段包在一个 `try/catch` 里（`mp-observe-runner.cjs:229-243`），**任何一次 automator 调用超时/抛错都会把整轮判成 `probe-failed`，前面已拿到的读数一起作废**。实测两版探针各因一处 `wx.createSelectorQuery().boundingClientRect()` 超时被整轮丢弃（224 s / 183 s 白付），改成每次调用单独 `guard()` 后同一套逻辑 53 s 一次通过。骨架 `scripts/probe-template.cjs` 已内置 `guard(out, name, fn)`，照抄。`mp` 是连上的 MiniProgram 实例，`switchTab` / `reLaunch` / `evaluate` / `$` / `$$` 都可用。**tabBar 页面只能用 `switchTab`**，`navigateTo` 会抛 `Uncaught [object Object]`（2026-12-01 实测）。
 
 要点：
 
