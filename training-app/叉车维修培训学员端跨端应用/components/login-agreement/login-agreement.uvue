@@ -89,8 +89,8 @@
     }
 
     .la-checkbox {
-        width: 34rpx;
-        height: 34rpx;
+        width: 36rpx;
+        height: 36rpx;
         border-radius: 50%;
         border: 2rpx solid #C8CDD8;
         align-items: center;
@@ -105,16 +105,20 @@
     }
 
     .la-check-mark {
-        font-size: 24rpx;
+        font-size: 26rpx;
         color: #ffffff;
     }
 
     .la-text {
-        font-size: 25rpx;
+        font-size: 30rpx;
         color: #666666;
     }
 
+    /* 链接与正文同号（#3137 复核：按设计图口径，协议行与主 CTA 按钮文字同档偏小一号，
+       明显大于 .hint-text 的 22rpx）；不给 font-size 时它会退回宿主页默认字号，
+       比正文大一号，所以这里显式钉死。 */
     .la-link {
+        font-size: 30rpx;
         color: $primary-color;
     }
 </style>
