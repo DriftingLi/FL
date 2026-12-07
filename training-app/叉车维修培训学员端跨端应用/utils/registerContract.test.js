@@ -61,8 +61,15 @@ const LINE_BUDGET = 600;
  * 3 处 `#ffffff` 背景 → `$card-bg`、2 处 `#ffffff` 文字 → `$text-color-inverse`、3 处 `#333333` →
  * `$text-color`、4 处 `#999999` → `$text-color-placeholder`、3 处 `#666666` → `$text-color-secondary`。
  * **token 值与字面量逐位相同**，像素面零变化；**块内 39 条规则数不变**，只有声明位的写法变。
+ *
+ * ⚠️ **#3137 第六次显式变更（协议行字号对齐原型图）**：本页协议行是**页面内联版**（不是
+ * components/login-agreement 共享件），登录页/着陆页放大到 30rpx 后它没跟上 ⇒ 维护者两轮
+ * 反馈「协议行文字对齐原型图」后统一到同一档：`.agree-text` 25→30rpx、`.agree-link` 补
+ * font-size:30rpx（原先没写，退回宿主页默认字号、比正文大一号）、`.checkbox` 34→36rpx、
+ * `.check-mark` 24→26rpx；文案「同意」→「我已阅读并同意」（对齐原型图与共享件）。**块内
+ * 39 条规则数不变**（只改声明值 + 一条注释），像素面变化即本票的视觉变更本身，前后对比见 PR #3149。
  */
-const STYLE_SHA256 = '8ddb7c96b276a71b2d186cfa4e790b16664aca725edb34251fe7d56703c944ea';
+const STYLE_SHA256 = 'db4242e17136bb055d158ae0d630a90ac1e7b5f9fc5d84d3ac45ac77dd79628e';
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 /** 块内 class 规则数 —— 与 sha256 互为冗余判据：数规则的锁漏属性值改动，sha 锁不漏 */
 const ruleCount = (s) => (s.match(/^\s*\.[a-zA-Z][\w-]*\s*\{/gm) || []).length;

@@ -200,11 +200,9 @@ function ctaFacts(src) {
     wechatBtnText: wechatBtn === null ? '' : wechatBtn[1],
     wechatBtnGatedByProbe: wechatBtn !== null && /v-if="wechatAvailable"/.test(wechatBtn[0]),
     wechatBtnWired: wechatBtn !== null && /@click="onWechatLogin"/.test(wechatBtn[0]),
+    // #3137：次级入口「其他登录方式」退役（登录页已是冷启动第一屏，本页改由登录页进入）
     secondaryCount: secondary.length,
-    secondaryWired: secondary.length === 1 && /@click="goOtherLogin"/.test(secondary[0][0]),
-    // 关键结构事实：次级入口**不带任何** v-if/v-show ⇒ 探测不可用时它仍在（App 端有出口）
-    secondaryGated: secondary.length === 1 && /\b(v-if|v-show)=/.test(secondary[0][0]),
-    secondaryTextShown: /<text[^>]*class="[^"]*cta-secondary-text[^"]*">其他登录方式<\/text>/.test(tpl),
+    backWired: /<view class="nav-back" @click="goBack">/.test(tpl),
     probeGateUses: (tpl.match(/v-if="wechatAvailable"/g) || []).length,
     probeImported: /from '[^']*composables\/useLoginProviders'/.test(src),
     probeDestructured: /const \{ wechatAvailable, wechatLoginReady \} = useLoginProviders\(\)/.test(src),
@@ -221,11 +219,9 @@ describe('AC 2 分端主入口（R1：锁「探测可用⇒微信分支 / 不可
     expect(facts.wechatBtnWired).toBe(true);
   });
 
-  it('不可用分支：次级入口恰一条、接 goOtherLogin、且**不受探测门禁**（探测不可用时仍在）', () => {
-    expect(facts.secondaryCount).toBe(1);
-    expect(facts.secondaryWired).toBe(true);
-    expect(facts.secondaryGated).toBe(false);
-    expect(facts.secondaryTextShown).toBe(true);
+  it('#3137：次级入口「其他登录方式」退役为零条，返回箭头接 goBack', () => {
+    expect(facts.secondaryCount).toBe(0);
+    expect(facts.backWired).toBe(true);
   });
 
   it('探测件是**运行期**接入（import + 解构），不是编译期分支', () => {
@@ -234,15 +230,15 @@ describe('AC 2 分端主入口（R1：锁「探测可用⇒微信分支 / 不可
     expect(facts.probeGateUses).toBe(2); // 主 CTA + 协议行（协议件只门禁微信登录，与主 CTA 同进同退）
   });
 
-  it('判别力：摘掉主 CTA 的门禁 / 给次级入口加门禁 / 删掉次级入口，三种都必红', () => {
+  it('判别力：摘掉主 CTA 的门禁 / 长回次级入口 / 摘掉返回箭头，三种都必红（#3137）', () => {
     const src = read(PAGE);
     const ungated = src.replace('<button class="cta-wechat" v-if="wechatAvailable"', '<button class="cta-wechat"');
     expect(ctaFacts(ungated).wechatBtnGatedByProbe).toBe(false);
-    const secondaryGated = src.replace('<view class="cta-secondary" @click="goOtherLogin">',
-      '<view class="cta-secondary" v-if="wechatAvailable" @click="goOtherLogin">');
-    expect(ctaFacts(secondaryGated).secondaryGated).toBe(true);
-    const removed = src.replace(/<view class="cta-secondary"[\s\S]*?<\/view>/, '');
-    expect(ctaFacts(removed).secondaryCount).toBe(0);
+    const regrown = src.replace('        <view class="actions">',
+      '        <view class="actions">\n            <view class="cta-secondary"><text class="cta-secondary-text">其他登录方式</text></view>');
+    expect(ctaFacts(regrown).secondaryCount).toBe(1);
+    const noBack = src.replace('<view class="nav-back" @click="goBack">', '<view class="nav-back">');
+    expect(ctaFacts(noBack).backWired).toBe(false);
     expect(ctaFacts(src)).toEqual(facts);
   });
 
@@ -770,12 +766,12 @@ describe('#1478 新增件的 computed 回调形态（utsHarness 可解析 + ④ 
 
 // ── 零配置面：路由事实（启动页仍是第一条、登录页保留在路由表） ──────────────
 
-describe('零配置面改动可机检的那一半：pages.json 路由事实（配置三件套本票一字未动）', () => {
+describe('pages.json 路由事实（#1478 本票配置一字未动；#3137 起登录页提为冷启动第一屏）', () => {
   const routes = () => JSON.parse(read(PAGES_JSON)).pages.map((p) => p.path);
 
-  it('启动页路由仍是第一条（本票不换入口页），独立登录页仍在路由表（保留页降级、不退役 #1483）', () => {
-    expect(routes()[0]).toBe('pages/index/index');
-    expect(routes()).toContain('pages/login/login');
+  it('登录页是冷启动第一屏（#3137），微信一键登录页与登录页都在路由表', () => {
+    expect(routes()[0]).toBe('pages/login/login');
+    expect(routes()).toContain('pages/index/index');
   });
 
   it('判别力：把登录页从路由表摘掉（退役）必被抓到', () => {

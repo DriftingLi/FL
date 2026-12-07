@@ -50,6 +50,8 @@ function probe(ctx) {
     "Write-Output ('FR1_PLANNED=' + @($planned).Count)",
     "Write-Output ('FR1_FLAT=' + @($flat).Count)",
     "Write-Output ('FR1_LEAF=' + @($leaf).Count)",
+    // 冷启动第一屏（#3137 起 = pages/login/login）由 pages.json 现读，测试不写死页名
+    "Write-Output ('FR1_FIRST=' + $planned[0])",
     // ---- FR2：subPackages 必须拼 root ----
     "$sub = '{\"pages\":[{\"path\":\"pages/a/a\"}],\"subPackages\":[{\"root\":\"subB\",\"pages\":[{\"path\":\"pages/c/c\"}]}]}' | ConvertFrom-Json",
     "$l2 = @(Get-FullRepoPageList -PagesJson $sub)",
@@ -85,9 +87,12 @@ function probe(ctx) {
     "Write-Output ('FR6_NONE=' + @($none).Count)",
     "Write-Output ('FR6_OVER=' + @($over).Count)",
     // 起跑轮的真实形态：本轮那一张就落在**同一个归档目录**里，累计对账才该说「还差 59 页」
-    "$rampPng = Join-Path $env:FR_OUT2 'pages_index_index.png'",
+    // 页名跟着 pages.json 的第一屏走（#3137 起是 pages/login/login），不写死
+    "$firstShot = Get-FullRepoShotName -Page $one[0]",
+    "Write-Output ('FR7_FIRST_SHOT=' + $firstShot)",
+    "$rampPng = Join-Path $env:FR_OUT2 ($firstShot + '.png')",
     "[System.IO.File]::WriteAllBytes($rampPng, [byte[]](1,2,3))",
-    "$mfRamp = Get-FullRepoManifestData -Ticket '1864' -PlannedPages $allReal -AttemptedPages $one -Screenshots @('pages_index_index') -OutputDir $env:FR_OUT2",
+    "$mfRamp = Get-FullRepoManifestData -Ticket '1864' -PlannedPages $allReal -AttemptedPages $one -Screenshots @($firstShot) -OutputDir $env:FR_OUT2",
     "Write-Output ('FR7_PLANNED=' + $mfRamp.PlannedCount)",
     "Write-Output ('FR7_ATTEMPTED=' + $mfRamp.AttemptedCount)",
     "Write-Output ('FR7_RAMP=' + [bool]$mfRamp.RampActive)",
@@ -299,7 +304,8 @@ describe('-FullRepo 全仓逐页载体（运行期，#2078）', () => {
   test('FR6: 起跑档只裁本轮，全仓清单原样不动（⑥「先一页起跑通」的入口）', () => {
     const planned = Number(field(probeRun.stdout, 'FR1_PLANNED'));
     expect(Number(field(probeRun.stdout, 'FR6_ONE'))).toBe(1);
-    expect(field(probeRun.stdout, 'FR6_FIRST')).toBe('pages/index/index');
+    // 起跑那一页 = pages.json 的第一屏（#3137 起为登录页）⇒ 判「取的是第一页」，不判具体页名
+    expect(field(probeRun.stdout, 'FR6_FIRST')).toBe(field(probeRun.stdout, 'FR1_FIRST'));
     // RampPages=0 与超出总数都不裁（0 是默认值，不是「跑 0 页」）
     expect(Number(field(probeRun.stdout, 'FR6_NONE'))).toBe(planned);
     expect(Number(field(probeRun.stdout, 'FR6_OVER'))).toBe(planned);
