@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseArgs, toValidatorFiles, pickCiSummaryRun, makeFetchCompare, skipDeclarationHint } from './preflight-pr.mjs';
+import { parseArgs, toValidatorFiles, pickCiSummaryRun, makeFetchCompare, skipDeclarationHint, parseRepoSlug } from './preflight-pr.mjs';
 import { validatePrEvidence } from './lib/gate-validator.mjs';
 
 // #1770 S4/S5/S6：本地预检与 CI 必须同判据、同结论。
@@ -56,6 +56,27 @@ test('pickCiSummaryRun：同 sha 优先、绿优先、取最新；没有就 null
   assert.deepEqual(pickCiSummaryRun(runs, HEAD), { conclusion: 'success', url: 'u-new', sha: HEAD, name: 'ci-summary' });
   assert.equal(pickCiSummaryRun([], HEAD), null);
   assert.equal(pickCiSummaryRun([{ name: 'ci', conclusion: 'success' }], HEAD), null, '别的 check 不能冒充 ci-summary');
+});
+
+// #3146 retro：repoSlug() 从 git remote 本地解析，不再为 owner/name 走 GraphQL 单点。
+// 下面这些形态是「远端地址怎么写」的全部现实取值——解析错了，预检会静默把 repo 拼错，
+// 取数全空、再被误读成「CI 没跑」，所以四种形态逐个钉死（PR #3148 正文声称已单测，此前仓里没有）。
+test('parseRepoSlug：SSH / HTTPS / 无 .git / ssh:// / 尾斜杠 五种形态', () => {
+  const want = 'DriftingLi/FL';
+  assert.equal(parseRepoSlug('git@github.com:DriftingLi/FL.git'), want);
+  assert.equal(parseRepoSlug('https://github.com/DriftingLi/FL.git'), want);
+  assert.equal(parseRepoSlug('https://github.com/DriftingLi/FL'), want);
+  assert.equal(parseRepoSlug('git@github.com:DriftingLi/FL'), want);
+  assert.equal(parseRepoSlug('ssh://git@github.com/DriftingLi/FL.git'), want);
+  assert.equal(parseRepoSlug('https://github.com/DriftingLi/FL/'), want, '尾斜杠也要认');
+  assert.equal(parseRepoSlug('  git@github.com:DriftingLi/FL.git\n'), want, 'git 输出带换行/空白');
+});
+
+test('parseRepoSlug：解析不出就返回 null，交给 gh repo view 兜底（不猜、不返回半个 slug）', () => {
+  assert.equal(parseRepoSlug(''), null);
+  assert.equal(parseRepoSlug(null), null);
+  assert.equal(parseRepoSlug('not-a-url'), null);
+  assert.equal(parseRepoSlug('https://github.com/DriftingLi'), null, '只有 owner 没有 name 不算');
 });
 
 test('双跑一致：同一份正文，本地预检与 CI 用同一个函数、得同一个结论（sha7 绑 head ⇒ 绿）', async () => {
