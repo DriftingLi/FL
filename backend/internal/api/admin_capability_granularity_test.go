@@ -129,7 +129,12 @@ func TestAdminCapabilityGranularity(t *testing.T) {
 		{
 			role: "精选编辑", caps: []string{"featured.manage"},
 			allow: []string{"/api/admin/featured-contents"},
-			deny:  []string{"/api/admin/courses", "/api/admin/credentials"},
+			deny:  []string{"/api/admin/courses", "/api/admin/credentials", "/api/admin/portal-products/import/template"},
+		},
+		{
+			role: "官网产品管理员", caps: []string{"portal_product.manage"},
+			allow: []string{"/api/admin/portal-products/import/template"},
+			deny:  []string{"/api/admin/featured-contents", "/api/admin/roles"},
 		},
 		{
 			// 内容生成：生成页要选课程，故课程读面放行；精选与目录树不归它

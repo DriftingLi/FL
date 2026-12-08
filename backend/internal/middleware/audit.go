@@ -76,12 +76,16 @@ func AuditLog(svc AuditWriter, logger *zap.Logger) gin.HandlerFunc {
 			return
 		}
 
-		detail, _ := json.Marshal(map[string]any{
+		detailFields := map[string]any{
 			"query":        c.Request.URL.RawQuery,
 			"request_body": body,
 			"status":       c.Writer.Status(),
 			"duration_ms":  time.Since(start).Milliseconds(),
-		})
+		}
+		if subjects, ok := c.Get("audit_subjects"); ok {
+			detailFields["subjects"] = subjects
+		}
+		detail, _ := json.Marshal(detailFields)
 		record := model.AuditLog{
 			ActorID:   userID,
 			ActorRole: role,

@@ -59,6 +59,7 @@ export type AuthzCapability =
   | 'notification.use'
   | 'points.admin'
   | 'points.use'
+  | 'portal_product.manage'
   | 'position.manage'
   | 'profile.review'
   | 'question.author'

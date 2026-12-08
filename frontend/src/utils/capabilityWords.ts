@@ -53,6 +53,7 @@ export const CAPABILITY_LABELS: Readonly<Record<AuthzCapability, string>> = {
   'notification.use': '站内信',
   'points.admin': '积分管理与扣罚',
   'points.use': '积分（余额/流水/任务/商城）',
+  'portal_product.manage': '官网产品管理',
   'position.manage': '岗位管理',
   'profile.review': '资料审核',
   'question.author': '题库作者（建题/改题/导入）',

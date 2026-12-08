@@ -3488,6 +3488,134 @@ definitions:
           $ref: '#/definitions/points.ShopItemDTO'
         type: array
     type: object
+  portalproduct.AdminList:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/portalproduct.Category'
+        type: array
+      products:
+        items:
+          $ref: '#/definitions/portalproduct.Product'
+        type: array
+    type: object
+  portalproduct.Category:
+    properties:
+      key:
+        type: string
+      name:
+        type: string
+    type: object
+  portalproduct.Change:
+    properties:
+      code:
+        type: string
+      version:
+        type: integer
+    type: object
+  portalproduct.ConfirmRequest:
+    properties:
+      token:
+        type: string
+    type: object
+  portalproduct.Fields:
+    properties:
+      category:
+        type: string
+      cover:
+        type: string
+      description:
+        type: string
+      model:
+        type: string
+      name_en:
+        type: string
+      name_ru:
+        type: string
+      name_zh:
+        type: string
+      sort_order:
+        type: integer
+    type: object
+  portalproduct.ImageUpload:
+    properties:
+      id:
+        type: string
+    type: object
+  portalproduct.Preview:
+    properties:
+      codes:
+        items:
+          type: string
+        type: array
+      issues:
+        items:
+          $ref: '#/definitions/portalproduct.RowIssue'
+        type: array
+      token:
+        type: string
+    type: object
+  portalproduct.Product:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      draft:
+        $ref: '#/definitions/portalproduct.Fields'
+      live:
+        $ref: '#/definitions/portalproduct.Fields'
+      published:
+        type: boolean
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  portalproduct.PublicProduct:
+    properties:
+      category:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      image:
+        type: string
+      model:
+        type: string
+      name:
+        additionalProperties:
+          type: string
+        type: object
+    type: object
+  portalproduct.PublicationRequest:
+    properties:
+      products:
+        items:
+          $ref: '#/definitions/portalproduct.Change'
+        type: array
+      publish:
+        type: boolean
+    required:
+    - publish
+    type: object
+  portalproduct.RowIssue:
+    properties:
+      message:
+        type: string
+      row:
+        type: integer
+    type: object
+  portalproduct.SaveRequest:
+    properties:
+      code:
+        type: string
+      draft:
+        $ref: '#/definitions/portalproduct.Fields'
+      version:
+        type: integer
+    type: object
   practicemode.CategoryPracticeAnswerInput:
     properties:
       attempt_key:
@@ -10068,6 +10196,156 @@ paths:
       summary: 建/改商品（管理端）
       tags:
       - 管理端-积分
+  /admin/portal-products:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.AdminList'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 管理官网产品
+    post:
+      parameters:
+      - description: 草稿
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/portalproduct.SaveRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.Product'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 保存产品草稿
+  /admin/portal-products/images:
+    post:
+      parameters:
+      - description: 封面
+        in: formData
+        name: file
+        required: true
+        type: file
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.ImageUpload'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 上传产品封面
+  /admin/portal-products/images/{id}:
+    get:
+      parameters:
+      - description: 图片编号
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 预览产品封面
+  /admin/portal-products/import/confirm:
+    post:
+      parameters:
+      - description: 预检凭证
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/portalproduct.ConfirmRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  items:
+                    type: string
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 确认导入产品草稿
+  /admin/portal-products/import/preview:
+    post:
+      parameters:
+      - description: Excel
+        in: formData
+        name: excel
+        required: true
+        type: file
+      - description: 图片 ZIP
+        in: formData
+        name: zip
+        required: true
+        type: file
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.Preview'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 预检 Excel 与图片 ZIP
+  /admin/portal-products/import/template:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      security:
+      - BearerAuth: []
+      summary: 下载产品导入模板
+  /admin/portal-products/publication:
+    put:
+      parameters:
+      - description: 发布操作
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/portalproduct.PublicationRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 上架产品、发布修改或下架
   /admin/position:
     post:
       consumes:
@@ -16510,6 +16788,55 @@ paths:
       summary: 领取任务积分
       tags:
       - 学员端-积分
+  /portal/product-counts:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  additionalProperties:
+                    type: integer
+                  type: object
+              type: object
+      summary: 读取官网各分类已上架产品数量
+  /portal/product-images/{id}:
+    get:
+      parameters:
+      - description: 图片编号
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: 读取已发布封面
+  /portal/products:
+    get:
+      parameters:
+      - description: 分类编号
+        in: query
+        name: category
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/portalproduct.PublicProduct'
+                  type: array
+              type: object
+      summary: 读取官网已上架产品
   /positions:
     get:
       description: 学员端/招聘端可用的岗位字典（仅启用项）
