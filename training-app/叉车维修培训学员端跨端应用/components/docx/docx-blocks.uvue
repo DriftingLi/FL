@@ -362,4 +362,16 @@
     .dx-table-cell-text {
         color: $md-color-text;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .dx-sz-h1 { font-size: calc(#{$md-size-h1} + 0.5 * (1rem - 16px)); }
+    .dx-sz-h2 { font-size: calc(#{$md-size-h2} + 0.5 * (1rem - 16px)); }
+    .dx-sz-h3 { font-size: calc(#{$md-size-h3} + 0.5 * (1rem - 16px)); }
+    .dx-sz-h4 { font-size: calc(#{$md-size-h4} + 0.5 * (1rem - 16px)); }
+    .dx-sz-body { font-size: calc(#{$md-size-body} + 0.5 * (1rem - 16px)); }
+    .dx-list-bullet { font-size: calc(#{$md-size-list-bullet} + 0.5 * (1rem - 16px)); }
+    .dx-image-alt { font-size: calc(#{$md-size-code} + 0.5 * (1rem - 16px)); }
+    .dx-sz-table { font-size: calc(#{$md-table-size} + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -23,7 +23,8 @@
  * ⇒ 15 文件 / 86 行；#2756 验收模块整模块下线摘掉 1 文件 / 4 行 ⇒ 14 文件 / 82 行；
  * #2757 个人信息页内联微信头像/昵称新增 1 文件 / 6 行 ⇒ 15 文件 / 88 行；
  * #3164 适老化 calc 覆盖层新增 15 文件 / 30 行 + 2 文件各 +2 行 ⇒ 30 文件 / 122 行；
- * #3165 批 2 同一形态新增 14 文件 / 28 行 + personal-info 6→8 ⇒ 44 文件 / 152 行）
+ * #3165 批 2 同一形态新增 14 文件 / 28 行 + personal-info 6→8 ⇒ 44 文件 / 152 行；
+ * #3166 批 3 新增 36 文件 / 72 行 ⇒ 80 文件 / 224 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -108,7 +109,46 @@ const BASE = {
   'pages/recruiter/resumes.uvue': 2,
   'pages/register/register.uvue': 2,
   'pages/resume/resume-edit.uvue': 2,
-  'pages/search/search.uvue': 2
+  'pages/search/search.uvue': 2,
+  // ---- #3166（适老化批 3）：同一形态的 calc 覆盖层 —— 23 页 + 13 个跨页共享件（ai-assistant 单列），
+  // 每个文件一对 `/* #ifdef MP-WEIXIN */` / `/* #endif */`（36 文件 × 2 行）。
+  // 必要性同 #3164 / #3165：calc(rpx + rem) 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
+  'components/ai-chat/ai-chat-badges.uvue': 2,
+  'components/ai-chat/ai-chat-bubble.uvue': 2,
+  'components/ai-chat/ai-chat-custom-form.uvue': 2,
+  'components/ai-chat/ai-chat-diagnosis-guide.uvue': 2,
+  'components/ai-chat/ai-chat-drawer-left.uvue': 2,
+  'components/ai-chat/ai-chat-image-tray.uvue': 2,
+  'components/ai-chat/ai-chat-input.uvue': 2,
+  'components/ai-chat/ai-chat-model-picker.uvue': 2,
+  'components/ai-chat/ai-chat-pro-sheet.uvue': 2,
+  'components/ai-chat/ai-chat-sources.uvue': 2,
+  'components/app-tabs/app-tabs.uvue': 2,
+  'components/cert-selector/cert-selector.uvue': 2,
+  'components/docx/docx-blocks.uvue': 2,
+  'pages/ai-assistant/ai-assistant.uvue': 2,
+  'pages/ai-assistant/ai-settings.uvue': 2,
+  'pages/ai-assistant/custom-models.uvue': 2,
+  'pages/courses/chapter-view.uvue': 2,
+  'pages/courses/courses.uvue': 2,
+  'pages/exam/mock-exam.uvue': 2,
+  'pages/featured/featured-detail.uvue': 2,
+  'pages/featured/featured-list.uvue': 2,
+  'pages/forum/check-in.uvue': 2,
+  'pages/guide/choose-cert.uvue': 2,
+  'pages/jobs/job-list.uvue': 2,
+  'pages/points/points-detail.uvue': 2,
+  'pages/points/task-center.uvue': 2,
+  'pages/practice/practice-report.uvue': 2,
+  'pages/profile/favorites.uvue': 2,
+  'pages/profile/personal-activity.uvue': 2,
+  'pages/recruiter/contacts.uvue': 2,
+  'pages/recruiter/home.uvue': 2,
+  'pages/recruiter/jobs.uvue': 2,
+  'pages/recruiter/me.uvue': 2,
+  'pages/recruiter/resume-detail.uvue': 2,
+  'pages/resources/my-purchases.uvue': 2,
+  'pages/resume/resume.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -160,9 +200,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（152 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（224 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(152);
+    expect(base).toBe(224);
   });
 });
 

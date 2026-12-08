@@ -228,10 +228,11 @@ const MODULES = {
     budgetOverrides: {
       // #3164（适老化批 1）：每页首节点新增 page-meta 使本页从 599 行到 601 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
       // 例外摆到表上；覆盖值钉在实况（601 行），再长一行就红。
+      // #3166（适老化批 3）：本页 11 处字号声明加 calc 覆盖层 ⇒ 601 → 620 行，同一口径只抬覆盖值。
       'pages/courses/courses.uvue': {
-        budget: 601,
+        budget: 620,
         reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
-        issue: '#3164',
+        issue: '#3166',
       },
     },
     maxDepth: MAX_DEPTH,
@@ -319,7 +320,15 @@ const MODULES = {
     /** 消费 `dashboard` 的 `api/featured.uts`（登记在 dashboard 的消费者面） */
     crossModuleConsumers: [],
     budget: BUDGET,
-    budgetOverrides: {},
+    budgetOverrides: {
+      // #3166（适老化批 3）：详情页 3 处字号加 calc 覆盖层 ⇒ 600 → 603 行，属 ADR-0023 ⑤ 的「样式型超限」——
+      // 不拆页、只把例外摆到表上；覆盖值钉在实况（603 行），再长一行就红。
+      'pages/featured/featured-detail.uvue': {
+        budget: 603,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
+        issue: '#3166',
+      },
+    },
     maxDepth: MAX_DEPTH,
   },
 
@@ -547,9 +556,17 @@ const MODULES = {
     // 兑换面单点归详情但动词单点归 points 域 —— 消费者登记在被消费模块，ADR-0023 ③）
     // #2617 T1：mall 的 useMall.uts 也消费 api/points.uts（合并页承载积分商品路的状态层）⇒ 追加 mall。
     crossModuleConsumers: ['profile', 'courses', 'mall'],
-    /** #2621 T5：旧积分商城页与其私有商品卡随合并页收口下线（余下文件均 ≤600） */
+    /** #2621 T5：旧积分商城页与其私有商品卡随合并页收口下线（除任务中心外余下文件均 ≤600） */
     budget: BUDGET,
-    budgetOverrides: {},
+    budgetOverrides: {
+      // #3166（适老化批 3）：10 处字号加 calc 覆盖层 ⇒ 600 → 610 行，属 ADR-0023 ⑤ 的「样式型超限」——
+      // 不拆页、只把例外摆到表上；覆盖值钉在实况（610 行），再长一行就红。
+      'pages/points/task-center.uvue': {
+        budget: 610,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
+        issue: '#3166',
+      },
+    },
     maxDepth: MAX_DEPTH,
   },
 

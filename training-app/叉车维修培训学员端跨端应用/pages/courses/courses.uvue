@@ -597,4 +597,23 @@
     }
 
     .ml-20 { margin-left: 20rpx; }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .category-card-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .building-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .building-desc { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .section-card-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .filter-tag-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .paid-hint { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .course-item-badge-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .course-item-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .course-item-meta { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
+    .course-item-price-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .more-btn-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .empty-hint { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .retry-btn-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -37,7 +37,7 @@ const {
 
 /* ---------------------------------------------------------------- 真实扫描 */
 
-describe('全仓真实扫描：基线 38（只减不增）', () => {
+describe('全仓真实扫描：基线 35（只减不增）', () => {
   const sites = FILES.flatMap((file) => scanOverflowSites(file, readSource(file)));
   const violations = sites.flatMap((site) => roleViolations(site, TEXT_OVERFLOW_ROLES));
   const entries = TEXT_OVERFLOW_ROLES.map((e) => keyOf(e.file, e.className));
@@ -87,13 +87,15 @@ describe('角色分布：T3 存量只减不增，且每条都标了 stock', () =
   const byRole = (role) => sites.filter((s) => roleOf(s) === role);
   const t3 = byRole('T3');
 
-  it('三层角色都有站点（防有人把 T3 批量改成 T1 蒙过判据）', () => {
+  it('T1 / T2 都有站点（防有人把三层角色批量改名蒙过判据）', () => {
     expect(byRole('T1').length).toBeGreaterThan(0);
     expect(byRole('T2').length).toBeGreaterThan(0);
-    expect(t3.length).toBeGreaterThan(0);
+    // #3166 批 3：T3 存量已清零（featured-detail 两处撤销），这一支不再是「≥1」而是「=== 存量基线」，
+    // 否则清完最后一条 T3 反而会红 —— 判据口径从「有没有」换成「与基线条数一致」。
+    expect(t3).toHaveLength(T3_STOCK_BASELINE);
   });
 
-  it('T3 处数 === 存量基线 ' + '3，且每条都是 stock（新 T3 必须去掉省略）', () => {
+  it('T3 处数 === 存量基线 ' + T3_STOCK_BASELINE + '，且每条都是 stock（新 T3 必须去掉省略）', () => {
     expect(t3).toHaveLength(T3_STOCK_BASELINE);
     for (const site of t3) {
       expect(findEntry(TEXT_OVERFLOW_ROLES, site).stock).toBe(true);

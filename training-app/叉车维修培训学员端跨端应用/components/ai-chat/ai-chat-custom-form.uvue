@@ -194,4 +194,13 @@
 	.custom-btn-text--primary {
 		color: #ffffff;
 	}
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .picker-title-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .custom-hint-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .form-label { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .form-input { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .custom-btn-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

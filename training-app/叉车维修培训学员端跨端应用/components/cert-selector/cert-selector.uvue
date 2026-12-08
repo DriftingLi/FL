@@ -409,4 +409,19 @@
     /* ---- 间距工具类（替代 gap） ---- */
     .ml-16 { margin-left: 16rpx; }
     .mb-16 { margin-bottom: 16rpx; }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .cert-selector-section-icon-emoji { line-height: calc(48rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-section-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-chip-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-chip-level { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-chip-desc { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-hot-title { font-size: calc(#{$font-size-lg} + 0.5 * (1rem - 16px)); }
+    .cert-selector-hot-card-title { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-hot-card-desc { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-detail-bullet { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-detail-title { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-detail-content { font-size: calc(22rpx + 0.5 * (1rem - 16px)); line-height: calc(36rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>
