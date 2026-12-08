@@ -22,6 +22,7 @@ import (
 	"forklift-training/internal/note"
 	"forklift-training/internal/notification"
 	"forklift-training/internal/points"
+	"forklift-training/internal/portalproduct"
 	"forklift-training/internal/practicemode"
 	"forklift-training/internal/questionbank"
 	"forklift-training/internal/questioninteraction"
@@ -51,6 +52,12 @@ type routeRegistrar struct {
 
 // routeRegistrars 全部域的注册入口（顺序 = 建路由顺序）。
 var routeRegistrars = []routeRegistrar{
+	{
+		Domain: "官网产品",
+		Register: func(api *gin.RouterGroup, rd RouterDeps, _ *Deps) {
+			portalproduct.RegisterRoutes(api, rd.Session, portalproduct.New(rd.DB), rd.Logger)
+		},
+	},
 	{
 		Domain: "官网咨询",
 		Register: func(api *gin.RouterGroup, _ RouterDeps, deps *Deps) {

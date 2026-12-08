@@ -1,0 +1,28 @@
+import { unwrappedRequest } from './request'
+import type { AdminList, Fields, ImageUpload, Preview, Product } from './generated/portalproduct'
+
+export type { Category, Fields, Preview, Product } from './generated/portalproduct'
+
+type Change = Pick<Product, 'code' | 'version'>
+
+export const portalProductsApi = {
+  list: () => unwrappedRequest.get<AdminList>('/admin/portal-products'),
+  save: (data: Change & { draft: Fields }) => unwrappedRequest.post<Product>('/admin/portal-products', data),
+  publication: (products: Change[], publish: boolean) =>
+    unwrappedRequest.put('/admin/portal-products/publication', { products, publish }),
+  upload(file: File) {
+    const body = new FormData()
+    body.set('file', file)
+    return unwrappedRequest.post<ImageUpload>('/admin/portal-products/images', body)
+  },
+  image: (id: string) =>
+    unwrappedRequest.get(`/admin/portal-products/images/${encodeURIComponent(id)}`, { responseType: 'blob' }),
+  template: () => unwrappedRequest.get('/admin/portal-products/import/template', { responseType: 'blob' }),
+  preview(excel: File, zip: File) {
+    const body = new FormData()
+    body.set('excel', excel)
+    body.set('zip', zip)
+    return unwrappedRequest.post<Preview>('/admin/portal-products/import/preview', body, { timeout: 180000 })
+  },
+  confirm: (token: string) => unwrappedRequest.post<string[]>('/admin/portal-products/import/confirm', { token })
+}
