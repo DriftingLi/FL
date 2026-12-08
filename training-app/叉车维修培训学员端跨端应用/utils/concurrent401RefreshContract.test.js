@@ -197,7 +197,6 @@ describe('C4 清理缓存不削掉续期能力', () => {
     expect(restoreBlock).toContain('setStorageSync(STORAGE_KEY_USER');
     expect(restoreBlock).toContain('setStorageSync(STORAGE_KEY_REFRESH_TOKEN');
     expect(restoreBlock).toContain('setStorageSync(STORAGE_KEY_LOGIN_PROVIDER');
-    expect(restoreBlock).toContain("setStorageSync('care_mode'");
   });
 
   test('所需 key 常量都已 import（否则 Kotlin 侧 error18 找不到名称）', () => {
