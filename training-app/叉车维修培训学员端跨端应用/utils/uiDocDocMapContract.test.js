@@ -4,7 +4,7 @@
  * 钉住的是「UI 文档彼此不漂移」——#1597 全仓对账发现 UI 文档各说各话（token 名对不上
  * uni.scss、状态口径不一致、快照被当成真源引用），裁定唯一能防复发的手段是让守护读文档本身。
  * 三组断言：
- * - A 地图齐全：§0 表九份 UI 文档各登记一次（缺行 / 重复行 / 未登记杂项都判红）。
+ * - A 地图齐全：§0 表十份 UI 文档各登记一次（缺行 / 重复行 / 未登记杂项都判红）。
  * - B 状态枚举：每行「状态」以四枚举类之一开头——现行真源 / 现行 / 实施计划 / 历史快照
  *   （最长优先：现行真源 必须先于 现行 判；括注如（值）（产品层）（Phase 1–3 已废止）是
  *   补充说明不参与判定，#1597 S1 建议值与 S3 草表两种写法都兼容）。
@@ -40,6 +40,8 @@ const REQUIRED_DOCS = [
   'docs/adr/0076-视觉规范所有权与设计稿输入通道（2026-11-25 裁定）.md',
   'docs/design/20261125-移动端视觉一致性治理spec.md',
   'docs/design/20261127-视觉取值裁决-28值缺口与圆角档位.md',
+  'docs/design/20261207-微信适老化跟随spec.md',
+  'docs/design/20261207-微信适老化跟随spec-准入与交接.md',
 ];
 /** 最长优先手写序：现行真源（4 字）先于 现行（2 字）判 */
 const STATUS_CLASSES = ['现行真源', '实施计划', '历史快照', '现行'];
@@ -96,7 +98,7 @@ function scanDocMap(docText) {
   const counts = new Map();
   for (const r of rows) counts.set(r.path, (counts.get(r.path) || 0) + 1);
   for (const p of REQUIRED_DOCS) {
-    if (!counts.get(p)) violations.push('文档地图缺行：' + p + '（REQUIRED_DOCS 九份必须各登记一次）');
+    if (!counts.get(p)) violations.push('文档地图缺行：' + p + '（REQUIRED_DOCS 十一份必须各登记一次）');
   }
   for (const [p, n] of counts) {
     if (n > 1) violations.push('文档地图重复行：' + p + '（登记 ' + n + ' 次）');
@@ -170,7 +172,7 @@ function scanPrimaryPair(uniText) {
   return [];
 }
 
-describe('uiDocDocMapContract（#1611）：文档地图 8 份 + 状态枚举 + token↔uni.scss 双向一致', () => {
+describe('uiDocDocMapContract（#1611）：文档地图 11 份 + 状态枚举 + token↔uni.scss 双向一致', () => {
   const realMap = scanDocMap(UI_SPEC);
   const realTok = scanTokenConsistency(UI_SPEC, UNI_SCSS);
 
@@ -179,7 +181,7 @@ describe('uiDocDocMapContract（#1611）：文档地图 8 份 + 状态枚举 + t
       expect(realMap.violations).toEqual([]);
     });
 
-    it('锚点：地图恰好九份、各一次、路径与 REQUIRED_DOCS 一致', () => {
+    it('锚点：地图恰好十一份、各一次、路径与 REQUIRED_DOCS 一致', () => {
       expect(realMap.rows.map((r) => r.path).sort()).toEqual([...REQUIRED_DOCS].sort());
     });
 

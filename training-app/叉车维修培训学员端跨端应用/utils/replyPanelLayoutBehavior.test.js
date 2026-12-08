@@ -76,12 +76,14 @@ describe('面板主体上限：主体可滚，发送键常驻（P0 截断修复�
     expect(panelBodyMaxHeightPx(panel) + REPLY_PANEL_CHROME_PX).toBe(panel);
   });
 
-  it('面板上限很小时主体收回下限，不把输入区压成零高', () => {
-    const { panelBodyMaxHeightPx, REPLY_PANEL_MIN_BODY_PX } = layout();
-    expect(panelBodyMaxHeightPx(200)).toBe(REPLY_PANEL_MIN_BODY_PX);
-    expect(panelBodyMaxHeightPx(0)).toBe(REPLY_PANEL_MIN_BODY_PX);
-    // 下限本身也要能看见：不小于一行工具键的高度（88rpx ≈ 44px）
-    expect(REPLY_PANEL_MIN_BODY_PX).toBeGreaterThan(88);
+  it('面板上限很小时主体收口到 0，不再撑出面板（#3156 R4：删掉 240 下限）', () => {
+    const { panelBodyMaxHeightPx, REPLY_BODY_PREFERRED_PX, REPLY_PANEL_CHROME_PX } = layout();
+    // cap 200 ⇒ body = max(0, 200 − 160) = 40；cap ≤ 160 ⇒ 0（旧实现一律回 240，面板溢出）
+    expect(panelBodyMaxHeightPx(200)).toBe(200 - REPLY_PANEL_CHROME_PX);
+    expect(panelBodyMaxHeightPx(REPLY_PANEL_CHROME_PX)).toBe(0);
+    expect(panelBodyMaxHeightPx(0)).toBe(0);
+    // 240 只剩「设计期望」语义，不参与计算（先例 replyToolZoneMinHeightPx 的 min 口径）
+    expect(REPLY_BODY_PREFERRED_PX).toBe(240);
   });
 });
 
@@ -329,13 +331,12 @@ describe('#3096 收起态主体高度按内容算：min(内容高, 上限)，不
     expect(replyBodyHeightPx(panelMaxHeightPx(667), true, false)).toBe(340);
   });
 
-  it('小面板仍守住主体下限：内容再矮也不低于 REPLY_PANEL_MIN_BODY_PX', () => {
-    const { replyBodyHeightPx, panelBodyMaxHeightPx, REPLY_PANEL_MIN_BODY_PX } = layout();
-    // 上限 200 ⇒ cap 被 floor 到 240；内容 270 > 240 ⇒ 240
-    expect(panelBodyMaxHeightPx(200)).toBe(REPLY_PANEL_MIN_BODY_PX);
-    expect(replyBodyHeightPx(200, false, false)).toBe(REPLY_PANEL_MIN_BODY_PX);
-    // 上限 0 同理，不产出 0 高主体
-    expect(replyBodyHeightPx(0, false, false)).toBe(REPLY_PANEL_MIN_BODY_PX);
+  it('小面板：主体按 cap − chrome 收，不再被 240 下限顶出面板（#3156 R4）', () => {
+    const { replyBodyHeightPx, panelBodyMaxHeightPx } = layout();
+    // 上限 200 ⇒ body 40；内容 270 > 40 ⇒ 取 40（旧实现给 240 ⇒ 面板总高 400 > 200）
+    expect(panelBodyMaxHeightPx(200)).toBe(40);
+    expect(replyBodyHeightPx(200, false, false)).toBe(40);
+    expect(replyBodyHeightPx(0, false, false)).toBe(0);
   });
 
   it('成对取证：沿用「恒等于上限 − 160」的坏实现 ⇒ 844 档给 473，比真值多 78px 空白（必红）', () => {
@@ -347,6 +348,57 @@ describe('#3096 收起态主体高度按内容算：min(内容高, 上限)，不
     expect(broken(cap)).not.toBe(replyBodyHeightPx(cap, true, false));
   });
 });
+describe('#3156 R4 浮层 cap：usable 决定上限、发送行始终在 cap 内可见', () => {
+  // 四组真实档位：667 小屏 / 812 全面屏 / 844 大屏 / 568 极矮屏（#3156 裁定表）
+  const TIERS = [
+    { H: 667, k: 300, top: 44 },
+    { H: 812, k: 336, top: 47 },
+    { H: 844, k: 0, top: 47 },
+    { H: 568, k: 260, top: 20 },
+  ];
+
+  it.each(TIERS)('H=$H k=$k top=$top：body≥0、panelTop≥top、body+chrome≤cap', ({ H, k, top }) => {
+    const { panelMaxHeightPx, panelBodyMaxHeightPx, panelChromePx, replyBodyHeightPx, REPLY_PANEL_CHROME_PX } = layout();
+    const cap = panelMaxHeightPx(H, k, top);
+    const chrome = panelChromePx();
+    const body = panelBodyMaxHeightPx(cap);
+    expect(chrome).toBe(REPLY_PANEL_CHROME_PX);
+    expect(body).toBeGreaterThanOrEqual(0);
+    // 面板顶边不越过顶部安全区：panelTop = H − k − cap
+    expect(H - k - cap).toBeGreaterThanOrEqual(top);
+    // 主体 + 非滚动部分不越 cap ⇒ 发送行（在 body 之外、chrome 之内）始终可见
+    expect(body + chrome).toBeLessThanOrEqual(cap);
+    // 主体够不下的内容（引文 125 + 编辑区 200 + 字数 22 + 提示 48 + 图 96 = 491）封在 cap − chrome
+    expect(replyBodyHeightPx(cap, true, true)).toBeLessThanOrEqual(cap - chrome);
+    // 四档 cap 都容得下 chrome 本身（头部 44 + 发送行 44 + 内边距），否则「发送行可见」不成立
+    expect(cap).toBeGreaterThanOrEqual(chrome);
+  });
+
+  it('成对取证：旧公式 max(240, cap−160) 在 667/300/44 下必然顶出面板 77px（必红）', () => {
+    const { panelMaxHeightPx, panelChromePx } = layout();
+    const cap = panelMaxHeightPx(667, 300, 44);
+    expect(cap).toBe(323);
+    const brokenBody = Math.max(240, cap - panelChromePx()); // #3156 R4 要删掉的旧下限
+    expect(brokenBody).toBe(240);
+    // 面板总高 400 > cap 323 ⇒ 顶出 77px，panelTop = −33 < top 44
+    expect(brokenBody + panelChromePx()).toBeGreaterThan(cap);
+    expect(667 - 300 - (brokenBody + panelChromePx())).toBeLessThan(44);
+  });
+
+  it('chrome 按行数记账：基准 2 行 = 160，每多一行 +5，主体同步让出', () => {
+    const { panelChromePx, panelBodyMaxHeightPx, REPLY_PANEL_CHROME_BASE_LINES, REPLY_PANEL_CHROME_LINE_PX } = layout();
+    expect(REPLY_PANEL_CHROME_BASE_LINES).toBe(2);
+    expect(REPLY_PANEL_CHROME_LINE_PX).toBe(5);
+    expect(panelChromePx()).toBe(160);
+    expect(panelChromePx(3)).toBe(165);
+    expect(panelChromePx(4)).toBe(170);
+    // 行数再多也不越 cap：cap 323 下 3 行 chrome ⇒ body 158，和仍等于 323
+    expect(panelBodyMaxHeightPx(323, 3) + panelChromePx(3)).toBe(323);
+    // 行数不足基准时不倒扣（不会把 chrome 算到 160 以下）
+    expect(panelChromePx(1)).toBe(160);
+  });
+});
+
 describe('#3103 键盘弹起后两处上限按「键盘上沿 − 顶部安全区」封顶（不再按整屏高算）', () => {
   // 真机读数（#3103 正文 A 档，annibale 2510DRK44C：视口 846.8 / 键盘 363 / 状态栏 47 ⇒ 可用高 483.8）
   const WINDOW = 847;

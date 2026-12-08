@@ -71,7 +71,8 @@ export function keyboardUsableHeightPx(windowHeightPx : number, keyboardHeightPx
  */
 export function panelMaxHeightPx(windowHeightPx : number, keyboardHeightPx : number = 0, topInsetPx : number = 0) : number {
 	const ratioCap = Math.floor(windowHeightPx * 0.75)
-	if (keyboardHeightPx <= 0) return ratioCap
+	// #3156 R4：usable 这道约束**键盘收起时也成立** —— panelTop = H − k − cap ≥ top 是无条件判据，
+	// 旧实现 k <= 0 时直接返回 75%，在 top 大于 25% 视口的极小窗口上会把面板顶进状态栏。
 	const usableCap = Math.floor(keyboardUsableHeightPx(windowHeightPx, keyboardHeightPx) - topInsetPx)
 	const cap = usableCap < ratioCap ? usableCap : ratioCap
 	return cap > 0 ? cap : 0
@@ -84,21 +85,47 @@ export function panelMaxHeightPx(windowHeightPx : number, keyboardHeightPx : num
  */
 export const REPLY_PANEL_CHROME_PX : number = 160
 
-/** 主体高度下限（px）：再挤也要留出「编辑区 + 一行工具」的可视高度，别把输入区压成一条缝。 */
-export const REPLY_PANEL_MIN_BODY_PX : number = 240
+/** chrome 记账的基准行数（头部 1 行 + 发送行 1 行）—— 只有超出它的行数才加高。 */
+export const REPLY_PANEL_CHROME_BASE_LINES : number = 2
+
+/** chrome 每多一行的高度增量（px）：微信最大字号下一行行盒约 5px 的余量。 */
+export const REPLY_PANEL_CHROME_LINE_PX : number = 5
 
 /**
- * 浮层**主体**（输入区 + 工具条 + 提示带）的高度（px，定高可滚）：面板上限减去非滚动部分，且不低于下限。
+ * 非滚动部分高度（px）：`160 + 5 × max(0, chromeLines − 2)`（#3156 R4）。
+ *
+ * 为什么不再是常数：页头与发送行在微信字号最大档会换行，多出来的行必须从主体预算里扣 ——
+ * 否则「body + chrome ≤ cap」在最大字号下不成立，发送键会被挤出面板。
+ * 当前两处 chrome 文本都按 1 行排（chromeLines = 2）⇒ 逐像素等于旧常数 160。
+ */
+export function panelChromePx(chromeLines : number = REPLY_PANEL_CHROME_BASE_LINES) : number {
+	const extra = chromeLines - REPLY_PANEL_CHROME_BASE_LINES
+	return REPLY_PANEL_CHROME_PX + (extra > 0 ? extra * REPLY_PANEL_CHROME_LINE_PX : 0)
+}
+
+/**
+ * 主体高度的**设计期望**（px）：编辑区 + 一行工具的可视高度。
+ *
+ * #3156 R4：它**不再是下限**。旧实现 `max(240, cap − 160)` 在键盘弹起、cap 被压到 323 时
+ * 仍给主体 240 ⇒ 面板总高 400 顶出可用区 77px，发送键被裁掉（667/300/44 实测反例）。
+ * 保留这个数只为表达「面板够高时主体大概该有这么高」，不参与任何计算
+ * （先例：`replyToolZoneMinHeightPx` 用 `min(visible, 200)` 而不是把人写死的下限强加给面板）。
+ */
+export const REPLY_BODY_PREFERRED_PX : number = 240
+
+/**
+ * 浮层**主体**（输入区 + 工具条 + 提示带）的高度（px，定高可滚）：面板上限减去非滚动部分，负数归 0。
  *
  * 为什么需要它：面板内改成「主体滚动 + 底部操作区常驻」后，主体必须拿到一个**确定高度**才会滚
- * （uvue 的 `scroll-view` 在高度为 auto 时不收口，先例 pages/courses/courses.uvue 的 flex:1 + height:0）；
- * 下限则保证窄屏 / 键盘弹起、面板上限被压到很小时输入区仍可用 —— 那一点溢出由主体自己的滚动消化，
- * 不把发送键挤出屏幕。
+ * （uvue 的 `scroll-view` 在高度为 auto 时不收口，先例 pages/courses/courses.uvue 的 flex:1 + height:0）。
+ *
+ * #3156 R4 判据：`body + chrome ≤ cap` 且 `panelTop = H − k − cap ≥ top` 必须同时成立 ——
+ * 主体不够时编辑区随 body 滚，发送行始终在 body 之外、cap 之内可见。旧的下限恰恰破坏这两条：
+ * 下限把 body 顶大，body + chrome 就超过 cap（面板溢出），panelTop 随之压到 top 之上。
  */
-export function panelBodyMaxHeightPx(panelMaxHeightPx : number) : number {
-	const body = panelMaxHeightPx - REPLY_PANEL_CHROME_PX
-	if (body < REPLY_PANEL_MIN_BODY_PX) return REPLY_PANEL_MIN_BODY_PX
-	return body
+export function panelBodyMaxHeightPx(panelMaxHeightPx : number, chromeLines : number = REPLY_PANEL_CHROME_BASE_LINES) : number {
+	const body = panelMaxHeightPx - panelChromePx(chromeLines)
+	return body > 0 ? body : 0
 }
 
 /**
@@ -227,8 +254,8 @@ export function replyBodyContentPx(hasQuote : boolean, hasImage : boolean) : num
  * 改的只是**取多高**：原先恒给「上限 − 160」，内容矮时底部凭空多出 78–203px 空白；
  * 现在内容少就短、内容多才封顶（封顶时才有确定高度可滚）。
  */
-export function replyBodyHeightPx(panelMaxHeightPx : number, hasQuote : boolean, hasImage : boolean) : number {
-	const cap : number = panelBodyMaxHeightPx(panelMaxHeightPx)
+export function replyBodyHeightPx(panelMaxHeightPx : number, hasQuote : boolean, hasImage : boolean, chromeLines : number = REPLY_PANEL_CHROME_BASE_LINES) : number {
+	const cap : number = panelBodyMaxHeightPx(panelMaxHeightPx, chromeLines)
 	const content : number = replyBodyContentPx(hasQuote, hasImage)
 	return content < cap ? content : cap
 }
