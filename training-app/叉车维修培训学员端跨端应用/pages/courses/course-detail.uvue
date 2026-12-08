@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- #3058：页头只留标题行——收藏下沉第二行的 88rpx 空带整行关闭，收藏落封面卡标题行右列。 -->
         <app-nav-bar title="课程详情" variant="inverse" @left-click="onBack"></app-nav-bar>

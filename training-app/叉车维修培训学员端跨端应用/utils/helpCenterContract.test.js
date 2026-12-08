@@ -25,6 +25,8 @@ const path = require('path');
 
 /** 读源码一律经共享读者归一 EOL（ADR-0019）：与检出平台无关，Windows CRLF 也免疫。 */
 const { readText } = require('./utsHarness');
+/** #3164：MP 覆盖层剥离（覆盖层是唯一允许 calc() 的位置，见 utils/uvueMpOverlay.js）。 */
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => readText(path.join(ROOT, rel));
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
@@ -256,7 +258,9 @@ describe('类型与契约来源', () => {
 describe('uvue CSS 约束（逐条对齐 AGENTS.md 的兼容性表）', () => {
   /** 去掉 CSS 注释后再判：注释里的属性名 / 类名不是实现（否则「说明为什么禁它」的注释会把守护本身判红） */
   const stripCssComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
-  const style = stripCssComments(styleOf(page));
+  // #3164：MP 覆盖层里的 calc() 是机制本身（ADR-0082），禁 calc 判据只看剥离后的基座。
+  // 顺序要紧：覆盖层标记本身是块注释，必须**先**切段再剥注释，否则标记先被抹掉就切不动了。
+  const style = stripCssComments(stripMpOverlay(styleOf(page)));
 
   it('style 块声明 lang="scss"', () => {
     expect(page).toMatch(/<style lang="scss">/);
@@ -328,7 +332,7 @@ describe('uvue CSS 约束（逐条对齐 AGENTS.md 的兼容性表）', () => {
       ['gap 简写', '.a { gap: 8rpx; }', (s) => /(^|[;{\s])gap\s*:/.test(s)],
       ['row-gap', '.a { row-gap: 8rpx; }', (s) => s.includes('row-gap')],
       ['CSS 变量', '.a { color: var(--x); }', (s) => s.includes('var(--')],
-      ['calc', '.a { width: calc(100% - 20rpx); }', (s) => s.includes('calc(')],
+      ['calc', '.a { width: calc(100% - 20rpx); }', (s) => stripMpOverlay(s).includes('calc(')],
       ['vh 单位', '.a { height: 50vh; }', (s) => /\d+(vh|vw)\b/.test(s)],
       ['grid', '.a { display: grid; }', (s) => s.includes('display: grid')],
       ['transition', '.a { transition: all .2s; }', (s) => /transition|animation/.test(s)],
@@ -337,5 +341,10 @@ describe('uvue CSS 约束（逐条对齐 AGENTS.md 的兼容性表）', () => {
     for (const [name, sample, detector] of bad) {
       expect([name, detector(sample)]).toEqual([name, true]);
     }
+
+    // #3164：MP 覆盖层是 calc() 的唯一合法位置 —— 判据必须放行它，否则本机制无法落地。
+    const overlayOnly = '.a { font-size: 28rpx; }\n/* #ifdef MP-WEIXIN */\n.a { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }\n/* #endif */';
+    expect(stripMpOverlay(overlayOnly).includes('calc(')).toBe(false);
+    expect(overlayOnly.includes('calc(')).toBe(true);
   });
 });

@@ -6,8 +6,10 @@
  * 一处平台分叉」只能靠人眼。本套件把这条失效面补上：**新增分叉在 ③ 门就地变红**。
  *
  * ## 口径（判据本体）
- * - 指令行 = 行首可有空白与注释前缀（`//`、`<!--`、块注释行首 `*`）的
- *   `#ifdef` / `#ifndef` / `#endif`。前缀**可不带**（裸指令在 UTS 里是语法错误，但守护
+ * - 指令行 = 行首可有空白与注释前缀（`//`、`<!--`、CSS 块注释首行、块注释行首 `*`）的
+ *   `#ifdef` / `#ifndef` / `#endif`。`/*` 前缀是 #3164 补的：适老化 calc 覆盖层以
+ *   CSS 块注释包裹的 `#ifdef MP-WEIXIN` 形式落在 `<style>` 里，原正则认不出，会让「新增分叉」静默漏检。
+ *   前缀**可不带**（裸指令在 UTS 里是语法错误，但守护
  *   不负责替编译器判语法，只负责数「分叉点」）。
  * - 扫描面 = 工程内全部 `.uvue` / `.uts`。**排除 `uni_modules/`**（vendor 面，随上游升级变动，
  *   vendor 里有没有分叉不是本仓的策略边界）；`.ci-verify/` `.scratch/` `unpackage/` `node_modules/`
@@ -19,7 +21,8 @@
  * 2026-11-19 微信回复面新增模板分支 4 行 ⇒ 13 文件 / 82 行；#2691 回复浮层拆件把 WYSIWYG 的
  * 4 行分叉从详情页搬到新件 ⇒ 14 文件 / 82 行，总数不变；#2743 验收凭证选择新增 1 文件 / 4 行
  * ⇒ 15 文件 / 86 行；#2756 验收模块整模块下线摘掉 1 文件 / 4 行 ⇒ 14 文件 / 82 行；
- * #2757 个人信息页内联微信头像/昵称新增 1 文件 / 6 行 ⇒ 15 文件 / 88 行）
+ * #2757 个人信息页内联微信头像/昵称新增 1 文件 / 6 行 ⇒ 15 文件 / 88 行；
+ * #3164 适老化 calc 覆盖层新增 15 文件 / 30 行 + 2 文件各 +2 行 ⇒ 30 文件 / 122 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -35,7 +38,7 @@
 const h = require('./contractHarness');
 
 /** 一条指令行（行首空白 + 可选注释前缀 + 指令字面）。逐行 test，不挂 `g`。 */
-const DIRECTIVE_RE = /^[ \t]*(?:(?:\/\/|<!--|\*)[ \t]*)?#(?:ifdef|ifndef|endif)\b/;
+const DIRECTIVE_RE = /^[ \t]*(?:(?:\/\/|<!--|\/\*|\*)[ \t]*)?#(?:ifdef|ifndef|endif)\b/;
 
 /** 基线：工程内相对路径 → 允许的指令行数（#2331 现测） */
 const BASE = {
@@ -46,13 +49,15 @@ const BASE = {
   // 小程序要在**编译期**把组件与脚本两侧一起摘掉（运行期 if 不解决「模块不存在」的编译错误）。
   'pages/forum/composables/useForumCreateForm.uts': 2,
   'pages/forum/components/forum-contribution-form.uvue': 14,
-  'pages/forum/forum-create.uvue': 4,
+  // #3164：4 → 6（适老化 calc 覆盖层 +2 行，见文件末尾新增段）。
+  'pages/forum/forum-create.uvue': 6,
   // #2642（回复面，与 #2641 同一口径）：回复浮层与它的 composable 也要在编译期摘掉 WYSIWYG
   // （模板 + import 两处 => 4 行；composable 里 #ifdef/#endif 2 行）。
   'composables/useReplyComposer.uts': 2,
   // 微信端可视区随键盘收缩，不再叠加 keyboardheightchange，因此脚本侧需要平台分流。
   // #2691：WYSIWYG 的编译期摘除随回复浮层搬进新件 ⇒ 本页 8 → 4（棘轮只挡增长，顺手下调）。
-  'pages/forum/forum-detail.uvue': 4,
+  // #3164：4 → 6（适老化 calc 覆盖层 +2 行，见文件末尾新增段）。
+  'pages/forum/forum-detail.uvue': 6,
   // #2691：回复浮层从详情页拆出（ADR-0023 ③ 拆而不覆盖），WYSIWYG 的编译期摘除随之搬进新件
   // （模板 2 行 + import 2 行 = 4 行）。分叉总数不变，只是换了承载文件。
   'pages/forum/components/forum-reply-panel.uvue': 4,
@@ -63,7 +68,27 @@ const BASE = {
   'utils/systemBrowser.uts': 4,
   // #2757：微信 chooseAvatar 按钮与 nickname 键盘只在微信端存在（App/H5 无此 open-type，
   // 运行期 if 躲不开 unresolved reference）⇒ 模板 2 行 + 昵称输入类型 2 行 + 头像点击让位 2 行 = 6 行。
-  'pages/profile/personal-info.uvue': 6
+  'pages/profile/personal-info.uvue': 6,
+  // ---- #3164（适老化批 1）：calc 覆盖层 = 每个文件一对 `/* #ifdef MP-WEIXIN */` / `/* #endif */`。
+  // 为什么这些分叉是必要的：calc(rpx + rem) 只有 MP 端支持，App 编译器报
+  // "property value ... is not supported for font-size (supported values are: number|pixel)"，
+  // 覆盖层整段必须在编译期摘掉、让上面的原 rpx 声明兜底（ADR-0082 §⑤ 已验）。
+  // 17 个文件 × 2 行 = 34 行；其中 forum-detail / forum-create 原已有 4 行，变 6 行。
+  'components/app-empty-state/app-empty-state.uvue': 2,
+  'components/app-more-menu/app-more-menu.uvue': 2,
+  'components/app-nav-bar/app-nav-bar.uvue': 2,
+  'components/forum-wysiwyg-image-area.uvue': 2,
+  'components/forum-wysiwyg-input.uvue': 2,
+  'components/forum-wysiwyg-toolbar.uvue': 2,
+  'components/login-agreement/login-agreement.uvue': 2,
+  'components/markdown/markdown-blocks.uvue': 2,
+  'pages/dashboard/dashboard.uvue': 2,
+  'pages/forgot-password/forgot-password.uvue': 2,
+  'pages/forum/forum.uvue': 2,
+  'pages/login/login.uvue': 2,
+  'pages/mall/mall.uvue': 2,
+  'pages/profile/help-center.uvue': 2,
+  'pages/profile/notebook.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -115,9 +140,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（88 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（122 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(88);
+    expect(base).toBe(122);
   });
 });
 
@@ -145,6 +170,12 @@ describe('判据判别力（注入自检：改坏必红 / 真源必不红）', (
     expect(violations(over, { 'api/request.uts': 1 })).toEqual([
       { path: 'api/request.uts', base: 1, actual: 2, extra: 1, at: [1, 2] }
     ]);
+  });
+
+  it('CSS 块注释前缀 `/* #ifdef MP-WEIXIN */` 也认（#3164 的 calc 覆盖层形态）', () => {
+    expect(countOf('/* #ifdef MP-WEIXIN */\n/* #endif */\n')).toBe(2);
+    // 判别力：同样两行若被误认成 0，本批 34 行新分叉会整体漏检
+    expect(countOf('    /* #ifndef APP-ANDROID */')).toBe(1);
   });
 
   it('后缀式 / 行内提及不算指令行（防误杀注释与文档）', () => {

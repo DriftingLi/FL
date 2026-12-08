@@ -131,4 +131,9 @@
     .more-item-text-disabled {
         color: $text-disabled;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .more-item-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); line-height: calc(34rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

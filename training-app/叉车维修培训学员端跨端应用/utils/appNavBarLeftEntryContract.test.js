@@ -234,7 +234,8 @@ function titleCenterViolations(srcRaw) {
     v.push('出现写死 532（胶囊左边线是机型相关值，必须由 capsuleLeft 现算）');
   }
   // 空标题守卫：标题块必须 v-if，否则 flex:1 会长出透明点击区
-  const blockTag = (src.match(/<view\s+v-if="title\.length > 0 \|\| subtitle\.length > 0"\s+class="nav-bar-title-block"/) || [''])[0];
+  // R6（#3164 批 1）：副标题已移出 88rpx 标题锚点 ⇒ 守卫只认标题，副标题不得再回到锚点里。
+  const blockTag = (src.match(/<view\s+v-if="title\.length > 0"\s+class="nav-bar-title-block"/) || [''])[0];
   if (blockTag.length === 0) {
     v.push('标题块缺 v-if 非空守卫（空标题下 flex:1 会长出透明点击区）');
   }
@@ -302,7 +303,7 @@ describe('页头标题恒居中（#2761）', () => {
 
 describe('标题恒居中检测器判别力（注入违规样本必红）', () => {
   const BASE = [
-    '<view v-if="title.length > 0 || subtitle.length > 0" class="nav-bar-title-block" :class="titleBlockClass" :style="titleCentered ? titleBlockStyle : \'\'"></view>',
+    '<view v-if="title.length > 0" class="nav-bar-title-block" :class="titleBlockClass" :style="titleCentered ? titleBlockStyle : \'\'"></view>',
     'const titleCentered = computed((): boolean => props.title.length > 0)',
     'const titleBlockStyle = computed((): string => {',
     '    const capsuleLeft = safeArea.value.capsuleLeft',
@@ -390,7 +391,7 @@ describe('标题恒居中检测器判别力（注入违规样本必红）', () =
 
   it('标题块去掉 v-if 非空守卫 → 报「缺 v-if 非空守卫」', () => {
     const v = titleCenterViolations(
-      BASE.replace('<view v-if="title.length > 0 || subtitle.length > 0" class="nav-bar-title-block"', '<view class="nav-bar-title-block"')
+      BASE.replace('<view v-if="title.length > 0" class="nav-bar-title-block"', '<view class="nav-bar-title-block"')
     );
     expect(v.some((x) => x.includes('缺 v-if 非空守卫'))).toBe(true);
   });

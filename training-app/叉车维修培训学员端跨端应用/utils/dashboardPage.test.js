@@ -14,6 +14,8 @@ const path = require('path');
 
 /** 读源码一律经共享读者归一 EOL（ADR-0019）：与检出平台无关，Windows CRLF 也免疫。 */
 const { readText } = require('./utsHarness');
+/** #3164：MP 覆盖层剥离（覆盖层是唯一允许 calc() 的位置，见 utils/uvueMpOverlay.js）。 */
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const ROOT = path.join(__dirname, '..');
 const PAGE_PATH = path.join(ROOT, 'pages', 'dashboard', 'dashboard.uvue');
 const COMPONENT_DIR = path.join(ROOT, 'pages', 'dashboard', 'components');
@@ -274,12 +276,15 @@ describe('首页 uvue 兼容性（逐编译单元：页面 + 各组件独立样�
   it.each(units.map((f) => [path.basename(f), f]))('%s 不使用 uvue 不支持的 CSS 属性与单位', (_name, file) => {
     const s = readText(file);
     const st = s.slice(s.indexOf('<style'), s.lastIndexOf('</style>'));
-    expect(/(^|[;{\s])gap\s*:/.test(st)).toBe(false);
+    // #3164：MP 覆盖层（/* #ifdef MP-WEIXIN */ 段）是唯一允许 calc() 的位置，剥掉再判。
+    const stBase = stripMpOverlay(st);
+    expect(/(^|[;{\s])gap\s*:/.test(stBase)).toBe(false);
     expect(st.includes('row-gap')).toBe(false);
     expect(st.includes('column-gap')).toBe(false);
     expect(st.includes('var(--')).toBe(false);
     expect(st.includes('currentColor')).toBe(false);
-    expect(st.includes('calc(')).toBe(false);
+    // calc() 只在 MP 覆盖层里合法（#3164 / ADR-0082）：判据看剥离覆盖层后的基座。
+    expect(stBase.includes('calc(')).toBe(false);
     expect(/\d+(vh|vw)\b/.test(st)).toBe(false);
     expect(st.includes('display: grid')).toBe(false);
     expect(/transition|animation/.test(st)).toBe(false);

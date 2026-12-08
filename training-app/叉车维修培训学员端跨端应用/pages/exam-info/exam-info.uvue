@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar title="资讯" @left-click="onBack" />
         <!-- 主 Tab（B3 票 2519）：322:9139 贴片规范（app-tabs 承载，以本批为准）；四 tab 口径仍单点 EXAM_INFO_TABS -->

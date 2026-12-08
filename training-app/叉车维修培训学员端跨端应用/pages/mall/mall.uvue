@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- 页头归位 N03（#1609 补漏：#1595 台账行 25 判 N03 白底带分隔线，批3 清单未含 mall）：
              左返回走页头件 leftClick，右槽承载跨小程序 navigator（胶囊让位由页头件负责，#1602） -->
@@ -317,4 +318,14 @@
         font-size: 24rpx;
         color: $text-color-placeholder;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .slot-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .slot-hint { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .partition-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .retry-btn-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

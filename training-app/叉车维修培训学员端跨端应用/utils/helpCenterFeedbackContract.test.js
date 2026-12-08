@@ -16,6 +16,8 @@ const fs = require('fs');
 const path = require('path');
 
 const { readText } = require('./utsHarness');
+/** #3164：MP 覆盖层剥离（覆盖层是唯一允许 calc() 的位置，见 utils/uvueMpOverlay.js）。 */
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => readText(path.join(ROOT, rel));
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
@@ -198,7 +200,9 @@ describe('uvue CSS 约束（两处新增件）', () => {
 
   for (const [name, src] of [['help-center', page], ['feedback-dialog', dialog]]) {
     describe(name, () => {
-      const style = stripCssComments(styleOf(src));
+      // #3164：MP 覆盖层里的 calc() 是机制本身（ADR-0082），禁 calc 判据只看剥离后的基座。
+      // 顺序要紧：覆盖层标记本身是块注释，必须**先**切段再剥注释。
+      const style = stripCssComments(stripMpOverlay(styleOf(src)));
 
       it('style 块声明 lang="scss"', () => {
         expect(src).toMatch(/<style lang="scss">/);

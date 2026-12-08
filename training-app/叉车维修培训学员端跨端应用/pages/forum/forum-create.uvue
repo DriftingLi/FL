@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar :title="headerTitle" variant="inverse" @left-click="onBack" />
 
@@ -349,4 +350,19 @@
         color: $text-color-inverse;
         font-weight: bold;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .form-label { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .form-input { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .form-counter { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .post-title { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
+    .post-title-counter { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .category-chip-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .submit-btn-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .feedback-textarea { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .feedback-done-title { font-size: calc(36rpx + 0.5 * (1rem - 16px)); }
+    .feedback-done-sub { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .feedback-done-btn-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

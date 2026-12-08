@@ -1,4 +1,5 @@
 <template>
+	<page-meta root-font-size="system" page-font-size="system"></page-meta>
 	<view class="container" :style="{ height: windowHeight + 'px' }">
 		<app-nav-bar title="自定义模型" @left-click="onBack" divider :show-toolbar="true">
     <template #toolbar><view class="nav-right" @click="startCreate"><text class="add-label">＋ 添加</text></view></template>

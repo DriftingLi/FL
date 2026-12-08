@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar title="我的上传" variant="inverse" @left-click="onBack" />
         <scroll-view class="content-scroll" scroll-y="true" @scrolltolower="onLoadMore">

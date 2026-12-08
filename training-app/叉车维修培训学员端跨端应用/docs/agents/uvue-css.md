@@ -40,7 +40,7 @@ uvue 原生端**只支持 class 选择器**，以下选择器均不可用：
 |---|---|---|
 | `gap` / `row-gap` / `column-gap` | 子元素加 margin class | 在 template 的子元素上添加 `ml-N`、`mr-N mb-N` 等 class |
 | `text-decoration` | `border-bottom` 模拟 | 用具体颜色值（不支持 `currentColor`） |
-| `calc() + env()` | 固定 rpx 值 | 安全区域需通过 `uni.getSystemInfoSync()` 动态获取 |
+| `calc()` / `env()` | 固定 rpx 值 | 原生端（App）不支持：`calc(28rpx + 0.5 * (1rem - 16px))` 直接写会红 `property value ... is not supported for font-size (supported values are: number\|pixel)`。**唯一例外**：写进 `<style>` 块内 `/* #ifdef MP-WEIXIN */` 段（App 编译期整段剥离，`#3164` 实测 kt 产物只剩原 rpx、零 CSS ERROR）——适老化字号跟随走这条，见 ADR-0082。安全区域仍须通过 `uni.getSystemInfoSync()` 动态获取 |
 | `vh` / `vw` 单位 | 固定 rpx 值 | 仅支持 `number` 和 `pixel`（含 `rpx`） |
 | `align-items: baseline` | `flex-start` 或 `center` | 仅支持 `center`/`flex-start`/`flex-end`/`stretch` |
 | `max-height: 百分比` | 固定 rpx 值 | 仅支持 `number` 和 `pixel` |
