@@ -77,6 +77,13 @@ func newIPLimiterPoolWithLogger(rps float64, burst int, logger *zap.Logger) *ipL
 	return p
 }
 
+func NewIPRateLimiter(rps float64, burst int, logger *zap.Logger) func(string) bool {
+	pool := newIPLimiterPoolWithLogger(rps, burst, logger)
+	return func(ip string) bool {
+		return pool.get(ip).Allow()
+	}
+}
+
 // get 为指定 IP 获取或创建限流器。
 //
 // 命中分支只原子刷新 lastSeen、不取写锁：不刷新就会出现「流量一直在、条目却被 cleanup 当成闲置
@@ -124,7 +131,7 @@ func RateLimit(cfg *config.Config, logger *zap.Logger) gin.HandlerFunc {
 	if !cfg.RateLimit.Enabled {
 		return func(c *gin.Context) { c.Next() }
 	}
-	pool := newIPLimiterPoolWithLogger(cfg.RateLimit.RPS, cfg.RateLimit.Burst, logger)
+	allow := NewIPRateLimiter(cfg.RateLimit.RPS, cfg.RateLimit.Burst, logger)
 	logger.Info("rate limit 已启用",
 		zap.Float64("rps", cfg.RateLimit.RPS),
 		zap.Int("burst", cfg.RateLimit.Burst),
@@ -135,8 +142,7 @@ func RateLimit(cfg *config.Config, logger *zap.Logger) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		limiter := pool.get(ClientIP(c))
-		if !limiter.Allow() {
+		if !allow(ClientIP(c)) {
 			c.Header("Retry-After", "1")
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"code":    429,

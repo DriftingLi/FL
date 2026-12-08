@@ -8,8 +8,11 @@
 package core
 
 import (
+	"bytes"
 	"crypto/tls"
 	"fmt"
+	"mime"
+	"mime/quotedprintable"
 	"net/smtp"
 
 	"go.uber.org/zap"
@@ -34,15 +37,30 @@ func (s SMTPMailSender) Send(to, subject, body string) error {
 	addr := fmt.Sprintf("%s:%d", s.cfg.Host, s.cfg.Port)
 	auth := smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.Host)
 	from := s.cfg.From
-	msg := fmt.Sprintf(
-		"From: %s <%s>\r\nTo: <%s>\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		s.cfg.FromName, from, to, subject, body,
-	)
+	msg, err := formatSMTPMessage(s.cfg.FromName, from, to, subject, body)
+	if err != nil {
+		return err
+	}
 
 	if s.cfg.Port == 465 {
-		return sendSMTPS(addr, s.cfg.Host, auth, from, to, []byte(msg), nil)
+		return sendSMTPS(addr, s.cfg.Host, auth, from, to, msg, nil)
 	}
-	return smtp.SendMail(addr, auth, from, []string{to}, []byte(msg))
+	return smtp.SendMail(addr, auth, from, []string{to}, msg)
+}
+
+func formatSMTPMessage(fromName, from, to, subject, body string) ([]byte, error) {
+	msg := bytes.NewBufferString(fmt.Sprintf(
+		"From: %s <%s>\r\nTo: <%s>\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+		mime.QEncoding.Encode("UTF-8", fromName), from, to, mime.QEncoding.Encode("UTF-8", subject),
+	))
+	writer := quotedprintable.NewWriter(msg)
+	if _, err := writer.Write([]byte(body)); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return msg.Bytes(), nil
 }
 
 // sendSMTPS 通过隐式 SSL（465）发送邮件：先建立 TLS 连接，再走完整 SMTP 会话。
