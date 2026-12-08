@@ -1,0 +1,228 @@
+package portalproduct
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+var ErrConflict = errors.New("产品已变更或编号已存在，请刷新后重试")
+var ErrNotFound = errors.New("产品或图片不存在")
+
+type InputError string
+
+func (e InputError) Error() string { return string(e) }
+
+type Category struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+type Fields struct {
+	Category    string `json:"category"`
+	NameZH      string `json:"name_zh"`
+	NameEN      string `json:"name_en"`
+	NameRU      string `json:"name_ru"`
+	Model       string `json:"model"`
+	Description string `json:"description"`
+	Cover       string `json:"cover"`
+	Order       int    `json:"sort_order"`
+}
+
+type Product struct {
+	Code      string    `json:"code" gorm:"primaryKey"`
+	Draft     Fields    `json:"draft" gorm:"serializer:json;type:jsonb"`
+	Live      Fields    `json:"live" gorm:"serializer:json;type:jsonb"`
+	Published bool      `json:"published"`
+	Version   int       `json:"version"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (Product) TableName() string { return "portal_products" }
+
+type Media struct {
+	ID        string `gorm:"primaryKey"`
+	Type      string
+	Content   []byte
+	CreatedAt time.Time
+}
+
+func (Media) TableName() string { return "portal_product_media" }
+
+type PublicProduct struct {
+	Code        string            `json:"id"`
+	Category    string            `json:"category"`
+	Name        map[string]string `json:"name"`
+	Model       string            `json:"model"`
+	Description string            `json:"description"`
+	Image       string            `json:"image"`
+}
+
+type Change struct {
+	Code    string `json:"code"`
+	Version int    `json:"version"`
+}
+
+type Service struct{ db *gorm.DB }
+
+func New(db *gorm.DB) *Service { return &Service{db: db} }
+
+func fieldsJSON(fields Fields) string {
+	data, _ := json.Marshal(fields)
+	return string(data)
+}
+
+var codePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+func normalize(code string, fields *Fields) (string, error) {
+	code = strings.ToLower(strings.TrimSpace(code))
+	if !codePattern.MatchString(code) {
+		return "", InputError("产品编号须为 1–64 个英文字母、数字、横线或下划线，并以字母或数字开头")
+	}
+	for _, category := range Categories {
+		if category.Key == fields.Category {
+			fields.NameZH = strings.TrimSpace(fields.NameZH)
+			fields.NameEN = strings.TrimSpace(fields.NameEN)
+			fields.NameRU = strings.TrimSpace(fields.NameRU)
+			fields.Model = strings.TrimSpace(fields.Model)
+			fields.Description = strings.TrimSpace(fields.Description)
+			if utf8.RuneCountInString(fields.NameZH) > 160 || utf8.RuneCountInString(fields.NameEN) > 160 ||
+				utf8.RuneCountInString(fields.NameRU) > 160 || utf8.RuneCountInString(fields.Model) > 100 ||
+				utf8.RuneCountInString(fields.Description) > 2000 || fields.Order < 0 || fields.Order > 1000000 {
+				return "", InputError("检查名称、型号、简介长度及排序值")
+			}
+			return code, nil
+		}
+	}
+	return "", InputError("请选择有效的产品分类")
+}
+
+func (s *Service) List(ctx context.Context) ([]Product, error) {
+	products := []Product{}
+	err := s.db.WithContext(ctx).Order("updated_at DESC, code").Find(&products).Error
+	return products, err
+}
+
+func (s *Service) Save(ctx context.Context, code string, version int, fields Fields) (Product, error) {
+	code, err := normalize(code, &fields)
+	if err != nil {
+		return Product{}, err
+	}
+	db := s.db.WithContext(ctx)
+	if strings.HasPrefix(fields.Cover, "/") {
+		var matching int64
+		err := db.Model(&Product{}).
+			Where("code = ? AND (draft->>'cover' = ? OR live->>'cover' = ?)", code, fields.Cover, fields.Cover).
+			Count(&matching).Error
+		if err != nil {
+			return Product{}, err
+		}
+		if matching == 0 || version == 0 {
+			return Product{}, InputError("封面图片不存在")
+		}
+	} else if fields.Cover != "" {
+		var image Media
+		if err := db.Select("id").First(&image, "id = ?", fields.Cover).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return Product{}, InputError("封面图片不存在")
+			}
+			return Product{}, err
+		}
+	}
+	if version == 0 {
+		product := Product{Code: code, Draft: fields, Version: 1}
+		res := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&product)
+		if res.Error != nil {
+			return Product{}, res.Error
+		}
+		if res.RowsAffected == 0 {
+			return Product{}, ErrConflict
+		}
+		return product, nil
+	}
+	update := db.Model(&Product{}).Where("code = ? AND version = ?", code, version).
+		Updates(map[string]any{"draft": fieldsJSON(fields), "version": gorm.Expr("version + 1")})
+	if update.Error != nil {
+		return Product{}, update.Error
+	}
+	if update.RowsAffected != 1 {
+		return Product{}, ErrConflict
+	}
+	var product Product
+	err = db.First(&product, "code = ?", code).Error
+	return product, err
+}
+
+func (s *Service) SetPublished(ctx context.Context, changes []Change, publish bool) error {
+	if len(changes) == 0 || len(changes) > 100 {
+		return InputError("请选择 1–100 款产品")
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, change := range changes {
+			var product Product
+			if err := tx.First(&product, "code = ?", change.Code).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrConflict
+				}
+				return err
+			}
+			if product.Version != change.Version {
+				return ErrConflict
+			}
+			values := map[string]any{"published": publish, "version": gorm.Expr("version + 1")}
+			if publish {
+				if product.Draft.NameZH == "" || product.Draft.Cover == "" {
+					return InputError(fmt.Sprintf("%s 缺少中文名称或封面", product.Code))
+				}
+				values["live"] = fieldsJSON(product.Draft)
+			}
+			result := tx.Model(&Product{}).Where("code = ? AND version = ?", change.Code, change.Version).Updates(values)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return ErrConflict
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Service) Public(ctx context.Context, category string) ([]PublicProduct, error) {
+	var products []Product
+	err := s.db.WithContext(ctx).Select("code", "live").
+		Where("published = true AND (? = '' OR live->>'category' = ?)", category, category).
+		Order("CAST(live->>'sort_order' AS INTEGER), code").Find(&products).Error
+	if err != nil {
+		return nil, err
+	}
+	items := make([]PublicProduct, 0, len(products))
+	for _, product := range products {
+		fields := product.Live
+		if fields.NameEN == "" {
+			fields.NameEN = fields.NameZH
+		}
+		if fields.NameRU == "" {
+			fields.NameRU = fields.NameZH
+		}
+		image := fields.Cover
+		if !strings.HasPrefix(image, "/") {
+			image = "/api/portal/product-images/" + image
+		}
+		items = append(items, PublicProduct{
+			Code: product.Code, Category: fields.Category, Name: map[string]string{
+				"zh": fields.NameZH, "en": fields.NameEN, "ru": fields.NameRU,
+			}, Model: fields.Model, Description: fields.Description, Image: image,
+		})
+	}
+	return items, nil
+}

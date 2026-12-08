@@ -1069,6 +1069,24 @@ var Domains = []Domain{
 	},
 
 	{
+		Name:  "portalproduct",
+		Title: "官网产品",
+		Roots: []string{"portalproduct.AdminList", "portalproduct.ImageUpload", "portalproduct.Preview", "portalproduct.PublicProduct"},
+		Endpoints: []Endpoint{
+			{Method: "GET", Path: "/portal/products"},
+			{Method: "GET", Path: "/portal/product-counts"},
+			{Method: "GET", Path: "/portal/product-images/{id}", NoData: true},
+			{Method: "GET", Path: "/admin/portal-products"},
+			{Method: "POST", Path: "/admin/portal-products"},
+			{Method: "PUT", Path: "/admin/portal-products/publication", NoData: true},
+			{Method: "POST", Path: "/admin/portal-products/images"},
+			{Method: "GET", Path: "/admin/portal-products/images/{id}", NoData: true},
+			{Method: "GET", Path: "/admin/portal-products/import/template", NoData: true},
+			{Method: "POST", Path: "/admin/portal-products/import/preview"},
+			{Method: "POST", Path: "/admin/portal-products/import/confirm"},
+		},
+	},
+	{
 		// #2070 / ADR-0089：反馈小域——学员面提交与本人历史，管理面列表与标记已处理。
 		Name:  "feedback",
 		Title: "反馈（/api/feedback 学员提交与本人历史；/api/admin/feedback 管理端列表与标记已处理）",

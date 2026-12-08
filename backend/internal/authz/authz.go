@@ -94,7 +94,8 @@ const (
 	CapCredentialManage Capability = "credential.manage" // 目标证件管理
 	CapContentGenerate  Capability = "content.generate"  // 课程内容 AI 生成
 	CapFeaturedManage   Capability = "featured.manage"   // 内容精选管理
-	CapQuestionReview   Capability = "question.review"   // 题库审核（发布/驳回）
+	CapPortalProduct    Capability = "portal_product.manage"
+	CapQuestionReview   Capability = "question.review" // 题库审核（发布/驳回）
 	// 章节审核（#2499 C9/C10）：队列/快照预览/批量过审驳回与题库审核分开一键——
 	// 管理端「一页一键」（#1639），否则「只给题库审核、不给章节审核」表达不出来。
 	CapChapterReview      Capability = "chapter.review"
@@ -182,6 +183,7 @@ var roleCapabilities = map[Capability][]Role{
 	CapCredentialManage:   {},
 	CapContentGenerate:    {},
 	CapFeaturedManage:     {},
+	CapPortalProduct:      {},
 	CapQuestionReview:     {},
 	CapChapterReview:      {},
 	CapContributionReview: {},
@@ -215,16 +217,17 @@ var roleCapabilities = map[Capability][]Role{
 // 学员与招聘方能力一并授给超管，会让超管以一个不属于它的身份出现在那些域里 —— 语义漂移，
 // 且此后每新增一个学员能力都会自动扩权。管理端能力面显式列举才是准确的。
 var protectedAdminCapabilities = []Capability{
-	CapAdminAccess,        // 管理端入口与仪表盘
-	CapStatisticsRead,     // 统计看板
-	CapHrwaiUserManage,    // HRWAI 用户管理
-	CapTutorManage,        // 讲师账号管理
-	CapAIConfigManage,     // AI 配置与功能绑定
-	CapCourseManage,       // 课程与章节管理
-	CapPositionManage,     // 岗位字典管理
-	CapCredentialManage,   // 目标证件管理
-	CapContentGenerate,    // 课程内容 AI 生成
-	CapFeaturedManage,     // 内容精选管理
+	CapAdminAccess,      // 管理端入口与仪表盘
+	CapStatisticsRead,   // 统计看板
+	CapHrwaiUserManage,  // HRWAI 用户管理
+	CapTutorManage,      // 讲师账号管理
+	CapAIConfigManage,   // AI 配置与功能绑定
+	CapCourseManage,     // 课程与章节管理
+	CapPositionManage,   // 岗位字典管理
+	CapCredentialManage, // 目标证件管理
+	CapContentGenerate,  // 课程内容 AI 生成
+	CapFeaturedManage,   // 内容精选管理
+	CapPortalProduct,
 	CapQuestionAuthor,     // 题库作者（与讲师共有）
 	CapQuestionReview,     // 题库审核
 	CapChapterReview,      // 章节审核（#2499 C9/C10）

@@ -55,6 +55,17 @@ func (s *Service) List(page, pageSize, actorID int, role, keyword string) ([]mod
 func (s *Service) DescribeAction(method, path string) string {
 	lower := strings.ToLower(path)
 
+	switch lower {
+	case "/api/admin/portal-products/import/confirm":
+		return "批量导入官网产品"
+	case "/api/admin/portal-products/publication":
+		return "发布或下架官网产品"
+	case "/api/admin/portal-products":
+		if method == http.MethodPost {
+			return "保存官网产品草稿"
+		}
+	}
+
 	if strings.HasSuffix(lower, "/approve") {
 		return "通过审核"
 	}
