@@ -13,6 +13,7 @@
 const path = require('path');
 const fs = require('fs');
 const { readText } = require('./utsHarness');
+const { stripMpOverlay } = require('./uvueMpOverlay');
 
 const ROOT = path.join(__dirname, '..');
 const COMPONENT = readText(path.join(ROOT, 'components', 'docx', 'docx-blocks.uvue'));
@@ -23,6 +24,8 @@ const MODULES = readText(path.join(ROOT, 'utils', 'modules.js'));
 /** 抹注释：本件的注释里就写着 `$md-*` 与 `DocxBlock[]`，不抹会把解释文字当判据 */
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 const CODE = stripComments(COMPONENT);
+/** App 端形态（剥掉 #3166 适老化 calc 覆盖层）：红线「禁 gap / calc / var() / transition」的输入 */
+const APP_CODE = stripComments(stripMpOverlay(COMPONENT));
 
 describe('docx 正文块渲染件（#2977）', () => {
   it('A 组件在 components/docx/docx-blocks.uvue 且 props 是压平的渲染行', () => {
@@ -47,10 +50,11 @@ describe('docx 正文块渲染件（#2977）', () => {
     for (const decl of spaces) expect(decl).toMatch(/\$md-space-/);
     // 红线：只认 .class、必须 lang="scss"、禁 gap / calc / var() / transition
     expect(COMPONENT).toContain('<style lang="scss">');
-    expect(CODE).not.toMatch(/(^|[\s>])gap\s*:/);
-    expect(CODE).not.toContain('calc(');
-    expect(CODE).not.toContain('var(--');
-    expect(CODE).not.toContain('transition');
+    // #3166：覆盖层只进 MP 构建，红线按 App 端原声明判（覆盖层之外出现 calc 仍判红）
+    expect(APP_CODE).not.toMatch(/(^|[\s>])gap\s*:/);
+    expect(APP_CODE).not.toContain('calc(');
+    expect(APP_CODE).not.toContain('var(--');
+    expect(APP_CODE).not.toContain('transition');
   });
 
   it('C 行内样式位与链接走三数组下标，点可点 run 才 emit', () => {

@@ -1357,4 +1357,22 @@
 		margin-left: 4rpx;
 		flex-shrink: 0;
 	}
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .function-free-badge-text { font-size: calc(#{$font-size-xs} + 0.5 * (1rem - 16px)); }
+    .function-title { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .prompt-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .message-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .scope-chip-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .scope-menu-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .welcome-degraded { font-size: calc(24rpx + 0.5 * (1rem - 16px)); line-height: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .welcome-brand-name { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .welcome-brand-tagline { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .welcome-faq-title { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .welcome-faq-q { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .guide-entry-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .code-hint-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .code-hint-action { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

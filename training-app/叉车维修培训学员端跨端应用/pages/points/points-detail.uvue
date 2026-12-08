@@ -453,4 +453,20 @@
         justify-content: center;
         box-shadow: 0 4rpx 16rpx rgba(41, 121, 255, 0.3);
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .balance-value { font-size: calc(64rpx + 0.5 * (1rem - 16px)); }
+    .balance-rules-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .notice-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .tab-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .detail-action { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .detail-date { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .detail-points { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .error-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .retry-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .earn-button { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

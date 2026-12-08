@@ -19,8 +19,10 @@
  * 38 = 36 页内 + 2 共享件；两口径的差已记入 #3163 与 spec §3.3。
  *
  * 38 → 37（#3165 批 2）：本批清掉 pages/notifications/notifications.uvue 的 .notify-content 省略
- * （R2 正文禁省略；G0 记的「T3 存量随批 1 清」在批 1 无可清项，实际落在批 2）
- * ⇒ 37 = 35 页内 + 2 共享件，T3 存量 3 → 2（余 featured-detail 两处，属批 3）。
+ * （R2 正文禁省略；G0 记的「T3 存量随批 1 清」在批 1 无可清项，实际落在批 2）。
+ * 37 → 35（#3166 批 3）：清掉 pages/featured/featured-detail.uvue 的 .page-heading 与 .page-summary
+ * 两处 T3 省略（D4「标题/摘要可截断」被 R2 覆盖：T3 阅读面禁省略，长文本由滚动承担）
+ * ⇒ 35 = 33 页内 + 2 共享件，T3 存量 2 → 0。
  *
  * 本串只数 **text-overflow** 处（与 #3154 TO 列同口径，便于对账）。仅 lines 无 ellipsis 的站点
  * （本会话实测 2 处：pages/ai-assistant 的 .function-title、pages/featured/featured-detail 的
@@ -47,10 +49,10 @@ const FILES = listUvue();
 const ROLE_CAP = { T1: 1, T2: 2, T3: Infinity };
 
 /** 读数基线（text-overflow 处数，文件口径；= #3154 的 36 页内 + 2 共享件）。 */
-const TEXT_OVERFLOW_BASELINE = 37;
+const TEXT_OVERFLOW_BASELINE = 35;
 
 /** T3 存量：R2 裁定「扫描发现 T3 存量先入基线随批清」，只减不增。 */
-const T3_STOCK_BASELINE = 2;
+const T3_STOCK_BASELINE = 0;
 
 const why = (text) => text + '；R2 角色判定见 #3156 裁定（T1 一行 / T2 两行 / T3 禁省）。';
 
@@ -70,8 +72,6 @@ const TEXT_OVERFLOW_ROLES = [
   { file: 'pages/dashboard/components/dashboard-news-section.uvue', className: 'news-title', role: 'T1', why: why('首页资讯卡标题') },
   { file: 'pages/dashboard/dashboard.uvue', className: 'credential-name', role: 'T1', why: why('首页证件名') },
   { file: 'pages/exam-info/exam-info.uvue', className: 'news-title', role: 'T2', why: why('考试资讯标题') },
-  { file: 'pages/featured/featured-detail.uvue', className: 'page-heading', role: 'T3', stock: true, why: why('精选详情正文标题') },
-  { file: 'pages/featured/featured-detail.uvue', className: 'page-summary', role: 'T3', stock: true, why: why('精选详情正文摘要') },
   { file: 'pages/featured/featured-detail.uvue', className: 'docx-file', role: 'T2', why: why('文档附件条目标题') },
   { file: 'pages/featured/featured-detail.uvue', className: 'docx-download-file', role: 'T1', why: why('文档下载条目标题') },
   { file: 'pages/featured/featured-detail.uvue', className: 'link-item-text', role: 'T1', why: why('外链条目标题') },

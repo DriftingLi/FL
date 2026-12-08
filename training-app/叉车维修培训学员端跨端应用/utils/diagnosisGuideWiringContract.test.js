@@ -13,6 +13,7 @@
 const path = require('path');
 
 const { readText } = require('./utsHarness');
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => readText(path.join(ROOT, p));
 
@@ -243,7 +244,9 @@ describe('诊断引导面接线契约（#2296）', () => {
     });
 
     it('面板组件绝对定位盖住页面（与既有 pro-sheet 同形态），且没有 transition / gap 之类原生端不支持的能力', () => {
-      const style = GUIDE_UI.slice(GUIDE_UI.indexOf('<style'));
+      // #3166：适老化 calc 覆盖层只进 MP 构建，「禁 calc」按 App 端原声明判（剥覆盖层，行号不漂）。
+      const appUi = stripMpOverlay(GUIDE_UI);
+      const style = appUi.slice(appUi.indexOf('<style'));
       expect(style).toMatch(/lang="scss"/);
       expect(style).toMatch(/position: absolute/);
       expect(style).not.toMatch(/\bgap\s*:/);

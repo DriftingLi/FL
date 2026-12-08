@@ -48,7 +48,8 @@ function styleBlock(src) {
 }
 
 function hexViolations(src) {
-  const style = styleBlock(src);
+  // #3166：适老化覆盖层的块注释里写票号（形如 #3166），先剥 CSS 块注释再扫 —— 判据仍对真声明生效。
+  const style = styleBlock(src).replace(/\/\*[\s\S]*?\*\//g, '');
   const hexes = style.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   return hexes.filter((raw) => {
     const v = normalizeHex(raw);

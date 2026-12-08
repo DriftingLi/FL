@@ -268,4 +268,10 @@
 
 	   #2520 只动**气泡外壳的配色**（原型 791:750）：用户浅灰、助手透明无内边距；
 	   正文块怎么排仍只在 markdown-blocks 一处。 */
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .message-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .action-btn { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

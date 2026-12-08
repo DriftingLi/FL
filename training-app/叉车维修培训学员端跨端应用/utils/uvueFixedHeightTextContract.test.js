@@ -43,7 +43,8 @@ const {
 /* ---------------------------------------------------------------- 逐页棘轮 */
 
 /**
- * 逐页棘轮的页面清单（#3163 第 4 条）—— G0 落地时为空；#3164 批 1 收口追加 9 页；#3165 批 2 追加 13 页。
+ * 逐页棘轮的页面清单（#3163 第 4 条）—— G0 落地时为空；#3164 批 1 收口追加 9 页；#3165 批 2 追加 13 页；
+ * #3166 批 3 追加 23 页 ⇒ 45 页（四批全收口后应为 61 页路由里「有字号站点」的全部页面）。
  *
  * 追加位置：批 1–4 各自收口时，把本批已把 font-size: $token 全部包进 calc 的页面加进来：
  *   const FONT_SCALE_ADOPTED_PAGES = ['pages/search/search.uvue'];
@@ -85,8 +86,32 @@ const FONT_SCALE_ADOPTED_PAGES = [
   'pages/register/register.uvue',
   'pages/index/index.uvue',
   'pages/notifications/notifications.uvue',
+  // #3166 批 3：T3 23 页（ai-assistant 单列；batch 内 36 文件覆盖层含 14 共享件，页面棘轮只数页）
+  'pages/profile/favorites.uvue',
+  'pages/featured/featured-detail.uvue',
+  'pages/points/task-center.uvue',
+  'pages/resume/resume.uvue',
+  'pages/ai-assistant/ai-assistant.uvue',
+  'pages/ai-assistant/ai-settings.uvue',
+  'pages/exam/mock-exam.uvue',
+  'pages/profile/personal-activity.uvue',
+  'pages/forum/check-in.uvue',
+  'pages/practice/practice-report.uvue',
+  'pages/recruiter/me.uvue',
+  'pages/recruiter/home.uvue',
+  'pages/courses/courses.uvue',
+  'pages/resources/my-purchases.uvue',
+  'pages/ai-assistant/custom-models.uvue',
+  'pages/featured/featured-list.uvue',
+  'pages/recruiter/contacts.uvue',
+  'pages/recruiter/jobs.uvue',
+  'pages/recruiter/resume-detail.uvue',
+  'pages/jobs/job-list.uvue',
+  'pages/courses/chapter-view.uvue',
+  'pages/guide/choose-cert.uvue',
+  'pages/points/points-detail.uvue',
 ];
-const FONT_SCALE_ADOPTED_PAGES_BASELINE = 22;
+const FONT_SCALE_ADOPTED_PAGES_BASELINE = 45;
 
 /**
  * 字形图标白名单（spec §2.5 第 ② 类）：挂 `*icon*` class 的字号是**字形尺寸**，
@@ -252,7 +277,7 @@ describe('R6 页头锚点：.nav-bar-title-block 是 E2 目标位（当前仍在
 
 describe('逐页棘轮：font-size: $token 未包 calc（初始清单为空，批 1–4 追加）', () => {
   it('清单条数与基线一致（只增不减：删页也要同批改基线）', () => {
-    expect(FONT_SCALE_ADOPTED_PAGES_BASELINE).toBe(22);
+    expect(FONT_SCALE_ADOPTED_PAGES_BASELINE).toBe(45);
     expect(FONT_SCALE_ADOPTED_PAGES).toHaveLength(FONT_SCALE_ADOPTED_PAGES_BASELINE);
   });
 

@@ -340,8 +340,9 @@
     /* 页面标题区（#2357 决议 D1/D2）：详情页专用类名，与列表卡片的 .article-title 不再同名 ——
        列表卡片（featured-list.uvue）一个字不动，居中规则因此不靠「同名类靠隔离策略兜住」这一层。
        四个值一律引阅读刻度 $md-* 的 h1 档：页面标题区就是正文 h1 档，两者只差对齐（这里居中、
-       正文标题恒左对齐）。lines: 3 / text-overflow 保留（D4）：详情页长标题截断有「别把正文
-       推下一屏」的作用，且不在这五项统一范围内。
+       正文标题恒左对齐）。
+       #3166 批 3 撤销 D4 的「lines: 3 / text-overflow 保留」：R2 把本页标题与摘要判为 T3
+       （阅读面），正文禁省略 —— 长标题换行、正文推下一屏由滚动承担，不由截断承担。
        居中只能落 <text> 的 text-align：写 <view> 上会被渲染层忽略并逐次打 error（uvue-css.md）。 */
     .page-heading {
         font-size: $md-size-h1;
@@ -349,22 +350,18 @@
         font-weight: $md-weight-heading;
         color: $md-color-text;
         text-align: center;
-        lines: 3;
-        text-overflow: ellipsis;
         margin-bottom: 12rpx;
     }
 
     /* 摘要（#3025）：正文的引导块，左对齐 —— 刻意不参与标题与元信息的居中同轴规则，
-       与 #2357 的标题对齐决议并存（那条只管标题）。两行封顶：摘要过长会把正文推下一屏，
-       lines 超出的部分走省略号（UCSS 无 -webkit-line-clamp，本仓统一走 lines 属性）。 */
+       与 #2357 的标题对齐决议并存（那条只管标题）。
+       #3166 批 3 撤销两行封顶：摘要同属 T3 阅读面，R2 禁省略 —— 字号放大后
+       「正好两行」必然变成「被砍成两行」，滚动比截断更可读。 */
     .page-summary {
         font-size: $md-size-h4;
         line-height: $md-line-h4;
         color: $text-color-secondary;
         text-align: left;
-        lines: 2;
-        text-overflow: ellipsis;
-        overflow: hidden;
         margin-bottom: 16rpx;
     }
 
@@ -580,4 +577,26 @@
         font-size: 28rpx;
         color: $text-color-placeholder;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .loading-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .page-heading { font-size: calc(#{$md-size-h1} + 0.5 * (1rem - 16px)); }
+    .page-summary { font-size: calc(#{$md-size-h4} + 0.5 * (1rem - 16px)); }
+    .meta-category { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .meta-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .docx-badge { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .docx-file { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .docx-btn-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .docx-tip { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .docx-download-link { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .docx-download-file { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .body-hint-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .link-title { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .link-item-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .link-item-host { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .nav-label { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .nav-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>
