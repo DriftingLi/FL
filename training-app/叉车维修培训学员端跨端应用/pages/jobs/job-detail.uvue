@@ -570,4 +570,24 @@
         color: $text-color-inverse;
         font-weight: 500;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .job-more { font-size: calc(#{$font-size-lg} + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .job-title { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
+    .job-company { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .info-value { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .info-salary { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .desc-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .desc-content { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .apply-btn-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .apply-btn-text-disabled { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .report-modal-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .report-option-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .report-textarea { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .report-counter { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .report-cancel-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .report-confirm-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

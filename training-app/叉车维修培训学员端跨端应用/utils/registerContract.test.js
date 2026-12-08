@@ -68,8 +68,14 @@ const LINE_BUDGET = 600;
  * font-size:30rpx（原先没写，退回宿主页默认字号、比正文大一号）、`.checkbox` 34→36rpx、
  * `.check-mark` 24→26rpx；文案「同意」→「我已阅读并同意」（对齐原型图与共享件）。**块内
  * 39 条规则数不变**（只改声明值 + 一条注释），像素面变化即本票的视觉变更本身，前后对比见 PR #3149。
+ *
+ * ⚠️ **#3165 第七次显式变更（适老化批 2：字号跟随覆盖层）**：按 spec §2.1 在 `<style>` 末尾追加
+ * **16 条** MP-only 覆盖层规则（以 CSS 块注释包裹的 `#ifdef MP-WEIXIN` 段，每行
+ * `.sel { font-size: calc(<原值> + 0.5 * (1rem - 16px)); }`；指针形式写 `#{$token}` 插值）。
+ * 段外基座规则**一字未动**（原有 39 条），App 端像素面零变化；MP 端 1rem=16px 时亦逐像素相等，
+ * 跟随只在系统字号 ≠16px 时显现。规则数 39 → 55 是覆盖层新增行的计数，不是样式改写。
  */
-const STYLE_SHA256 = 'db4242e17136bb055d158ae0d630a90ac1e7b5f9fc5d84d3ac45ac77dd79628e';
+const STYLE_SHA256 = '0442cdbf14b6db5e2cf7f763d10db1bb5671b4235c06a2de29c5fd4255ae2da0';
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 /** 块内 class 规则数 —— 与 sha256 互为冗余判据：数规则的锁漏属性值改动，sha 锁不漏 */
 const ruleCount = (s) => (s.match(/^\s*\.[a-zA-Z][\w-]*\s*\{/gm) || []).length;
@@ -170,8 +176,8 @@ describe('手术目标页落袋锁（模块全量预算 / 目录 ≤2 层 / 必�
     const style = pageStyle();
     expect(style.length).toBeGreaterThan(2000);
     expect(sha256(style)).toBe(STYLE_SHA256);
-    // 规则数守恒留作冗余判据（sha 那条塌了它还在）；#1269 重定基线后是 39
-    expect(ruleCount(style)).toBe(39);
+    // 规则数守恒留作冗余判据（sha 那条塌了它还在）；#1269 重定基线后是 39，#3165 批 2 覆盖层 +16 → 55
+    expect(ruleCount(style)).toBe(55);
   });
 
   it('逐字节锁具备判别力（改一字符 / 换一个 class 名 / 删一条规则都必须与该 sha 不同）', () => {
@@ -180,9 +186,9 @@ describe('手术目标页落袋锁（模块全量预算 / 目录 ≤2 层 / 必�
     // #2533 起块内已无旧主色字面 ⇒ 变异样本改为「把 token 退回字面值」（同一处声明位的另一种退化）
     expect(sha256(style.replace('$primary-color', '#239EDD'))).not.toBe(STYLE_SHA256);
     expect(sha256(style.replace('.footer-link {', ''))).not.toBe(STYLE_SHA256);
-    // 换 class 名那一条**同时**是规则数判据的盲区（39 → 39 数不出来）—— 这正是补 sha 的理由，留在原地当反例
-    expect(ruleCount(style.replace('.footer-link {', '.footer-link-x {'))).toBe(39);
-    expect(ruleCount(style.replace('.footer-link {', ''))).toBe(38);
+    // 换 class 名那一条**同时**是规则数判据的盲区（55 → 55 数不出来）—— 这正是补 sha 的理由，留在原地当反例
+    expect(ruleCount(style.replace('.footer-link {', '.footer-link-x {'))).toBe(55);
+    expect(ruleCount(style.replace('.footer-link {', ''))).toBe(54);
   });
 });
 

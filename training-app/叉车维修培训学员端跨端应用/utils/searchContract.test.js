@@ -85,7 +85,9 @@ describe('M3 封装层与 token 化', () => {
   });
 
   it('样式块内零裸 hex（色值一律走 token；本轮起收紧成硬断言）', () => {
-    const hex = styleBlock(SEARCH_PAGE).match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+    // #3165：覆盖层注释里的票号（形如 #3165）不是色值 —— 先剥掉 CSS 块注释再扫，判据仍对真声明生效。
+    const decls = styleBlock(SEARCH_PAGE).replace(/\/\*[\s\S]*?\*\//g, '');
+    const hex = decls.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
     expect(hex).toEqual([]);
   });
 

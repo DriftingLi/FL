@@ -439,4 +439,24 @@
 		color: $primary-color;
 		margin-left: 8rpx;
 	}
+
+    /* #ifdef MP-WEIXIN */
+    /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .page-title { font-size: calc(40rpx + 0.5 * (1rem - 16px)); }
+    .page-subtitle { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .mode-tab-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .input-prefix { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .input-base { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .pwd-toggle { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .code-btn { line-height: calc(96rpx + 0.5 * (1rem - 16px)); font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .captcha-input { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .captcha-fail-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .hint-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .check-mark { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .agree-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .agree-link { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .submit-btn { line-height: calc(96rpx + 0.5 * (1rem - 16px)); font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
+    .footer-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .footer-link { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

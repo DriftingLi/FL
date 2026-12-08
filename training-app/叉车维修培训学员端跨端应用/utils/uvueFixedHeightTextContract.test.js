@@ -26,7 +26,9 @@ const {
   cssRules,
   flattenRules,
   classDecls,
+  selectorClasses,
 } = require('./uvueTemplateScan');
+const { splitMpOverlay } = require('./uvueMpOverlay');
 const {
   FILES,
   FIXED_HEIGHT_TEXT_ALLOWED,
@@ -41,13 +43,23 @@ const {
 /* ---------------------------------------------------------------- 逐页棘轮 */
 
 /**
- * 逐页棘轮的页面清单（#3163 第 4 条）—— G0 落地时为空；#3164 批 1 收口时追加本批 9 页。
+ * 逐页棘轮的页面清单（#3163 第 4 条）—— G0 落地时为空；#3164 批 1 收口追加 9 页；#3165 批 2 追加 13 页。
  *
  * 追加位置：批 1–4 各自收口时，把本批已把 font-size: $token 全部包进 calc 的页面加进来：
  *   const FONT_SCALE_ADOPTED_PAGES = ['pages/search/search.uvue'];
  * 每加一页，同批把下面的 FONT_SCALE_ADOPTED_PAGES_BASELINE 加 1（**只增不减**）。
  * 加入后「已加入的每页都必须 0 处」那条 it 会对每页执行：
- *   expect(fontSizeTokenSites(page, readSource(page))).toEqual([]);
+ *   expect(uncoveredFontSizeSites(page, readSource(page))).toEqual([]);
+ *
+ * **#3165 起的口径修正（批 2 暴露的 G0 缺口）**：判据原先是裸的
+ * `fontSizeTokenSites(...) === []` —— 那只在「页面压根没用 $token 字号」时成立，批 1 的 9 页
+ * 恰好都是这种（forum 唯一一处 token 落在 .msg-icon 字形上，被 icon 白名单跳过）。
+ * 批 2 的 search / job-detail / profile / app-chip 用的正是 `font-size: $font-size-*`，
+ * 它们的跟随能力**落在 MP 覆盖层的 calc 里**（spec §2.1：原值不动，斜率叠进覆盖层），
+ * 裸判据会把「已经跟随」的页面判红、逼人把 token 退成 rpx 字面量（设计系统退化）。
+ * ⇒ 判据改为 `uncoveredFontSizeSites`：token 站点若在 MP 覆盖层里有同 class 的
+ * `calc(#{$token} + 0.5 * (1rem - 16px))` 即算已覆盖；覆盖层被删/被改错，站点立刻重新变红，
+ * 牙还在，只是对准了「未跟随」而不是「用了 token」。
  */
 const FONT_SCALE_ADOPTED_PAGES = [
   'pages/forum/forum-detail.uvue',
@@ -59,8 +71,22 @@ const FONT_SCALE_ADOPTED_PAGES = [
   'pages/profile/help-center.uvue',
   'pages/login/login.uvue',
   'pages/profile/notebook.uvue',
+  // #3165 批 2：T2 13 页（register 属原生导航页，页头 R6 豁免不影响字号跟随）
+  'pages/courses/course-detail.uvue',
+  'pages/practice/practice.uvue',
+  'pages/profile/profile.uvue',
+  'pages/resume/resume-edit.uvue',
+  'pages/search/search.uvue',
+  'pages/recruiter/resumes.uvue',
+  'pages/jobs/job-detail.uvue',
+  'pages/practice/practice-do.uvue',
+  'pages/profile/personal-info.uvue',
+  'pages/profile/wrong-questions.uvue',
+  'pages/register/register.uvue',
+  'pages/index/index.uvue',
+  'pages/notifications/notifications.uvue',
 ];
-const FONT_SCALE_ADOPTED_PAGES_BASELINE = 9;
+const FONT_SCALE_ADOPTED_PAGES_BASELINE = 22;
 
 /**
  * 字形图标白名单（spec §2.5 第 ② 类）：挂 `*icon*` class 的字号是**字形尺寸**，
@@ -90,6 +116,56 @@ function fontSizeTokenSites(file, source) {
     }
   }
   return out;
+}
+
+/** 归一化 calc 值：去掉全部空白，便于与覆盖层逐字比较。 */
+const normCalc = (text) => String(text).replace(/\s+/g, '');
+
+/**
+ * cssRules 是给纯 CSS 写的大括号栈解析器，**不认 SCSS 的 #{} 插值** ——
+ * `#{` 里的花括号会被当成规则块开头，把 `font-size: calc(#{$x} + …)` 切碎。
+ * 解析前把插值换成一对私用区哨兵，比较时再原样比（哨兵两边同款 ⇒ 不影响语义）。
+ */
+const hideInterp = (text) => String(text).replace(/#\{([^}]*)\}/g, '\u0001$1\u0002');
+
+/** 归一化（含插值折叠）—— 覆盖层与判据两侧都过它，比较才是同一种形状。 */
+const normValue = (text) => normCalc(hideInterp(text));
+
+/** spec §2.1 的覆盖层写法：calc(#{$token} + 0.5 * (1rem - 16px))。 */
+const calcWrap = (token) => normValue('calc(#{' + token + '} + 0.5 * (1rem - 16px))');
+
+/**
+ * 纯函数：MP 覆盖层里「已 calc 包裹」的 (class → 声明值集合)。
+ * 只收 font-size / line-height：其余属性不进覆盖层，出现了也不该被当跟随证据。
+ */
+function overlayCalcDecls(source) {
+  const { overlay } = splitMpOverlay(styleTextOf(source));
+  const map = new Map();
+  if (overlay.trim().length === 0) return map;
+  for (const rule of flattenRules(cssRules(hideInterp(overlay)))) {
+    const classes = selectorClasses(rule.selector);
+    for (const d of rule.decls) {
+      if (d.prop !== 'font-size' && d.prop !== 'line-height') continue;
+      for (const cls of classes) {
+        if (!map.has(cls)) map.set(cls, new Set());
+        map.get(cls).add(normValue(d.value));
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * 纯函数：单页「$token 字号**未**被覆盖层 calc 接住」的处数（逐页棘轮的真实判据）。
+ * 覆盖层里同 class 出现 calc(#{$token} + 0.5 * (1rem - 16px)) 才算覆盖。
+ */
+function uncoveredFontSizeSites(file, source) {
+  const decls = overlayCalcDecls(source);
+  return fontSizeTokenSites(file, source).filter((site) => {
+    const want = calcWrap(site.value.trim());
+    const classes = selectorClasses(site.selector);
+    return !classes.some((cls) => (decls.get(cls) || new Set()).has(want));
+  });
 }
 
 /* ---------------------------------------------------------------- 真实扫描 */
@@ -176,14 +252,30 @@ describe('R6 页头锚点：.nav-bar-title-block 是 E2 目标位（当前仍在
 
 describe('逐页棘轮：font-size: $token 未包 calc（初始清单为空，批 1–4 追加）', () => {
   it('清单条数与基线一致（只增不减：删页也要同批改基线）', () => {
-    expect(FONT_SCALE_ADOPTED_PAGES_BASELINE).toBe(9);
+    expect(FONT_SCALE_ADOPTED_PAGES_BASELINE).toBe(22);
     expect(FONT_SCALE_ADOPTED_PAGES).toHaveLength(FONT_SCALE_ADOPTED_PAGES_BASELINE);
   });
 
   it('已加入的每页都必须 0 处（追加位置见 FONT_SCALE_ADOPTED_PAGES 注释）', () => {
     for (const page of FONT_SCALE_ADOPTED_PAGES) {
-      expect({ page, sites: fontSizeTokenSites(page, readSource(page)) }).toEqual({ page, sites: [] });
+      expect({ page, sites: uncoveredFontSizeSites(page, readSource(page)) }).toEqual({ page, sites: [] });
     }
+  });
+
+  it('判据有牙：token 字号没有被覆盖层 calc 接住就判红，接住了判绿（#3165 口径）', () => {
+    const bare = uvue('<view class="t" />', '.msg-text { font-size: $font-size-md; }');
+    expect(uncoveredFontSizeSites('synthetic/x.uvue', bare)).toHaveLength(1);
+    const covered = uvue(
+      '<view class="t" />',
+      '.msg-text { font-size: $font-size-md; }\n/* #ifdef MP-WEIXIN */\n.msg-text { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }\n/* #endif */',
+    );
+    expect(uncoveredFontSizeSites('synthetic/x.uvue', covered)).toEqual([]);
+    // 覆盖层写错 token（换了量级）不算覆盖 —— 防止「随便写条 calc 就蒙混过关」
+    const wrong = uvue(
+      '<view class="t" />',
+      '.msg-text { font-size: $font-size-md; }\n/* #ifdef MP-WEIXIN */\n.msg-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }\n/* #endif */',
+    );
+    expect(uncoveredFontSizeSites('synthetic/x.uvue', wrong)).toHaveLength(1);
   });
 
   it('判据有牙：字形图标（*icon* class）的 token 字号不包 calc 也判绿，正文仍判红', () => {

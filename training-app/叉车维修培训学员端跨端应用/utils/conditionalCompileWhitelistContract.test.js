@@ -22,7 +22,8 @@
  * 4 行分叉从详情页搬到新件 ⇒ 14 文件 / 82 行，总数不变；#2743 验收凭证选择新增 1 文件 / 4 行
  * ⇒ 15 文件 / 86 行；#2756 验收模块整模块下线摘掉 1 文件 / 4 行 ⇒ 14 文件 / 82 行；
  * #2757 个人信息页内联微信头像/昵称新增 1 文件 / 6 行 ⇒ 15 文件 / 88 行；
- * #3164 适老化 calc 覆盖层新增 15 文件 / 30 行 + 2 文件各 +2 行 ⇒ 30 文件 / 122 行）
+ * #3164 适老化 calc 覆盖层新增 15 文件 / 30 行 + 2 文件各 +2 行 ⇒ 30 文件 / 122 行；
+ * #3165 批 2 同一形态新增 14 文件 / 28 行 + personal-info 6→8 ⇒ 44 文件 / 152 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -68,7 +69,8 @@ const BASE = {
   'utils/systemBrowser.uts': 4,
   // #2757：微信 chooseAvatar 按钮与 nickname 键盘只在微信端存在（App/H5 无此 open-type，
   // 运行期 if 躲不开 unresolved reference）⇒ 模板 2 行 + 昵称输入类型 2 行 + 头像点击让位 2 行 = 6 行。
-  'pages/profile/personal-info.uvue': 6,
+  // #3165：6 → 8（适老化批 2 的 calc 覆盖层 +2 行，见文件末尾新增段）。
+  'pages/profile/personal-info.uvue': 8,
   // ---- #3164（适老化批 1）：calc 覆盖层 = 每个文件一对 `/* #ifdef MP-WEIXIN */` / `/* #endif */`。
   // 为什么这些分叉是必要的：calc(rpx + rem) 只有 MP 端支持，App 编译器报
   // "property value ... is not supported for font-size (supported values are: number|pixel)"，
@@ -88,7 +90,25 @@ const BASE = {
   'pages/login/login.uvue': 2,
   'pages/mall/mall.uvue': 2,
   'pages/profile/help-center.uvue': 2,
-  'pages/profile/notebook.uvue': 2
+  'pages/profile/notebook.uvue': 2,
+  // ---- #3165（适老化批 2）：同一形态的 calc 覆盖层 —— 13 页 + 2 个跨页共享件，
+  // 每个文件一对 `/* #ifdef MP-WEIXIN */` / `/* #endif */`（14 文件 × 2 行；personal-info 见上）。
+  // 为什么必要同 #3164：calc(rpx + rem) 只有 MP 端支持，App 编译器对 font-size 只认 number|pixel，
+  // 覆盖层必须整段在编译期摘掉、让上面的原 rpx 声明兜底（ADR-0082 §⑤）。
+  'components/app-chip/app-chip.uvue': 2,
+  'components/app-level-badge/app-level-badge.uvue': 2,
+  'pages/courses/course-detail.uvue': 2,
+  'pages/index/index.uvue': 2,
+  'pages/jobs/job-detail.uvue': 2,
+  'pages/notifications/notifications.uvue': 2,
+  'pages/practice/practice-do.uvue': 2,
+  'pages/practice/practice.uvue': 2,
+  'pages/profile/profile.uvue': 2,
+  'pages/profile/wrong-questions.uvue': 2,
+  'pages/recruiter/resumes.uvue': 2,
+  'pages/register/register.uvue': 2,
+  'pages/resume/resume-edit.uvue': 2,
+  'pages/search/search.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -140,9 +160,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（122 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（152 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(122);
+    expect(base).toBe(152);
   });
 });
 

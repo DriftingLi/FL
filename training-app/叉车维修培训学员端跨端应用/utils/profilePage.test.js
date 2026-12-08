@@ -11,6 +11,7 @@ const path = require('path');
 
 /** 读源码一律经共享读者归一 EOL（ADR-0019）：与检出平台无关，Windows CRLF 也免疫。 */
 const { readText } = require('./utsHarness');
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const PAGE_PATH = path.join(__dirname, '..', 'pages', 'profile', 'profile.uvue');
 const PAGES_JSON = path.join(__dirname, '..', 'pages.json');
 
@@ -25,6 +26,15 @@ const registeredPages = new Set([
 const tabPages = new Set(
   pagesConf.tabBar && pagesConf.tabBar.list ? pagesConf.tabBar.list.map((t) => t.pagePath) : []
 );
+
+/**
+ * 样式块（App 端形态）：适老化 calc 覆盖层只进 MP 构建（#3164/#3165），
+ * 判据剥离后按 App 端原 rpx 声明判 —— 否则「uvue 不支持 calc」这条会被覆盖层误伤。
+ */
+function styleOf(file) {
+  const s = stripMpOverlay(readText(file));
+  return s.slice(s.indexOf('<style'), s.lastIndexOf('</style>'));
+}
 
 /** 模块编译单元：主页面 + ./components 下全部组件（T03 手术后各为独立 .uvue 编译单元） */
 const COMPONENT_DIR = path.join(__dirname, '..', 'pages', 'profile', 'components');
@@ -234,7 +244,7 @@ describe('「我的」页面 uvue 兼容性（逐编译单元：页面 + 各组�
   const units = moduleFiles();
   it.each(units.map((f) => [path.basename(f), f]))('%s 不使用 uvue 不支持的 CSS 属性与单位', (_name, file) => {
     const s = readText(file);
-    const st = s.slice(s.indexOf('<style'), s.lastIndexOf('</style>'));
+    const st = styleOf(file);
     expect(/(^|[;{\s])gap\s*:/.test(st)).toBe(false);
     expect(st.includes('row-gap')).toBe(false);
     expect(st.includes('column-gap')).toBe(false);
@@ -249,7 +259,7 @@ describe('「我的」页面 uvue 兼容性（逐编译单元：页面 + 各组�
 
   it.each(units.map((f) => [path.basename(f), f]))('%s 只使用 class 选择器', (_name, file) => {
     const s = readText(file);
-    const st = s.slice(s.indexOf('<style'), s.lastIndexOf('</style>'));
+    const st = styleOf(file);
     expect(/:(hover|active|focus|first-child|last-child|nth-child|before|after)/.test(st)).toBe(false);
     expect(/^\s*(view|text|image|scroll-view|button)\s*\{/m.test(st)).toBe(false);
     expect(/^\s*#[\w-]+\s*\{/m.test(st)).toBe(false);
@@ -260,7 +270,7 @@ describe('「我的」页面 uvue 兼容性（逐编译单元：页面 + 各组�
     const s = readText(file);
     const tpl = s.slice(s.indexOf('<template>'), s.lastIndexOf('</template>'));
     const script = s.slice(s.indexOf('<script'), s.lastIndexOf('</script>'));
-    const st = s.slice(s.indexOf('<style'), s.lastIndexOf('</style>'));
+    const st = styleOf(file);
     const used = new Set();
     for (const m of tpl.matchAll(/(?<!:)class="([^"]+)"/g)) {
       m[1].split(/\s+/).filter(Boolean).forEach((c) => used.add(c));

@@ -517,4 +517,14 @@
         font-size: 24rpx;
         color: $text-color-placeholder;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .group-name { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .group-count { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .group-back-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .group-back-hint { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

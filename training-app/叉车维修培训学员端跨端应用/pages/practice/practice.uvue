@@ -76,4 +76,9 @@
     .region-right { flex-direction: row; align-items: center; }
     .safe-bottom { height: 34rpx; }
     .nav-search-image { width: 40rpx; height: 40rpx; padding: 12rpx 12rpx 12rpx 24rpx; }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .region-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>
