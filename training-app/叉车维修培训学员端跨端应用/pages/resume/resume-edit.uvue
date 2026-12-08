@@ -431,4 +431,23 @@
         color: $text-color-inverse;
         font-weight: bold;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .nav-save { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .card-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .field-label { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .field-req { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .field-input { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .field-value { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .field-ph { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .field-range-input { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .field-range-sep { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .area-input { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .area-counter { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .sub-title { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .sub-del { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .add-btn-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .save-btn-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -13,10 +13,14 @@
  *   ③ 角色是 T2 而同一规则里还声明了字面量 height（预览可省行，容器必须能长）。
  * 另加票面第 2 条：角色 → 允许行数越界（T1 > 1、T2 > 2）即红。
  *
- * 基线为什么是 38 而不是票面的 36：#3154 的 TO=36 是**61 个页面单元**的 text-overflow 处数；
+ * 基线为什么曾取 38 而不是票面的 36：#3154 的 TO=36 是**61 个页面单元**的 text-overflow 处数；
  * 本契约按文件扫全树，另有两处跨页复用共享件（components/app-nav-bar、components/cert-selector）
  * 也带省略 —— 它们被多页复用，页面单元口径把它们算进宿主页，文件口径只算一次。
  * 38 = 36 页内 + 2 共享件；两口径的差已记入 #3163 与 spec §3.3。
+ *
+ * 38 → 37（#3165 批 2）：本批清掉 pages/notifications/notifications.uvue 的 .notify-content 省略
+ * （R2 正文禁省略；G0 记的「T3 存量随批 1 清」在批 1 无可清项，实际落在批 2）
+ * ⇒ 37 = 35 页内 + 2 共享件，T3 存量 3 → 2（余 featured-detail 两处，属批 3）。
  *
  * 本串只数 **text-overflow** 处（与 #3154 TO 列同口径，便于对账）。仅 lines 无 ellipsis 的站点
  * （本会话实测 2 处：pages/ai-assistant 的 .function-title、pages/featured/featured-detail 的
@@ -43,10 +47,10 @@ const FILES = listUvue();
 const ROLE_CAP = { T1: 1, T2: 2, T3: Infinity };
 
 /** 读数基线（text-overflow 处数，文件口径；= #3154 的 36 页内 + 2 共享件）。 */
-const TEXT_OVERFLOW_BASELINE = 38;
+const TEXT_OVERFLOW_BASELINE = 37;
 
 /** T3 存量：R2 裁定「扫描发现 T3 存量先入基线随批清」，只减不增。 */
-const T3_STOCK_BASELINE = 3;
+const T3_STOCK_BASELINE = 2;
 
 const why = (text) => text + '；R2 角色判定见 #3156 裁定（T1 一行 / T2 两行 / T3 禁省）。';
 
@@ -79,7 +83,6 @@ const TEXT_OVERFLOW_ROLES = [
   { file: 'pages/mall/components/mall-hot-section.uvue', className: 'hot-name', role: 'T2', why: why('商城热门条目名称') },
   { file: 'pages/mall/components/mall-shop-card.uvue', className: 'shop-name', role: 'T2', why: why('商城店铺卡名称') },
   { file: 'pages/notifications/notifications.uvue', className: 'notify-title', role: 'T1', why: why('通知标题是控件标题') },
-  { file: 'pages/notifications/notifications.uvue', className: 'notify-content', role: 'T3', stock: true, why: why('通知正文内容') },
   { file: 'pages/points/task-center.uvue', className: 'task-desc', role: 'T2', why: why('积分任务卡摘要行') },
   { file: 'pages/profile/favorites.uvue', className: 'fav-title', role: 'T2', why: why('收藏卡标题') },
   { file: 'pages/profile/favorites.uvue', className: 'fav-sub', role: 'T2', why: why('收藏卡副标题') },
