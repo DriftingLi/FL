@@ -153,4 +153,10 @@
     .app-btn-text--small {
         font-size: $font-size-sm;
     }
+    /* #ifdef MP-WEIXIN */
+    /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .app-btn-text--large { font-size: calc(#{$font-size-lg} + 0.5 * (1rem - 16px)); }
+    .app-btn-text--medium { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
+    .app-btn-text--small { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

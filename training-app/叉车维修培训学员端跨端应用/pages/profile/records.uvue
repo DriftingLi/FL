@@ -47,7 +47,7 @@
                 <view v-for="(item, idx) in records" :key="idx" class="record-card" @click="onRecordClick(item)">
                     <view class="record-top">
                         <text class="record-course">{{ item.course_name }}</text>
-                        <text class="record-date">{{ item.study_date }}</text>
+                        <text class="record-date">{{ displayDate(item.study_date) }}</text>
                     </view>
                     <view class="record-bottom">
                         <text class="record-chapter">{{ item.chapter_title }}</text>
@@ -70,8 +70,16 @@
     import { onShow } from '@dcloudio/uni-app'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
 import { goBack } from '../../utils/navigation'
+    import { formatDateTimeStr } from '../../utils/format'
     import { getRecordsApi } from '../../api/student'
     import type { StudyRecord } from '../../types/index'
+
+    /** 模板不可直调 import 函数（uvue 模板 import 调用编译为 .invoke() = Kotlin error18，先例 #677）；
+     *  本地薄包装消费 utils/format 唯一实现（T03 口径：展示纯函数零第二实现）。
+     *  #3167 批 4 观测：26 档下未格式化的 ISO 串（32 字符）把 .record-course 挤成 56px、中文竖排 7 行 = 崩版。 */
+    function displayDate(dateStr : string) : string {
+        return formatDateTimeStr(dateStr)
+    }
 
     type RangeOption = {
         label : string
@@ -409,4 +417,18 @@ import { goBack } from '../../utils/navigation'
         font-size: 24rpx;
         color: $text-color-placeholder;
     }
+    /* #ifdef MP-WEIXIN */
+    /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .filter-chip-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .summary-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .summary-range { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .stats-num { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .stats-label { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .record-course { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .record-date { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .record-chapter { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .record-duration { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

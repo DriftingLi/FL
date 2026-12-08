@@ -24,7 +24,8 @@
  * #2757 个人信息页内联微信头像/昵称新增 1 文件 / 6 行 ⇒ 15 文件 / 88 行；
  * #3164 适老化 calc 覆盖层新增 15 文件 / 30 行 + 2 文件各 +2 行 ⇒ 30 文件 / 122 行；
  * #3165 批 2 同一形态新增 14 文件 / 28 行 + personal-info 6→8 ⇒ 44 文件 / 152 行；
- * #3166 批 3 新增 36 文件 / 72 行 ⇒ 80 文件 / 224 行）
+ * #3166 批 3 新增 36 文件 / 72 行 ⇒ 80 文件 / 224 行；#3167 批 4 新增 16 文件 / 32 行
+ * + resume-attach 4→6 ⇒ 96 文件 / 258 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -63,7 +64,7 @@ const BASE = {
   // #2691：回复浮层从详情页拆出（ADR-0023 ③ 拆而不覆盖），WYSIWYG 的编译期摘除随之搬进新件
   // （模板 2 行 + import 2 行 = 4 行）。分叉总数不变，只是换了承载文件。
   'pages/forum/components/forum-reply-panel.uvue': 4,
-  'pages/resume/resume-attach.uvue': 4,
+  'pages/resume/resume-attach.uvue': 6,
   'utils/externalLinkDispatch.uts': 4,
   'utils/secureStorage.uts': 12,
   'utils/system.uts': 6,
@@ -148,7 +149,26 @@ const BASE = {
   'pages/recruiter/me.uvue': 2,
   'pages/recruiter/resume-detail.uvue': 2,
   'pages/resources/my-purchases.uvue': 2,
-  'pages/resume/resume.uvue': 2
+  'pages/resume/resume.uvue': 2,
+  // ---- #3167（适老化批 4）：同一形态的 calc 覆盖层 —— 16 页 + 1 个跨页共享件 app-button，
+  // 每个文件一对 `/* #ifdef MP-WEIXIN */` / `/* #endif */`（16 文件 × 2 行；resume-attach 见上 4→6）。
+  // 必要性同 #3164 / #3165 / #3166：calc(rpx + rem) 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
+  'components/app-button/app-button.uvue': 2,
+  'pages/exam-info/exam-info.uvue': 2,
+  'pages/exam/mock-exam-result.uvue': 2,
+  'pages/points/points-exchange-records.uvue': 2,
+  'pages/points/points-goods-detail.uvue': 2,
+  'pages/points/points-rules.uvue': 2,
+  'pages/practice/real-exam-papers.uvue': 2,
+  'pages/profile/mock-exam-records.uvue': 2,
+  'pages/profile/practice-records.uvue': 2,
+  'pages/profile/records.uvue': 2,
+  'pages/profile/settings.uvue': 2,
+  'pages/recruiter/applications.uvue': 2,
+  'pages/recruiter/job-edit.uvue': 2,
+  'pages/recruiter/login.uvue': 2,
+  'pages/resources/materials.uvue': 2,
+  'pages/resources/my-uploads.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -200,9 +220,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（224 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（258 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(224);
+    expect(base).toBe(258);
   });
 });
 
