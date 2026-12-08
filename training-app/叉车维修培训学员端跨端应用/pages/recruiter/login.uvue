@@ -282,7 +282,9 @@
     .page-title { font-size: calc(44rpx + 0.5 * (1rem - 16px)); }
     .input-base { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
     .pwd-toggle { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .btn-login { font-size: calc(34rpx + 0.5 * (1rem - 16px)); line-height: calc(96rpx + 0.5 * (1rem - 16px)); }
+    /* 定高按钮（height: 96rpx）**不给 line-height 加斜率**：两者一起放大时行盒（53px）会超出定高（49.9px），
+       26 档实测 ch=49 / sh=54 = 竖向裁字（C2）。只放大字号并保留原 96rpx 行高即可随字放大且居中（22.7px 字 / 49.9px 行盒）。 */
+    .btn-login { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
     .student-exit-link { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>
