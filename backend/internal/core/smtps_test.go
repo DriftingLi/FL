@@ -5,14 +5,18 @@ package core
 // 锁定邮件内容送达与连接失败路径。
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"io"
 	"math/big"
+	"mime/quotedprintable"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"testing"
@@ -116,17 +120,31 @@ func TestSendSMTPS_Success(t *testing.T) {
 	serverCfg, clientCfg := newTestTLSConfig(t)
 	addr, received := fakeSMTPS(t, serverCfg)
 
-	msg := []byte("From: A <a@x.com>\r\nTo: <b@x.com>\r\nSubject: 测试\r\n\r\n正文内容\r\n")
+	body := "需求：\r\n" + strings.Repeat("叉车", 1000) + "\r\n"
+	msg, err := formatSMTPMessage("和润天下", "a@x.com", "b@x.com", "测试", body)
+	if err != nil {
+		t.Fatal(err)
+	}
 	auth := smtp.PlainAuth("", "u", "p", "127.0.0.1")
-	err := sendSMTPS(addr, "127.0.0.1", auth, "a@x.com", "b@x.com", msg, clientCfg)
+	err = sendSMTPS(addr, "127.0.0.1", auth, "a@x.com", "b@x.com", msg, clientCfg)
 	if err != nil {
 		t.Fatalf("sendSMTPS 失败: %v", err)
 	}
 
 	select {
 	case got := <-received:
-		if !strings.Contains(string(got), "Subject: 测试") || !strings.Contains(string(got), "正文内容") {
-			t.Fatalf("服务器收到的邮件缺少内容:\n%s", got)
+		message, err := mail.ReadMessage(bytes.NewReader(got))
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := io.ReadAll(quotedprintable.NewReader(message.Body))
+		if err != nil || string(decoded) != body || message.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+			t.Fatalf("邮件正文未完整送达: %v", err)
+		}
+		for _, line := range bytes.Split(got, []byte("\r\n")) {
+			if len(line) > 998 {
+				t.Fatalf("SMTP 行过长: %d", len(line))
+			}
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("超时未收到邮件内容")

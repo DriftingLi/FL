@@ -17,6 +17,8 @@ const path = require('path');
 
 /** 读源码一律经共享读者归一 EOL（ADR-0019）：与检出平台无关，Windows CRLF 也免疫。 */
 const { readText } = require('./utsHarness');
+/** #3164：MP 覆盖层剥离（覆盖层是唯一允许 calc() 的位置，见 utils/uvueMpOverlay.js）。 */
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const ROOT = path.join(__dirname, '..');
 const PAGE_REL = 'pages/profile/notebook.uvue';
 const read = (rel) => readText(path.join(ROOT, rel));
@@ -24,7 +26,8 @@ const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
 const page = read(PAGE_REL);
 const pageScript = page.slice(page.indexOf('<script'), page.lastIndexOf('</script>'));
-const pageStyle = page.slice(page.indexOf('<style'), page.lastIndexOf('</style>'));
+// #3164：MP 覆盖层里的 calc() 是机制本身（ADR-0082），禁 calc 判据只看剥离后的基座。
+const pageStyle = stripMpOverlay(page.slice(page.indexOf('<style'), page.lastIndexOf('</style>')));
 const pageTemplate = page.slice(page.indexOf('<template>'), page.lastIndexOf('</template>'));
 const api = read('api/note.uts');
 

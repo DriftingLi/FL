@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="page">
         <!-- 页头（N02 白底套，#1605 批2）：唯一页头件 app-nav-bar -->
         <app-nav-bar title="选择学习阶段" @left-click="toback" />

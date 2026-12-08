@@ -93,6 +93,8 @@ type Deps struct {
 	ContentGenSvc   *core.ContentGenerateService
 	ExportStore     valuation.ExportStore
 
+	portalInquiryMailer core.MailSender
+
 	CourseSvc            *course.Service
 	AdminSvc             *admin.Service
 	AdminCourseSvc       *course.AdminService
@@ -160,6 +162,9 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 		FileSvc:         shared.fileSvc,
 		SlideRenderer:   shared.slideRenderer,
 		NotificationSvc: shared.notifSvc,
+	}
+	if cfg.SMTP.Host != "" && cfg.SMTP.From != "" {
+		d.portalInquiryMailer = shared.mailSender
 	}
 
 	// 健康探针：只 Ping 不读表。api 层拿到的是一枚函数，不是 *gorm.DB（ADR-0056 §3）。

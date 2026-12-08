@@ -72,7 +72,9 @@ const LINE_BUDGET = 600;
  * **token 值与字面量逐位相同**，像素面零变化；成功页插画成套色（`#16A34A` 等 11 处）是 §1.6 白名单
  * 冻结值，本票不动（换色要么改视觉要么新立 token，均超本票边界）。**块内 45 条规则数不变**。
  */
-const STYLE_SHA256 = '12a279ecffaf993306d42499ce60572af4911c9bb5e261d14de41629dbc5443d';
+// #3164（适老化批 1）：样式块末尾追加 MP-only calc 覆盖层（13 条 font-size / line-height 各一行，
+// 值一律不动，只叠 0.5 缩放斜率；App 端由上方原 rpx 兜底、编译期整段剥离）⇒ 逐字节锁前进。
+const STYLE_SHA256 = 'dd0ed9b568d342c5fc3694eaac6196dd4fcf96ddba32a6e99843b28c951d8b31';
 
 /** 页面块（template / script / style）。模板**有嵌套** `<template v-if>` ⇒ 闭合取最后一个 */
 function block(src, tag) {
@@ -173,9 +175,9 @@ describe('样式块逐字节冻结（UI 像素级不变的最强静态证据面�
     expect(sha256(style)).toBe(STYLE_SHA256);
   });
 
-  it('CSS 规则数守恒（45 条，与逐字节锁互为冗余判据）', () => {
+  it('CSS 规则数守恒（56 条，与逐字节锁互为冗余判据）', () => {
     const ruleCount = (s) => (s.match(/^\s*\.[a-zA-Z][\w-]*\s*\{/gm) || []).length;
-    expect(ruleCount(pageStyle())).toBe(45);
+    expect(ruleCount(pageStyle())).toBe(56);
   });
 
   it('判断力（改一处声明 / 删一条规则都必须与该 sha 不同）', () => {
@@ -184,7 +186,7 @@ describe('样式块逐字节冻结（UI 像素级不变的最强静态证据面�
     // #2533 起块内已无旧主色字面 ⇒ 变异样本改为「把 token 退回字面值」（同一处声明位的另一种退化）
     expect(sha256(style.replace('$primary-color', '#239EDD'))).not.toBe(STYLE_SHA256);
     const ruleCount = (s) => (s.match(/^\s*\.[a-zA-Z][\w-]*\s*\{/gm) || []).length;
-    expect(ruleCount(style.replace('.footer-link {', ''))).toBe(44);
+    expect(ruleCount(style.replace('.footer-link {', ''))).toBe(55);
   });
 });
 

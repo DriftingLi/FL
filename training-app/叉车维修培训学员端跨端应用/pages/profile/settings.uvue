@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar title="设置" @left-click="onBack" divider />
         <scroll-view class="content-scroll" scroll-y="true">
@@ -12,19 +13,9 @@
                 </view>
             </view>
 
-            <!-- 功能设置：关怀模式单独成卡（原型 307:6175 分组）；
-                 「收货地址」入口按 G2 G-06 已裁定删除（虚拟商品无实物收货对象），不按原型恢复 -->
-            <view class="section">
-                <view class="card">
-                    <view class="cell" @click="onToggleCareMode">
-                        <text class="cell-label">关怀模式</text>
-                        <text class="cell-value">{{ careModeEnabled ? '已开启' : '未开启' }}</text>
-                        <image class="cell-arrow" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
-                    </view>
-                </view>
-            </view>
-
-            <!-- 通知与存储 -->
+            <!-- 通知与存储。设置页不设适老化开关格、也不恢复原型的收货地址格：
+                 前者按 ADR-0082 第 13 行（系统层 page-meta 已跟随微信字号，不做应用内开关），
+                 后者按 G2 G-06（虚拟商品无实物收货对象） -->
             <view class="section">
                 <view class="card">
                     <view class="cell" @click="onFeature('notification')">
@@ -89,8 +80,6 @@
     const authStore = useAuthStore()
     const windowHeight = uni.getSystemInfoSync().windowHeight
 
-    // 关怀模式（本地存储）
-    const careModeEnabled = ref<boolean>(false)
     // 缓存大小
     const cacheSize = ref<string>('0 KB')
 
@@ -109,9 +98,6 @@
     }
 
     onMounted(() => {
-        // 读取关怀模式状态
-        const careMode = uni.getStorageSync('care_mode')
-        careModeEnabled.value = careMode === 'true'
         // 计算缓存大小
         calculateCacheSize()
     })
@@ -124,15 +110,6 @@
         if (type === 'personal-info') {
             uni.navigateTo({ url: '/pages/profile/personal-info' })
         }
-    }
-
-    function onToggleCareMode() : void {
-        careModeEnabled.value = !careModeEnabled.value
-        uni.setStorageSync('care_mode', careModeEnabled.value.toString())
-        uni.showToast({
-            title: careModeEnabled.value ? '关怀模式已开启' : '关怀模式已关闭',
-            icon: 'none'
-        })
     }
 
     function onClearCache() : void {
@@ -150,7 +127,6 @@
                         // 过期后唯一的自动续期凭据，丢了它会话从此只能重新登录。
                         const refreshToken = uni.getStorageSync(STORAGE_KEY_REFRESH_TOKEN)
                         const loginProvider = uni.getStorageSync(STORAGE_KEY_LOGIN_PROVIDER)
-                        const careMode = uni.getStorageSync('care_mode')
 
                         // 清除所有缓存
                         uni.clearStorageSync()
@@ -160,7 +136,6 @@
                         if (userInfo != null) uni.setStorageSync(STORAGE_KEY_USER, userInfo as any)
                         if (refreshToken != null) uni.setStorageSync(STORAGE_KEY_REFRESH_TOKEN, refreshToken as any)
                         if (loginProvider != null) uni.setStorageSync(STORAGE_KEY_LOGIN_PROVIDER, loginProvider as any)
-                        if (careMode != null) uni.setStorageSync('care_mode', careMode as any)
 
                         calculateCacheSize()
                         uni.showToast({ title: '清理完成', icon: 'success' })

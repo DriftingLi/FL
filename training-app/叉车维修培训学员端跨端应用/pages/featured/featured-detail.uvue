@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- 本页不开第二行工具栏（#3025）：该行全宽 88rpx 只放一颗收藏星，观感是一条空带。
              #2761 的「右槽恒空」仍然成立（右槽内容会盖在居中标题上），所以收藏不进页头、

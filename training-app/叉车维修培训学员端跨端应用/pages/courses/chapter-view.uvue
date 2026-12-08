@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- #3058：页头只留标题行——收藏随内容滚动，落元信息行右列，88rpx 工具栏整行关闭。 -->
         <app-nav-bar :title="detail != null ? detail!.title : '章节学习'" variant="inverse" @left-click="onBack"></app-nav-bar>

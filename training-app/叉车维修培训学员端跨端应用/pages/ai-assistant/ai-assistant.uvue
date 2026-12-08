@@ -1,4 +1,5 @@
 <template>
+	<page-meta root-font-size="system" page-font-size="system"></page-meta>
 	<view class="ai-page" :style="{ height: pageHeight + 'px' }">
 		<!-- 自定义导航栏 -->
 		<AiChatNav :drawer-open="sidebarLeft" @left-click="toggleSidebarLeft" />

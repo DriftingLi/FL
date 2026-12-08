@@ -52,6 +52,12 @@ type routeRegistrar struct {
 // routeRegistrars 全部域的注册入口（顺序 = 建路由顺序）。
 var routeRegistrars = []routeRegistrar{
 	{
+		Domain: "官网咨询",
+		Register: func(api *gin.RouterGroup, _ RouterDeps, deps *Deps) {
+			registerPortalInquiry(api, deps.portalInquiryMailer, deps.Logger)
+		},
+	},
+	{
 		Domain: "认证与账号",
 		Register: func(api *gin.RouterGroup, rd RouterDeps, deps *Deps) {
 			// 认证蓝图 /api/auth/*：登录/刷新/登出/me/资料/注销（域包自持 handler）

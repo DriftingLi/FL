@@ -225,7 +225,15 @@ const MODULES = {
     //   （题库标签接口的既有家；没有第二处可去，不为此新开模块）。
     crossModuleConsumers: ['dashboard', 'jobs', 'mall', 'practice', 'profile'],
     budget: BUDGET,
-    budgetOverrides: {},
+    budgetOverrides: {
+      // #3164（适老化批 1）：每页首节点新增 page-meta 使本页从 599 行到 601 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
+      // 例外摆到表上；覆盖值钉在实况（601 行），再长一行就红。
+      'pages/courses/courses.uvue': {
+        budget: 601,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
+        issue: '#3164',
+      },
+    },
     maxDepth: MAX_DEPTH,
   },
 
@@ -404,7 +412,21 @@ const MODULES = {
      * `pages/forum/**` 自身早已达标（最大 583），但那时预算不覆盖域 api）。
      */
     budget: BUDGET,
-    budgetOverrides: {},
+    budgetOverrides: {
+      // #3164（适老化批 1）：calc 覆盖层 6 条 + page-meta 使详情页从 600 行到 611 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
+      // 例外摆到表上；覆盖值钉在实况（611 行），再长一行就红。
+      'pages/forum/forum-detail.uvue': {
+        budget: 611,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
+        issue: '#3164',
+      },
+      // 同上：输入件 2 条 calc 覆盖（font-size + line-height）。
+      'components/forum-wysiwyg-input.uvue': {
+        budget: 604,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后',
+        issue: '#3164',
+      },
+    },
     maxDepth: MAX_DEPTH,
   },
 
@@ -604,7 +626,15 @@ const MODULES = {
     crossModuleConsumers: ['courses', 'dashboard', 'featured', 'forum', 'jobs', 'practice', 'resources', 'resume'],
     /** 达标但贴近上限：`pages/profile/wrong-questions.uvue` 恰 600 行（先例 profileContract 的落袋锁） */
     budget: BUDGET,
-    budgetOverrides: {},
+    budgetOverrides: {
+      // #3164（适老化批 1）：calc 覆盖层 18 条 + page-meta 使帮助中心从 600 行到 623 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
+      // 例外摆到表上；覆盖值钉在实况（623 行），再长一行就红。
+      'pages/profile/help-center.uvue': {
+        budget: 623,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
+        issue: '#3164',
+      },
+    },
     maxDepth: MAX_DEPTH,
   },
 

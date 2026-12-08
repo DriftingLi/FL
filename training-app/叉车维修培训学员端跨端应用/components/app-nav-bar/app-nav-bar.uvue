@@ -10,11 +10,12 @@
                         :class="titleColorClass">{{ leftIcon }}</text>
                 </slot>
             </view>
-            <view v-if="title.length > 0 || subtitle.length > 0" class="nav-bar-title-block" :class="titleBlockClass"
+            <!-- R6（#3164 批 1）：标题锚点只留单行标题 —— 副标题已外移到 .nav-bar-body 之下自成一行，
+                 锚点因此成为 E2 实例（1 行 × 64rpx ≤ 88rpx），字号放大时不会把锚点撑破或压字。 -->
+            <view v-if="title.length > 0" class="nav-bar-title-block" :class="titleBlockClass"
                 :style="titleCentered ? titleBlockStyle : ''" @click="onTitleBlockClick">
-                <text v-if="title.length > 0" class="nav-bar-title"
+                <text class="nav-bar-title"
                     :class="[titleColorClass, titleTextClass]">{{ title }}</text>
-                <text v-if="subtitle.length > 0" class="nav-bar-subtitle" :class="[titleColorClass, subtitleAccent ? 'nav-bar-subtitle--accent' : '']">{{ subtitle }}</text>
             </view>
             <view v-if="rightIcons.length > 0" class="nav-bar-right" :style="rightSlotStyle">
                 <view v-for="(icon, idx) in rightIcons" :key="idx" class="nav-bar-right-item"
@@ -26,6 +27,11 @@
                 @click="onRightClick">
                 <slot name="right"></slot>
             </view>
+        </view>
+        <!-- R6（#3164 批 1）：副标题外移出 88rpx 标题锚点，自成一行 —— 定高锚点里只放单行可省略的标题，
+             副标题随字号放大整行长高（不写 height），小屏双行降级由文字自然换行承担。 -->
+        <view v-if="subtitle.length > 0" class="nav-bar-subtitle-row">
+            <text class="nav-bar-subtitle" :class="[titleColorClass, subtitleAccent ? 'nav-bar-subtitle--accent' : '']">{{ subtitle }}</text>
         </view>
         <view v-if="showToolbar" class="nav-bar-toolbar">
             <slot name="toolbar"></slot>
@@ -376,7 +382,17 @@
         margin-left: 0;
     }
 
+    /* R6（#3164 批 1）：副标题行 —— 在 .nav-bar-body（88rpx 定高）之下，行高由内容决定，
+       不写 height（放大后整行长高；R1）。 */
+    .nav-bar-subtitle-row {
+        flex-direction: row;
+        justify-content: center;
+        padding: 0 $spacing-md;
+    }
+
     .nav-bar-subtitle {
+        width: 100%;
+        text-align: center;
         font-size: 24rpx;
         color: $text-color-secondary;
         margin-top: 4rpx;
@@ -403,4 +419,11 @@
     .nav-bar-inverse-text {
         color: $text-color-inverse;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .nav-bar-title { font-size: calc(#{$font-size-xl} + 0.5 * (1rem - 16px)); }
+    .nav-bar-subtitle { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .nav-bar-subtitle--accent { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

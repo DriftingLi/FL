@@ -534,4 +534,20 @@
         font-weight: $md-weight-heading;
         color: $md-color-heading;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .md-sz-h1 { font-size: calc(#{$md-size-h1} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-h1} + 0.5 * (1rem - 16px)); }
+    .md-sz-h2 { font-size: calc(#{$md-size-h2} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-h2} + 0.5 * (1rem - 16px)); }
+    .md-sz-h3 { font-size: calc(#{$md-size-h3} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-h3} + 0.5 * (1rem - 16px)); }
+    .md-sz-h4 { font-size: calc(#{$md-size-h4} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-h4} + 0.5 * (1rem - 16px)); }
+    .md-sz-body { font-size: calc(#{$md-size-body} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-body} + 0.5 * (1rem - 16px)); }
+    .md-sz-quote { font-size: calc(#{$md-size-quote} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-quote} + 0.5 * (1rem - 16px)); }
+    .md-sz-code { font-size: calc(#{$md-size-code} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-code} + 0.5 * (1rem - 16px)); }
+    .md-sz-listtext { font-size: calc(#{$md-size-list-text} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-list-text} + 0.5 * (1rem - 16px)); }
+    .md-run-c { font-size: calc(#{$md-size-code-inline} + 0.5 * (1rem - 16px)); }
+    .md-list-bullet { font-size: calc(#{$md-size-list-bullet} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-line-list-text} + 0.5 * (1rem - 16px)); }
+    .md-table-cell-text { font-size: calc(#{$md-table-size} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-table-line} + 0.5 * (1rem - 16px)); }
+    .md-sz-table { font-size: calc(#{$md-table-size} + 0.5 * (1rem - 16px)); line-height: calc(#{$md-table-line} + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

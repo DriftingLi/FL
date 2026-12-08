@@ -170,9 +170,14 @@ const LINE_BUDGET = 600;
  * ⚠️ **#3137 显式变更（登录页提为冷启动第一屏，经批准的改）**：模板删 .logo-box 托底板与
  * 底部 footer，根上平级挂入自着陆页迁来的启动闪屏层（#2535）；样式删 .logo-box / .footer* 与
  * .btn-login 阴影，.logo 120×93rpx、.app-title 间距 16rpx，并原样搬入闪屏样式 ⇒ 模板与样式两把 sha 同步前进。
+ * ⚠️ **#3164 显式变更（适老化字号跟随批 1，经批准的改）**：模板首节点新增
+ * `<page-meta root-font-size="system" page-font-size="system"></page-meta>`（全站 61 页同批落满，
+ * 机制与证据见 ADR-0082）；样式块**末尾追加**一段由 CSS 块注释包裹的 `#ifdef MP-WEIXIN` calc 覆盖层
+ * （17 条 font-size / line-height 各一行，值一律不动，只把 0.5 的缩放斜率叠进 calc；
+ * App 端由上方原 rpx 声明兜底，编译器整段剥离）⇒ 模板与样式两把 sha 同步前进，行为零变更。
  */
-const TEMPLATE_SHA256 = 'cac826c0f5e5b9c730e76d8b881055bd46f172b88f340774a034708150adaf7f';
-const STYLE_SHA256 = 'fa79e8367d37e637fc569454847ebdadb24c50f9b62f92b44bcd881651fbcade';
+const TEMPLATE_SHA256 = '42ec6f14c68d2e7b4c06076ff64a59536c9055a308cf37829af7433d6c3844d6';
+const STYLE_SHA256 = 'd659d677582ad80fdac2c605eecfb8e08cdf5bfc885606cc16d32c2d8878496d';
 
 /** 页面块（template / script / style）。模板**有嵌套** `<template v-if>` ⇒ 闭合取最后一个 */
 function block(src, tag) {

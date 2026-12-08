@@ -37,8 +37,17 @@ const {
 
 const FILES = listUvue();
 
-/** 白名单登记位（当前为空；三类都收）。清站点时必须同批删条目，否则 liveness 判红。 */
-const FIXED_HEIGHT_TEXT_ALLOWED = [];
+/** 白名单登记位（三类都收）。清站点时必须同批删条目，否则 liveness 判红。 */
+const FIXED_HEIGHT_TEXT_ALLOWED = [
+  {
+    file: 'components/app-nav-bar/app-nav-bar.uvue',
+    className: 'nav-bar-title-block',
+    kind: 'E2',
+    why:
+      'R6 页头对齐锚点：88rpx 定高 + 单行标题（lines:1 + ellipsis，最大档行盒 64rpx ≤ 88rpx）；' +
+      '#3164 批 1 已把副标题移出锚点，子树只剩单行标题，E2 条件成立。',
+  },
+];
 
 const ALLOWED_KINDS = ['E1', 'E2', 'native-nav'];
 
@@ -48,8 +57,11 @@ const NATIVE_NAV_PAGES = [
   'pages/forgot-password/forgot-password.uvue',
 ];
 
-/** 基线读数（文件级自测值）。等号守：加一处判红，清一处也要同批减。 */
-const FIXED_HEIGHT_TEXT_BASELINE = 302;
+/**
+ * 基线读数（文件级自测值）。等号守：加一处判红，清一处也要同批减。
+ * 302（#3163 落盘）→ 301（#3164 批 1：nav-bar-title-block 移出副标题后登记为 E2 实例）。
+ */
+const FIXED_HEIGHT_TEXT_BASELINE = 301;
 
 /** 单行最大档行盒上界（rpx）：E2 的 N × 64 ≤ heightPx。 */
 const MAX_LINE_BOX_RPX = 64;

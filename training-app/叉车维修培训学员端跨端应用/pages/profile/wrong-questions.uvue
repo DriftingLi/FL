@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar title="错题本" @left-click="onBack" divider />
         <scroll-view class="content-scroll" scroll-y="true" @scrolltolower="onLoadMore">
