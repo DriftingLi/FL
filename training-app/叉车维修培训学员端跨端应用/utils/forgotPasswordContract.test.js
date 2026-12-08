@@ -74,7 +74,7 @@ const LINE_BUDGET = 600;
  */
 // #3164（适老化批 1）：样式块末尾追加 MP-only calc 覆盖层（13 条 font-size / line-height 各一行，
 // 值一律不动，只叠 0.5 缩放斜率；App 端由上方原 rpx 兜底、编译期整段剥离）⇒ 逐字节锁前进。
-const STYLE_SHA256 = 'f3cc031084cb2dbb406009cbf9e348776ea131f0da36c2c4038af42a142b30c0';
+const STYLE_SHA256 = 'dd0ed9b568d342c5fc3694eaac6196dd4fcf96ddba32a6e99843b28c951d8b31';
 
 /** 页面块（template / script / style）。模板**有嵌套** `<template v-if>` ⇒ 闭合取最后一个 */
 function block(src, tag) {
