@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="recruiter-login-page">
         <!-- #1608 批5 N05：自绘 .status-bar + 文字「返回」收口进 app-nav-bar（默认 ‹ 图标，透明页头、页面自垫 $bg-header 白底）。
              #1604 豁免理由「页头件无文字槽」已由 #1602 归一消解：返回语义由 leftClick 事件承载，图标形态全站统一。 -->

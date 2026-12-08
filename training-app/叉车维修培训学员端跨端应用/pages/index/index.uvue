@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <!-- 微信一键登录页（#1478 着陆页；#3137 起由登录页 navigateTo 进入、带返回箭头）：
          已登录仍无条件落 dashboard（下方 onLoad 里那条 reLaunch 是本页的已登录守卫，
          不得删改、不得条件化）；未登录只出主 CTA——由运行期探测件 composables/useLoginProviders

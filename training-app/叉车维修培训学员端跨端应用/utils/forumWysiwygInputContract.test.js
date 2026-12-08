@@ -25,6 +25,8 @@ const path = require('path');
 
 /** 读源码一律经共享读者归一 EOL（ADR-0019）：与检出平台无关，Windows CRLF 也免疫。 */
 const { readText } = require('./utsHarness');
+/** #3164：MP 覆盖层剥离（覆盖层是唯一允许 calc() 的位置，见 utils/uvueMpOverlay.js）。 */
+const { stripMpOverlay } = require('./uvueMpOverlay');
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => readText(path.join(ROOT, rel));
 
@@ -549,8 +551,10 @@ describe('样式红线：scss + 只用 class 选择器 + 编辑器本体不承�
     });
 
     it('不使用 uvue 原生端不支持的写法（gap / calc / var(--x) / transition / animation）', () => {
+        // #3164：MP 覆盖层（/* #ifdef MP-WEIXIN */ 段）是唯一允许 calc() 的位置，剥掉再判。
+        const base = stripMpOverlay(input);
         for (const banned of ['gap:', 'calc(', 'var(--', 'transition:', 'animation:']) {
-            expect([banned, input.includes(banned)]).toEqual([banned, false]);
+            expect([banned, base.includes(banned)]).toEqual([banned, false]);
         }
     });
 });

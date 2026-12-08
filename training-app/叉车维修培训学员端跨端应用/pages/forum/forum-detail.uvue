@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- #2771：页头只留标题行，删除/编辑/举报与收藏一起收进右侧「···」菜单（不再留空行） -->
         <app-nav-bar title="帖子详情" variant="inverse" @left-click="onBack" />
@@ -596,4 +597,14 @@ import { goBack } from '../../utils/navigation'
         color: $text-color-inverse;
         font-weight: bold;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .loading-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .topic-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .title-more { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .topic-tag-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .reply-trigger-ph { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .reply-send-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

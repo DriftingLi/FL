@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="page" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar title="题库练习" @left-click="onBack" divider></app-nav-bar>
         <!-- 地区行（原型 473:4247）：「全国」在左、搜索在右，直接坐在页面浅蓝渐变上，无白条无胶囊底 -->

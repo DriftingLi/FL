@@ -1,4 +1,5 @@
 <template>
+    <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- 页头继续复用 app-nav-bar（ADR-0035）；品牌走左槽，证件与动作留在下方业务栏。 -->
         <AppNavBar variant="plain" transparent :left-icon="''">
@@ -421,4 +422,14 @@
     /* ---- 间距工具类（替代 gap） ---- */
     .ml-24 { margin-left: 24rpx; }
     .mb-20 { margin-bottom: 20rpx; }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .credential-name { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .filter-title { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
+    .filter-label { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .filter-chip-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .filter-btn-reset-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .filter-btn-confirm-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>
