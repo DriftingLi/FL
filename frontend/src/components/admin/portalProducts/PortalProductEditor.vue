@@ -32,8 +32,8 @@
       </label>
       <div class="grid gap-2 sm:col-span-2">
         <PortalProductCover :cover="draft.cover" />
-        <label class="grid gap-1">封面图片（JPEG、PNG、WebP，最大 8 MB）
-          <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="uploading || saving" @change="upload" />
+        <label class="grid gap-1">封面图片（JPEG、PNG，最大 8 MB）
+          <input type="file" accept="image/jpeg,image/png" :disabled="uploading || saving" @change="upload" />
         </label>
         <p v-if="uploading" role="status">正在上传封面…</p>
         <UiButton v-if="draft.cover" class="justify-self-start" variant="text" :disabled="uploading || saving" @click="draft.cover = ''">

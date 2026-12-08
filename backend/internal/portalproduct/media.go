@@ -10,7 +10,6 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	_ "golang.org/x/image/webp"
 	"gorm.io/gorm"
 )
 
@@ -21,8 +20,8 @@ func newMedia(content []byte) (Media, error) {
 		return Media{}, InputError("图片须为 8 MB 以内")
 	}
 	kind := http.DetectContentType(content)
-	if kind != "image/jpeg" && kind != "image/png" && kind != "image/webp" {
-		return Media{}, InputError("图片须为 JPEG、PNG 或 WebP")
+	if kind != "image/jpeg" && kind != "image/png" {
+		return Media{}, InputError("图片须为 JPEG 或 PNG")
 	}
 	dim, _, err := image.DecodeConfig(bytes.NewReader(content))
 	if err != nil || dim.Width < 1 || dim.Height < 1 || dim.Width > 10000 || dim.Height > 10000 || int64(dim.Width)*int64(dim.Height) > 40_000_000 {

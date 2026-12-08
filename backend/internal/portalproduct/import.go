@@ -125,7 +125,7 @@ func indexArchive(reader io.ReaderAt, size int64) (map[string]*zip.File, error) 
 			return nil, InputError("ZIP 中有同名文件：" + name)
 		}
 		switch strings.ToLower(path.Ext(name)) {
-		case ".jpg", ".jpeg", ".png", ".webp":
+		case ".jpg", ".jpeg", ".png":
 		default:
 			return nil, InputError("ZIP 中含有不支持的图片文件：" + name)
 		}
