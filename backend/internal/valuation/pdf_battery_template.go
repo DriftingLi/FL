@@ -185,7 +185,7 @@ func (g *PDFGenerator) renderBatteryConfidence(pdf *gofpdf.Fpdf, eval *BatteryEv
 		pdf.CellFormat(contentWidth, 6, "评估建议：", "", 1, "L", false, 0, "")
 		pdf.SetFont(pdfutil.FontSimHei, "", batteryBodySize)
 		for i, s := range eval.Suggestions {
-			pdf.MultiCell(contentWidth, batteryTableRowSize, fmt.Sprintf("• %s", s), "", "L", false)
+			pdfutil.MultiCellCJK(pdf, contentWidth, batteryTableRowSize, fmt.Sprintf("• %s", s), "L", false)
 			_ = i
 		}
 	}
@@ -205,7 +205,7 @@ func (g *PDFGenerator) renderBatteryDisclaimer(pdf *gofpdf.Fpdf) {
 		"4. 评估系统不对因使用本报告而造成的任何直接或间接损失承担责任。",
 	}
 	for _, d := range disclaimers {
-		pdf.MultiCell(contentWidth, batteryTableRowSize, d, "", "L", false)
+		pdfutil.MultiCellCJK(pdf, contentWidth, batteryTableRowSize, d, "L", false)
 	}
 }
 

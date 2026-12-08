@@ -6,7 +6,6 @@ package valuation
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/jung-kurt/gofpdf"
 
@@ -192,12 +191,11 @@ func drawRecommendations(pdf *gofpdf.Fpdf, x, y, w float64, suggs []string) floa
 	pdf.SetFont(pdfutil.FontSimHei, "", 10)
 	availW := w - 7
 	for i, s := range suggs {
-		sw := pdf.GetStringWidth(s)
-		lines := math.Ceil(sw / availW)
+		lines := len(pdfutil.WrapByWidth(s, availW, pdf.GetStringWidth))
 		if lines < 1 {
 			lines = 1
 		}
-		itemH := 4*lines + 2
+		itemH := 4*float64(lines) + 2
 		// 编号
 		pdf.SetFont(pdfutil.FontSimHeiBold, "B", 10.5)
 		pdf.SetTextColor(primary[0], primary[1], primary[2])
@@ -207,7 +205,7 @@ func drawRecommendations(pdf *gofpdf.Fpdf, x, y, w float64, suggs []string) floa
 		pdf.SetFont(pdfutil.FontSimHei, "", 10)
 		pdf.SetTextColor(textMuted[0], textMuted[1], textMuted[2])
 		pdf.SetXY(x+7, rowY)
-		pdf.MultiCell(availW, 4, s, "", "L", false)
+		pdfutil.MultiCellCJK(pdf, availW, 4, s, "L", false)
 		rowY += itemH
 	}
 	return rowY - y
@@ -232,12 +230,11 @@ func drawRiskWarnings(pdf *gofpdf.Fpdf, x, y, w float64) float64 {
 	itemHs := make([]float64, len(risks))
 	totalTextH := 0.0
 	for i, r := range risks {
-		rw := pdf.GetStringWidth(r)
-		lines := math.Ceil(rw / availTextW)
+		lines := len(pdfutil.WrapByWidth(r, availTextW, pdf.GetStringWidth))
 		if lines < 1 {
 			lines = 1
 		}
-		itemHs[i] = 4*lines + 1.5
+		itemHs[i] = 4*float64(lines) + 1.5
 		totalTextH += itemHs[i]
 	}
 
@@ -255,7 +252,7 @@ func drawRiskWarnings(pdf *gofpdf.Fpdf, x, y, w float64) float64 {
 		pdf.SetXY(x+4, rowY)
 		pdf.CellFormat(4, 4, "-", "", 0, "L", false, 0, "")
 		pdf.SetXY(x+9, rowY)
-		pdf.MultiCell(availTextW, 4, r, "", "L", false)
+		pdfutil.MultiCellCJK(pdf, availTextW, 4, r, "L", false)
 		rowY += itemHs[i]
 	}
 	return (cardY + cardH) - y
@@ -272,9 +269,9 @@ func drawDisclaimer(pdf *gofpdf.Fpdf, x, y, w float64) {
 	pdf.SetFont(pdfutil.FontSimHei, "", 9)
 	pdf.SetTextColor(textLite[0], textLite[1], textLite[2])
 	pdf.SetXY(x, y+8)
-	pdf.MultiCell(w, 3.5,
+	pdfutil.MultiCellCJK(pdf, w, 3.5,
 		"本评估报告由"+orgName+"的叉车残值评估系统自动生成。报告中所有数据及结论均基于系统算法模型、历史市场数据及用户输入信息综合计算得出。本报告不构成任何投资、交易或法律建议,评估方不对因使用本报告而造成的任何直接或间接损失承担法律责任。报告使用者应结合专业人员的实地检测意见做出独立判断。未经本公司书面许可,不得将本报告用于商业宣传或作为法律依据。",
-		"", "L", false)
+		"L", false)
 }
 
 // 工具函数
