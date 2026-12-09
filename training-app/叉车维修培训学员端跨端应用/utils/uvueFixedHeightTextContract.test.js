@@ -44,7 +44,7 @@ const {
 
 /**
  * 逐页棘轮的页面清单（#3163 第 4 条）—— G0 落地时为空；#3164 批 1 收口追加 9 页；#3165 批 2 追加 13 页；
- * #3166 批 3 追加 23 页 ⇒ 45 页（四批全收口后应为 61 页路由里「有字号站点」的全部页面）。
+ * #3166 批 3 追加 23 页 ⇒ 45 页；#3167 批 4 追加 16 页 ⇒ **61 页 = 61 条路由全量收口**。
  *
  * 追加位置：批 1–4 各自收口时，把本批已把 font-size: $token 全部包进 calc 的页面加进来：
  *   const FONT_SCALE_ADOPTED_PAGES = ['pages/search/search.uvue'];
@@ -110,8 +110,25 @@ const FONT_SCALE_ADOPTED_PAGES = [
   'pages/courses/chapter-view.uvue',
   'pages/guide/choose-cert.uvue',
   'pages/points/points-detail.uvue',
+  // #3167 批 4：T4 16 页（只承诺不崩版；app-button 是共享件，不进本清单）
+  'pages/resume/resume-attach.uvue',
+  'pages/profile/mock-exam-records.uvue',
+  'pages/profile/practice-records.uvue',
+  'pages/recruiter/login.uvue',
+  'pages/points/points-goods-detail.uvue',
+  'pages/practice/real-exam-papers.uvue',
+  'pages/profile/records.uvue',
+  'pages/exam-info/exam-info.uvue',
+  'pages/recruiter/job-edit.uvue',
+  'pages/resources/materials.uvue',
+  'pages/resources/my-uploads.uvue',
+  'pages/points/points-rules.uvue',
+  'pages/profile/settings.uvue',
+  'pages/exam/mock-exam-result.uvue',
+  'pages/points/points-exchange-records.uvue',
+  'pages/recruiter/applications.uvue',
 ];
-const FONT_SCALE_ADOPTED_PAGES_BASELINE = 45;
+const FONT_SCALE_ADOPTED_PAGES_BASELINE = 61;
 
 /**
  * 字形图标白名单（spec §2.5 第 ② 类）：挂 `*icon*` class 的字号是**字形尺寸**，
@@ -277,7 +294,7 @@ describe('R6 页头锚点：.nav-bar-title-block 是 E2 目标位（当前仍在
 
 describe('逐页棘轮：font-size: $token 未包 calc（初始清单为空，批 1–4 追加）', () => {
   it('清单条数与基线一致（只增不减：删页也要同批改基线）', () => {
-    expect(FONT_SCALE_ADOPTED_PAGES_BASELINE).toBe(45);
+    expect(FONT_SCALE_ADOPTED_PAGES_BASELINE).toBe(61);
     expect(FONT_SCALE_ADOPTED_PAGES).toHaveLength(FONT_SCALE_ADOPTED_PAGES_BASELINE);
   });
 

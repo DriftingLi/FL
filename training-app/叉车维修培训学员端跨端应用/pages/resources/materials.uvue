@@ -155,4 +155,14 @@ import { goBack } from '../../utils/navigation'
     .material-action-text { font-size: 24rpx; color: $text-color-inverse; }
     .loading-more { align-items: center; padding: 24rpx 0; }
     .loading-text { font-size: 24rpx; color: $text-color-placeholder; }
+    /* #ifdef MP-WEIXIN */
+    /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .empty-btn-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .material-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .material-meta { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .material-size { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .material-action-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>
