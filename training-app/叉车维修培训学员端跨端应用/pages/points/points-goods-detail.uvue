@@ -38,7 +38,7 @@
                      写进 description 随下方商品详情卡直出（G2_FINAL.md G-01）。主要事项切图落位于此。 -->
                 <view class="notice-card">
                     <view class="notice-head">
-                        <image class="notice-icon" src="/pages/points/static/notice.png" mode="aspectFit" />
+                        <image class="notice-icon" src="https://cdn.gdyidao.cn/app-assets/points/notice.png" mode="aspectFit" />
                         <text class="notice-title">注意事项</text>
                     </view>
                     <text class="notice-line">兑换前请确认细则</text>

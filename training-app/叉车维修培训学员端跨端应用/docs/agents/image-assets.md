@@ -55,14 +55,23 @@
 
 **cdn 静态图口径（2026-12-09 起，`app-assets/` 前缀）**：
 
-- 对象放自建 RGW 桶 `forklift-files` 的 `app-assets/` 下，对外 `https://cdn.gdyidao.cn/app-assets/<name>.png`；
+- 对象放自建 RGW 桶 `forklift-files` 的 `app-assets/` 下，对外 `https://cdn.gdyidao.cn/app-assets/<pkg|name>.png`；
 - 前缀已登记在 `backend/internal/filestore/attachment.go` 的 `CDNServedPrefixes`（= `app-assets` + 上传附件），
   `frontend/Caddyfile` 的 `@object_store` 同步放行 `/app-assets/*`——**只登记一处，契约测试
   `backend/internal/deploy/caddy_cdn_coverage_test.go` 会拦「登记了却没放行」**；
 - 模板里写**绝对 URL 字面量**：cdn 是 PNG，原生解码不需要 `:webp`；而 `:src` 动态表达式会被
-  `imageWebpAttrContract` 要求 `:webp="true"`，所以不要为省域名去拼 `ASSET_BASE_URL` 常量；
+  `imageWebpAttrContract` 要求 `:webp="true"`，所以不要为省域名去拼 `ASSET_BASE_URL` 常量
+  （该守护已对 `/app-assets/` 前缀豁免）；
 - 网络图（后端转 webp）与 cdn 静态图是两条盘点：前者必须 `:webp="true"`，后者不写；
 - 包内**删图**与模板改 URL 必须同一提交——否则构建产物里图还在、体积读数不动。
+
+**200 K 线按「全包合计」算（2026-12-09 实证）**：微信「优化代码包」里的 `图片和音频资源 大小应不超过 200 K`
+统计的是**所有代码包图片+音频的合计**，不是主包单包。当时主包只剩 162,438 B 却仍红，实测全包合计
+340,837 B（分包 178,399 B）⇒ ADR-0079 复议条件①命中，裁定：**分包图与主包图同一口径，全部走 cdn
+`app-assets/<pkg>/`**；34 张分包图已迁完，`pages/<root>/static/` 目录已清空，**别再把新图塞回分包**。
+
+读数只读不判红：`node scripts/mp-asset-bytes.mjs`（分别打印主包与各分包 `static/` 的图片+音频字节与
+距 204,800 B 的余量，永远 exit 0）。
 
 **为什么包内路径必须写字面量**：守护 `utils/imageWebpAttrContract.test.js` 的豁免判据是 `refersToStaticPath(expr) = /(\/static\/)/.test(expr)`，只看 `:src` **表达式文本**里有没有 `/static/`。路径藏在 computed 后面（`:src="phoneIconPath"`）会被判漏 `:webp` 而红——#2554 踩过。
 
@@ -80,6 +89,8 @@
 
 - **截图对照原型 PNG**（`D:\FL\.scratch\figma-proto-export\images\` 或 `design-slices/`），结构 + 视觉一致即可。
 - **主包读数**：`mainBytes=` 必须打出来，别拿 dev 产物或旧记录估。`G7a` 只打读数**不判红** ⇒ 破线是静默的。
+- **全包读数**：`node scripts/mp-asset-bytes.mjs` 的 `ALL_PACKAGES bytes=` 才是 200 K 线的口径；
+  微信面板「优化代码包 → 代码包 → 3 项」是最终判据。
 - 证据形态 A1：PR 正文一行 `跑于 <sha7>` + 门读数行原样。
 
 ## 常见坑

@@ -42,7 +42,7 @@
             <!-- 简历完善度引导（#724 单页合并：真实 ResumeData 八项字段计算，服务端加载完成后未满 100% 展示）
                  B8 #2524：原型 485:5793「去填写简历」卡的 3D 卷轴切图落位；完善度条与文案按既有契约保留 -->
             <view class="resume-guide" v-if="resumeIncomplete">
-                <image class="resume-guide-img" src="/pages/resume/static/resume-guide.png" mode="aspectFit" />
+                <image class="resume-guide-img" src="https://cdn.gdyidao.cn/app-assets/resume/resume-guide.png" mode="aspectFit" />
                 <text class="resume-guide-text">去填写简历</text>
                 <view class="resume-guide-prog-wrap">
                     <view class="resume-guide-prog-bar" :style="{ width: resumePct + '%' }"></view>
@@ -57,17 +57,17 @@
             <text class="section-title">常用功能</text>
             <view class="func-grid">
                 <view class="func-card" @click="onOnlineResume">
-                    <image class="func-img" src="/pages/resume/static/online.png" mode="aspectFit" />
+                    <image class="func-img" src="https://cdn.gdyidao.cn/app-assets/resume/online.png" mode="aspectFit" />
                     <text class="func-title func-title-online">在线简历</text>
                     <text class="func-desc">优化增加推荐</text>
                 </view>
                 <view class="func-card" @click="onAttachmentResume">
-                    <image class="func-img func-img-sm" src="/pages/resume/static/attach.png" mode="aspectFit" />
+                    <image class="func-img func-img-sm" src="https://cdn.gdyidao.cn/app-assets/resume/attach.png" mode="aspectFit" />
                     <text class="func-title func-title-attach">附件简历</text>
                     <text class="func-desc">制作/上传</text>
                 </view>
                 <view class="func-card" @click="onIntention">
-                    <image class="func-img func-img-sm" src="/pages/resume/static/intention.png" mode="aspectFit" />
+                    <image class="func-img func-img-sm" src="https://cdn.gdyidao.cn/app-assets/resume/intention.png" mode="aspectFit" />
                     <text class="func-title func-title-attach">求职意向</text>
                     <text class="func-desc">离职/随时到岗</text>
                 </view>

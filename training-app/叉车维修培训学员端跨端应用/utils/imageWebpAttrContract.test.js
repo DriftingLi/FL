@@ -101,6 +101,11 @@ function refersToStaticPath(expr) {
   return /(\/static\/)/.test(expr);
 }
 
+/** cdn `app-assets/<pkg>/...` 直出 PNG（Caddy 静态面，不经服务端 webp 管道）—— 同包内图豁免（2026-12-09） */
+function refersToCdnAsset(expr) {
+  return /(\/app-assets\/)/.test(expr);
+}
+
 /**
  * 违规清单：喂**动态** src、且不指向包内 `/static/`、却没有 `:webp="true"` 的 `<image>`。
  * 纯静态 `src="/static/xxx.png"` 的标签天然豁免（包内图不进这条口径）。
@@ -112,7 +117,7 @@ function scanMissingWebp(src) {
     const dynamicSrc = attrs[':src'];
     if (dynamicSrc === undefined) continue;
     if (attrs.src !== undefined) continue;
-    if (refersToStaticPath(dynamicSrc)) continue;
+    if (refersToStaticPath(dynamicSrc) || refersToCdnAsset(dynamicSrc)) continue;
     if (attrs[':webp'] === 'true' || attrs.webp === 'true') continue;
     offenders.push(`L${tag.line}  ${tag.text.replace(/\s+/g, ' ').trim()}`);
   }

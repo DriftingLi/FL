@@ -159,8 +159,8 @@
 	type SearchCategory = { label: string; summary: string; value: string; icon: string }
 	const searchCategories: SearchCategory[] = [
 		{ label: '课程', summary: '培训课程与章节', value: 'course', icon: '/static/tabbar/course.png' },
-		{ label: '题目', summary: '练习与练习题', value: 'question', icon: '/pages/search/static/answer-card.png' },
-		{ label: '精选', summary: '优质学习内容', value: 'content', icon: '/pages/search/static/star.png' },
+		{ label: '题目', summary: '练习与练习题', value: 'question', icon: 'https://cdn.gdyidao.cn/app-assets/search/answer-card.png' },
+		{ label: '精选', summary: '优质学习内容', value: 'content', icon: 'https://cdn.gdyidao.cn/app-assets/search/star.png' },
 		{ label: '帖子', summary: '交流与讨论', value: 'topic', icon: '/static/tabbar/forum.png' },
 	]
 	const activeTypeIdx = ref<number>(0)

@@ -105,8 +105,8 @@ describe('M3 封装层与 token 化', () => {
     expect(SEARCH_PAGE).toContain('onCategoryClick(category.value)');
     expect(SEARCH_PAGE).toContain('category.icon');
     expect(SEARCH_PAGE).toContain('/static/tabbar/course.png');
-    expect(SEARCH_PAGE).toContain('/pages/search/static/answer-card.png');
-    expect(SEARCH_PAGE).toContain('/pages/search/static/star.png');
+    expect(SEARCH_PAGE).toContain('https://cdn.gdyidao.cn/app-assets/search/answer-card.png');
+    expect(SEARCH_PAGE).toContain('https://cdn.gdyidao.cn/app-assets/search/star.png');
     expect(SEARCH_PAGE).toContain('/static/tabbar/forum.png');
     expect(SEARCH_PAGE).toMatch(/if \(value == 'course'\) \{\s*uni\.switchTab\(\{ url: '\/pages\/courses\/courses' \}\)/);
     expect(SEARCH_PAGE).toMatch(/if \(value == 'topic'\) \{\s*uni\.switchTab\(\{ url: '\/pages\/forum\/forum' \}\)/);
