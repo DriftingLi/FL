@@ -47,7 +47,8 @@
                 </view>
             </view>
             <view class="guide-mascot-box">
-                <image class="guide-mascot" src="/static/guide-mascot.png" mode="aspectFit"></image>
+                <!-- 2026-12-09 起图搬 cdn（app-assets 前缀，主包瘦身）：包内已删除，网络 PNG 不需要 :webp -->
+                <image class="guide-mascot" src="https://cdn.gdyidao.cn/app-assets/cert-guide-mascot.png" mode="aspectFit"></image>
             </view>
             <view class="guide-close" @click.stop="onSkipGuide">
                 <text class="guide-close-icon">✕</text>

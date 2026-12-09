@@ -5,7 +5,8 @@
 // @object_store 清单，RGW 里对象存在、cdn 却一律 404。形状锁当时全绿，没人发现。
 //
 // 本文件补两类判据：
-//  1. 前缀覆盖：filestore.AttachmentDirPrefixes 的每一项都必须在 @object_store 清单里（同源，不手写第二份）；
+//  1. 前缀覆盖：filestore.CDNServedPrefixes 的每一项都必须在 @object_store 清单里（同源，不手写第二份）。
+//     该清单 = 上传附件前缀 + 只读静态直出前缀（app-assets：移动端包内图搬到 cdn）；
 //  2. 跨域读：@object_store 的 handle 块必须回 Access-Control-Allow-Origin。
 package deploy
 
@@ -52,7 +53,7 @@ func objectStoreHandleBlock(t *testing.T, cdn string) string {
 }
 
 // TestCaddyCDNCoversAllAttachmentPrefixes 前缀覆盖锁（#2541）：
-// filestore 前缀登记表的每一项都必须被 cdn 的 @object_store 清单**实际匹配到**。
+// filestore 前缀登记表（CDNServedPrefixes）的每一项都必须被 cdn 的 @object_store 清单**实际匹配到**。
 //
 // 判据与登记表同源 —— 新增上传子目录时只在 filestore 登记一次，漏进 Caddyfile 即判红，
 // 不会再出现「对象在 RGW 里、cdn 却 404」的静默漏配。
@@ -73,12 +74,12 @@ func TestCaddyCDNCoversAllAttachmentPrefixes(t *testing.T) {
 		t.Fatalf("cdn 的 @object_store 清单解析出 0 个路径模式（行形态变了？本判据需要跟着改）：%s", line)
 	}
 
-	if len(filestore.AttachmentDirPrefixes) == 0 {
-		t.Fatal("filestore.AttachmentDirPrefixes 为空：前缀登记表失效，本判据会空转")
+	if len(filestore.CDNServedPrefixes) == 0 {
+		t.Fatal("filestore.CDNServedPrefixes 为空：前缀登记表失效，本判据会空转")
 	}
-	for _, prefix := range filestore.AttachmentDirPrefixes {
+	for _, prefix := range filestore.CDNServedPrefixes {
 		if prefix == "" {
-			t.Error("filestore.AttachmentDirPrefixes 里有空前缀")
+			t.Error("filestore.CDNServedPrefixes 里有空前缀")
 			continue
 		}
 		if !matchedByAnyPattern("/"+prefix+"/probe", patterns) {
