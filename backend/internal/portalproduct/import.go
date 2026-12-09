@@ -286,7 +286,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	return preview, err
 }
 
-func (s *Service) Confirm(ctx context.Context, actor int, token string) ([]string, error) {
+func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTranslate bool) ([]string, error) {
 	if _, err := uuid.Parse(token); err != nil {
 		return nil, ErrNotFound
 	}
@@ -328,6 +328,11 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string) ([]strin
 					return err
 				}
 				codes[i] = product.Code
+			}
+		}
+		if autoTranslate {
+			if err := enqueueTranslations(tx, batch.Draft, codes, time.Now()); err != nil {
+				return err
 			}
 		}
 		return tx.Model(&batch).Select("result").Updates(importBatch{Result: codes}).Error

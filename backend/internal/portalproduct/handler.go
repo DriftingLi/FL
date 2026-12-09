@@ -22,8 +22,9 @@ type handler struct {
 }
 
 type AdminList struct {
-	Products   []Product  `json:"products"`
-	Categories []Category `json:"categories"`
+	Products     []Product                    `json:"products"`
+	Categories   []Category                   `json:"categories"`
+	Translations map[string]TranslationStatus `json:"translations"`
 }
 
 type ImageUpload struct {
@@ -45,6 +46,7 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.GET("/import/template", h.template)
 	admin.POST("/import/preview", h.preview)
 	admin.POST("/import/confirm", h.confirm)
+	admin.POST("/:code/translation/retry", h.retryTranslation)
 }
 
 func (h handler) fail(c *gin.Context, err error) {
@@ -96,12 +98,18 @@ func (h handler) counts(c *gin.Context) {
 // @Router /admin/portal-products [get]
 func (h handler) list(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
+	// 先读状态，避免列表轮询看到「已完成」却拿到回填前的草稿版本。
+	translations, err := h.service.translationStatuses(c.Request.Context())
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
 	products, err := h.service.List(c.Request.Context())
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	response.Success(c, AdminList{Products: products, Categories: Categories})
+	response.Success(c, AdminList{Products: products, Categories: Categories, Translations: translations})
 }
 
 func bindJSON(c *gin.Context, data any) bool {
@@ -284,7 +292,8 @@ func (h handler) preview(c *gin.Context) {
 }
 
 type ConfirmRequest struct {
-	Token string `json:"token"`
+	Token         string `json:"token"`
+	AutoTranslate bool   `json:"auto_translate,omitempty" extensions:"x-optional"`
 }
 
 // @Summary 确认导入产品草稿
@@ -297,11 +306,26 @@ func (h handler) confirm(c *gin.Context) {
 	if !bindJSON(c, &request) {
 		return
 	}
-	codes, err := h.service.Confirm(c.Request.Context(), middleware.CurrentUserID(c), request.Token)
+	codes, err := h.service.Confirm(c.Request.Context(), middleware.CurrentUserID(c), request.Token, request.AutoTranslate)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
 	c.Set("audit_subjects", codes)
 	response.Success(c, codes)
+}
+
+// @Summary 重试官网产品翻译
+// @Security BearerAuth
+// @Param code path string true "产品编号"
+// @Success 200 {object} response.R
+// @Router /admin/portal-products/{code}/translation/retry [post]
+func (h handler) retryTranslation(c *gin.Context) {
+	code := c.Param("code")
+	if err := h.service.retryTranslation(c.Request.Context(), code); err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Set("audit_subjects", []string{code})
+	response.Success(c, nil)
 }

@@ -1,0 +1,177 @@
+package portalproduct
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+const (
+	translationQueued   = "queued"
+	translationRunning  = "running"
+	translationDone     = "done"
+	translationFailed   = "failed"
+	translationReview   = "review"
+	translationAttempts = 3
+	translationTimeout  = 45 * time.Second
+)
+
+type TranslationStatus struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+
+type translationJob struct {
+	Code string `gorm:"primaryKey"`
+	TranslationStatus
+	Attempts int
+	ReadyAt  time.Time
+	Lease    string
+}
+
+func (translationJob) TableName() string { return "portal_product_translations" }
+
+func enqueueTranslations(tx *gorm.DB, drafts []Product, codes []string, now time.Time) error {
+	var jobs []translationJob
+	for i, product := range drafts {
+		if len(translationInput(product.Draft)) != 0 {
+			jobs = append(jobs, translationJob{
+				Code: codes[i], TranslationStatus: TranslationStatus{Status: translationQueued}, ReadyAt: now,
+			})
+		}
+	}
+	if len(jobs) == 0 {
+		return nil
+	}
+	return tx.Create(&jobs).Error
+}
+
+func (s *Service) translationStatuses(ctx context.Context) (map[string]TranslationStatus, error) {
+	var jobs []translationJob
+	if err := s.db.WithContext(ctx).Select("code", "status", "reason").Find(&jobs).Error; err != nil {
+		return nil, err
+	}
+	statuses := make(map[string]TranslationStatus, len(jobs))
+	for _, job := range jobs {
+		statuses[job.Code] = job.TranslationStatus
+	}
+	return statuses, nil
+}
+
+func (s *Service) retryTranslation(ctx context.Context, code string) error {
+	db := s.db.WithContext(ctx)
+	update := db.Model(&translationJob{}).Where("code = ? AND status = ?", code, translationFailed).
+		Updates(map[string]any{"status": translationQueued, "reason": "", "attempts": 0, "ready_at": time.Now(), "lease": ""})
+	if update.Error != nil || update.RowsAffected == 1 {
+		return update.Error
+	}
+	var job translationJob
+	err := db.First(&job, "code = ?", code).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if job.Status == translationQueued || job.Status == translationRunning {
+		return nil
+	}
+	return ErrConflict
+}
+
+func (s *Service) claimTranslation(ctx context.Context, now time.Time) (translationJob, error) {
+	var job translationJob
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		found := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Where("status IN ? AND ready_at <= ?", []string{translationQueued, translationRunning}, now).
+			Order("ready_at, code").Limit(1).Find(&job)
+		if found.Error != nil || found.RowsAffected == 0 {
+			return found.Error
+		}
+		if job.Attempts >= translationAttempts {
+			job.Status, job.Reason, job.Lease = translationFailed, "retryable", ""
+		} else {
+			job.Status, job.Reason, job.Lease = translationRunning, "", uuid.NewString()
+			job.Attempts++
+			job.ReadyAt = now.Add(2 * translationTimeout)
+		}
+		return tx.Save(&job).Error
+	})
+	return job, err
+}
+
+func (s *Service) RunTranslations(ctx context.Context, model translationModel, logger *zap.Logger) {
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Go(func() {
+			if err := s.runTranslation(ctx, model); err != nil && ctx.Err() == nil {
+				logger.Warn("官网产品翻译任务处理失败", zap.Error(err))
+			}
+		})
+	}
+	workers.Wait()
+}
+
+func (s *Service) runTranslation(ctx context.Context, model translationModel) error {
+	job, err := s.claimTranslation(ctx, time.Now())
+	if err != nil || job.Lease == "" {
+		return err
+	}
+	var product Product
+	if err := s.db.WithContext(ctx).First(&product, "code = ?", job.Code).Error; err != nil {
+		return err
+	}
+	input := translationInput(product.Draft)
+	var output map[string]string
+	var modelErr error
+	if len(input) > 0 {
+		output, modelErr = translateProduct(ctx, model, input)
+	}
+	return s.finishTranslation(ctx, job, input, output, modelErr)
+}
+
+func (s *Service) finishTranslation(ctx context.Context, job translationJob, input, output map[string]string, modelErr error) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var current translationJob
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Take(&current, "code = ? AND lease = ? AND status = ?", job.Code, job.Lease, translationRunning).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		current.Lease = ""
+		if modelErr != nil {
+			current.Status = translationFailed
+			current.Reason = translationFailure(modelErr)
+			if current.Reason == "retryable" && current.Attempts < translationAttempts {
+				current.Status = translationQueued
+				current.ReadyAt = time.Now().Add(time.Duration(current.Attempts) * 5 * time.Second)
+			}
+			return tx.Save(&current).Error
+		}
+		var product Product
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "code = ?", job.Code).Error; err != nil {
+			return err
+		}
+		if mergeTranslations(&product.Draft, input, output) {
+			if err := tx.Model(&product).Updates(map[string]any{
+				"draft": fieldsJSON(product.Draft), "version": gorm.Expr("version + 1"),
+			}).Error; err != nil {
+				return err
+			}
+		}
+		current.Status = translationDone
+		if len(translationInput(product.Draft)) > 0 {
+			current.Status = translationReview
+		}
+		return tx.Save(&current).Error
+	})
+}

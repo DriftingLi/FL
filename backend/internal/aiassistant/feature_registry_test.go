@@ -26,6 +26,7 @@ func TestAIFeatureRegistry_DerivedSurfaces(t *testing.T) {
 		FeatureFaultDiagnosis,
 		FeatureMarketSampleExtract,
 		FeatureValuationDraftSuggest,
+		FeaturePortalProductTranslate,
 	}
 	if !reflect.DeepEqual(AllAIFeatures, wantAll) {
 		t.Fatalf("AllAIFeatures 派生不符（含展示顺序）:\n got=%v\nwant=%v", AllAIFeatures, wantAll)
@@ -41,8 +42,9 @@ func TestAIFeatureRegistry_DerivedSurfaces(t *testing.T) {
 		FeatureDrawingRecognition:     "图纸识别",
 		FeatureExerciseSolving:        "习题解答",
 		FeatureFaultDiagnosis:         "智能维修诊断",
-		FeatureMarketSampleExtract:    "市场样本抽取",  // #2673 非对话批处理
-		FeatureValuationDraftSuggest:  "估值草稿建议",  // #2955 显式免费
+		FeatureMarketSampleExtract:    "市场样本抽取", // #2673 非对话批处理
+		FeatureValuationDraftSuggest:  "估值草稿建议", // #2955 显式免费
+		FeaturePortalProductTranslate: "官网产品翻译",
 		FeatureAIAssistant:            "AI 助手对话", // 遗留兼容
 	}
 	if !reflect.DeepEqual(FeatureLabel, wantLabel) {
@@ -70,6 +72,7 @@ func TestAIFeatureRegistry_DerivedSurfaces(t *testing.T) {
 		FeatureGenerateChapterContent: chapterContentSystemPrompt,
 		FeatureQuestionExplanation:    questionExplainSystemPrompt,
 		FeatureValuationDraftSuggest:  valuationDraftSuggestSystemPrompt,
+		FeaturePortalProductTranslate: PortalProductTranslationPrompt,
 	}
 	for key, want := range wantPrompt {
 		if got := featureSystemPrompt(key); got != want {
@@ -108,7 +111,7 @@ func TestAIFeatureRegistry_BilledConsistency(t *testing.T) {
 		}
 	}
 	slices.Sort(billedFalse)
-	wantFreeList := []string{FeatureQuestionExplanation, FeatureGenerateChapterContent, FeatureGradeShortAnswer, FeatureMarketSampleExtract, FeatureValuationDraftSuggest}
+	wantFreeList := []string{FeatureQuestionExplanation, FeatureGenerateChapterContent, FeatureGradeShortAnswer, FeatureMarketSampleExtract, FeaturePortalProductTranslate, FeatureValuationDraftSuggest}
 	if !reflect.DeepEqual(billedFalse, wantFreeList) {
 		t.Fatalf("billed=false 集合与免费清单不符: got=%v want=%v", billedFalse, wantFreeList)
 	}

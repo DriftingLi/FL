@@ -40,6 +40,7 @@ func TestPortalProductPermission(t *testing.T) {
 		{http.MethodGet, path + "/images/00000000-0000-0000-0000-000000000001"},
 		{http.MethodPost, path + "/import/preview"},
 		{http.MethodPost, path + "/import/confirm"},
+		{http.MethodPost, path + "/permission-test/translation/retry"},
 	} {
 		rec := doWithToken(t, router, plainToken, operation.method, operation.path, nil)
 		if rec.Code != http.StatusForbidden {

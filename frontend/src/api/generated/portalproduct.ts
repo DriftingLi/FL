@@ -16,8 +16,9 @@
 //   GET  /admin/portal-products/import/template
 //   POST /admin/portal-products/import/preview
 //   POST /admin/portal-products/import/confirm
+//   POST /admin/portal-products/{code}/translation/retry
 //
-// 覆盖的 Go 类型：AdminList / Category / Fields / ImageUpload / Preview / Product / PublicProduct / RowIssue
+// 覆盖的 Go 类型：AdminList / Category / Fields / ImageUpload / Preview / Product / PublicProduct / RowIssue / TranslationStatus
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -32,6 +33,7 @@
 export interface AdminList {
   categories: Category[]
   products: Product[]
+  translations: Record<string, TranslationStatus>
 }
 
 export interface Category {
@@ -95,4 +97,9 @@ export interface PublicProduct {
 export interface RowIssue {
   message: string
   row: number
+}
+
+export interface TranslationStatus {
+  reason: string
+  status: string
 }

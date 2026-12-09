@@ -1,7 +1,7 @@
 import { unwrappedRequest } from './request'
 import type { AdminList, Fields, ImageUpload, Preview, Product } from './generated/portalproduct'
 
-export type { Category, Fields, Preview, Product } from './generated/portalproduct'
+export type { Category, Fields, Preview, Product, TranslationStatus } from './generated/portalproduct'
 
 type Change = Pick<Product, 'code' | 'version'>
 
@@ -29,5 +29,8 @@ export const portalProductsApi = {
       timeout: 180000,
     })
   },
-  confirm: (token: string) => unwrappedRequest.post<string[]>('/admin/portal-products/import/confirm', { token })
+  confirm: (token: string, autoTranslate: boolean) =>
+    unwrappedRequest.post<string[]>('/admin/portal-products/import/confirm', { token, auto_translate: autoTranslate }),
+  retryTranslation: (code: string) =>
+    unwrappedRequest.post(`/admin/portal-products/${encodeURIComponent(code)}/translation/retry`)
 }

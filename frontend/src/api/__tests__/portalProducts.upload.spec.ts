@@ -51,4 +51,14 @@ describe('官网产品文件上传', () => {
     expect(request.data).toBeInstanceOf(FormData)
     expect(request.data.get('file')).toBe(image)
   })
+
+  it.each([true, false])('随确认导入发送自动翻译选择 %s', async autoTranslate => {
+    const adapter = captureRequest()
+
+    await portalProductsApi.confirm('preview-token', autoTranslate)
+
+    const [request] = adapter.mock.calls[0]!
+    expect(request.url).toBe('/admin/portal-products/import/confirm')
+    expect(JSON.parse(request.data)).toEqual({ token: 'preview-token', auto_translate: autoTranslate })
+  })
 })
