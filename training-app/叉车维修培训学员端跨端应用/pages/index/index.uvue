@@ -22,7 +22,8 @@
             <text class="hi">Hi，您好！</text>
             <text class="welcome">欢迎使用叉车维修培训系统</text>
             <view class="mascot-box">
-                <image class="mascot-logo" src="/static/ailogin.png" mode="aspectFit"></image>
+                <!-- 2026-12-09 起图搬 cdn（app-assets 前缀，主包瘦身）：包内已删除，网络 PNG 不需要 :webp -->
+                <image class="mascot-logo" src="https://cdn.gdyidao.cn/app-assets/login-mascot.png" mode="aspectFit"></image>
             </view>
         </view>
 
