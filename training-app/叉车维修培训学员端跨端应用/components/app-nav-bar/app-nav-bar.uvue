@@ -5,7 +5,11 @@
             <view class="nav-bar-side nav-bar-left"
                 :class="[leftSlotFloatClass, { 'nav-bar-left--back': leftIcon == '‹' }]" @click="onLeftClick">
                 <slot name="left">
-                    <image v-if="leftIcon == '‹'" class="nav-bar-back-img" :src="isInverse ? '/static/icons/profile/chevron-left-inverse.png' : '/static/icons/ai-chat/chevron-model.png'" mode="aspectFit" />
+                    <!-- #3184：返回键改由共享件 app-icon-button 承载（88rpx 命中盒 / 64rpx 承载面 /
+                         按压反馈），字形仍是 #2886 统一的 34rpx 方向切片 —— 不再在字形上叠自造命中层。 -->
+                    <app-icon-button v-if="leftIcon == '‹'">
+                        <image class="nav-bar-back-img" :src="isInverse ? '/static/icons/profile/chevron-left-inverse.png' : '/static/icons/ai-chat/chevron-model.png'" mode="aspectFit" />
+                    </app-icon-button>
                     <text v-else-if="leftIcon.length > 0" class="nav-bar-icon"
                         :class="titleColorClass">{{ leftIcon }}</text>
                 </slot>
@@ -279,19 +283,6 @@
         justify-content: flex-start;
     }
 
-    /* 票 2730 第 2 项：返回键脱流贴左（left:24rpx = 流内内容起点），字形左对齐、宽 56rpx，
-       命中区仍是 88×88rpx；标题块 margin-left 56rpx ⇒ 标题左缘 = 内容盒左缘 24rpx + 56rpx，
-       紧贴箭头右缘（原为字形居中 + 标题 144rpx，比字形右缘多缩 104rpx）。 */
-    .nav-bar-left--back {
-        position: absolute;
-        left: 24rpx;
-        width: 88rpx;
-        height: 88rpx;
-        justify-content: flex-start;
-        align-items: center;
-        margin-right: 0;
-    }
-
     /* 居中形态侧槽脱流（#2479）：只在居中形态挂上（见 leftSlotFloatClass / rightSlotFloatClass）。
        一级页的右槽即使空置也仍在 DOM 里，流内它就吃掉 rightSlotStyle 的胶囊让位宽度，把标题
        中心挤到 268rpx；出流后标题块独占整行，中心回到屏幕中心 375rpx。
@@ -304,6 +295,22 @@
     .nav-bar-side--floating-right {
         position: absolute;
         right: 24rpx;
+    }
+
+    /* 返回键（#3184 收编 1e267270）：承载件换成共享的 app-icon-button，本类只负责脱流定位。
+       盒贴屏幕左缘（left: 0）而不是内容起点 24rpx —— app-icon-button 把字形居中在 88rpx 盒里，
+       盒左缘取 0 时字形中心 = 44rpx，与改前（image 贴 24rpx、中心 41rpx）差 3rpx，视觉零位移；
+       若仍贴 24rpx，字形会整体右移 27rpx，而 #2761 之后标题恒居中，原「紧贴标题左缘」的动机已不存在。
+       命中盒因此向屏幕左多出 24rpx 页头内边距，仍在屏内、不与任何控件重叠（绝对定位绘制在标题块之上）。
+       写在 .nav-bar-side--floating-* 之后：三类同权重，靠源序让 left:0 覆盖 floating-left 的 left:24rpx。 */
+    .nav-bar-left--back {
+        position: absolute;
+        left: 0;
+        width: 88rpx;
+        height: 88rpx;
+        justify-content: flex-start;
+        align-items: center;
+        margin-right: 0;
     }
 
     /* rightIcons 分支（多图标）：uvue 的 <view> 默认 flex 且竖向（flex-direction: column），

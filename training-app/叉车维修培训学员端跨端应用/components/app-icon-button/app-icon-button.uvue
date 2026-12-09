@@ -1,5 +1,7 @@
 <template>
-	<view class="app-icon-button" @click="onClick">
+	<view class="app-icon-button" :class="{ 'app-icon-button--pressed': pressed }"
+		@click="onClick" @touchstart="onTouchStart" @touchend="onTouchEnd"
+		@touchcancel="onTouchEnd">
 		<view class="app-icon-button-surface">
 			<slot></slot>
 		</view>
@@ -10,10 +12,26 @@
 	// 共享图标按钮（票 2730 第 1 项）：88rpx 命中盒 / 64rpx 可见承载面 / 50% 圆角。
 	// 规范 docs/ui-spec.md §5.11：视觉件可以更小，用外层 hit 盒撑到 88rpx，
 	// 别把视觉件本身拉大来凑（§5.1 页头右槽单图标盒宽同样取 88rpx，别再沿用 64rpx）。
+	//
+	// 按压反馈（2026-12-09 #3184，收编 1e267270）：命中盒既然由本件统一给，按下态也归本件 ——
+	// 否则调用方各挂一套 touchstart，迟早出现「有的按得动、有的没反馈」。只做 opacity，
+	// 不动尺寸与颜色；松手或滑出（touchcancel）都复原。状态只服务本件视觉，不外销 ⇒ 不拆 composable。
+	import { ref } from 'vue'
+
 	const emit = defineEmits(['click'])
+
+	const pressed = ref(false)
 
 	function onClick() : void {
 		emit('click')
+	}
+
+	function onTouchStart() : void {
+		pressed.value = true
+	}
+
+	function onTouchEnd() : void {
+		pressed.value = false
 	}
 </script>
 
@@ -23,6 +41,10 @@
 		height: 88rpx;
 		align-items: center;
 		justify-content: center;
+	}
+
+	.app-icon-button--pressed {
+		opacity: 0.6;
 	}
 
 	.app-icon-button-surface {
