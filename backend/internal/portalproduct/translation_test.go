@@ -187,6 +187,78 @@ func TestPortalTranslationRejectsChangedNumbers(t *testing.T) {
 	}
 }
 
+func TestTranslationContainsHan(t *testing.T) {
+	for value, want := range map[string]bool{
+		"": false, "CPD25": false, "3T": false, "CPCD30/1": false, "K2": false,
+		"3吨电动叉车": true, "CPD25 电动": true, "电动": true,
+	} {
+		if got := containsHan(value); got != want {
+			t.Fatalf("containsHan(%q) = %v, want %v", value, got, want)
+		}
+	}
+}
+
+func TestPortalProductModelTranslation(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
+		t.Fatal(err)
+	}
+	service := New(db)
+	product := Product{Code: "model-translation", Version: 1, Draft: Fields{
+		Category: "large-forklifts", Cover: "/existing.png",
+		NameZH: "叉车", NameEN: "Forklift", NameRU: "Погрузчик",
+		Description: "额定载荷 2.5 吨", DescriptionEN: "Rated load 2.5 t", DescriptionRU: "Номинальная нагрузка 2,5 т",
+		Model: "3吨电动叉车",
+	}}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := service.queueTranslation(t.Context(), product.Code); err != nil {
+		t.Fatalf("只有型号待译时应当允许排队：%v", err)
+	}
+	if err := service.runTranslation(t.Context(), translationFake(func() (string, error) {
+		return `{"name_en":"","name_ru":"","description_en":"","description_ru":"","model_en":"3t electric forklift","model_ru":"3 т электропогрузчик"}`, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if job := getTranslationJob(t, db, product.Code); job.Status != translationDone {
+		t.Fatalf("型号补齐后应完成：%+v", job)
+	}
+	var translated Product
+	if err := db.First(&translated, "code = ?", product.Code).Error; err != nil {
+		t.Fatal(err)
+	}
+	if translated.Draft.ModelEN != "3t electric forklift" || translated.Draft.ModelRU != "3 т электропогрузчик" {
+		t.Fatalf("型号译文未写回：%+v", translated.Draft)
+	}
+	if translated.Draft.NameEN != "Forklift" || translated.Draft.DescriptionRU != "Номинальная нагрузка 2,5 т" {
+		t.Fatalf("人工译文被覆盖：%+v", translated.Draft)
+	}
+}
+
+func TestPortalProductCodeModelSkipsTranslation(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
+		t.Fatal(err)
+	}
+	service := New(db)
+	fields := Fields{
+		Category: "large-forklifts", Cover: "/existing.png",
+		NameZH: "叉车", NameEN: "Forklift", NameRU: "Погрузчик", Model: "CPD25",
+	}
+	product := Product{Code: "code-model", Version: 1, Draft: fields}
+	if err := db.Create(&product).Error; err != nil {
+		t.Fatal(err)
+	}
+	if input := translationInput(product.Draft); len(input) != 0 {
+		t.Fatalf("纯编码型号不应进入翻译请求：%v", input)
+	}
+	var invalid InputError
+	if err := service.queueTranslation(t.Context(), product.Code); !errors.As(err, &invalid) {
+		t.Fatalf("纯编码型号不应排队，got %v", err)
+	}
+}
+
 func getTranslationJob(t *testing.T, db *gorm.DB, code string) translationJob {
 	t.Helper()
 	var job translationJob

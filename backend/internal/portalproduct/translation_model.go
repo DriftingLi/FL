@@ -26,9 +26,10 @@ const translationSchema = `{
   "type":"object",
   "properties":{
     "name_en":{"type":"string"}, "name_ru":{"type":"string"},
-    "description_en":{"type":"string"}, "description_ru":{"type":"string"}
+    "description_en":{"type":"string"}, "description_ru":{"type":"string"},
+    "model_en":{"type":"string"}, "model_ru":{"type":"string"}
   },
-  "required":["name_en","name_ru","description_en","description_ru"],
+  "required":["name_en","name_ru","description_en","description_ru","model_en","model_ru"],
   "additionalProperties":false
 }`
 
@@ -39,13 +40,35 @@ type translationField struct {
 	limit  int
 }
 
+// 纯字母数字的型号编码（如 CPD25）送去翻译会被改写，只翻译含汉字的型号。
+var hanPattern = regexp.MustCompile(`[\p{Han}]`)
+
+func containsHan(value string) bool { return hanPattern.MatchString(value) }
+
+// translationFieldLimits 校验用的全量字段表：与草稿内容无关，
+// 未请求的字段只做剔除，避免「型号未请求时模型仍返回 model_*」被误判成未知字段。
+var translationFieldLimits = []translationField{
+	{key: "name_en", limit: 160},
+	{key: "name_ru", limit: 160},
+	{key: "description_en", limit: 2000},
+	{key: "description_ru", limit: 2000},
+	{key: "model_en", limit: 100},
+	{key: "model_ru", limit: 100},
+}
+
 func translationFields(draft *Fields) []translationField {
-	return []translationField{
+	fields := []translationField{
 		{"name_en", draft.NameZH, &draft.NameEN, 160},
 		{"name_ru", draft.NameZH, &draft.NameRU, 160},
 		{"description_en", draft.Description, &draft.DescriptionEN, 2000},
 		{"description_ru", draft.Description, &draft.DescriptionRU, 2000},
 	}
+	if containsHan(draft.Model) {
+		fields = append(fields,
+			translationField{"model_en", draft.Model, &draft.ModelEN, 100},
+			translationField{"model_ru", draft.Model, &draft.ModelRU, 100})
+	}
+	return fields
 }
 
 func translationInput(draft Fields) map[string]string {
@@ -87,7 +110,7 @@ func translateProduct(ctx context.Context, model translationModel, input map[str
 	if err := json.Unmarshal([]byte(raw), &output); err != nil {
 		return nil, err
 	}
-	fields := translationFields(&Fields{})
+	fields := translationFieldLimits
 	for key := range output {
 		if !slices.ContainsFunc(fields, func(field translationField) bool { return field.key == key }) {
 			return nil, errors.New("翻译输出包含未知字段")

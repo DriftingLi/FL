@@ -75,7 +75,7 @@ func (s *Service) queueTranslation(ctx context.Context, code string) error {
 		return err
 	}
 	if len(translationInput(product.Draft)) == 0 {
-		return InputError("没有需要补翻译的名称或简介")
+		return InputError("没有需要补翻译的名称、型号或简介")
 	}
 	job := translationJob{
 		Code: product.Code, TranslationStatus: TranslationStatus{Status: translationQueued}, ReadyAt: time.Now(),
