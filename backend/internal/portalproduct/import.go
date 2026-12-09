@@ -56,15 +56,20 @@ func Template() ([]byte, error) {
 	if _, err := book.NewSheet("分类"); err != nil {
 		return nil, err
 	}
-	header := []string{"分类名称", "分类编号"}
+	header := []string{"完整分类路径", "分类编号"}
 	if err := book.SetSheetRow("分类", "A1", &header); err != nil {
 		return nil, err
 	}
-	for index, category := range Categories {
-		entry := []string{category.Name, category.Key}
-		if err := book.SetSheetRow("分类", fmt.Sprintf("A%d", index+2), &entry); err != nil {
+	row := 2
+	for _, category := range Categories {
+		if category.Parent == "" {
+			continue
+		}
+		entry := []string{categoryPath(category), category.Key}
+		if err := book.SetSheetRow("分类", fmt.Sprintf("A%d", row), &entry); err != nil {
 			return nil, err
 		}
+		row++
 	}
 	buffer, err := book.WriteToBuffer()
 	if err != nil {
@@ -172,11 +177,6 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	for _, code := range taken {
 		seen[code] = true
 	}
-	categories := make(map[string]string, len(Categories)*2)
-	for _, category := range Categories {
-		categories[category.Name] = category.Key
-		categories[category.Key] = category.Key
-	}
 	preview := Preview{Codes: []string{}, Issues: []RowIssue{}}
 	products := make([]Product, 0, len(rows))
 	images := make(map[string]Media)
@@ -193,7 +193,12 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 		issue := func(message string) {
 			preview.Issues = append(preview.Issues, RowIssue{Row: index + 2, Message: message})
 		}
-		fields := Fields{Category: categories[cells[0]], NameZH: cells[2], NameEN: cells[4], NameRU: cells[5], Model: cells[6], Description: cells[7]}
+		category, err := importCategory(cells[0])
+		if err != nil {
+			issue(err.Error())
+			continue
+		}
+		fields := Fields{Category: category, NameZH: cells[2], NameEN: cells[4], NameRU: cells[5], Model: cells[6], Description: cells[7]}
 		if cells[8] != "" {
 			fields.Order, err = strconv.Atoi(cells[8])
 			if err != nil {

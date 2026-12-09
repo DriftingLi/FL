@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": [
+    "forklifts.json",
+    "forklift-parts.json",
+    "attachments-tools.json",
+    "equipment.json"
+  ]
+}
