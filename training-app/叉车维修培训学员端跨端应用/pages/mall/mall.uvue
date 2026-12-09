@@ -6,7 +6,7 @@
         <AppNavBar title="商城" :divider="true" @left-click="toback">
             <template #right>
                 <navigator class="header-avatar" target="miniProgram" app-id="wx56ce2775c2b3aea8" version="release">
-                    <image class="avatar-icon" src="/pages/mall/static/易拉宝-006 1-1.png"></image>
+                    <image class="avatar-icon" src="https://cdn.gdyidao.cn/app-assets/mall/poster.png"></image>
                 </navigator>
             </template>
         </AppNavBar>

@@ -94,10 +94,10 @@ describe('#2518 第 4 刀（商城逐像素收口 824:6971）：默认书封 · 
   const page = read('pages/mall/mall.uvue');
   const card = read('pages/mall/components/mall-course-card.uvue');
 
-  it('默认书封：cover_url 兜底走包内路径拼接（表达式含 /static/ 才过 imageWebpAttrContract 豁免），五种书封文件在位', () => {
-    expect(card).toMatch(/:src="'\/pages\/mall\/static\/cover-' \+ coverNameOf\(title\) \+ '\.png'"/);
+  it('默认书封：cover_url 兜底走 cdn app-assets 直出（2026-12-09 分包图迁 cdn），五种书封不再占包内', () => {
+    expect(card).toMatch(/:src="'https:\/\/cdn\.gdyidao\.cn\/app-assets\/mall\/cover-' \+ coverNameOf\(title\) \+ '\.png'"/);
     for (const f of ['cover-ebook', 'cover-material-pro', 'cover-material-aux', 'cover-material-skill', 'cover-textbook']) {
-      expect(h.exists(`pages/mall/static/${f}.png`)).toBe(true);
+      expect(h.exists(`pages/mall/static/${f}.png`)).toBe(false);
     }
     // 2026-11-20 缺图收口：名称 → 书封的映射单点进 utils/mallCover.uts，热门段同吃这一份
     // （此前热门段与积分商品卡各落一份 #e8e8e8 灰块，同一件商品在两个分区长得不一样）
@@ -107,7 +107,7 @@ describe('#2518 第 4 刀（商城逐像素收口 824:6971）：默认书封 · 
     const shopCard = read('pages/mall/components/mall-shop-card.uvue');
     expect(hot).toContain("from '../../../utils/mallCover'");
     expect(hot).toContain('return courseCoverName(title)');
-    expect(hot).toContain("/pages/mall/static/cover-' + coverNameOf(course.title) + '.png'");
+    expect(hot).toContain("https://cdn.gdyidao.cn/app-assets/mall/cover-' + coverNameOf(course.title) + '.png'");
     // 三处消费面的纯 CSS 灰块兜底一并退役
     expect(page).not.toContain('product-img-placeholder');
     expect(card).not.toContain('product-img-placeholder');
