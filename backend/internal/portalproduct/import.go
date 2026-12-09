@@ -31,6 +31,7 @@ type RowIssue struct {
 type Preview struct {
 	Token  string     `json:"token"`
 	Codes  []string   `json:"codes"`
+	Count  int        `json:"count"`
 	Issues []RowIssue `json:"issues"`
 }
 
@@ -206,16 +207,18 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 				continue
 			}
 		}
-		code, err := normalize(cells[1], &fields)
+		code, err := normalize(cells[1], &fields, true)
 		if err != nil {
 			issue(err.Error())
 			continue
 		}
-		if seen[code] {
-			issue("产品编号重复：" + code)
-			continue
+		if code != "" {
+			if seen[code] {
+				issue("产品编号重复：" + code)
+				continue
+			}
+			seen[code] = true
 		}
-		seen[code] = true
 		if fields.NameZH == "" {
 			issue("请填写中文名")
 			continue
@@ -236,8 +239,11 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 		}
 		fields.Cover = image.ID
 		products = append(products, Product{Code: code, Draft: fields, Version: 1})
-		preview.Codes = append(preview.Codes, code)
+		if code != "" {
+			preview.Codes = append(preview.Codes, code)
+		}
 	}
+	preview.Count = len(products)
 	if len(preview.Issues) > 0 {
 		return preview, nil
 	}
@@ -278,15 +284,28 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string) ([]strin
 		if time.Now().After(batch.ExpiresAt) {
 			return InputError("预检已过期，请重新上传")
 		}
+		explicitCodes := make(map[string]bool, len(batch.Draft))
 		for _, product := range batch.Draft {
-			result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&product)
-			if result.Error != nil {
-				return result.Error
+			if product.Code != "" {
+				explicitCodes[product.Code] = true
 			}
-			if result.RowsAffected != 1 {
-				return ErrConflict
+		}
+		codes = make([]string, len(batch.Draft))
+		for i, product := range batch.Draft {
+			if product.Code == "" {
+				if err := createProduct(tx, &product, explicitCodes); err != nil {
+					return err
+				}
+				codes[i] = product.Code
 			}
-			codes = append(codes, product.Code)
+		}
+		for i, product := range batch.Draft {
+			if product.Code != "" {
+				if err := createProduct(tx, &product, nil); err != nil {
+					return err
+				}
+				codes[i] = product.Code
+			}
 		}
 		return tx.Model(&batch).Select("result").Updates(importBatch{Result: codes}).Error
 	})

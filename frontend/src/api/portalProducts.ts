@@ -13,7 +13,9 @@ export const portalProductsApi = {
   upload(file: File) {
     const body = new FormData()
     body.set('file', file)
-    return unwrappedRequest.post<ImageUpload>('/admin/portal-products/images', body)
+    return unwrappedRequest.post<ImageUpload>('/admin/portal-products/images', body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
   },
   image: (id: string) =>
     unwrappedRequest.get(`/admin/portal-products/images/${encodeURIComponent(id)}`, { responseType: 'blob' }),
@@ -22,7 +24,10 @@ export const portalProductsApi = {
     const body = new FormData()
     body.set('excel', excel)
     body.set('zip', zip)
-    return unwrappedRequest.post<Preview>('/admin/portal-products/import/preview', body, { timeout: 180000 })
+    return unwrappedRequest.post<Preview>('/admin/portal-products/import/preview', body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 180000,
+    })
   },
   confirm: (token: string) => unwrappedRequest.post<string[]>('/admin/portal-products/import/confirm', { token })
 }
