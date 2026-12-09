@@ -12,9 +12,11 @@
 
 本文件是那份长清单的**唯一事实源** —— 派活不再手写检查表。手写会漂移：模板曾长期以 `/wayfinder` 开头。
 
+**收编边界（2026-12-09 裁定）**：本文件是移动端线的**唯一派活入口** —— 有 standing 引用（移动端 `AGENTS.md:5`、根 `docs/agents/skill-routing.md`、根 `docs/agents/issue-tracker.md`），且 §0 形态判定 / §3 阶段闸门 / §4 进度契约 / §5 正文格式无替代文档。文档收编时**保留本文件**：只许调导航，不许改名搬家，也不许并入票务页。
+
 > **2026-10-10 更新（当天两次）**：上一句的下半段（「而本仓**没有 map**，于是每个新会话都要重新发现一次」）**作废** —— 它是自我实现的判据（同文末）。同日按维护者裁定试建了首张 map `#1585`，**当天又关闭**（流程选错：能一手握住的任务不该建 map，且让 map 承载执行会让它的 `Destination` 自指下游产物）。`wayfinder:*` 五个 label 仍在，sub-issues 与原生 `blocked_by` 边均实测可用。**§0 首条与文末节同步改写。**
 >
-> **2026-11-24 复核**：map 自 10-10 收口后**已重新启用并成为常规形态**（现测十五张，仅 `#2798` 未关）——「本仓用不上 map」的结论作废。**跨栈口径的唯一事实源是根 `docs/agents/issue-tracker.md`「Wayfinding operations」段**；本节只留来路，文末节只留判据推理与 `#1585` 实证。
+> **2026-11-24 复核**：map 自 10-10 收口后**已重新启用并成为常规形态**（现测十五张，仅 `#2798` 未关）——「本仓用不上 map」的结论作废。**跨栈口径的唯一事实源是根 `docs/agents/issue-tracker.md`「Wayfinding operations」段**；本节只留来路，文末节只留判据来路与 `#1585` 实证结论。
 
 ## 0. 形态判定（先做，30 秒）
 
@@ -72,27 +74,13 @@
 
 ## 6. 文档分层（写文档时）
 
-约定 / 决策进 `docs/adr/`、`docs/agents/`（**入库、只增不删**，过时用「取代」表达）；临时产物（handoff、探针、PR 正文草稿）进 `.scratch/`（不入库），且落**主树**（仓库根）不落 worktree —— `wt-*` 里没有该目录（已被 `.gitignore` 忽略），在 worktree 内落会静默落在未跟踪目录里、换个树就找不见。详见 `docs/agents/domain.md`。
+分层表（约定 / 决策 vs 临时产物）见根 `docs/agents/domain.md`；临时产物的落点（`.scratch/` 落主树、`wt-*` 里没有该目录）见根 `docs/agents/skill-routing.md`。
 
-## 什么时候用 wayfinder：判据的推理与实证（规则在根 `docs/agents/issue-tracker.md`）
+## 什么时候用 wayfinder（判据与规则在根 `docs/agents/issue-tracker.md`）
 
-**准入判据、分工线、两条本仓限制、label 用法——唯一事实源是根 `docs/agents/issue-tracker.md`「Wayfinding operations」段。** 本节只收根文档不复述的两样：判据「能不能一手握住」为什么成立，与 `#1585` 那次反面实证的经过；移动端落地（map 子票按 §1–§5 作业、收尾向 `## Decisions so far` 追加）在 §0 与 §4。
-
-### 判据的来路
-
-`/wayfinder` 在 `/ask-matt` 的路由表里是 **on-ramp**，不在 main flow 上：
+**准入判据、分工线、两条本仓限制、label 用法 —— 唯一事实源是根 `docs/agents/issue-tracker.md`「Wayfinding operations」段**（判据原文「能不能一手握住」在其 :54，机理在 :53）。本节只留：判据的**来路**（引文）与 `#1585` 的**实证结论**；推理正文按上句指针读根 :54。移动端落地（map 子票按 §1–§5 作业、收尾向 `## Decisions so far` 追加）见 §0 与 §4。
 
 > Where **`/grill-with-docs`** sharpens an idea you can hold in one session, wayfinder is for the idea you can't.
+> —— `/ask-matt` 路由表；wayfinder 是 on-ramp，不在 main flow 上
 
-**真正的判据是「能不能一手握住」—— 连第一个该决定什么都说不出，才需要 map。** 任务大本身不构成理由：60 页 UI 改造照样能一手握住（先 grep 出 58 页 `navigationStyle: custom`、57 处 `.status-bar`、`getMenuButtonBoundingClientRect` 全仓零命中这些**事实**，再 grill 十八问，一个会话收敛）。判据一旦退化成规模感，map 就变成「任务大所以要」的仪式。
-
-### 反面实证（#1585，2026-10-10，已关闭）
-
-当天的实践给了一次反面证据，值一条：
-
-**让 map 承载执行、又没把出口留在下游，就会让地图的 `Destination` 自指下游产物。** 当时的覆盖条款让子票标 `wayfinder:task`、交付物即收口物；但 wayfinder 的地图是**决策地图**，`ask-matt:46` 明写它「hands off, it doesn't build」——清完雾要 merge 到 `/to-spec` 收拢成计划。**一旦让票自己去交付，地图就失去了它的下游出口**：`Not yet specified` 里那三片迷雾还没等 `/to-spec` 收拢就消失了，`Destination` 只好写「一份能交接的 spec」——**那是 `/to-spec` 的产物，是地图自己下游的东西**。一张终点指向自己下游的地图没有可走之路。
-
-**所以那处覆盖是错的——被判错的是「覆盖未声明 + `Destination` 自指下游」，不是「用 map」。** 本节留两条结论，其余（label 用法、两条本仓限制）在根文档：
-
-1. **`/to-spec` 那一步不能省**：ADR-0035 之后本该有步 `/to-spec` 把雾收拢成计划（ADR 说「怎么做对」，spec 说「做成什么样」，五张票全是前者）；省掉它，票就没有下游出口。
-2. **票据纪律不因建图而放宽**：原生 `blocked_by` 边是依赖的唯一表达，不靠正文里的「Blocked by」行；`/to-tickets:67` 的「Do NOT close or modify any parent issue」对 map 同样适用。
+**实证**：`#1585` 让 map 承载执行、又没把出口留在下游 ⇒ `Destination` 自指 `/to-spec` 的产物、地图空转；同批实践也证伪了反向——60 页改造照样能一手握住（实测盘点见 `docs/adr/0035-…`:7，全过程见 #1585 关闭评论）。两条结论：① `/to-spec` 不能省；② 票据纪律不因建图而放宽（依赖只用原生 `blocked_by`；`/to-tickets:67` 对 map 同样适用）。
