@@ -54,7 +54,7 @@ GitHub 在 issues 和 PRs 之间共享一个 number space，因此裸 `#42` 可�
 > **Wayfinder 准入与用法（跨栈，唯一事实源）**：判据是「**能不能一手握住**」——连第一个该决定什么都说不出，才需要 map；任务大小不构成理由。map 装**索引 / 迷雾 / 范围边界**（Destination / Notes / Decisions so far / Not yet specified / Out of scope），ADR 装**决策的完整论证**；本仓的迷雾主要长在 ADR「③ 明确不做的事」里，冷启动读「票 + 对应 ADR + `refactor-decisions.md`」已能开跑，map 是每会话开场的低分辨率视图。
 > **分工线**：**执行切片**属 main flow 的 `/to-tickets`（`grill-with-docs` → ADR → 必要时 map 清雾 → `/to-spec` → `/to-tickets` → `/implement`），不挂 `wayfinder:*`；**map 与决策票挂**（`wayfinder:map` / `wayfinder:<type>`）。`/ask-matt` 的路由表里 wayfinder 是 **on-ramp**、不在 main flow 上，`ask-matt:46` 明写 map「hands off, it doesn't build」，清完雾要 merge 到 `/to-spec` 收拢成计划。现测（2026-11-24，`gh issue list --label wayfinder:map --state all`）：十五张 map 已建（`#1585` 起），仅 `#2798` 未关。
 > **本仓两条限制**（其余照 `/wayfinder` SKILL.md 原样）：① 图内要承载执行，必须在 **Notes 显式声明**（`#2798` 先例），默认只出决策；② `Destination` 写「做完后是什么状态」，不得写成下一道工序的产物（`#1585` 反例：`Destination` = 「一份能交接的 spec」，那本是 `/to-spec` 的产物）。
-> **移动端线另有** `training-app/叉车维修培训学员端跨端应用/docs/agents/issue-dispatch.md`（只辖那条线的派活 / 闸门 / 收尾，前后端会话不读）；其文末节是上述判据的**推理与实证**（#1585 全过程）。口径有变更，改在本条。
+> **移动端线另有** `training-app/叉车维修培训学员端跨端应用/docs/agents/issue-dispatch.md`（只辖那条线的派活 / 闸门 / 收尾，前后端会话不读）；其文末节只留判据的**来路**（`/ask-matt` 原引文）与 `#1585` 的**实证结论**（判据与全过程见本条与 #1585 关闭评论）。口径有变更，改在本条。
 
 供 `/wayfinder` 使用。**map** 是单个 issue，以 **child** issues 作为 tickets。
 
