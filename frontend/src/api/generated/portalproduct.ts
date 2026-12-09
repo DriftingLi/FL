@@ -49,7 +49,11 @@ export interface Fields {
   category: string
   cover: string
   description: string
+  description_en?: string
+  description_ru?: string
   model: string
+  model_en?: string
+  model_ru?: string
   name_en: string
   name_ru: string
   name_zh: string
@@ -80,9 +84,11 @@ export interface Product {
 export interface PublicProduct {
   category: string
   description: string
+  description_i18n: Record<string, string>
   id: string
   image: string
   model: string
+  model_i18n: Record<string, string>
   name: Record<string, string>
 }
 

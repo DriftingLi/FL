@@ -20,7 +20,7 @@
       <label class="grid gap-1">中文名
         <UiInput v-model="draft.name_zh" :maxlength="160" />
       </label>
-      <label class="grid gap-1">型号
+      <label class="grid gap-1">中文型号
         <UiInput v-model="draft.model" :maxlength="100" />
       </label>
       <label class="grid gap-1">英文名
@@ -32,9 +32,27 @@
       <label class="grid gap-1">排序（数值小的排在前面）
         <UiInput v-model="sortOrder" type="number" min="0" max="1000000" />
       </label>
-      <label class="grid gap-1 sm:col-span-2">简介
+      <label class="grid gap-1 sm:col-span-2">中文简介
         <UiInput v-model="draft.description" type="textarea" :rows="3" :maxlength="2000" />
       </label>
+      <fieldset class="grid gap-2 sm:col-span-2">
+        <legend>英文和俄文型号、简介</legend>
+        <p>留空的字段会显示相应的中文内容。</p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="grid gap-1">英文型号
+            <UiInput v-model="draft.model_en" :maxlength="100" />
+          </label>
+          <label class="grid gap-1">俄文型号
+            <UiInput v-model="draft.model_ru" :maxlength="100" />
+          </label>
+          <label class="grid gap-1">英文简介
+            <UiInput v-model="draft.description_en" type="textarea" :rows="3" :maxlength="2000" />
+          </label>
+          <label class="grid gap-1">俄文简介
+            <UiInput v-model="draft.description_ru" type="textarea" :rows="3" :maxlength="2000" />
+          </label>
+        </div>
+      </fieldset>
       <div class="grid gap-2 sm:col-span-2">
         <PortalProductCover :cover="draft.cover" />
         <label class="grid gap-1">封面图片（JPEG、PNG，最大 8 MB）

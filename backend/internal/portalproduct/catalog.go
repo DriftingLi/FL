@@ -1,6 +1,7 @@
 package portalproduct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,14 +33,18 @@ type Category struct {
 }
 
 type Fields struct {
-	Category    string `json:"category"`
-	NameZH      string `json:"name_zh"`
-	NameEN      string `json:"name_en"`
-	NameRU      string `json:"name_ru"`
-	Model       string `json:"model"`
-	Description string `json:"description"`
-	Cover       string `json:"cover"`
-	Order       int    `json:"sort_order"`
+	Category      string `json:"category"`
+	NameZH        string `json:"name_zh"`
+	NameEN        string `json:"name_en"`
+	NameRU        string `json:"name_ru"`
+	Model         string `json:"model"`
+	Description   string `json:"description"`
+	ModelEN       string `json:"model_en,omitempty" extensions:"x-optional"`
+	ModelRU       string `json:"model_ru,omitempty" extensions:"x-optional"`
+	DescriptionEN string `json:"description_en,omitempty" extensions:"x-optional"`
+	DescriptionRU string `json:"description_ru,omitempty" extensions:"x-optional"`
+	Cover         string `json:"cover"`
+	Order         int    `json:"sort_order"`
 }
 
 type Product struct {
@@ -64,12 +69,14 @@ type Media struct {
 func (Media) TableName() string { return "portal_product_media" }
 
 type PublicProduct struct {
-	Code        string            `json:"id"`
-	Category    string            `json:"category"`
-	Name        map[string]string `json:"name"`
-	Model       string            `json:"model"`
-	Description string            `json:"description"`
-	Image       string            `json:"image"`
+	Code            string            `json:"id"`
+	Category        string            `json:"category"`
+	Name            map[string]string `json:"name"`
+	Model           string            `json:"model"`
+	Description     string            `json:"description"`
+	ModelI18n       map[string]string `json:"model_i18n"`
+	DescriptionI18n map[string]string `json:"description_i18n"`
+	Image           string            `json:"image"`
 }
 
 type Change struct {
@@ -101,9 +108,15 @@ func normalize(code string, fields *Fields, allowAutomatic bool) (string, error)
 	fields.NameRU = strings.TrimSpace(fields.NameRU)
 	fields.Model = strings.TrimSpace(fields.Model)
 	fields.Description = strings.TrimSpace(fields.Description)
+	fields.ModelEN = strings.TrimSpace(fields.ModelEN)
+	fields.ModelRU = strings.TrimSpace(fields.ModelRU)
+	fields.DescriptionEN = strings.TrimSpace(fields.DescriptionEN)
+	fields.DescriptionRU = strings.TrimSpace(fields.DescriptionRU)
 	if utf8.RuneCountInString(fields.NameZH) > 160 || utf8.RuneCountInString(fields.NameEN) > 160 ||
 		utf8.RuneCountInString(fields.NameRU) > 160 || utf8.RuneCountInString(fields.Model) > 100 ||
-		utf8.RuneCountInString(fields.Description) > 2000 || fields.Order < 0 || fields.Order > 1000000 {
+		utf8.RuneCountInString(fields.ModelEN) > 100 || utf8.RuneCountInString(fields.ModelRU) > 100 ||
+		utf8.RuneCountInString(fields.Description) > 2000 || utf8.RuneCountInString(fields.DescriptionEN) > 2000 ||
+		utf8.RuneCountInString(fields.DescriptionRU) > 2000 || fields.Order < 0 || fields.Order > 1000000 {
 		return "", InputError("检查名称、型号、简介长度及排序值")
 	}
 	return code, nil
@@ -205,6 +218,10 @@ func (s *Service) Public(ctx context.Context, category string) ([]PublicProduct,
 	return s.public(ctx, category, false)
 }
 
+func productTranslations(zh, en, ru string) map[string]string {
+	return map[string]string{"zh": zh, "en": cmp.Or(en, zh), "ru": cmp.Or(ru, zh)}
+}
+
 func (s *Service) public(ctx context.Context, category string, descendants bool) ([]PublicProduct, error) {
 	var products []Product
 	query := s.db.WithContext(ctx).Select("code", "live").Where("published = true")
@@ -222,20 +239,17 @@ func (s *Service) public(ctx context.Context, category string, descendants bool)
 	items := make([]PublicProduct, 0, len(products))
 	for _, product := range products {
 		fields := product.Live
-		if fields.NameEN == "" {
-			fields.NameEN = fields.NameZH
-		}
-		if fields.NameRU == "" {
-			fields.NameRU = fields.NameZH
-		}
 		image := fields.Cover
 		if !strings.HasPrefix(image, "/") {
 			image = "/api/portal/product-images/" + image
 		}
 		items = append(items, PublicProduct{
-			Code: product.Code, Category: fields.Category, Name: map[string]string{
-				"zh": fields.NameZH, "en": fields.NameEN, "ru": fields.NameRU,
-			}, Model: fields.Model, Description: fields.Description, Image: image,
+			Code: product.Code, Category: fields.Category,
+			Name:  productTranslations(fields.NameZH, fields.NameEN, fields.NameRU),
+			Model: fields.Model, Description: fields.Description,
+			ModelI18n:       productTranslations(fields.Model, fields.ModelEN, fields.ModelRU),
+			DescriptionI18n: productTranslations(fields.Description, fields.DescriptionEN, fields.DescriptionRU),
+			Image:           image,
 		})
 	}
 	return items, nil

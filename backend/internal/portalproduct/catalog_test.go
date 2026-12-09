@@ -124,11 +124,14 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 		t.Fatalf("private preview unavailable: %v", err)
 	}
 
-	product, err := service.Save(ctx, "test-product", 0, Fields{Category: "large-forklifts", NameZH: "测试叉车", Cover: cover})
+	product, err := service.Save(ctx, "test-product", 0, Fields{
+		Category: "large-forklifts", NameZH: "测试叉车", Cover: cover,
+		Model: "中文型号", Description: "中文简介",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertPublic := func(want string) {
+	assertPublic := func(want, enModel, ruDescription string) {
 		t.Helper()
 		items, err := service.Public(ctx, "large-forklifts")
 		if err != nil {
@@ -138,8 +141,16 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 			if len(items) != 0 {
 				t.Fatalf("expected hidden product, got %+v", items)
 			}
-		} else if len(items) != 1 || items[0].Name["zh"] != want || items[0].Name["en"] != want {
+			return
+		}
+		if len(items) != 1 || items[0].Name["zh"] != want || items[0].Name["en"] != want {
 			t.Fatalf("want public name %q and translation fallback, got %+v", want, items)
+		}
+		item := items[0]
+		if item.Model != "中文型号" || item.ModelI18n["zh"] != "中文型号" || item.ModelI18n["ru"] != "中文型号" ||
+			item.ModelI18n["en"] != enModel || item.Description != "中文简介" || item.DescriptionI18n["zh"] != "中文简介" ||
+			item.DescriptionI18n["en"] != "中文简介" || item.DescriptionI18n["ru"] != ruDescription {
+			t.Fatalf("unexpected public model or description: %+v", item)
 		}
 	}
 	publish := func(version int, value bool) {
@@ -148,13 +159,15 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 			t.Fatal(err)
 		}
 	}
-	assertPublic("")
+	assertPublic("", "", "")
 	publish(product.Version, true)
-	assertPublic("测试叉车")
+	assertPublic("测试叉车", "中文型号", "中文简介")
 	if _, err := service.Image(ctx, cover, true); err != nil {
 		t.Fatalf("published cover unavailable: %v", err)
 	}
 	product.Draft.NameZH = "修改后的叉车"
+	product.Draft.ModelEN = " Model EN "
+	product.Draft.DescriptionRU = " Описание "
 	if _, err := service.Save(ctx, product.Code, product.Version, product.Draft); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale edit was not rejected: %v", err)
 	}
@@ -162,16 +175,16 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertPublic("测试叉车")
+	assertPublic("测试叉车", "中文型号", "中文简介")
 	publish(updated.Version, true)
-	assertPublic("修改后的叉车")
+	assertPublic("修改后的叉车", "Model EN", "Описание")
 	publish(updated.Version+1, false)
-	assertPublic("")
+	assertPublic("", "", "")
 	if _, err := service.Image(ctx, cover, true); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unpublished cover remains public at origin: %v", err)
 	}
 	publish(updated.Version+2, true)
-	assertPublic("修改后的叉车")
+	assertPublic("修改后的叉车", "Model EN", "Описание")
 	counts, err := service.Counts(ctx)
 	if err != nil || counts["large-forklifts"] != 1 {
 		t.Fatalf("wrong product count: %v, %v", counts, err)
@@ -258,7 +271,7 @@ func assertProductImport(t *testing.T, service *Service) {
 			{"大型叉车", "", "自动编号叉车", cover},
 			{"大型叉车", "prd-000001", "指定编号叉车", "cover.png"},
 			{"大型叉车", "", "另一款自动编号叉车", "cover.png"},
-			{"大型叉车", "import-test", "批量叉车", "cover.png"},
+			{"大型叉车", "import-test", "批量叉车", "cover.png", "", "", "中文型号", "中文简介", "", "Model EN", "Модель", "", "Описание"},
 		}
 		for i, row := range rows {
 			if err := book.SetSheetRow("产品", fmt.Sprintf("A%d", i+2), &row); err != nil {
@@ -314,8 +327,32 @@ func assertProductImport(t *testing.T, service *Service) {
 	if err != nil || imported.Published || imported.Draft.NameZH != "批量叉车" {
 		t.Fatalf("expected imported draft: %+v, %v", imported, err)
 	}
+	if imported.Draft.ModelEN != "Model EN" || imported.Draft.ModelRU != "Модель" ||
+		imported.Draft.DescriptionEN != "" || imported.Draft.DescriptionRU != "Описание" {
+		t.Fatalf("unexpected imported translations: %+v", imported.Draft)
+	}
 	duplicate := preview(sheet("cover.png"))
 	if len(duplicate.Issues) != 2 || duplicate.Token != "" {
 		t.Fatalf("duplicate product accepted: %+v", duplicate)
+	}
+
+	legacy := excelize.NewFile()
+	defer func() { _ = legacy.Close() }()
+	header := []string{"分类", "产品编号", "中文名", "封面文件名", "英文名", "俄文名", "型号", "简介", "排序"}
+	row := []string{"大型叉车", "legacy-import", "旧模板叉车", "cover.png", "", "", "旧型号", "旧简介"}
+	if err := legacy.SetSheetName("Sheet1", "产品"); err != nil {
+		t.Fatal(err)
+	}
+	for cell, values := range map[string][]string{"A1": header, "A2": row} {
+		if err := legacy.SetSheetRow("产品", cell, &values); err != nil {
+			t.Fatal(err)
+		}
+	}
+	legacyData, err := legacy.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old := preview(legacyData.Bytes()); old.Token == "" || old.Count != 1 || len(old.Issues) != 0 {
+		t.Fatalf("legacy template rejected: %+v", old)
 	}
 }
