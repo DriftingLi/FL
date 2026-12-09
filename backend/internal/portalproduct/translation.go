@@ -64,6 +64,32 @@ func (s *Service) translationStatuses(ctx context.Context) (map[string]Translati
 	return statuses, nil
 }
 
+func (s *Service) queueTranslation(ctx context.Context, code string) error {
+	db := s.db.WithContext(ctx)
+	var product Product
+	err := db.Select("code", "draft").First(&product, "code = ?", code).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if len(translationInput(product.Draft)) == 0 {
+		return InputError("没有需要补翻译的名称或简介")
+	}
+	job := translationJob{
+		Code: product.Code, TranslationStatus: TranslationStatus{Status: translationQueued}, ReadyAt: time.Now(),
+	}
+	return db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "code"}},
+		DoUpdates: clause.AssignmentColumns([]string{"status", "reason", "attempts", "ready_at", "lease"}),
+		Where: clause.Where{Exprs: []clause.Expression{clause.IN{
+			Column: clause.Column{Table: clause.CurrentTable, Name: "status"},
+			Values: []any{translationDone, translationReview, translationFailed},
+		}}},
+	}).Create(&job).Error
+}
+
 func (s *Service) retryTranslation(ctx context.Context, code string) error {
 	db := s.db.WithContext(ctx)
 	update := db.Model(&translationJob{}).Where("code = ? AND status = ?", code, translationFailed).
