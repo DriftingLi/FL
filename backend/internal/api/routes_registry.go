@@ -54,8 +54,8 @@ type routeRegistrar struct {
 var routeRegistrars = []routeRegistrar{
 	{
 		Domain: "官网产品",
-		Register: func(api *gin.RouterGroup, rd RouterDeps, _ *Deps) {
-			portalproduct.RegisterRoutes(api, rd.Session, portalproduct.New(rd.DB), rd.Logger)
+		Register: func(api *gin.RouterGroup, rd RouterDeps, deps *Deps) {
+			portalproduct.RegisterRoutes(api, rd.Session, deps.portalProductSvc, rd.Logger)
 		},
 	},
 	{

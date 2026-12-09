@@ -3498,6 +3498,10 @@ definitions:
         items:
           $ref: '#/definitions/portalproduct.Product'
         type: array
+      translations:
+        additionalProperties:
+          $ref: '#/definitions/portalproduct.TranslationStatus'
+        type: object
     type: object
   portalproduct.Category:
     properties:
@@ -3529,6 +3533,9 @@ definitions:
     type: object
   portalproduct.ConfirmRequest:
     properties:
+      auto_translate:
+        type: boolean
+        x-optional: true
       token:
         type: string
     type: object
@@ -3651,6 +3658,13 @@ definitions:
         $ref: '#/definitions/portalproduct.Fields'
       version:
         type: integer
+    type: object
+  portalproduct.TranslationStatus:
+    properties:
+      reason:
+        type: string
+      status:
+        type: string
     type: object
   practicemode.CategoryPracticeAnswerInput:
     properties:
@@ -10268,6 +10282,22 @@ paths:
       security:
       - BearerAuth: []
       summary: 保存产品草稿
+  /admin/portal-products/{code}/translation/retry:
+    post:
+      parameters:
+      - description: 产品编号
+        in: path
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 重试官网产品翻译
   /admin/portal-products/images:
     post:
       parameters:

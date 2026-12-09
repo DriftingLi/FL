@@ -312,11 +312,11 @@ func assertProductImport(t *testing.T, service *Service) {
 	if len(good.Issues) != 0 || good.Token == "" || good.Count != 4 || !slices.Equal(good.Codes, []string{"prd-000001", "import-test"}) {
 		t.Fatalf("valid preflight rejected: %+v", good)
 	}
-	if _, err := service.Confirm(t.Context(), 2, good.Token); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Confirm(t.Context(), 2, good.Token, false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another administrator confirmed import: %v", err)
 	}
 	for range 2 {
-		codes, err := service.Confirm(t.Context(), 1, good.Token)
+		codes, err := service.Confirm(t.Context(), 1, good.Token, false)
 		want := []string{"prd-000002", "prd-000001", "prd-000003", "import-test"}
 		if err != nil || !slices.Equal(codes, want) {
 			t.Fatalf("confirm or replay failed: %v, %v", codes, err)

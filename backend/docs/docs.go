@@ -6578,6 +6578,33 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-products/{code}/translation/retry": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "重试官网产品翻译",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/position": {
             "post": {
                 "security": [
@@ -34878,6 +34905,12 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/portalproduct.Product"
                     }
+                },
+                "translations": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalproduct.TranslationStatus"
+                    }
                 }
             }
         },
@@ -34926,6 +34959,10 @@ const docTemplate = `{
         "portalproduct.ConfirmRequest": {
             "type": "object",
             "properties": {
+                "auto_translate": {
+                    "type": "boolean",
+                    "x-optional": true
+                },
                 "token": {
                     "type": "string"
                 }
@@ -35110,6 +35147,17 @@ const docTemplate = `{
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationStatus": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },

@@ -34,6 +34,7 @@ import (
 	"forklift-training/internal/note"
 	"forklift-training/internal/notification"
 	"forklift-training/internal/points"
+	"forklift-training/internal/portalproduct"
 	"forklift-training/internal/practicemode"
 	"forklift-training/internal/questionbank"
 	"forklift-training/internal/questioninteraction"
@@ -94,6 +95,7 @@ type Deps struct {
 	ExportStore     valuation.ExportStore
 
 	portalInquiryMailer core.MailSender
+	portalProductSvc    *portalproduct.Service
 
 	CourseSvc            *course.Service
 	AdminSvc             *admin.Service
@@ -179,6 +181,7 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 	// 各域装配：一行一域，顺序即依赖序（域之间只经 core 的共享单例交互）。
 	provideAuth(shared, d)
 	provideAI(shared, d)
+	d.portalProductSvc = portalproduct.New(db)
 	provideForum(shared, d)
 	provideTraining(shared, d)
 	provideExam(shared, d)
@@ -188,6 +191,9 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 	// 守护登记（ADR-0061 §1）：加守护 = 往这张表加一条，不需要在 cmd/server 里再手写一次 start。
 	// 闭包读 d 上的 service 字段（此刻已构造完），故登记排在各域装配之后。
 	d.Daemons = []daemon.Task{
+		{Name: "portal-product-translation", Interval: 3 * time.Second, Run: func(ctx context.Context) {
+			d.portalProductSvc.RunTranslations(ctx, d.AIModelPort, logger)
+		}},
 		// 两个悬空文件清理都是 6 小时差集扫描（算法在各 service 里，这里只声明节奏）。
 		{Name: "forum-image-cleanup", Interval: 6 * time.Hour, Run: func(ctx context.Context) {
 			if cleaned := d.ForumImageSvc.CleanupOrphans(ctx); cleaned > 0 {

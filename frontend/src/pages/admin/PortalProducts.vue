@@ -40,7 +40,16 @@
               <p>{{ product.code }}<span v-if="product.draft.model"> · {{ product.draft.model }}</span></p>
             </td>
             <td class="p-3">{{ categoryName(product.draft.category) }}</td>
-            <td class="p-3">{{ stateText[stateOf(product)] }}</td>
+            <td class="p-3">
+              <p>{{ stateText[stateOf(product)] }}</p>
+              <template v-if="translations[product.code]">
+                <p>{{ translationText(translations[product.code]) }}</p>
+                <UiButton
+                  v-if="translations[product.code].status === 'failed'" variant="text"
+                  :loading="retrying.has(product.code)" @click="retryTranslation(product.code)"
+                >重试翻译</UiButton>
+              </template>
+            </td>
             <td class="p-3">
               <UiButton variant="text" @click="edit(product)">编辑</UiButton>
               <UiButton v-if="!product.published || stateOf(product) === 'pending'" variant="text" @click="review([product], true)">
@@ -75,6 +84,8 @@
               <p v-if="publishing && product.draft.name_en" lang="en">{{ product.draft.name_en }}</p>
               <p v-if="publishing && product.draft.name_ru" lang="ru">{{ product.draft.name_ru }}</p>
               <p v-if="publishing && product.draft.description" class="whitespace-pre-line">{{ product.draft.description }}</p>
+              <p v-if="publishing && product.draft.description_en" lang="en" class="whitespace-pre-line">{{ product.draft.description_en }}</p>
+              <p v-if="publishing && product.draft.description_ru" lang="ru" class="whitespace-pre-line">{{ product.draft.description_ru }}</p>
             </div>
           </div>
         </li>
@@ -86,8 +97,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { portalProductsApi, type Category, type Product } from '@/api/portalProducts'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { portalProductsApi, type Category, type Product, type TranslationStatus } from '@/api/portalProducts'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -98,6 +109,8 @@ import PortalProductImport from '@/components/admin/portalProducts/PortalProduct
 import { portalCategoryPath } from '@/utils/portalProductCategories'
 
 const products = ref<Product[]>([])
+const translations = ref<Record<string, TranslationStatus>>({})
+const retrying = ref(new Set<string>())
 const categories = ref<Category[]>([])
 const loading = ref(false)
 const loadError = ref(false)
@@ -114,8 +127,23 @@ const publishing = ref(false)
 const targets = ref<Product[]>([])
 const working = ref(false)
 const actionError = ref('')
+let refreshTimer: ReturnType<typeof setInterval>
+let requestNumber = 0
+let polling = false
 
 const stateText = { draft: '草稿', online: '已上架', pending: '待发布修改', offline: '已下架' }
+const translationLabels: Record<string, string> = {
+  queued: '翻译排队中',
+  running: '翻译中',
+  done: '翻译已完成',
+  review: '译文待人工核对和补充',
+  failed: '翻译失败，可重试',
+}
+const translationFailures: Record<string, string> = {
+  model_unbound: '翻译失败，请绑定翻译模型后重试',
+  model_configuration: '翻译失败，请检查模型配置后重试',
+  invalid_output: '译文未通过校验，可重试',
+}
 const statusOptions = [{ value: '', label: '全部状态' }, ...Object.entries(stateText).map(([value, label]) => ({ value, label }))]
 const categoryOptions = computed(() => [
   { value: '', label: '全部分类' }, ...categories.value.map(({ key }) => ({ value: key, label: categoryName(key) }))
@@ -140,19 +168,54 @@ function categoryName(key: string) {
   return portalCategoryPath(categories.value, key).map(node => node.name).join(' / ') || key
 }
 
+function translationText(status: TranslationStatus) {
+  return translationFailures[status.reason] || translationLabels[status.status]
+}
+
 async function load() {
-  if (loading.value) return
   loading.value = true
   loadError.value = false
+  const request = ++requestNumber
   try {
-    const result = await portalProductsApi.list()
-    products.value = result.products
-    categories.value = result.categories
-    selection.value = []
+    await refreshProducts(request)
   } catch {
-    loadError.value = true
+    if (request === requestNumber) loadError.value = true
   } finally {
-    loading.value = false
+    if (request === requestNumber) loading.value = false
+  }
+}
+
+async function refreshProducts(request: number) {
+  const result = await portalProductsApi.list()
+  if (request !== requestNumber) return
+  products.value = result.products
+  categories.value = result.categories
+  translations.value = result.translations ?? {}
+}
+
+async function pollTranslations() {
+  if (loading.value || polling || !Object.values(translations.value).some(({ status }) => status === 'queued' || status === 'running')) return
+  polling = true
+  try {
+    await refreshProducts(++requestNumber)
+  } catch {
+    // Keep the last status and retry on the next interval.
+  } finally {
+    polling = false
+  }
+}
+
+async function retryTranslation(code: string) {
+  if (retrying.value.has(code)) return
+  retrying.value.add(code)
+  try {
+    await portalProductsApi.retryTranslation(code)
+    notice.value = '已重新排队翻译。'
+    await load()
+  } catch {
+    notice.value = '未能重试翻译，请刷新后再试。'
+  } finally {
+    retrying.value.delete(code)
   }
 }
 
@@ -185,5 +248,9 @@ async function commitPublication() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  refreshTimer = setInterval(pollTranslations, 4000)
+})
+onUnmounted(() => clearInterval(refreshTimer))
 </script>
