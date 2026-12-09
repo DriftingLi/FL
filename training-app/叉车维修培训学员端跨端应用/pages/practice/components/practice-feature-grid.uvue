@@ -2,19 +2,19 @@
     <view class="feature-grid">
         <view class="feature-item" @click="onFeatureClick('past_paper')">
             <view class="feature-icon-wrap">
-                <image class="feature-icon-image" src="/pages/practice/static/past-paper.png" mode="aspectFit" />
+                <image class="feature-icon-image" src="https://cdn.gdyidao.cn/app-assets/practice/past-paper.png" mode="aspectFit" />
             </view>
             <text class="feature-name">历年真题</text>
         </view>
         <view class="feature-item" @click="onFeatureClick('mock_exam')">
             <view class="feature-icon-wrap">
-                <image class="feature-icon-image" src="/pages/practice/static/mock-exam.png" mode="aspectFit" />
+                <image class="feature-icon-image" src="https://cdn.gdyidao.cn/app-assets/practice/mock-exam.png" mode="aspectFit" />
             </view>
             <text class="feature-name">套卷模拟</text>
         </view>
         <view class="feature-item" @click="onFeatureClick('level_exam')">
             <view class="feature-icon-wrap">
-                <image class="feature-icon-image" src="/pages/practice/static/mock-contest.png" mode="aspectFit" />
+                <image class="feature-icon-image" src="https://cdn.gdyidao.cn/app-assets/practice/mock-contest.png" mode="aspectFit" />
             </view>
             <text class="feature-name">模考大赛</text>
         </view>

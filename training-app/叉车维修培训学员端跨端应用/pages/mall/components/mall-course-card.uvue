@@ -7,7 +7,7 @@
                  （热门段与积分商品卡同吃这一份，三处口径不再各写一遍）；路径字面量留在表达式里
                  以过 imageWebpAttrContract 豁免，原型 824:6971 五种书封 -->
             <image v-else class="product-img" mode="aspectFill"
-                :src="'/pages/mall/static/cover-' + coverNameOf(title) + '.png'" />
+                :src="'https://cdn.gdyidao.cn/app-assets/mall/cover-' + coverNameOf(title) + '.png'" />
         </view>
         <view class="product-info">
             <text class="product-name">{{ title }}</text>

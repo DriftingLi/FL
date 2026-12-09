@@ -238,7 +238,7 @@ describe('批6 mall 补漏（裁定 A：#1595 台账行 25 判 N03，批3 清单
     expect(s).toMatch(/<template #right>[\s\S]*?target="miniProgram"[\s\S]*?app-id="wx56ce2775c2b3aea8"[\s\S]*?<\/template>/);
     expect(s).not.toContain('<template #toolbar>');
     expect(s).not.toMatch(/<AppNavBar\b[^>]*\bshow-toolbar\b/);
-    expect(s).toContain('/pages/mall/static/易拉宝-006 1-1.png');
+    expect(s).toContain('https://cdn.gdyidao.cn/app-assets/mall/poster.png');
     expect(styleBlock(s)).toMatch(/\.header-avatar\s*\{[^}]*width:\s*88rpx;[^}]*height:\s*88rpx;/);
   });
 

@@ -135,20 +135,17 @@ describe('商品详情页（#2518 第 5 刀）契约', () => {
     });
   });
 
-  describe('⑤ 切图落位（image-assets.md：包内字面量路径、禁 webp）', () => {
-    it('商品图兜底与注意事项图标都写包内字面量路径', () => {
+  describe('⑤ 切图落位（image-assets.md：cdn app-assets 直出或包内字面量，禁 webp）', () => {
+    it('商品图兜底走包内、注意事项图标走 cdn（2026-12-09 分包图迁 cdn）', () => {
       expect(PAGE).toContain('src="/static/icons/points-goods/goods-default.png"');
-      expect(PAGE).toContain('src="/pages/points/static/notice.png"');
+      expect(PAGE).toContain('src="https://cdn.gdyidao.cn/app-assets/points/notice.png"');
     });
 
-    it('两件调色板 PNG 真的在包里', () => {
-      // notice.png 已随 #3133 下沉 pages/points/static/（单包独占），goods-default 仍留主包共用
-      const where = { 'goods-default.png': path.join(ROOT, 'static', 'icons', 'points-goods'), 'notice.png': path.join(ROOT, 'pages', 'points', 'static') };
-      for (const [f, dir] of Object.entries(where)) {
-        const p = path.join(dir, f);
-        expect(fs.existsSync(p)).toBe(true);
-        expect(fs.statSync(p).size).toBeGreaterThan(0);
-      }
+    it('goods-default 调色板 PNG 真的在包里，notice 不再占包内', () => {
+      const p = path.join(ROOT, 'static', 'icons', 'points-goods', 'goods-default.png');
+      expect(fs.existsSync(p)).toBe(true);
+      expect(fs.statSync(p).size).toBeGreaterThan(0);
+      expect(fs.existsSync(path.join(ROOT, 'pages', 'points', 'static', 'notice.png'))).toBe(false);
     });
 
     it('网络图分支显式 :webp="true"（服务端 filestore 全转 webp，漏写即真机空白）', () => {

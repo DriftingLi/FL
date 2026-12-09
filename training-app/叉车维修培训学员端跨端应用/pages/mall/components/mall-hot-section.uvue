@@ -17,7 +17,7 @@
 					<!-- 无图兜底与课程卡同一单点（utils/mallCover.uts）：热门段不再落 #e8e8e8 灰块，
 					     路径字面量留在表达式里以过 imageWebpAttrContract 豁免 -->
 					<image v-else class="hot-img" mode="aspectFill"
-						:src="'/pages/mall/static/cover-' + coverNameOf(course.title) + '.png'" />
+						:src="'https://cdn.gdyidao.cn/app-assets/mall/cover-' + coverNameOf(course.title) + '.png'" />
 				</view>
 				<text class="hot-name">{{ course.title }}</text>
 				<text class="hot-price" :class="priceClass(course.points_price)">{{ hotPriceText(course.points_price) }}</text>

@@ -95,23 +95,23 @@ describe('题库练习原型位图契约（banner 与四入口）', () => {
   const page = read('pages/practice/practice.uvue');
   const list = read('pages/practice/components/practice-module-list.uvue');
 
-  it('banner 使用包内 PNG，不再用 emoji 或渐变模拟插画', () => {
-    expect(banner).toContain('src="/pages/practice/static/practice-banner.png"');
-    expect(h.exists('pages/practice/static/practice-banner.png')).toBe(true);
+  it('banner 走 cdn app-assets（2026-12-09 起 200 K 线按全局合计，分包图不进包）', () => {
+    expect(banner).toContain('src="https://cdn.gdyidao.cn/app-assets/practice/practice-banner.png"');
+    expect(h.exists('pages/practice/static/practice-banner.png')).toBe(false);
     expect(banner).not.toMatch(/🏗️|banner-emoji|linear-gradient/);
   });
 
-  it('四入口使用同套 3D 切片，不再用 emoji 占位', () => {
-    const assets = [
-      '/pages/practice/static/past-paper.png',
-      '/pages/practice/static/mock-exam.png',
-      '/pages/practice/static/mock-contest.png',
-      '/static/icons/profile/wrong-questions.png',
+  it('四入口使用同套 3D 切片（cdn 直出），主包共用图仍走包内', () => {
+    const cdnAssets = [
+      'https://cdn.gdyidao.cn/app-assets/practice/past-paper.png',
+      'https://cdn.gdyidao.cn/app-assets/practice/mock-exam.png',
+      'https://cdn.gdyidao.cn/app-assets/practice/mock-contest.png',
     ];
-    for (const asset of assets) {
+    for (const asset of cdnAssets) {
       expect(grid).toContain(`src="${asset}"`);
-      expect(h.exists(asset.slice(1))).toBe(true);
     }
+    expect(grid).toContain('src="/static/icons/profile/wrong-questions.png"');
+    expect(h.exists('static/icons/profile/wrong-questions.png')).toBe(true);
     expect(grid).not.toMatch(/📄|📋|🏆|❌/);
   });
 

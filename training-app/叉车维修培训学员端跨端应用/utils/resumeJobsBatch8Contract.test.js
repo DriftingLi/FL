@@ -74,26 +74,25 @@ describe('resume 三入口卡（贴片 486:5873）与切图落位', () => {
   });
 
   it('「去填写简历」卡：3D 卷轴切图替代 emoji 字形，完善度条与文案按既有契约保留', () => {
-    expect(resume).toContain('src="/pages/resume/static/resume-guide.png"');
+    expect(resume).toContain('src="https://cdn.gdyidao.cn/app-assets/resume/resume-guide.png"');
     expect(resume).not.toContain('resume-guide-icon');
     expect(resume).toContain('完善度 {{ resumePct }}%');
     expect(resume).toMatch(/width: resumePct \+ '%'/);
   });
 });
 
-describe('切图入包：5 张 3D 图在位、模板写字面量、包内一律 PNG', () => {
+describe('切图迁 cdn：5 张 3D 图走 app-assets 直出、模板写字面量、包内不再留图', () => {
   const IMAGES = [
-    ['pages/resume/static/resume-guide.png', '/pages/resume/static/resume-guide.png'],
-    ['pages/resume/static/online.png', '/pages/resume/static/online.png'],
-    ['pages/resume/static/attach.png', '/pages/resume/static/attach.png'],
-    ['pages/resume/static/intention.png', '/pages/resume/static/intention.png'],
-    ['pages/resume/static/progress.png', '/pages/resume/static/progress.png'],
+    ['pages/resume/static/resume-guide.png', 'https://cdn.gdyidao.cn/app-assets/resume/resume-guide.png'],
+    ['pages/resume/static/online.png', 'https://cdn.gdyidao.cn/app-assets/resume/online.png'],
+    ['pages/resume/static/attach.png', 'https://cdn.gdyidao.cn/app-assets/resume/attach.png'],
+    ['pages/resume/static/intention.png', 'https://cdn.gdyidao.cn/app-assets/resume/intention.png'],
+    ['pages/resume/static/progress.png', 'https://cdn.gdyidao.cn/app-assets/resume/progress.png'],
   ];
 
-  it.each(IMAGES)('%s 文件在位且被模板以字面量引用', (file, literal) => {
-    expect(h.exists(file)).toBe(true);
-    // 包内图不含 webp（小程序 <image> 不解析包内 webp，ADR-0066）：文件名后缀即判据
-    expect(file.endsWith('.webp')).toBe(false);
+  it.each(IMAGES)('%s 不再进包、被模板以 cdn 字面量引用', (file, literal) => {
+    // 2026-12-09：全包 200 K 线改判全局合计后，分包图与主包图同一口径迁 cdn app-assets
+    expect(h.exists(file)).toBe(false);
     const pages = read(RESUME) + read(EDIT) + read(PROGRESS);
     expect(pages).toContain('"' + literal + '"');
   });
@@ -106,7 +105,7 @@ describe('resume-edit 完善度卡（原型 671:5543 0% / 737:1711 40%）', () =
   it('结构：请完善你的简历信息 + 隐私保护 chip + 3D 机器人 + 百分比', () => {
     expect(progress).toContain('请完善你的简历信息');
     expect(progress).toContain('隐私保护');
-    expect(progress).toContain('src="/pages/resume/static/progress.png"');
+    expect(progress).toContain('src="https://cdn.gdyidao.cn/app-assets/resume/progress.png"');
     expect(progress).toContain('{{ completion }}%');
     expect(progress).toMatch(/width: completion \+ '%'/);
   });
