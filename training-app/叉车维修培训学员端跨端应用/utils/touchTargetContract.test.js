@@ -117,6 +117,13 @@ describe('触摸目标（#2445 / 票 2782）', () => {
     expect(component).toMatch(/\.app-icon-button\s*\{[^}]*width:\s*88rpx;[^}]*height:\s*88rpx;/);
     expect(component).toMatch(/\.app-icon-button-surface\s*\{[^}]*width:\s*64rpx;[^}]*height:\s*64rpx;/);
     expect(component).toMatch(/\.app-icon-button-surface\s*\{[^}]*border-radius:\s*50%;/);
+
+    // #3184（收编 1e267270）：按压反馈随命中盒一起归本件，调用方不再各挂一套 touchstart。
+    expect(component).toMatch(/:class="\{ 'app-icon-button--pressed': pressed \}"/);
+    expect(component).toMatch(/@touchstart="onTouchStart"/);
+    expect(component).toMatch(/@touchend="onTouchEnd"/);
+    expect(component).toMatch(/@touchcancel="onTouchEnd"/);
+    expect(component).toMatch(/\.app-icon-button--pressed\s*\{\s*opacity:\s*0\.6;/);
   });
 
   it('F: 帖子详情「···」命中区撑到 88×88rpx，@click 挂在命中区上（票 2782）', () => {
