@@ -21,7 +21,12 @@ import (
 const MaxArchiveBytes = 100 << 20
 const MaxSpreadsheetBytes = 4 << 20
 
-var templateColumns = []string{"分类", "产品编号", "中文名", "封面文件名", "英文名", "俄文名", "型号", "简介", "排序"}
+const legacyColumnCount = 9
+
+var templateColumns = [...]string{
+	"分类", "产品编号", "中文名", "封面文件名", "英文名", "俄文名", "型号", "简介", "排序",
+	"英文型号", "俄文型号", "英文简介", "俄文简介",
+}
 
 type RowIssue struct {
 	Row     int    `json:"row"`
@@ -51,7 +56,14 @@ func Template() ([]byte, error) {
 	if err := book.SetSheetName("Sheet1", "产品"); err != nil {
 		return nil, err
 	}
-	if err := book.SetSheetRow("产品", "A1", &templateColumns); err != nil {
+	columns := templateColumns[:]
+	if err := book.SetSheetRow("产品", "A1", &columns); err != nil {
+		return nil, err
+	}
+	if err := book.SetColWidth("产品", "J", "K", 18); err != nil {
+		return nil, err
+	}
+	if err := book.SetColWidth("产品", "L", "M", 26); err != nil {
 		return nil, err
 	}
 	if _, err := book.NewSheet("分类"); err != nil {
@@ -101,13 +113,20 @@ func readRows(sheet []byte) ([][]string, error) {
 		}
 		rows = append(rows, columns)
 	}
-	if iter.Error() != nil || len(rows) < 2 || len(rows[0]) != len(templateColumns) {
+	if iter.Error() != nil || len(rows) < 2 {
 		return nil, InputError("请使用模板并填写至少一款产品")
 	}
-	for i, title := range templateColumns {
+	columnCount := len(rows[0])
+	if columnCount != legacyColumnCount && columnCount != len(templateColumns) {
+		return nil, InputError("Excel 列名或顺序与模板不符")
+	}
+	for i, title := range templateColumns[:columnCount] {
 		if strings.TrimSpace(rows[0][i]) != title {
 			return nil, InputError("Excel 列名或顺序与模板不符")
 		}
+	}
+	for i, row := range rows[1:] {
+		rows[i+1] = row[:min(len(row), columnCount)]
 	}
 	return rows[1:], nil
 }
@@ -182,7 +201,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	products := make([]Product, 0, len(rows))
 	images := make(map[string]Media)
 	for index, row := range rows {
-		var cells [9]string
+		var cells [len(templateColumns)]string
 		for i, cell := range row {
 			if i < len(cells) {
 				cells[i] = strings.TrimSpace(cell)
@@ -199,7 +218,11 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 			issue(err.Error())
 			continue
 		}
-		fields := Fields{Category: category, NameZH: cells[2], NameEN: cells[4], NameRU: cells[5], Model: cells[6], Description: cells[7]}
+		fields := Fields{
+			Category: category, NameZH: cells[2], NameEN: cells[4], NameRU: cells[5],
+			Model: cells[6], Description: cells[7], ModelEN: cells[9], ModelRU: cells[10],
+			DescriptionEN: cells[11], DescriptionRU: cells[12],
+		}
 		if cells[8] != "" {
 			fields.Order, err = strconv.Atoi(cells[8])
 			if err != nil {

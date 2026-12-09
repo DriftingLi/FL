@@ -6,6 +6,7 @@
   >
     <div class="grid gap-3">
       <p>下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
+      <p>「型号」和「简介」填写中文。英文、俄文的型号和简介均可留空，留空时使用中文。原模板也可以导入。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>
       <label class="grid gap-1">产品 Excel
         <input type="file" accept=".xlsx" :disabled="checking || importing" @change="choose($event, 'excel')" />

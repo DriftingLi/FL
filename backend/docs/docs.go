@@ -34943,8 +34943,24 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "description_en": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "description_ru": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "model": {
                     "type": "string"
+                },
+                "model_en": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "model_ru": {
+                    "type": "string",
+                    "x-optional": true
                 },
                 "name_en": {
                     "type": "string"
@@ -35026,6 +35042,12 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "description_i18n": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "id": {
                     "type": "string"
                 },
@@ -35034,6 +35056,12 @@ const docTemplate = `{
                 },
                 "model": {
                     "type": "string"
+                },
+                "model_i18n": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "name": {
                     "type": "object",
