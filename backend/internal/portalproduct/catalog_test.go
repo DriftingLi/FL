@@ -30,6 +30,71 @@ func TestPortalProductLifecycle(t *testing.T) {
 	assertProductLifecycle(t, New(db))
 }
 
+func TestPortalProductCategoryScope(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	if err := db.AutoMigrate(&Product{}, &Media{}); err != nil {
+		t.Fatal(err)
+	}
+	service := New(db)
+	ctx := t.Context()
+	cover, err := service.Upload(ctx, productTestImage(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	product, err := service.Save(ctx, "test-parts", 0, Fields{Category: "forklift-parts", NameZH: "配件", Cover: cover})
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish := func(product Product) {
+		t.Helper()
+		if err := service.SetPublished(ctx, []Change{{Code: product.Code, Version: product.Version}}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertCount := func(category string, subtree bool, want int) {
+		t.Helper()
+		products, err := service.public(ctx, category, subtree)
+		if err != nil || len(products) != want {
+			t.Fatalf("category %s, subtree %v: got %d products, want %d, err=%v", category, subtree, len(products), want, err)
+		}
+	}
+	publish(product)
+	product.Draft.Category = "mall-c93"
+	moved, err := service.Save(ctx, product.Code, product.Version+1, product.Draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCount("forklift-parts", false, 1)
+	assertCount("mall-c93", false, 0)
+	publish(moved)
+	assertCount("forklift-parts", false, 0)
+	assertCount("forklift-parts", true, 1)
+	assertCount("parts-tools", true, 1)
+	assertCount("mall-c60", true, 1)
+	assertCount("mall-c93", false, 1)
+	assertCount("attachments-accessories", true, 0)
+}
+
+func TestPortalProductImportCategory(t *testing.T) {
+	for input, want := range map[string]string{
+		"小型叉车":           "small-forklifts",
+		"大型叉车":           "large-forklifts",
+		"forklift-parts": "forklift-parts",
+		"叉车配件、属具与工具 > 叉车配件 > 制动系统 > 刹车片": "mall-c93",
+		"mall-c93": "mall-c93",
+	} {
+		if got, err := importCategory(input); got != want || err != nil {
+			t.Errorf("importCategory(%q) = %q, %v; want %q", input, got, err, want)
+		}
+	}
+	if _, err := importCategory("其他"); err == nil {
+		t.Fatal("ambiguous category name was accepted")
+	}
+	if _, err := importCategory("parts-tools"); err == nil {
+		t.Fatal("homepage group was accepted as an assignable category")
+	}
+}
+
 func TestPortalProductPostgresMigration(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
 	service := New(db)

@@ -1,0 +1,20 @@
+[
+  {"key":"forklifts","parent":"","name":"叉车与仓储搬运","en":"Forklifts & Warehouse Equipment","ru":"Вилочные погрузчики и складская техника","order":1},
+  {"key":"large-forklifts","parent":"forklifts","name":"大型叉车","en":"Large Forklifts","ru":"Крупногабаритные вилочные погрузчики","order":1,"mall_id":"c1","mall_name":"大型整车搬运设备平衡重"},
+  {"key":"mall-c10","parent":"large-forklifts","name":"电动叉车（I）","en":"Electric Forklifts (I)","ru":"Электропогрузчики (I)","order":1,"mall_id":"c10","mall_name":"电动叉车（I）"},
+  {"key":"mall-c17","parent":"mall-c10","name":"平衡重","en":"Counterbalance","ru":"С противовесом","order":1,"mall_id":"c17","mall_name":"平衡重"},
+  {"key":"mall-c19","parent":"mall-c10","name":"前移式","en":"Reach Trucks","ru":"Ричтраки","order":2,"mall_id":"c19","mall_name":"前移式"},
+  {"key":"mall-c9","parent":"large-forklifts","name":"内燃叉车（IV+V）","en":"Internal Combustion Forklifts (IV+V)","ru":"Погрузчики с ДВС (IV+V)","order":2,"mall_id":"c9","mall_name":"内燃叉车（IV+V）"},
+  {"key":"mall-c14","parent":"mall-c9","name":"平衡重式","en":"Counterbalance Forklifts","ru":"Погрузчики с противовесом","order":1,"mall_id":"c14","mall_name":"平衡重式"},
+  {"key":"small-forklifts","parent":"forklifts","name":"小型仓储搬运设备","en":"Compact Warehouse Equipment","ru":"Компактная складская техника","order":2,"mall_id":"c2","mall_name":"小型仓储搬运设备"},
+  {"key":"mall-c30","parent":"small-forklifts","name":"手动搬运","en":"Manual Handling","ru":"Ручная складская техника","order":1,"mall_id":"c30","mall_name":"手动搬运"},
+  {"key":"mall-c34","parent":"mall-c30","name":"手动地牛","en":"Manual Pallet Trucks","ru":"Ручные гидравлические тележки","order":1,"mall_id":"c34","mall_name":"手动地牛"},
+  {"key":"mall-c35","parent":"mall-c30","name":"手动堆高车","en":"Manual Stackers","ru":"Ручные штабелёры","order":2,"mall_id":"c35","mall_name":"手动堆高车"},
+  {"key":"mall-c37","parent":"mall-c30","name":"油桶车","en":"Drum Trucks","ru":"Тележки для бочек","order":3,"mall_id":"c37","mall_name":"油桶车"},
+  {"key":"mall-c31","parent":"small-forklifts","name":"电动步行式（III）","en":"Electric Walkie Equipment (III)","ru":"Самоходная техника с пешим оператором (III)","order":2,"mall_id":"c31","mall_name":"电动步行式（III）"},
+  {"key":"mall-c40","parent":"mall-c31","name":"电动地牛","en":"Electric Pallet Trucks","ru":"Электрические тележки для поддонов","order":1,"mall_id":"c40","mall_name":"电动地牛"},
+  {"key":"mall-c42","parent":"mall-c31","name":"全电动堆高","en":"Fully Electric Stackers","ru":"Полностью электрические штабелёры","order":2,"mall_id":"c42","mall_name":"全电动堆高"},
+  {"key":"mall-c41","parent":"mall-c31","name":"半电动堆高","en":"Semi-Electric Stackers","ru":"Полуэлектрические штабелёры","order":3,"mall_id":"c41","mall_name":"半电动堆高"},
+  {"key":"mall-c43","parent":"mall-c31","name":"其他","en":"Other","ru":"Прочее","order":4,"mall_id":"c43","mall_name":"其他"},
+  {"key":"mall-c44","parent":"mall-c31","name":"小型防爆搬运车","en":"Compact Explosion-Proof Trucks","ru":"Компактные взрывозащищённые тележки","order":5,"mall_id":"c44","mall_name":"小型防爆搬运车"}
+]

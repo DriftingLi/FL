@@ -64,11 +64,12 @@ func (h handler) fail(c *gin.Context, err error) {
 
 // @Summary 读取官网已上架产品
 // @Param category query string false "分类编号"
+// @Param scope query string false "subtree 时包含子分类"
 // @Success 200 {object} response.R{data=[]portalproduct.PublicProduct}
 // @Router /portal/products [get]
 func (h handler) public(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	items, err := h.service.Public(c.Request.Context(), c.Query("category"))
+	items, err := h.service.public(c.Request.Context(), c.Query("category"), c.Query("scope") == "subtree")
 	if err != nil {
 		h.fail(c, err)
 		return

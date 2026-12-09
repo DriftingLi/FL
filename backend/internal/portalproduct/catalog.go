@@ -22,8 +22,14 @@ type InputError string
 func (e InputError) Error() string { return string(e) }
 
 type Category struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+	Key      string `json:"key"`
+	Parent   string `json:"parent"`
+	Name     string `json:"name"`
+	EN       string `json:"en"`
+	RU       string `json:"ru"`
+	Order    int    `json:"order"`
+	MallID   string `json:"mall_id,omitempty" extensions:"x-optional"`
+	MallName string `json:"mall_name,omitempty" extensions:"x-optional"`
 }
 
 type Fields struct {
@@ -88,22 +94,20 @@ func normalize(code string, fields *Fields) (string, error) {
 	if !codePattern.MatchString(code) {
 		return "", InputError("产品编号须为 1–64 个英文字母、数字、横线或下划线，并以字母或数字开头")
 	}
-	for _, category := range Categories {
-		if category.Key == fields.Category {
-			fields.NameZH = strings.TrimSpace(fields.NameZH)
-			fields.NameEN = strings.TrimSpace(fields.NameEN)
-			fields.NameRU = strings.TrimSpace(fields.NameRU)
-			fields.Model = strings.TrimSpace(fields.Model)
-			fields.Description = strings.TrimSpace(fields.Description)
-			if utf8.RuneCountInString(fields.NameZH) > 160 || utf8.RuneCountInString(fields.NameEN) > 160 ||
-				utf8.RuneCountInString(fields.NameRU) > 160 || utf8.RuneCountInString(fields.Model) > 100 ||
-				utf8.RuneCountInString(fields.Description) > 2000 || fields.Order < 0 || fields.Order > 1000000 {
-				return "", InputError("检查名称、型号、简介长度及排序值")
-			}
-			return code, nil
-		}
+	if category := categoriesByKey[fields.Category]; category.Parent == "" {
+		return "", InputError("请选择有效的产品分类")
 	}
-	return "", InputError("请选择有效的产品分类")
+	fields.NameZH = strings.TrimSpace(fields.NameZH)
+	fields.NameEN = strings.TrimSpace(fields.NameEN)
+	fields.NameRU = strings.TrimSpace(fields.NameRU)
+	fields.Model = strings.TrimSpace(fields.Model)
+	fields.Description = strings.TrimSpace(fields.Description)
+	if utf8.RuneCountInString(fields.NameZH) > 160 || utf8.RuneCountInString(fields.NameEN) > 160 ||
+		utf8.RuneCountInString(fields.NameRU) > 160 || utf8.RuneCountInString(fields.Model) > 100 ||
+		utf8.RuneCountInString(fields.Description) > 2000 || fields.Order < 0 || fields.Order > 1000000 {
+		return "", InputError("检查名称、型号、简介长度及排序值")
+	}
+	return code, nil
 }
 
 func (s *Service) List(ctx context.Context) ([]Product, error) {
@@ -198,10 +202,20 @@ func (s *Service) SetPublished(ctx context.Context, changes []Change, publish bo
 }
 
 func (s *Service) Public(ctx context.Context, category string) ([]PublicProduct, error) {
+	return s.public(ctx, category, false)
+}
+
+func (s *Service) public(ctx context.Context, category string, descendants bool) ([]PublicProduct, error) {
 	var products []Product
-	err := s.db.WithContext(ctx).Select("code", "live").
-		Where("published = true AND (? = '' OR live->>'category' = ?)", category, category).
-		Order("CAST(live->>'sort_order' AS INTEGER), code").Find(&products).Error
+	query := s.db.WithContext(ctx).Select("code", "live").Where("published = true")
+	if category != "" {
+		keys := []string{category}
+		if descendants {
+			keys = categorySubtree(category)
+		}
+		query = query.Where("live->>'category' IN ?", keys)
+	}
+	err := query.Order("CAST(live->>'sort_order' AS INTEGER), code").Find(&products).Error
 	if err != nil {
 		return nil, err
 	}

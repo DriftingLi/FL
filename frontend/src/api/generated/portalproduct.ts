@@ -35,8 +35,14 @@ export interface AdminList {
 }
 
 export interface Category {
+  en: string
   key: string
+  mall_id?: string
+  mall_name?: string
   name: string
+  order: number
+  parent: string
+  ru: string
 }
 
 export interface Fields {

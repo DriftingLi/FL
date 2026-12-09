@@ -17286,6 +17286,12 @@ const docTemplate = `{
                         "description": "分类编号",
                         "name": "category",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "subtree 时包含子分类",
+                        "name": "scope",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -34878,10 +34884,30 @@ const docTemplate = `{
         "portalproduct.Category": {
             "type": "object",
             "properties": {
+                "en": {
+                    "type": "string"
+                },
                 "key": {
                     "type": "string"
                 },
+                "mall_id": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "mall_name": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "name": {
+                    "type": "string"
+                },
+                "order": {
+                    "type": "integer"
+                },
+                "parent": {
+                    "type": "string"
+                },
+                "ru": {
                     "type": "string"
                 }
             }

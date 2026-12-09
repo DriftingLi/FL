@@ -3501,9 +3501,23 @@ definitions:
     type: object
   portalproduct.Category:
     properties:
+      en:
+        type: string
       key:
         type: string
+      mall_id:
+        type: string
+        x-optional: true
+      mall_name:
+        type: string
+        x-optional: true
       name:
+        type: string
+      order:
+        type: integer
+      parent:
+        type: string
+      ru:
         type: string
     type: object
   portalproduct.Change:
@@ -16823,6 +16837,10 @@ paths:
       - description: 分类编号
         in: query
         name: category
+        type: string
+      - description: subtree 时包含子分类
+        in: query
+        name: scope
         type: string
       responses:
         "200":

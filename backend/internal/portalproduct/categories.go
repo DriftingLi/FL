@@ -1,22 +1,91 @@
 package portalproduct
 
-var Categories = []Category{
-	{Key: "drill-rigs", Name: "钻机"},
-	{Key: "excavators", Name: "挖掘机"},
-	{Key: "loaders", Name: "装载机"},
-	{Key: "bulldozers", Name: "推土机"},
-	{Key: "motor-graders", Name: "平地机"},
-	{Key: "mining-trucks", Name: "矿用自卸车"},
-	{Key: "specialty-trucks", Name: "专用车辆"},
-	{Key: "crushing-screening", Name: "破碎筛分设备"},
-	{Key: "feeding-conveying", Name: "给料输送设备"},
-	{Key: "mineral-processing", Name: "选矿设备"},
-	{Key: "dewatering-drying", Name: "脱水干燥设备"},
-	{Key: "power-air", Name: "动力与气源设备"},
-	{Key: "mining-pumps", Name: "矿用泵"},
-	{Key: "large-forklifts", Name: "大型叉车"},
-	{Key: "small-forklifts", Name: "小型叉车"},
-	{Key: "forklift-parts", Name: "叉车配件"},
-	{Key: "attachments-accessories", Name: "属具及附件"},
-	{Key: "tools-consumables", Name: "工具耗材"},
+import (
+	"embed"
+	"encoding/json"
+	"strings"
+)
+
+//go:embed taxonomy.json taxonomy/*.json
+var taxonomyData embed.FS
+
+var Categories = loadCategories()
+
+var categoriesByKey = func() map[string]Category {
+	result := make(map[string]Category, len(Categories))
+	for _, category := range Categories {
+		result[category.Key] = category
+	}
+	return result
+}()
+
+func loadCategories() []Category {
+	var manifest struct {
+		Files []string `json:"files"`
+	}
+	readTaxonomyFile("taxonomy.json", &manifest)
+	var categories []Category
+	for _, file := range manifest.Files {
+		var group []Category
+		readTaxonomyFile("taxonomy/"+file, &group)
+		categories = append(categories, group...)
+	}
+	return categories
+}
+
+func readTaxonomyFile(path string, target any) {
+	data, err := taxonomyData.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		panic(err)
+	}
+}
+
+func categorySubtree(key string) []string {
+	keys := []string{key}
+	for _, category := range Categories {
+		if category.Parent == key {
+			keys = append(keys, categorySubtree(category.Key)...)
+		}
+	}
+	return keys
+}
+
+func categoryPath(category Category) string {
+	names := []string{category.Name}
+	for category.Parent != "" {
+		category = categoriesByKey[category.Parent]
+		names = append([]string{category.Name}, names...)
+	}
+	return strings.Join(names, " > ")
+}
+
+func importCategory(value string) (string, error) {
+	if category, ok := categoriesByKey[value]; ok && category.Parent != "" {
+		return category.Key, nil
+	}
+	if value == "小型叉车" {
+		return "small-forklifts", nil
+	}
+	match := ""
+	for _, category := range Categories {
+		if category.Parent == "" {
+			continue
+		}
+		if value == categoryPath(category) {
+			return category.Key, nil
+		}
+		if value != "" && (value == category.Name || value == category.MallName) {
+			if match != "" {
+				return "", InputError("分类名称重复，请填写完整分类路径或分类编号")
+			}
+			match = category.Key
+		}
+	}
+	if match == "" {
+		return "", InputError("请选择有效的产品分类")
+	}
+	return match, nil
 }

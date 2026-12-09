@@ -10,7 +10,7 @@
 
     <div class="flex flex-wrap items-center gap-3">
       <UiInput v-model="search" class="max-w-64" aria-label="搜索产品" placeholder="搜索名称、型号或产品编号" clearable />
-      <UiSelect v-model="category" class="max-w-44" aria-label="产品分类" :options="categoryOptions" />
+      <UiSelect v-model="category" class="max-w-64" aria-label="产品分类" :options="categoryOptions" filterable />
       <UiSelect v-model="status" class="max-w-36" aria-label="产品状态" :options="statusOptions" />
       <UiButton @click="load">刷新</UiButton>
     </div>
@@ -55,7 +55,7 @@
     </div>
 
     <PortalProductEditor
-      v-if="editorOpen" v-model="editorOpen" :product="editing" :category-options="categoryOptions.slice(1)"
+      v-if="editorOpen" v-model="editorOpen" :product="editing" :categories="categories"
       @saved="load"
     />
     <PortalProductImport v-if="importOpen" v-model="importOpen" @imported="load" />
@@ -95,6 +95,7 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import PortalProductCover from '@/components/admin/portalProducts/PortalProductCover.vue'
 import PortalProductEditor from '@/components/admin/portalProducts/PortalProductEditor.vue'
 import PortalProductImport from '@/components/admin/portalProducts/PortalProductImport.vue'
+import { portalCategoryPath } from '@/utils/portalProductCategories'
 
 const products = ref<Product[]>([])
 const categories = ref<Category[]>([])
@@ -117,13 +118,13 @@ const actionError = ref('')
 const stateText = { draft: '草稿', online: '已上架', pending: '待发布修改', offline: '已下架' }
 const statusOptions = [{ value: '', label: '全部状态' }, ...Object.entries(stateText).map(([value, label]) => ({ value, label }))]
 const categoryOptions = computed(() => [
-  { value: '', label: '全部分类' }, ...categories.value.map(({ key, name }) => ({ value: key, label: name }))
+  { value: '', label: '全部分类' }, ...categories.value.map(({ key }) => ({ value: key, label: categoryName(key) }))
 ])
 const selected = computed(() => products.value.filter(product => selection.value.includes(product.code)))
 const visible = computed(() => {
   const term = String(search.value ?? '').trim().toLowerCase()
   return products.value.filter(product =>
-    (!category.value || product.draft.category === category.value) &&
+    (!category.value || portalCategoryPath(categories.value, product.draft.category).some(node => node.key === category.value)) &&
     (!status.value || stateOf(product) === status.value) &&
     [product.code, product.draft.name_zh, product.draft.name_en, product.draft.name_ru, product.draft.model]
       .some(value => value.toLowerCase().includes(term))
@@ -136,7 +137,7 @@ function stateOf(product: Product): keyof typeof stateText {
 }
 
 function categoryName(key: string) {
-  return categories.value.find(item => item.key === key)?.name ?? key
+  return portalCategoryPath(categories.value, key).map(node => node.name).join(' / ') || key
 }
 
 async function load() {

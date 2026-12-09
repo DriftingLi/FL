@@ -9,9 +9,16 @@
       <label class="grid gap-1">产品编号
         <UiInput v-model="code" :disabled="Boolean(product)" :maxlength="64" />
       </label>
-      <label class="grid gap-1">分类
-        <UiSelect v-model="draft.category" :options="categoryOptions" placeholder="请选择分类" />
-      </label>
+      <fieldset class="grid gap-2 sm:col-span-2">
+        <legend>分类</legend>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <UiSelect
+            v-for="level in categoryLevels" :key="level.parent"
+            :model-value="level.value" :options="level.options" :aria-label="level.label"
+            :placeholder="level.label" @update:model-value="selectCategory(String($event ?? ''))"
+          />
+        </div>
+      </fieldset>
       <label class="grid gap-1">中文名
         <UiInput v-model="draft.name_zh" :maxlength="160" />
       </label>
@@ -46,15 +53,16 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { portalProductsApi, type Fields, type Product } from '@/api/portalProducts'
+import { computed, reactive, ref } from 'vue'
+import { portalProductsApi, type Category, type Fields, type Product } from '@/api/portalProducts'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiSelect, { type UiSelectOption } from '@/components/ui/UiSelect.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import PortalProductCover from './PortalProductCover.vue'
+import { portalCategoryPath } from '@/utils/portalProductCategories'
 
-const props = defineProps<{ product?: Product, categoryOptions: UiSelectOption[] }>()
+const props = defineProps<{ product?: Product, categories: Category[] }>()
 const emit = defineEmits<{ saved: [] }>()
 const open = defineModel<boolean>({ required: true })
 
@@ -66,6 +74,29 @@ const sortOrder = ref(draft.sort_order)
 const saving = ref(false)
 const uploading = ref(false)
 const error = ref('')
+const categoryKey = ref(draft.category)
+const categoryLevels = computed(() => {
+  const path = portalCategoryPath(props.categories, categoryKey.value)
+  return ['', ...path.map(category => category.key)].flatMap((parent, index) => {
+    const options = props.categories.filter(category => category.parent === parent)
+      .sort((left, right) => left.order - right.order)
+      .map(category => ({ value: category.key, label: category.name }))
+    if (!options.length) return []
+    if (index > 1) options.unshift({ value: parent, label: '归入上一级' })
+    return [{
+      parent,
+      value: path[index]?.key ?? (index > 1 ? parent : ''),
+      label: index === 0 ? '请选择大分类' : `请选择第 ${index} 级细分类`,
+      options
+    }]
+  })
+})
+
+function selectCategory(key: string) {
+  categoryKey.value = key
+  const selection = props.categories.find(category => category.key === key)
+  draft.category = selection?.parent ? selection.key : ''
+}
 
 async function upload(event: Event) {
   const input = event.currentTarget as HTMLInputElement
