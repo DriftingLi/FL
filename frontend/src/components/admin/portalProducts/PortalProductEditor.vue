@@ -6,9 +6,7 @@
   >
     <p v-if="product?.published" class="mb-3">保存后生成待发布修改，发布确认后官网才会更新。</p>
     <div class="grid gap-3 sm:grid-cols-2">
-      <label class="grid gap-1">产品编号
-        <UiInput v-model="code" :disabled="Boolean(product)" :maxlength="64" />
-      </label>
+      <p v-if="product">产品编号 {{ product.code }}</p>
       <fieldset class="grid gap-2 sm:col-span-2">
         <legend>分类</legend>
         <div class="grid gap-2 sm:grid-cols-2">
@@ -66,7 +64,6 @@ const props = defineProps<{ product?: Product, categories: Category[] }>()
 const emit = defineEmits<{ saved: [] }>()
 const open = defineModel<boolean>({ required: true })
 
-const code = ref(props.product?.code ?? '')
 const draft = reactive<Fields>(props.product ? { ...props.product.draft } : {
   category: '', name_zh: '', name_en: '', name_ru: '', model: '', description: '', cover: '', sort_order: 0
 })
@@ -116,15 +113,15 @@ async function upload(event: Event) {
 
 async function save() {
   if (saving.value || uploading.value) return
-  if (!String(code.value).trim() || !draft.category) {
-    error.value = '请填写产品编号并选择分类。'
+  if (!draft.category) {
+    error.value = '请选择分类。'
     return
   }
   saving.value = true
   error.value = ''
   try {
     await portalProductsApi.save({
-      code: String(code.value), version: props.product?.version ?? 0,
+      code: props.product?.code ?? '', version: props.product?.version ?? 0,
       draft: { ...draft, sort_order: Number(sortOrder.value) }
     })
     open.value = false

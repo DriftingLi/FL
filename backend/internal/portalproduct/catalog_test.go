@@ -4,11 +4,15 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/xuri/excelize/v2"
+	"gorm.io/gorm"
 
 	"forklift-training/internal/testutil"
 )
@@ -179,7 +183,62 @@ func TestPortalProductImport(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &Media{}, &importBatch{}); err != nil {
 		t.Fatal(err)
 	}
+	migrateProductCounter(t, db)
 	assertProductImport(t, New(db))
+}
+
+func migrateProductCounter(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	sql, err := os.ReadFile("../../migrations/000095_portal_product_number_counter.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(string(sql)).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPortalProductAutomaticNumbering(t *testing.T) {
+	db := testutil.NewFileDB(t)
+	if err := db.AutoMigrate(&Product{}); err != nil {
+		t.Fatal(err)
+	}
+	migrateProductCounter(t, db)
+	service := New(db)
+	ctx := t.Context()
+	fields := Fields{Category: "large-forklifts", NameZH: "测试叉车"}
+	if _, err := service.Save(ctx, "prd-000001", 0, fields); err != nil {
+		t.Fatal(err)
+	}
+	type creation struct {
+		product Product
+		err     error
+	}
+	const count = 8
+	results := make(chan creation, count)
+	for range count {
+		go func() {
+			product, err := service.Save(ctx, "", 0, fields)
+			results <- creation{product, err}
+		}()
+	}
+	var codes []string
+	for range count {
+		result := <-results
+		if result.err != nil {
+			t.Error(result.err)
+		}
+		codes = append(codes, result.product.Code)
+	}
+	slices.Sort(codes)
+	for i, code := range codes {
+		if want := fmt.Sprintf("prd-%06d", i+2); code != want {
+			t.Fatalf("allocated codes %v, expected %s at position %d", codes, want, i)
+		}
+	}
+	if _, err := service.Save(ctx, "", 1, fields); err == nil {
+		t.Fatal("edit without a product code was accepted")
+	}
 }
 
 func assertProductImport(t *testing.T, service *Service) {
@@ -195,9 +254,16 @@ func assertProductImport(t *testing.T, service *Service) {
 	defer func() { _ = book.Close() }()
 	sheet := func(cover string) []byte {
 		t.Helper()
-		row := []string{"大型叉车", "import-test", "批量叉车", cover}
-		if err := book.SetSheetRow("产品", "A2", &row); err != nil {
-			t.Fatal(err)
+		rows := [][]string{
+			{"大型叉车", "", "自动编号叉车", cover},
+			{"大型叉车", "prd-000001", "指定编号叉车", "cover.png"},
+			{"大型叉车", "", "另一款自动编号叉车", "cover.png"},
+			{"大型叉车", "import-test", "批量叉车", "cover.png"},
+		}
+		for i, row := range rows {
+			if err := book.SetSheetRow("产品", fmt.Sprintf("A%d", i+2), &row); err != nil {
+				t.Fatal(err)
+			}
 		}
 		data, err := book.WriteToBuffer()
 		if err != nil {
@@ -230,7 +296,7 @@ func assertProductImport(t *testing.T, service *Service) {
 		t.Fatalf("invalid preflight accepted: %+v", bad)
 	}
 	good := preview(sheet("cover.png"))
-	if len(good.Issues) != 0 || good.Token == "" || len(good.Codes) != 1 {
+	if len(good.Issues) != 0 || good.Token == "" || good.Count != 4 || !slices.Equal(good.Codes, []string{"prd-000001", "import-test"}) {
 		t.Fatalf("valid preflight rejected: %+v", good)
 	}
 	if _, err := service.Confirm(t.Context(), 2, good.Token); !errors.Is(err, ErrNotFound) {
@@ -238,7 +304,8 @@ func assertProductImport(t *testing.T, service *Service) {
 	}
 	for range 2 {
 		codes, err := service.Confirm(t.Context(), 1, good.Token)
-		if err != nil || len(codes) != 1 || codes[0] != "import-test" {
+		want := []string{"prd-000002", "prd-000001", "prd-000003", "import-test"}
+		if err != nil || !slices.Equal(codes, want) {
 			t.Fatalf("confirm or replay failed: %v, %v", codes, err)
 		}
 	}
@@ -248,7 +315,7 @@ func assertProductImport(t *testing.T, service *Service) {
 		t.Fatalf("expected imported draft: %+v, %v", imported, err)
 	}
 	duplicate := preview(sheet("cover.png"))
-	if len(duplicate.Issues) != 1 || duplicate.Token != "" {
+	if len(duplicate.Issues) != 2 || duplicate.Token != "" {
 		t.Fatalf("duplicate product accepted: %+v", duplicate)
 	}
 }
