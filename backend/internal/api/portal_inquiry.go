@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,12 +20,29 @@ import (
 	"forklift-training/pkg/response"
 )
 
-const portalInquiryRecipient = "HRWAI001@aidataexp.com"
+const portalInquiryRecipient = "hrwai001@heruntianxia.cn"
+
+var (
+	portalInquiryEmail           = regexp.MustCompile(`(?i)^[a-z0-9!#$%&'*+=?^_\x2f\x60{|}~-]+(?:\.[a-z0-9!#$%&'*+=?^_\x2f\x60{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	portalInquiryPhone           = regexp.MustCompile(`^\+?(?:\([0-9]+\)|[0-9])(?:[ .-]?(?:[0-9]|\([0-9]+\)))*$`)
+	portalInquiryPhoneSeparators = strings.NewReplacer("+", "", " ", "", ".", "", "-", "", "(", "", ")", "")
+)
 
 type portalInquiryInput struct {
-	Name    string `json:"name"`
-	Contact string `json:"contact"`
-	Message string `json:"message"`
+	Name     string `json:"name"`
+	Contact  string `json:"contact"`
+	Message  string `json:"message"`
+	Country  string `json:"country"`
+	Industry string `json:"industry"`
+}
+
+func validPortalInquiryContact(contact string) bool {
+	if portalInquiryEmail.MatchString(contact) {
+		return true
+	}
+	digits := portalInquiryPhoneSeparators.Replace(contact)
+	return portalInquiryPhone.MatchString(contact) && len(digits) >= 7 && len(digits) <= 15 &&
+		(!strings.HasPrefix(contact, "+") || !strings.HasPrefix(digits, "0"))
 }
 
 func registerPortalInquiry(api *gin.RouterGroup, mailer core.MailSender, logger *zap.Logger) {
@@ -61,10 +79,19 @@ func registerPortalInquiry(api *gin.RouterGroup, mailer core.MailSender, logger 
 		input.Name = strings.TrimSpace(input.Name)
 		input.Contact = strings.TrimSpace(input.Contact)
 		input.Message = strings.TrimSpace(input.Message)
+		input.Country = strings.TrimSpace(input.Country)
+		input.Industry = strings.TrimSpace(input.Industry)
 		if input.Name == "" || utf8.RuneCountInString(input.Name) > 80 ||
-			input.Contact == "" || utf8.RuneCountInString(input.Contact) > 160 ||
 			input.Message == "" || utf8.RuneCountInString(input.Message) > 2000 {
-			response.BadRequest(c, "请填写称呼、联系方式和需求，并检查长度")
+			response.BadRequest(c, "请填写称呼和需求，并检查长度")
+			return
+		}
+		if utf8.RuneCountInString(input.Contact) > 160 || !validPortalInquiryContact(input.Contact) {
+			response.BadRequest(c, "请输入有效的电子邮箱、WhatsApp 号码或手机号")
+			return
+		}
+		if utf8.RuneCountInString(input.Country) > 80 || utf8.RuneCountInString(input.Industry) > 120 {
+			response.BadRequest(c, "国家或行业名称过长")
 			return
 		}
 		if !allowIP(middleware.ClientIP(c)) || !overall.Allow() {
@@ -73,7 +100,14 @@ func registerPortalInquiry(api *gin.RouterGroup, mailer core.MailSender, logger 
 			return
 		}
 
-		message := fmt.Sprintf("称呼：%s\n联系方式：%s\n\n需求：\n%s", input.Name, input.Contact, input.Message)
+		message := fmt.Sprintf("称呼：%s\n联系方式：%s\n", input.Name, input.Contact)
+		if input.Country != "" {
+			message += "国家：" + input.Country + "\n"
+		}
+		if input.Industry != "" {
+			message += "行业：" + input.Industry + "\n"
+		}
+		message += "\n需求：\n" + input.Message
 		if err := mailer.Send(portalInquiryRecipient, "官网咨询", message); err != nil {
 			response.BadGatewayWithCause(c, "咨询发送失败", err)
 			return
