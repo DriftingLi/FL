@@ -31,6 +31,6 @@ export const portalProductsApi = {
   },
   confirm: (token: string, autoTranslate: boolean) =>
     unwrappedRequest.post<string[]>('/admin/portal-products/import/confirm', { token, auto_translate: autoTranslate }),
-  retryTranslation: (code: string) =>
-    unwrappedRequest.post(`/admin/portal-products/${encodeURIComponent(code)}/translation/retry`)
+  queueTranslation: (code: string) =>
+    unwrappedRequest.post(`/admin/portal-products/${encodeURIComponent(code)}/translation`)
 }

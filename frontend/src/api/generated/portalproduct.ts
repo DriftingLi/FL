@@ -16,6 +16,7 @@
 //   GET  /admin/portal-products/import/template
 //   POST /admin/portal-products/import/preview
 //   POST /admin/portal-products/import/confirm
+//   POST /admin/portal-products/{code}/translation
 //   POST /admin/portal-products/{code}/translation/retry
 //
 // 覆盖的 Go 类型：AdminList / Category / Fields / ImageUpload / Preview / Product / PublicProduct / RowIssue / TranslationStatus

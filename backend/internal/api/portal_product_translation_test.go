@@ -92,6 +92,21 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 		}
 		return data
 	}
+	ready := list()
+	if len(ready.Translations) != 1 || ready.Translations["smoke-forklift"].Status != "queued" {
+		t.Fatalf("automatic queue: %+v", ready.Translations)
+	}
+	for _, product := range ready.Products {
+		if product.Code == "smoke-manual" {
+			product.Draft.NameRU = ""
+			adminData(t, doWithToken(t, router, token, http.MethodPost, path, portalproduct.SaveRequest{
+				Code: product.Code, Version: product.Version, Draft: product.Draft,
+			}), http.StatusOK)
+		}
+	}
+	for range 2 {
+		adminData(t, doWithToken(t, router, token, http.MethodPost, path+"/smoke-manual/translation", nil), http.StatusOK)
+	}
 	if pending := list().Translations; len(pending) != 2 || pending["smoke-forklift"].Status != "queued" || pending["smoke-manual"].Status != "queued" {
 		t.Fatalf("queued products: %+v", pending)
 	}
@@ -169,7 +184,7 @@ func portalTranslationPreviewRequest(t *testing.T, path, token string) *http.Req
 	defer func() { _ = book.Close() }()
 	for cell, row := range map[string][]string{
 		"A2": {"大型叉车", "smoke-forklift", "电动叉车", "cover.png", "", "", "CPD25", "额定载荷 2.5 吨，起升高度 3 米。"},
-		"A3": {"大型叉车", "smoke-manual", "电动叉车", "cover.png", "Manual English name"},
+		"A3": {"大型叉车", "smoke-manual", "电动叉车", "cover.png", "Manual English name", "Электропогрузчик"},
 		"A4": {"大型叉车", "smoke-complete", "电动叉车", "cover.png", "Electric forklift", "Электропогрузчик"},
 	} {
 		if err := book.SetSheetRow("产品", cell, &row); err != nil {

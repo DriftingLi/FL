@@ -42,16 +42,14 @@
             <td class="p-3">{{ categoryName(product.draft.category) }}</td>
             <td class="p-3">
               <p>{{ stateText[stateOf(product)] }}</p>
-              <template v-if="translations[product.code]">
-                <p>{{ translationText(translations[product.code]) }}</p>
-                <UiButton
-                  v-if="translations[product.code].status === 'failed'" variant="text"
-                  :loading="retrying.has(product.code)" @click="retryTranslation(product.code)"
-                >重试翻译</UiButton>
-              </template>
+              <p v-if="translations[product.code]">{{ translationText(translations[product.code]) }}</p>
             </td>
             <td class="p-3">
               <UiButton variant="text" @click="edit(product)">编辑</UiButton>
+              <UiButton
+                v-if="canTranslate(product)" variant="text"
+                :loading="queuing.has(product.code)" @click="queueTranslation(product.code)"
+              >补翻译</UiButton>
               <UiButton v-if="!product.published || stateOf(product) === 'pending'" variant="text" @click="review([product], true)">
                 {{ product.published ? '发布修改' : '上架' }}
               </UiButton>
@@ -110,7 +108,7 @@ import { portalCategoryPath } from '@/utils/portalProductCategories'
 
 const products = ref<Product[]>([])
 const translations = ref<Record<string, TranslationStatus>>({})
-const retrying = ref(new Set<string>())
+const queuing = ref(new Set<string>())
 const categories = ref<Category[]>([])
 const loading = ref(false)
 const loadError = ref(false)
@@ -172,6 +170,14 @@ function translationText(status: TranslationStatus) {
   return translationFailures[status.reason] || translationLabels[status.status]
 }
 
+function canTranslate({ code, draft }: Product) {
+  const status = translations.value[code]?.status
+  return status !== 'queued' && status !== 'running' && (
+    (!!draft.name_zh.trim() && (!draft.name_en.trim() || !draft.name_ru.trim())) ||
+    (!!draft.description.trim() && (!draft.description_en?.trim() || !draft.description_ru?.trim()))
+  )
+}
+
 async function load() {
   loading.value = true
   loadError.value = false
@@ -205,17 +211,17 @@ async function pollTranslations() {
   }
 }
 
-async function retryTranslation(code: string) {
-  if (retrying.value.has(code)) return
-  retrying.value.add(code)
+async function queueTranslation(code: string) {
+  if (queuing.value.has(code)) return
+  queuing.value.add(code)
   try {
-    await portalProductsApi.retryTranslation(code)
-    notice.value = '已重新排队翻译。'
+    await portalProductsApi.queueTranslation(code)
+    notice.value = '已排队补翻译。'
     await load()
   } catch {
-    notice.value = '未能重试翻译，请刷新后再试。'
+    notice.value = '未能排队补翻译，请刷新后再试。'
   } finally {
-    retrying.value.delete(code)
+    queuing.value.delete(code)
   }
 }
 

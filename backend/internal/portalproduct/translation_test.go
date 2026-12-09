@@ -106,7 +106,7 @@ func TestPortalProductTranslationLeasePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	if err := enqueueTranslations(db, []Product{product}, []string{product.Code}, now); err != nil {
+	if err := service.queueTranslation(t.Context(), product.Code); err != nil {
 		t.Fatal(err)
 	}
 	type result struct {
@@ -135,6 +135,12 @@ func TestPortalProductTranslationLeasePostgres(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("same job claimed %d times", count)
 	}
+	if err := service.queueTranslation(t.Context(), product.Code); err != nil {
+		t.Fatal(err)
+	}
+	if job := getTranslationJob(t, db, product.Code); job.Lease != claimed.Lease || job.Attempts != 1 {
+		t.Fatalf("manual request reset active job: %+v", job)
+	}
 	reclaimed, err := New(db).claimTranslation(t.Context(), claimed.ReadyAt.Add(time.Second))
 	if err != nil || reclaimed.Lease == "" || reclaimed.Lease == claimed.Lease || reclaimed.Attempts != 2 {
 		t.Fatalf("lease recovery: %+v, %v", reclaimed, err)
@@ -151,6 +157,24 @@ func TestPortalProductTranslationLeasePostgres(t *testing.T) {
 	}
 	if job := getTranslationJob(t, db, product.Code); job.Status != translationDone {
 		t.Fatalf("reclaimed job did not finish: %+v", job)
+	}
+	var invalid InputError
+	if err := service.queueTranslation(t.Context(), product.Code); !errors.As(err, &invalid) {
+		t.Fatalf("expected rejection for complete translations, got %v", err)
+	}
+	if err := db.First(&product, "code = ?", product.Code).Error; err != nil {
+		t.Fatal(err)
+	}
+	product.Draft.Category = "large-forklifts"
+	product.Draft.NameRU = ""
+	if _, err := service.Save(t.Context(), product.Code, product.Version, product.Draft); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.queueTranslation(t.Context(), product.Code); err != nil {
+		t.Fatal(err)
+	}
+	if job := getTranslationJob(t, db, product.Code); job.Status != translationQueued || job.Attempts != 0 || job.Lease != "" {
+		t.Fatalf("manual request did not reset a completed job: %+v", job)
 	}
 }
 

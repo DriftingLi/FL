@@ -10282,6 +10282,22 @@ paths:
       security:
       - BearerAuth: []
       summary: 保存产品草稿
+  /admin/portal-products/{code}/translation:
+    post:
+      parameters:
+      - description: 产品编号
+        in: path
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 补齐官网产品缺失译文
   /admin/portal-products/{code}/translation/retry:
     post:
       parameters:
