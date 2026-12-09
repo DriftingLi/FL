@@ -3562,6 +3562,8 @@ definitions:
         items:
           type: string
         type: array
+      count:
+        type: integer
       issues:
         items:
           $ref: '#/definitions/portalproduct.RowIssue'

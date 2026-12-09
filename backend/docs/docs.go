@@ -34977,6 +34977,9 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "count": {
+                    "type": "integer"
+                },
                 "issues": {
                     "type": "array",
                     "items": {

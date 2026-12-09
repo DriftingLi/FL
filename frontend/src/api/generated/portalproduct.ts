@@ -62,6 +62,7 @@ export interface ImageUpload {
 
 export interface Preview {
   codes: string[]
+  count: number
   issues: RowIssue[]
   token: string
 }
