@@ -282,7 +282,7 @@
 - 状态栏占位：由本件内部按 `useSafeArea()` 取值渲染，**页面不再自带 `<view class="status-bar">`**
 - 右侧按钮区：右边界**不得越过微信胶囊左边界**（`getMenuButtonBoundingClientRect().left` − 安全间距），也不得写死魔数
 - 标题：`$font-size-xl`（36rpx），font-weight **600**（#2509 R2 冲突 12：原型 51 条大标题 **0 处 700**，w500/w600 收敛为 600；阅读刻度 `$md-weight-heading` 仍 700，不随动）；**一律居中于屏幕中心**（#2761 取消一级/二级二分：返回箭头最左、标题居中、右侧胶囊，与主流 App 一致）；标题铺满标题块内容盒，过长省略，不覆盖胶囊（#2761）
-- 左侧返回按钮：`‹` 字符，`88rpx`（#2757：原 56rpx 时 ink 高仅约标题汉字的 59%，视觉偏小；88rpx 时 ink 高 ≈ 标题的 93%，视觉等高）；左槽自身承接 `88rpx × 88rpx` 点击区
+- 左侧返回按钮：方向切片图 `34rpx`（非反色 `/static/icons/ai-chat/chevron-model.png`、反色 `/static/icons/profile/chevron-left-inverse.png`；#2886 把全站方向箭头统一为切片，原 `‹` 字符方案随之退役）；由共享件 `app-icon-button` 承载 ⇒ 点击区 `88rpx × 88rpx`、可见承载面 `64rpx`、按压反馈 `opacity: 0.6`（#3184）
 - 右侧图标：`44rpx`
 - 背景：随页头套走（§7：N01 `$primary-color` / N02–N03 `$bg-header` / N05 `transparent` 页面自垫 / N06 白名单无页头）
 
@@ -307,8 +307,10 @@
 **右槽一律为空**（#2761 把 ADR-0069 决定 4 从一级页扩到全站）：侧槽脱流后右槽内容会盖在居中标题上，
 `appNavBarLeftEntryContract` 扫全页判红 —— 页级动作**默认**下沉 `#toolbar`（判据例外见「多动作落点」）。
 标题点击一律发 **`titleClick`**（工作台证件切换照此接线）；`#1677` 的「左槽空置时标题代发 `leftClick`」已删除。
-返回箭头与标题 **ink 中线对齐**（#2761）：`‹` 字号 88rpx 只解决视觉等高（#2757），文字 ink 锚在基线上、不随行盒居中
-⇒ 箭头 ink 中心比标题低约 8rpx，用 `margin-bottom: 16rpx` 让居中算法吃掉一半补偿；**真机需复验**（① 门是发版前一次）。
+返回箭头与标题 **中线对齐**（#2761 / #2886）：箭头已是 34rpx 切片图，字形自带上下留白，不再有字符基线的偏移
+⇒ 原 `‹` 方案的 `margin-bottom: 16rpx` 补偿随字符一并退役（#3184 清账）。盒由 `app-icon-button` 撑到 88rpx 并
+`justify-content: flex-start`、`left: 0` 贴屏幕左缘 ⇒ 字形中心 44rpx（改前 image 贴 24rpx 时为 41rpx，差 3rpx）；
+标题块 `margin-left: 56rpx` 照旧让位。
 
 **多动作落点**（2026-11-10 建立；**#2761 起为默认落点**——`0074` 的「唯一」表述由 #3057 改判）：页级动作**默认**走本件 `showToolbar` + `#toolbar` 的第二行 ——
 该行在标题栏**之下**，胶囊矩形不进入，可吃满内容盒宽度；默认关闭 ⇒ 不传的页面零 diff。右槽既恒空（见上），收藏 / 设置 / 通知 / 保存 / 新建 / 计时器 / 跨小程序入口默认都在本行。
@@ -506,7 +508,7 @@
 | G9 | 1 | 组合壳 `practice`（§6.9 形态：多区组合壳，成员唯一） |
 
 **共同格**（所有 N×G 组合）：页头件 88rpx + padding 统一 `0 $spacing-md`；标题 `$font-size-xl` bold；
-左返回箭头 `‹` 88rpx（#2757，与标题视觉等高）/ 点击区 88rpx × 88rpx；其他左图标与右图标 44rpx；内容区卡片 `$radius-md` + `$spacing-md`、无阴影；分隔线 `$border-color`。
+左返回箭头 34rpx 切片图（#2886），经共享 `app-icon-button` 取 88rpx × 88rpx 点击区（#3184）；其他左图标与右图标 44rpx；内容区卡片 `$radius-md` + `$spacing-md`、无阴影；分隔线 `$border-color`。
 
 ### 7.3 N×G 全表真源与逐页验收
 
