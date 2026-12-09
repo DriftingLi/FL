@@ -161,9 +161,10 @@ cdn.{$DOMAIN} {
 	# `respond 404` 拦掉（正文是 9 字节的 "Not Found"，不是 RGW 的 NoSuchKey），
 	# 表现为「RGW 里明明有对象、cdn 却 404」（学员头像就是这样废掉的）。
 	#
-	# 前缀清单必须覆盖 backend/internal/filestore/attachment.go 的 AttachmentDirPrefixes
+	# 前缀清单必须覆盖 backend/internal/filestore/attachment.go 的 CDNServedPrefixes
 	# （漏一个 ⇒ 该分区的文件一律 404，见 #2541）；判据 caddy_topology_test.go 逐项断言。
-	@object_store path /featured/* /avatars/* /contributions/* /resumes/* /images/forum/* /images/questions/* /images/chapters/* /images/ai-assistant/* /chapters/* /slides/* /uploads/* /tutor-files/*
+	# app-assets：移动端代码包搬到 cdn 的静态图（2026-12-09，非用户上传、只读直出）。
+	@object_store path /featured/* /avatars/* /contributions/* /resumes/* /images/forum/* /images/questions/* /images/chapters/* /images/ai-assistant/* /chapters/* /slides/* /uploads/* /tutor-files/* /app-assets/*
 	handle @object_store {
 		rewrite * /forklift-files{http.request.uri}
 		header Content-Disposition "attachment"

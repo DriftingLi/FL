@@ -48,7 +48,21 @@
 
 <!-- 网络图：必须 :webp="true" -->
 <image :src="item.cover_url" mode="aspectFill" :webp="true" />
+
+<!-- cdn 静态图（主包放不下的大图）：绝对 URL 字面量，**不写** :webp（PNG 走原生解码） -->
+<image class="banner-img" src="https://cdn.gdyidao.cn/app-assets/dashboard-banner.png" mode="widthFix" />
 ```
+
+**cdn 静态图口径（2026-12-09 起，`app-assets/` 前缀）**：
+
+- 对象放自建 RGW 桶 `forklift-files` 的 `app-assets/` 下，对外 `https://cdn.gdyidao.cn/app-assets/<name>.png`；
+- 前缀已登记在 `backend/internal/filestore/attachment.go` 的 `CDNServedPrefixes`（= `app-assets` + 上传附件），
+  `frontend/Caddyfile` 的 `@object_store` 同步放行 `/app-assets/*`——**只登记一处，契约测试
+  `backend/internal/deploy/caddy_cdn_coverage_test.go` 会拦「登记了却没放行」**；
+- 模板里写**绝对 URL 字面量**：cdn 是 PNG，原生解码不需要 `:webp`；而 `:src` 动态表达式会被
+  `imageWebpAttrContract` 要求 `:webp="true"`，所以不要为省域名去拼 `ASSET_BASE_URL` 常量；
+- 网络图（后端转 webp）与 cdn 静态图是两条盘点：前者必须 `:webp="true"`，后者不写；
+- 包内**删图**与模板改 URL 必须同一提交——否则构建产物里图还在、体积读数不动。
 
 **为什么包内路径必须写字面量**：守护 `utils/imageWebpAttrContract.test.js` 的豁免判据是 `refersToStaticPath(expr) = /(\/static\/)/.test(expr)`，只看 `:src` **表达式文本**里有没有 `/static/`。路径藏在 computed 后面（`:src="phoneIconPath"`）会被判漏 `:webp` 而红——#2554 踩过。
 
