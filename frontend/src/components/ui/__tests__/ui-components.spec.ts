@@ -399,6 +399,21 @@ describe('UiDialog', () => {
     w.unmount()
   })
 
+  it('center 透传给 el-dialog 的 align-center，并落到弹窗根节点的 is-align-center', async () => {
+    const w = await mountDialog({ title: 'x', center: true })
+    const dlg = w.findComponent({ name: 'ElDialog' })
+    expect(dlg.props('alignCenter')).toBe(true)
+    expect(document.querySelector('.el-dialog')?.classList.contains('is-align-center')).toBe(true)
+    w.unmount()
+  })
+
+  it('不传 center 时保持 EP 默认的贴顶形态（align-center 为 false）', async () => {
+    const w = await mountDialog({ title: 'x' })
+    expect(w.findComponent({ name: 'ElDialog' }).props('alignCenter')).toBe(false)
+    expect(document.querySelector('.el-dialog')?.classList.contains('is-align-center')).toBe(false)
+    w.unmount()
+  })
+
   it('showCancel=false 时页脚只剩确定按钮', async () => {
     const w = await mountDialog({ title: '提示', showCancel: false, confirmText: '知道了' })
     const labels = footerButtons().map((b) => b.textContent?.trim())
