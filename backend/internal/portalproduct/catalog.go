@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 var ErrConflict = errors.New("产品已变更或编号已存在，请刷新后重试")
@@ -89,9 +88,9 @@ func fieldsJSON(fields Fields) string {
 
 var codePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
-func normalize(code string, fields *Fields) (string, error) {
+func normalize(code string, fields *Fields, allowAutomatic bool) (string, error) {
 	code = strings.ToLower(strings.TrimSpace(code))
-	if !codePattern.MatchString(code) {
+	if (code != "" || !allowAutomatic) && !codePattern.MatchString(code) {
 		return "", InputError("产品编号须为 1–64 个英文字母、数字、横线或下划线，并以字母或数字开头")
 	}
 	if category := categoriesByKey[fields.Category]; category.Parent == "" {
@@ -117,12 +116,15 @@ func (s *Service) List(ctx context.Context) ([]Product, error) {
 }
 
 func (s *Service) Save(ctx context.Context, code string, version int, fields Fields) (Product, error) {
-	code, err := normalize(code, &fields)
+	code, err := normalize(code, &fields, version == 0)
 	if err != nil {
 		return Product{}, err
 	}
 	db := s.db.WithContext(ctx)
 	if strings.HasPrefix(fields.Cover, "/") {
+		if version == 0 {
+			return Product{}, InputError("封面图片不存在")
+		}
 		var matching int64
 		err := db.Model(&Product{}).
 			Where("code = ? AND (draft->>'cover' = ? OR live->>'cover' = ?)", code, fields.Cover, fields.Cover).
@@ -130,7 +132,7 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 		if err != nil {
 			return Product{}, err
 		}
-		if matching == 0 || version == 0 {
+		if matching == 0 {
 			return Product{}, InputError("封面图片不存在")
 		}
 	} else if fields.Cover != "" {
@@ -144,12 +146,10 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 	}
 	if version == 0 {
 		product := Product{Code: code, Draft: fields, Version: 1}
-		res := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&product)
-		if res.Error != nil {
-			return Product{}, res.Error
-		}
-		if res.RowsAffected == 0 {
-			return Product{}, ErrConflict
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			return createProduct(tx, &product, nil)
+		}); err != nil {
+			return Product{}, err
 		}
 		return product, nil
 	}

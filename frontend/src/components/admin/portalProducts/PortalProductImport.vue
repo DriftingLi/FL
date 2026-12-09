@@ -5,7 +5,7 @@
     @confirm="confirm"
   >
     <div class="grid gap-3">
-      <p>下载模板，每行填写一款产品。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
+      <p>下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>
       <label class="grid gap-1">产品 Excel
         <input type="file" accept=".xlsx" :disabled="checking || importing" @change="choose($event, 'excel')" />
@@ -20,8 +20,8 @@
           <li v-for="issue in result.issues" :key="issue.row">第 {{ issue.row }} 行：{{ issue.message }}</li>
         </ul>
         <div v-else role="status">
-          <p>预检通过，确认后将创建 {{ result.codes.length }} 款草稿。</p>
-          <p class="break-words">{{ result.codes.join('、') }}</p>
+          <p>预检通过，确认后将创建 {{ result.count }} 款草稿。</p>
+          <p v-if="result.codes.length" class="break-words">{{ result.codes.join('、') }}</p>
         </div>
       </div>
     </div>
