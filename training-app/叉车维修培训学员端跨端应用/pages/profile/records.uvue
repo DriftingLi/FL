@@ -301,7 +301,7 @@ import { goBack } from '../../utils/navigation'
     /* 统计卡片 */
     .stats-card {
         background-color: $text-color-inverse;
-        margin: $spacing-md;
+        margin: 0 24rpx 16rpx;
         border-radius: 16rpx;
         padding: 24rpx 0;
     }
@@ -350,7 +350,7 @@ import { goBack } from '../../utils/navigation'
         background-color: $text-color-inverse;
         border-radius: 16rpx;
         padding: 24rpx;
-        margin-bottom: $spacing-md;
+        margin-bottom: 16rpx;
         border: 1px solid #eeeeee;
         flex-direction: column;
     }

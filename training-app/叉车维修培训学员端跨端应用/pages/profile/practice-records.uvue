@@ -28,15 +28,15 @@
             </view>
         </view>
 
-        <!-- 题型筛选 -->
+        <!-- 题型筛选：换行排布而非横向滚动，保证每枚标签圆角边框与文字完整可见 -->
         <view class="filter-bar">
-            <scroll-view class="filter-scroll" scroll-x="true">
+            <view class="filter-scroll">
                 <view v-for="(opt, idx) in typeOptions" :key="idx"
                     :class="['filter-chip', { active: currentType == opt.value }]"
                     @click="onTypeClick(opt.value)">
                     <text class="filter-chip-text" :class="{ 'filter-chip-text--active': currentType == opt.value }">{{ opt.label }}</text>
                 </view>
-            </scroll-view>
+            </view>
         </view>
         <!-- 汇总 -->
         <view class="summary">
@@ -242,8 +242,9 @@ import { goBack } from '../../utils/navigation'
 
     .filter-scroll {
         flex-direction: row;
-        align-items: center;
-        padding: 20rpx 24rpx;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: $spacing-xs $spacing-md 0;
     }
 
     .filter-chip {
@@ -251,6 +252,7 @@ import { goBack } from '../../utils/navigation'
         border-radius: 32rpx;
         background-color: $bg-color;
         margin-right: 16rpx;
+        margin-bottom: 12rpx;
         flex-shrink: 0;
     }
 
@@ -271,7 +273,7 @@ import { goBack } from '../../utils/navigation'
     }
 
     .summary {
-        padding: 20rpx 24rpx;
+        padding: 4rpx $spacing-md;
         flex-direction: row;
         align-items: center;
     }
@@ -290,9 +292,9 @@ import { goBack } from '../../utils/navigation'
     /* 统计卡片 */
     .stats-card {
         background-color: $text-color-inverse;
-        margin: $spacing-md;
+        margin: 8rpx $spacing-md 12rpx;
         border-radius: 16rpx;
-        padding: 24rpx 0;
+        padding: 12rpx 0;
     }
 
     .stats-row {
