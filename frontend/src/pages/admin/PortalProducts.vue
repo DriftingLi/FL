@@ -85,7 +85,7 @@
       :confirm-text="publishing ? '确认发布' : '确认下架'" :confirm-loading="working"
       :confirm-disabled="targets.length === 0 || targets.length > 100" :close-on-click-modal="false" @confirm="commitPublication"
     >
-      <ul class="max-h-[60vh] space-y-3 overflow-y-auto">
+      <ul class="space-y-3">
         <li v-for="product in targets" :key="product.code" class="border-b border-line pb-3">
           <div class="flex items-start gap-3">
             <PortalProductCover v-if="publishing" :cover="product.draft.cover" />

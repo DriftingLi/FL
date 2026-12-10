@@ -397,3 +397,37 @@
 [data-theme="dark"] .el-tag--plain.el-tag--primary {
   --el-tag-text-color: var(--color-primary-soft-ink);
 }
+
+/*
+ * UiDialog 的三段外观（#3195）——**必须留在全局覆盖表，不能写回组件的 scoped 块**。
+ *
+ * 血账：这三条原先写在 UiDialog.vue 的 <style scoped> 里，从未生效过（全站 64 处调用点
+ * 一直吃 EP 出厂内边距，长表单弹窗顶出视口）。成因不是选择器写错，而是 scoped 的属性钩子
+ * 到不了目标节点：el-dialog 的根是 Teleport，Vue 的 setScopeId 只作用于「正在挂载的那个
+ * 元素 vnode」，Teleport 子树在 mountToTarget 里重新 mount，父作用域的 data-v-* 传不过去。
+ * 于是 .ui-dialog[data-v-xxx] .el-dialog__body 这类规则一条都不命中。
+ *
+ * 注意 class="ui-dialog" 本身是到位的：EP 的 ElDialog 是 inheritAttrs:false 且把 $attrs
+ * 转给单根的 ElDialogContent，class 会自动落到 .el-dialog 上 —— 缺的只有 data-v-* 一个属性。
+ * 所以修法只需换承载位置，不需要 append-to-body / modal-class / 新 prop。
+ *
+ * 特异性提醒：下面 .el-dialog__header 与我们同分（0,2,0），我们赢是因为本文件在 @layer base、
+ * EP 在 @layer vendor（base > vendor）。若把这三条挪进任何更低的层，头部右内边距会悄悄退回
+ * EP 的 32px，而单测测不出来（happy-dom 无排版、也不判 scopeId 丢失）。
+ */
+.ui-dialog .el-dialog__header {
+  padding: 18px 44px 14px 20px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.ui-dialog .el-dialog__body {
+  padding: 20px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.ui-dialog .el-dialog__footer {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--color-line);
+}

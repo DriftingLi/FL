@@ -9,8 +9,10 @@ import UiButton from './UiButton.vue'
  * 没有分隔线，页脚按钮也没有收敛 —— 全项目 36 处裸用 el-dialog 时各自补样式，
  * 观感不统一。这里把结构收成一层，业务只传 title / footer。
  *
- * 约定（R1）：模板只用 Tailwind 原子类；改 EP 内部结构一律走 scoped 里的
- * `:deep()`，不在模板上堆原子类去压 EP 类名。
+ * 约定（R1）：模板只用 Tailwind 原子类，不在模板上堆原子类去压 EP 类名。
+ * ⚠️ 但**改 EP 内部结构的样式不能写在本组件的 scoped 块里**：el-dialog 的根是 Teleport，
+ * scoped 的 data-v-* 到不了 Teleport 目标节点，规则会静默失效（#3195 的血账）。
+ * 三段外观（头部/页脚分隔线、body 内滚）因此住在 assets/styles/element-overrides.css。
  *
  * 约定（R2 纯增量）：所有新增 prop 的默认值都等于改造前裸用 el-dialog 的行为
  * —— 不传 title 就不渲染标题区（EP 的 header 容器仍在，关闭按钮要挂在里面）、
@@ -151,27 +153,3 @@ function onClosed() {
   </el-dialog>
 </template>
 
-<style scoped>
-/*
- * 仅改 EP 内部结构（R1 允许）：头部/页脚加分隔线并统一内边距，
- * body 超长时内部滚动而不是把整个弹窗顶出视口。
- *
- * 头部右侧留 44px 给 EP 绝对定位的关闭按钮，避免长标题被 × 压住。
- */
-.ui-dialog :deep(.el-dialog__header) {
-  padding: 18px 44px 14px 20px;
-  margin-right: 0;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.ui-dialog :deep(.el-dialog__body) {
-  padding: 20px;
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-.ui-dialog :deep(.el-dialog__footer) {
-  padding: 14px 20px 18px;
-  border-top: 1px solid var(--color-line);
-}
-</style>
