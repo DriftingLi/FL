@@ -46,6 +46,7 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.GET("/import/template", h.template)
 	admin.POST("/import/preview", h.preview)
 	admin.POST("/import/confirm", h.confirm)
+	admin.POST("/:code/translation", h.queueTranslation)
 	admin.POST("/:code/translation/retry", h.retryTranslation)
 }
 
@@ -313,6 +314,21 @@ func (h handler) confirm(c *gin.Context) {
 	}
 	c.Set("audit_subjects", codes)
 	response.Success(c, codes)
+}
+
+// @Summary 补齐官网产品缺失译文
+// @Security BearerAuth
+// @Param code path string true "产品编号"
+// @Success 200 {object} response.R
+// @Router /admin/portal-products/{code}/translation [post]
+func (h handler) queueTranslation(c *gin.Context) {
+	code := c.Param("code")
+	if err := h.service.queueTranslation(c.Request.Context(), code); err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Set("audit_subjects", []string{code})
+	response.Success(c, nil)
 }
 
 // @Summary 重试官网产品翻译

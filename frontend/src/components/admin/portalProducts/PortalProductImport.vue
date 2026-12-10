@@ -1,22 +1,32 @@
 <template>
   <UiDialog
-    v-model="open" title="批量导入官网产品" width="640px" :close-on-click-modal="false"
+    v-model="open" title="批量导入官网产品" width="640px" center :close-on-click-modal="false"
     confirm-text="确认导入草稿" :confirm-loading="importing" :confirm-disabled="!result?.token || checking"
     @confirm="confirm"
   >
     <div class="grid gap-3">
-      <p>下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
-      <p>已有译文可直接填入对应列。发布时仍为空的译文字段会显示中文。原模板也可以导入。</p>
+      <p class="text-sm text-ink-3">下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
+      <p class="text-sm text-ink-3">已有译文可直接填入对应列。发布时仍为空的译文字段会显示中文。原模板也可以导入。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>
-      <label class="grid gap-1">产品 Excel
-        <input type="file" accept=".xlsx" :disabled="checking || importing" @change="choose($event, 'excel')" />
-      </label>
-      <label class="grid gap-1">封面图片 ZIP
-        <input type="file" accept=".zip" :disabled="checking || importing" @change="choose($event, 'zip')" />
-      </label>
+      <UiFormField label="产品 Excel">
+        <UiUpload
+          :show-file-list="false" :auto-upload="false" accept=".xlsx" :disabled="checking || importing"
+          @change="choose($event, 'excel')"
+        >
+          <UiButton :disabled="checking || importing">{{ excel?.name ?? '选择 .xlsx 文件' }}</UiButton>
+        </UiUpload>
+      </UiFormField>
+      <UiFormField label="封面图片 ZIP">
+        <UiUpload
+          :show-file-list="false" :auto-upload="false" accept=".zip" :disabled="checking || importing"
+          @change="choose($event, 'zip')"
+        >
+          <UiButton :disabled="checking || importing">{{ archive?.name ?? '选择 .zip 文件' }}</UiButton>
+        </UiUpload>
+      </UiFormField>
       <UiButton class="justify-self-start" :loading="checking" :disabled="!excel || !archive || importing" @click="precheck">预检文件</UiButton>
       <UiCheckbox v-model="autoTranslate" :disabled="importing" label="导入后自动补齐英文、俄文名称和简介" />
-      <p v-if="error" role="alert">{{ error }}</p>
+      <UiAlert v-if="error" type="error" :closable="false" show-icon :title="error" />
       <div v-if="result">
         <ul v-if="result.issues.length" class="list-disc space-y-1 pl-5" role="alert">
           <li v-for="issue in result.issues" :key="issue.row">第 {{ issue.row }} 行：{{ issue.message }}</li>
@@ -32,10 +42,14 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { UploadFile } from 'element-plus'
 import { portalProductsApi, type Preview } from '@/api/portalProducts'
+import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCheckbox from '@/components/ui/UiCheckbox.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiFormField from '@/components/ui/UiFormField.vue'
+import UiUpload from '@/components/ui/UiUpload.vue'
 
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ imported: [] }>()
@@ -47,10 +61,9 @@ const importing = ref(false)
 const autoTranslate = ref(true)
 const error = ref('')
 
-function choose(event: Event, kind: 'excel' | 'zip') {
-  const file = (event.currentTarget as HTMLInputElement).files?.[0]
-  if (kind === 'excel') excel.value = file
-  else archive.value = file
+function choose(file: UploadFile, kind: 'excel' | 'zip') {
+  if (kind === 'excel') excel.value = file.raw
+  else archive.value = file.raw
   result.value = undefined
   error.value = ''
 }

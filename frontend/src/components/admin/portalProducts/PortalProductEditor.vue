@@ -1,14 +1,16 @@
 <template>
   <UiDialog
-    v-model="open" :title="product ? '编辑产品' : '新增产品'" width="680px"
+    v-model="open" :title="product ? '编辑产品' : '新增产品'" width="680px" center
     confirm-text="保存草稿" :confirm-loading="saving" :confirm-disabled="uploading"
     :close-on-click-modal="false" @confirm="save"
   >
-    <p v-if="product?.published" class="mb-3">保存后生成待发布修改，发布确认后官网才会更新。</p>
+    <UiAlert
+      v-if="product?.published" class="mb-3" type="info" :closable="false" show-icon
+      title="保存后生成待发布修改，发布确认后官网才会更新。"
+    />
     <div class="grid gap-3 sm:grid-cols-2">
-      <p v-if="product">产品编号 {{ product.code }}</p>
-      <fieldset class="grid gap-2 sm:col-span-2">
-        <legend>分类</legend>
+      <p v-if="product" class="text-sm text-ink-3">产品编号 {{ product.code }}</p>
+      <UiFormField label="分类" required class="sm:col-span-2">
         <div class="grid gap-2 sm:grid-cols-2">
           <UiSelect
             v-for="level in categoryLevels" :key="level.parent"
@@ -16,65 +18,73 @@
             :placeholder="level.label" @update:model-value="selectCategory(String($event ?? ''))"
           />
         </div>
-      </fieldset>
-      <label class="grid gap-1">中文名
-        <UiInput v-model="draft.name_zh" :maxlength="160" />
-      </label>
-      <label class="grid gap-1">中文型号
-        <UiInput v-model="draft.model" :maxlength="100" />
-      </label>
-      <label class="grid gap-1">英文名
-        <UiInput v-model="draft.name_en" :maxlength="160" />
-      </label>
-      <label class="grid gap-1">俄文名
-        <UiInput v-model="draft.name_ru" :maxlength="160" />
-      </label>
-      <label class="grid gap-1">排序（数值小的排在前面）
-        <UiInput v-model="sortOrder" type="number" min="0" max="1000000" />
-      </label>
-      <label class="grid gap-1 sm:col-span-2">中文简介
-        <UiInput v-model="draft.description" type="textarea" :rows="3" :maxlength="2000" />
-      </label>
-      <fieldset class="grid gap-2 sm:col-span-2">
-        <legend>英文和俄文型号、简介</legend>
-        <p>留空的字段会显示相应的中文内容。</p>
+      </UiFormField>
+      <UiFormField label="中文名" for-id="portal-product-name-zh">
+        <UiInput id="portal-product-name-zh" v-model="draft.name_zh" :maxlength="160" />
+      </UiFormField>
+      <UiFormField label="中文型号" for-id="portal-product-model">
+        <UiInput id="portal-product-model" v-model="draft.model" :maxlength="100" />
+      </UiFormField>
+      <UiFormField label="英文名" for-id="portal-product-name-en">
+        <UiInput id="portal-product-name-en" v-model="draft.name_en" :maxlength="160" />
+      </UiFormField>
+      <UiFormField label="俄文名" for-id="portal-product-name-ru">
+        <UiInput id="portal-product-name-ru" v-model="draft.name_ru" :maxlength="160" />
+      </UiFormField>
+      <UiFormField label="排序（数值小的排在前面）" for-id="portal-product-sort-order">
+        <UiInput id="portal-product-sort-order" v-model="sortOrder" type="number" min="0" max="1000000" />
+      </UiFormField>
+      <UiFormField label="中文简介" for-id="portal-product-description" class="sm:col-span-2">
+        <UiInput id="portal-product-description" v-model="draft.description" type="textarea" :rows="3" :maxlength="2000" />
+      </UiFormField>
+      <fieldset class="grid gap-3 sm:col-span-2">
+        <legend class="text-sm font-medium text-ink-2">英文和俄文型号、简介</legend>
+        <p class="text-xs text-ink-3">留空的字段会显示相应的中文内容。含中文的型号会自动翻译，纯字母数字的型号编码需手动填写。</p>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="grid gap-1">英文型号
-            <UiInput v-model="draft.model_en" :maxlength="100" />
-          </label>
-          <label class="grid gap-1">俄文型号
-            <UiInput v-model="draft.model_ru" :maxlength="100" />
-          </label>
-          <label class="grid gap-1">英文简介
-            <UiInput v-model="draft.description_en" type="textarea" :rows="3" :maxlength="2000" />
-          </label>
-          <label class="grid gap-1">俄文简介
-            <UiInput v-model="draft.description_ru" type="textarea" :rows="3" :maxlength="2000" />
-          </label>
+          <UiFormField label="英文型号" for-id="portal-product-model-en">
+            <UiInput id="portal-product-model-en" v-model="draft.model_en" :maxlength="100" />
+          </UiFormField>
+          <UiFormField label="俄文型号" for-id="portal-product-model-ru">
+            <UiInput id="portal-product-model-ru" v-model="draft.model_ru" :maxlength="100" />
+          </UiFormField>
+          <UiFormField label="英文简介" for-id="portal-product-description-en">
+            <UiInput id="portal-product-description-en" v-model="draft.description_en" type="textarea" :rows="3" :maxlength="2000" />
+          </UiFormField>
+          <UiFormField label="俄文简介" for-id="portal-product-description-ru">
+            <UiInput id="portal-product-description-ru" v-model="draft.description_ru" type="textarea" :rows="3" :maxlength="2000" />
+          </UiFormField>
         </div>
       </fieldset>
       <div class="grid gap-2 sm:col-span-2">
         <PortalProductCover :cover="draft.cover" />
-        <label class="grid gap-1">封面图片（JPEG、PNG，最大 8 MB）
-          <input type="file" accept="image/jpeg,image/png" :disabled="uploading || saving" @change="upload" />
-        </label>
-        <p v-if="uploading" role="status">正在上传封面…</p>
+        <UiFormField label="封面图片（JPEG、PNG，最大 8 MB）">
+          <UiUpload
+            :show-file-list="false" :http-request="uploadCover" accept="image/jpeg,image/png"
+            :disabled="uploading || saving"
+          >
+            <UiButton :loading="uploading">{{ draft.cover ? '重新上传封面' : '选择封面' }}</UiButton>
+          </UiUpload>
+        </UiFormField>
         <UiButton v-if="draft.cover" class="justify-self-start" variant="text" :disabled="uploading || saving" @click="draft.cover = ''">
           移除封面
         </UiButton>
       </div>
     </div>
-    <p v-if="error" class="mt-3" role="alert">{{ error }}</p>
+    <UiAlert v-if="error" class="mt-3" type="error" :closable="false" show-icon :title="error" />
   </UiDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import type { UploadRequestOptions } from 'element-plus'
 import { portalProductsApi, type Category, type Fields, type Product } from '@/api/portalProducts'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiFormField from '@/components/ui/UiFormField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import UiButton from '@/components/ui/UiButton.vue'
+import UiUpload from '@/components/ui/UiUpload.vue'
 import PortalProductCover from './PortalProductCover.vue'
 import { portalCategoryPath } from '@/utils/portalProductCategories'
 
@@ -113,9 +123,8 @@ function selectCategory(key: string) {
   draft.category = selection?.parent ? selection.key : ''
 }
 
-async function upload(event: Event) {
-  const input = event.currentTarget as HTMLInputElement
-  const file = input.files?.[0]
+async function uploadCover(option: UploadRequestOptions) {
+  const file = option.file as File
   if (!file || uploading.value) return
   uploading.value = true
   error.value = ''
@@ -125,7 +134,6 @@ async function upload(event: Event) {
     error.value = '封面上传失败，请检查格式和文件大小。'
   } finally {
     uploading.value = false
-    input.value = ''
   }
 }
 

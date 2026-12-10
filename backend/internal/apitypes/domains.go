@@ -1084,6 +1084,7 @@ var Domains = []Domain{
 			{Method: "GET", Path: "/admin/portal-products/import/template", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products/import/preview"},
 			{Method: "POST", Path: "/admin/portal-products/import/confirm"},
+			{Method: "POST", Path: "/admin/portal-products/{code}/translation", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products/{code}/translation/retry", NoData: true},
 		},
 	},

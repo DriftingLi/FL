@@ -43,12 +43,12 @@ const props = withDefaults(
   <UiDialog v-model="visible" :title="props.title" :subtitle="props.subtitle" width="800px" destroy-on-close>
     <DocxDocument
       v-if="props.docxUrl"
-      class="max-h-[60vh] overflow-y-auto rounded-ctl border border-line bg-canvas p-4"
+      class="rounded-ctl border border-line bg-canvas p-4"
       :src="props.docxUrl"
     />
     <PublishMarkdown
       v-else
-      class="max-h-[60vh] overflow-y-auto rounded-ctl border border-line bg-canvas p-4"
+      class="rounded-ctl border border-line bg-canvas p-4"
       :subset="props.subset"
       :content="props.content"
     />

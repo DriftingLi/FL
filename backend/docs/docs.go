@@ -6578,6 +6578,33 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-products/{code}/translation": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "补齐官网产品缺失译文",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/{code}/translation/retry": {
             "post": {
                 "security": [

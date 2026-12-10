@@ -14,6 +14,7 @@
   {"key":"mall-c255","parent":"excavators","name":"燃油中挖","en":"Diesel Medium Excavators","ru":"Средние дизельные экскаваторы","order":11,"mall_id":"c255","mall_name":"燃油中挖"},
   {"key":"loaders","parent":"construction","name":"装载机","en":"Wheel Loaders","ru":"Колёсные погрузчики","order":2,"mall_id":"c249","mall_name":"装载机专区"},
   {"key":"mall-c250","parent":"loaders","name":"电动装载机","en":"Electric Loaders","ru":"Электрические погрузчики","order":1,"mall_id":"c250","mall_name":"电动装载机"},
+  {"key":"mall-c262","parent":"loaders","name":"燃油装载机","en":"Diesel Loaders","ru":"Дизельные погрузчики","order":2,"mall_id":"c262","mall_name":"燃油装载机"},
   {"key":"bulldozers","parent":"construction","name":"推土机","en":"Bulldozers","ru":"Бульдозеры","order":3},
   {"key":"motor-graders","parent":"construction","name":"平地机","en":"Motor Graders","ru":"Автогрейдеры","order":4},
   {"key":"specialty-trucks","parent":"construction","name":"专用车辆","en":"Specialty Trucks","ru":"Спецавтомобили","order":5},
