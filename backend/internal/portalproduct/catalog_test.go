@@ -84,6 +84,7 @@ func TestPortalProductImportCategory(t *testing.T) {
 		"小型叉车":           "small-forklifts",
 		"大型叉车":           "large-forklifts",
 		"forklift-parts": "forklift-parts",
+		"燃油装载机":          "mall-c262",
 		"叉车配件、属具与工具 > 叉车配件 > 制动系统 > 刹车片": "mall-c93",
 		"mall-c93": "mall-c93",
 	} {
@@ -105,6 +106,31 @@ func TestPortalProductPostgresMigration(t *testing.T) {
 	items, err := service.Public(t.Context(), "")
 	if err != nil || len(items) != 57 {
 		t.Fatalf("initial catalog has %d products, err=%v", len(items), err)
+	}
+	for category, want := range map[string]map[string]string{
+		"excavators": {
+			"sy75c": "mall-c253", "sy215c-s": "mall-c255", "sy205c-s": "mall-c255",
+			"sy265c-s": "mall-c257", "sy305h-s": "mall-c258", "sy485h-s": "mall-c258",
+		},
+		"loaders": {
+			"lg855t-e": "mall-c250", "sw955k-s": "mall-c262", "956gf": "mall-c262",
+			"955t": "mall-c262", "956t": "mall-c262", "955gf": "mall-c262",
+		},
+	} {
+		products, err := service.public(t.Context(), category, true)
+		if err != nil || len(products) != len(want) {
+			t.Fatalf("subtree %s has %d products, want %d, err=%v", category, len(products), len(want), err)
+		}
+		for _, product := range products {
+			if want[product.Code] != product.Category {
+				t.Errorf("product %s has category %s, want %s", product.Code, product.Category, want[product.Code])
+			}
+		}
+	}
+	counts, err := service.Counts(t.Context())
+	if err != nil || counts["mall-c262"] != 5 || counts["mall-c250"] != 1 ||
+		counts["excavators"] != 0 || counts["loaders"] != 0 {
+		t.Fatalf("unexpected excavator and loader counts: %v, err=%v", counts, err)
 	}
 	assertProductLifecycle(t, service)
 	assertProductImport(t, service)
