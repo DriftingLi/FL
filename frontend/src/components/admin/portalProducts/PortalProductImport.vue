@@ -4,7 +4,7 @@
     confirm-text="确认导入草稿" :confirm-loading="importing" :confirm-disabled="!result?.token || checking"
     @confirm="confirm"
   >
-    <div class="grid max-h-[60vh] gap-3 overflow-y-auto">
+    <div class="grid gap-3">
       <p class="text-sm text-ink-3">下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
       <p class="text-sm text-ink-3">已有译文可直接填入对应列。发布时仍为空的译文字段会显示中文。原模板也可以导入。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>

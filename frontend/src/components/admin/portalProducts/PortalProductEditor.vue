@@ -8,7 +8,7 @@
       v-if="product?.published" class="mb-3" type="info" :closable="false" show-icon
       title="保存后生成待发布修改，发布确认后官网才会更新。"
     />
-    <div class="grid max-h-[60vh] gap-3 overflow-y-auto sm:grid-cols-2">
+    <div class="grid gap-3 sm:grid-cols-2">
       <p v-if="product" class="text-sm text-ink-3">产品编号 {{ product.code }}</p>
       <UiFormField label="分类" required class="sm:col-span-2">
         <div class="grid gap-2 sm:grid-cols-2">
