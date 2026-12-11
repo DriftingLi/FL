@@ -576,21 +576,21 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .app-title { font-size: calc(40rpx + 0.5 * (1rem - 16px)); }
-    .field-input { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .prefix { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .pwd-toggle { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .inline-btn { line-height: calc(64rpx + 0.5 * (1rem - 16px)); font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .cap-input { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .cap-fail-text { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
-    .hint-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .biometric-link { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .check-mark { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .meta-text { font-size: calc(25rpx + 0.5 * (1rem - 16px)); }
-    .meta-link { font-size: calc(25rpx + 0.5 * (1rem - 16px)); }
-    .role-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .btn-login { line-height: calc(108rpx + 0.5 * (1rem - 16px)); font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .small-link { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .splash-subtitle { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .app-title { font-size: calc(20px + 0.5 * (1rem - 16px)); }
+    .field-input { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .prefix { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .pwd-toggle { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .inline-btn { line-height: calc(64rpx + 0.5 * (1rem - 16px)); font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .cap-input { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .cap-fail-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .hint-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .biometric-link { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .check-mark { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .meta-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .meta-link { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .role-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .btn-login { line-height: calc(108rpx + 0.5 * (1rem - 16px)); font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .small-link { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .splash-subtitle { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

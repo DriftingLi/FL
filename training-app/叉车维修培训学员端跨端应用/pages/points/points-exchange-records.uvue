@@ -215,15 +215,15 @@
     }
     /* #ifdef MP-WEIXIN */
     /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .notice-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .record-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .record-cost { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .record-time { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .record-status { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .empty-action-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .error-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .retry-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .notice-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .record-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .record-cost { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .record-time { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .record-status { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .empty-action-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .error-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .retry-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

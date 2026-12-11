@@ -430,7 +430,7 @@
     /* #ifdef MP-WEIXIN */
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .nav-bar-title { font-size: calc(#{$font-size-xl} + 0.5 * (1rem - 16px)); }
-    .nav-bar-subtitle { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .nav-bar-subtitle--accent { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
+    .nav-bar-subtitle { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .nav-bar-subtitle--accent { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

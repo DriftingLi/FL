@@ -228,14 +228,14 @@
     .safe-bottom { height: 34rpx; }
     /* #ifdef MP-WEIXIN */
     /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .summary-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .loading-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .group-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .paper-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .paper-meta { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .paper-entitled { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .paper-price { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .paper-start-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .paper-action { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .summary-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .group-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .paper-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .paper-meta { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .paper-entitled { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .paper-price { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .paper-start-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .paper-action { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

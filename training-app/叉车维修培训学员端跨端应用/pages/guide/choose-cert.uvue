@@ -290,11 +290,11 @@
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .province-pin { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
-    .province-label { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .province-value { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .province-label { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .province-value { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .btn-confirm-text { font-size: calc(#{$font-size-lg} + 0.5 * (1rem - 16px)); }
-    .guide-hi { font-size: calc(64rpx + 0.5 * (1rem - 16px)); }
-    .guide-ask { font-size: calc(46rpx + 0.5 * (1rem - 16px)); }
-    .guide-tip { font-size: calc(38rpx + 0.5 * (1rem - 16px)); }
+    .guide-hi { font-size: calc(32px + 0.5 * (1rem - 16px)); }
+    .guide-ask { font-size: calc(23px + 0.5 * (1rem - 16px)); }
+    .guide-tip { font-size: calc(19px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>
