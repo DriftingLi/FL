@@ -87,6 +87,9 @@ func TestPortalProductImportCategory(t *testing.T) {
 		"燃油装载机":          "mall-c262",
 		"叉车配件、属具与工具 > 叉车配件 > 制动系统 > 刹车片": "mall-c93",
 		"mall-c93": "mall-c93",
+		"侧移调距叉":    "mall-c151",
+		"叉车配件、属具与工具 > 属具及附件 > 叉类 > 侧移调距叉": "mall-c151",
+		"mall-c151": "mall-c151",
 	} {
 		if got, err := importCategory(input); got != want || err != nil {
 			t.Errorf("importCategory(%q) = %q, %v; want %q", input, got, err, want)
@@ -97,6 +100,37 @@ func TestPortalProductImportCategory(t *testing.T) {
 	}
 	if _, err := importCategory("parts-tools"); err == nil {
 		t.Fatal("homepage group was accepted as an assignable category")
+	}
+	for _, removed := range []string{"调距叉", "侧移器", "mall-c152"} {
+		if _, err := importCategory(removed); err == nil {
+			t.Fatalf("merged-away category %q was accepted", removed)
+		}
+	}
+}
+
+func TestPortalProductTaxonomyShapes(t *testing.T) {
+	seen := make(map[string]bool, len(Categories))
+	for _, category := range Categories {
+		if category.Key == "" {
+			t.Fatal("empty category key")
+		}
+		if seen[category.Key] {
+			t.Fatalf("duplicate category key: %s", category.Key)
+		}
+		seen[category.Key] = true
+		if category.Parent != "" {
+			if _, ok := categoriesByKey[category.Parent]; !ok {
+				t.Fatalf("category %s has unknown parent %s", category.Key, category.Parent)
+			}
+		}
+	}
+	if got := categoriesByKey["mall-c151"]; got.Name != "侧移调距叉" || got.Parent != "mall-c142" {
+		t.Fatalf("merged category = %+v, want 侧移调距叉 under mall-c142", got)
+	}
+	for _, removed := range []string{"调距叉", "侧移器", "mall-c152"} {
+		if _, ok := categoriesByKey[removed]; ok {
+			t.Fatalf("merged-away category %q still present", removed)
+		}
 	}
 }
 
@@ -278,6 +312,68 @@ func TestPortalProductAutomaticNumbering(t *testing.T) {
 	if _, err := service.Save(ctx, "", 1, fields); err == nil {
 		t.Fatal("edit without a product code was accepted")
 	}
+}
+
+func TestPortalProductCategoryMergeMigration(t *testing.T) {
+	db := testutil.NewPostgresDB(t)
+
+	seed := func(code, category string) {
+		t.Helper()
+		fields := fieldsJSON(Fields{Category: category, NameZH: code})
+		if err := db.Exec(
+			"INSERT INTO portal_products (code, draft, live, published, version) VALUES (?, ?, ?, false, 1)",
+			code, fields, fields,
+		).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("merge-keep", "mall-c151")
+	seed("merge-move", "mall-c152")
+	seed("merge-other", "mall-c60")
+
+	apply := func(name string) {
+		t.Helper()
+		sql, err := os.ReadFile("../../migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(string(sql)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply("000098_merge_fork_positioner_sideshifter.up.sql")
+
+	categoryAndVersion := func(code string) (string, int) {
+		t.Helper()
+		var draft, live string
+		var version int
+		if err := db.Raw(
+			"SELECT draft->>'category', live->>'category', version FROM portal_products WHERE code = ?", code,
+		).Row().Scan(&draft, &live, &version); err != nil {
+			t.Fatal(err)
+		}
+		if draft != live {
+			t.Fatalf("%s draft/live category diverged: %q vs %q", code, draft, live)
+		}
+		return draft, version
+	}
+	if got, version := categoryAndVersion("merge-move"); got != "mall-c151" || version != 2 {
+		t.Fatalf("merged product category=%q version=%d, want mall-c151/2", got, version)
+	}
+	if got, version := categoryAndVersion("merge-keep"); got != "mall-c151" || version != 1 {
+		t.Fatalf("unchanged c151 product category=%q version=%d, want mall-c151/1", got, version)
+	}
+	if got, version := categoryAndVersion("merge-other"); got != "mall-c60" || version != 1 {
+		t.Fatalf("unrelated product category=%q version=%d, want mall-c60/1", got, version)
+	}
+
+	// Re-applying the up migration must be a no-op (idempotent WHERE clause).
+	apply("000098_merge_fork_positioner_sideshifter.up.sql")
+	if got, version := categoryAndVersion("merge-move"); got != "mall-c151" || version != 2 {
+		t.Fatalf("re-applied migration changed product: category=%q version=%d", got, version)
+	}
+
+	apply("000098_merge_fork_positioner_sideshifter.down.sql")
 }
 
 func assertProductImport(t *testing.T, service *Service) {
