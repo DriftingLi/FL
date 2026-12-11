@@ -447,19 +447,21 @@ describe('uvue `white-space` 承载面契约（#1113）', () => {
     it('扫描面自检：文件数、class→承载映射、本票 5 处被删点的映射都必须真的抓到了（防空跑假绿）', () => {
       expect(FILES.length).toBeGreaterThan(100);
 
-      // 本票 5 处被删的 class 至今仍挂在 <scroll-view> 上 —— 若映射塌了，第 3 条测试的「零命中」就是假绿
+      // 本票 5 处被删的 class 至今仍挂在当初的承载标签上 —— 若映射塌了，第 3 条测试的「零命中」就是假绿
       // （原 6 处含 ai-feature.uvue diag-chips，随 #2262 诊断面板摘除；该页本身又在 #2593 退役）
       const removed = [
-        ['pages/profile/favorites.uvue', 'filter-scroll'],
-        ['pages/profile/records.uvue', 'filter-scroll'],
-        ['pages/profile/practice-records.uvue', 'filter-scroll'],
-        ['pages/featured/featured-list.uvue', 'filter-scroll'],
-        ['pages/exam/mock-exam.uvue', 'palette-scroll'],
+        ['pages/profile/favorites.uvue', 'filter-scroll', 'scroll-view'],
+        ['pages/profile/records.uvue', 'filter-scroll', 'scroll-view'],
+        // #3197：练习记录标签行改 flex-wrap 换行（横滑会把末位标签裁掉），
+        // `.filter-scroll` 随模板从 <scroll-view> 落到 <view>——承载标签变了，类名与「无 white-space」不变
+        ['pages/profile/practice-records.uvue', 'filter-scroll', 'view'],
+        ['pages/featured/featured-list.uvue', 'filter-scroll', 'scroll-view'],
+        ['pages/exam/mock-exam.uvue', 'palette-scroll', 'scroll-view'],
       ];
-      for (const [file, cls] of removed) {
+      for (const [file, cls, tag] of removed) {
         const tpl = stripHtmlComments(templateOf(readSource(file)));
         const tags = [...(classCarriers(tpl).get(cls) || [])];
-        expect([file, cls, tags]).toEqual([file, cls, ['scroll-view']]);
+        expect([file, cls, tags]).toEqual([file, cls, [tag]]);
       }
 
       // 合法承载那一位也必须解析得到（登记表的 liveness 才有意义）

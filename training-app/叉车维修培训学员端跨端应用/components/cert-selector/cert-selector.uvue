@@ -50,7 +50,8 @@
                 </view>
                 <view class="cert-selector-hot-grid">
                     <view v-for="(item, idx) in hotCertList" :key="idx" class="cert-selector-hot-card"
-                        :class="idx > 0 ? 'ml-16' : ''">
+                        :class="{ 'ml-16': idx > 0, 'cert-selector-hot-card--selected': selectedHotCertIndex === idx }"
+                        @click="selectHotCert(idx)">
                         <!-- 票 2730 docx ①：⭐ emoji 换成设计稿左上角黄色四角星 -->
                         <image class="cert-selector-hot-card-star" src="/static/icons/home/star-hot.png"></image>
                         <text class="cert-selector-hot-card-title">{{ item.title }}</text>
@@ -59,12 +60,20 @@
                 </view>
             </view>
 
-            <!-- 热门考证详情说明（设计稿里这块是灰底卡片，其余区块直接铺白） -->
+            <!-- 热门考证组合说明：随上方选中的推荐卡切换 -->
             <view class="cert-selector-section cert-selector-detail-card">
-                <view v-for="(item, idx) in hotCertDetails" :key="idx" class="cert-selector-detail-item">
+                <view class="cert-selector-detail-heading">
+                    <view class="cert-selector-detail-heading-mark"></view>
+                    <text class="cert-selector-detail-heading-text">{{ hotCertList[selectedHotCertIndex].title }}</text>
+                </view>
+                <view v-for="(item, idx) in hotCertList[selectedHotCertIndex].details" :key="idx"
+                    class="cert-selector-detail-item">
                     <view class="cert-selector-detail-title-row">
-                        <text class="cert-selector-detail-bullet">✦</text>
-                        <text class="cert-selector-detail-title">{{ item.title }}</text>
+                        <text class="cert-selector-detail-bullet">◆</text>
+                        <text class="cert-selector-detail-title">{{ item.label }}</text>
+                        <view class="cert-selector-detail-badge">
+                            <text class="cert-selector-detail-badge-text">{{ item.badge }}</text>
+                        </view>
                     </view>
                     <text class="cert-selector-detail-content">{{ item.content }}</text>
                 </view>
@@ -77,6 +86,7 @@
 </template>
 
 <script setup lang="uts">
+    import { ref } from 'vue'
     import type { CredentialGroup, CredentialItem } from '../../types/index'
 
     const props = withDefaults(defineProps<{
@@ -145,31 +155,63 @@
     }
 
     // ---- 热门考证（静态数据，全仓唯一抄本） ----
-    type HotCertItem = {
-        title : string
-        desc : string
-    }
-
-    const hotCertList : HotCertItem[] = [
-        { title: '入门组合', desc: '工程机械维修工（初级）+ 叉车N1证' },
-        { title: '电动叉车维修优选', desc: '工程机械维修工+N1司机证+低压电工证' },
-    ]
-
     type HotCertDetail = {
-        title : string
+        label : string
+        badge : string
         content : string
     }
 
-    const hotCertDetails : HotCertDetail[] = [
+    type HotCertItem = {
+        title : string
+        desc : string
+        details : HotCertDetail[]
+    }
+
+    const hotCertList : HotCertItem[] = [
         {
-            title: '1、工程机械机械维修工（初级）',
-            content: '叉车证N1代表叉车车辆维修，N1是场内专用机动车辆作业叉车司机上岗证，N1是场内专用机动车辆叉车司机资格证，在早期，叉车证N1可以驾驶任何吨位的叉车。'
+            title: '入门组合',
+            desc: '工程机械维修工（初级）+叉车司机N1',
+            details: [
+                {
+                    label: '1. 工程机械维修工（工业车辆方向）',
+                    badge: '五级·初级工',
+                    content: '这是最贴近叉车维修岗位的证书，国家职业技能标准明确将叉车列为工业车辆方向的考核设备。'
+                },
+                {
+                    label: '2. 叉车司机 N1',
+                    badge: '补充驾驶技能',
+                    content: '适合需要叉车驾驶、维修后试车和设备操作的人员。'
+                }
+            ]
         },
         {
-            title: '2、叉车N1证',
-            content: '叉车证N1代表叉车车辆维修，N1是场内专用机动车辆作业叉车司机上岗证，N1是场内专用机动车辆叉车司机资格证，在早期，叉车证N1可以驾驶任何吨位的叉车。'
+            title: '电动叉车维修优选',
+            desc: '工程机械维修工+低压电工+叉车司机N1',
+            details: [
+                {
+                    label: '1. 工程机械维修工',
+                    badge: '核心维修技能',
+                    content: '掌握叉车等工程机械的维修技能。'
+                },
+                {
+                    label: '2. 低压电工作业',
+                    badge: '电气设备必备',
+                    content: '适合电动叉车维修人员，涉及电路检测、电气故障排查等。'
+                },
+                {
+                    label: '3. 叉车司机 N1',
+                    badge: '补充驾驶能力',
+                    content: '满足驾驶与试车需求。'
+                }
+            ]
         }
     ]
+
+    const selectedHotCertIndex = ref(0)
+
+    function selectHotCert(index : number) : void {
+        selectedHotCertIndex.value = index
+    }
 
     function onSelect(item : CredentialItem) : void {
         emit('select', item)
@@ -345,9 +387,16 @@
         position: relative;
         align-items: center;
         padding: 32rpx 16rpx;
+        border-width: 2rpx;
+        border-style: solid;
+        border-color: transparent;
         background: linear-gradient(to bottom right, #6ECCFC, #0FA5F1);
         background-color: #0FA5F1;
         border-radius: 20rpx;
+    }
+
+    .cert-selector-hot-card--selected {
+        border-color: $primary-color;
     }
 
     /* 票 2730 docx ①：Figma 里星 20x20（Frame 337 x=4 y=0）⇒ 40rpx */
@@ -381,6 +430,26 @@
 
     /* uvue 原生端不支持 last-child 伪类；末项收尾由内容区底部留白承担 */
 
+    .cert-selector-detail-heading {
+        flex-direction: row;
+        align-items: center;
+        margin-bottom: 20rpx;
+    }
+
+    .cert-selector-detail-heading-mark {
+        width: 6rpx;
+        height: 36rpx;
+        border-radius: 3rpx;
+        background-color: $primary-color;
+        margin-right: 16rpx;
+    }
+
+    .cert-selector-detail-heading-text {
+        font-size: 28rpx;
+        font-weight: 600;
+        color: $primary-color;
+    }
+
     .cert-selector-detail-title-row {
         flex-direction: row;
         align-items: center;
@@ -388,9 +457,9 @@
     }
 
     .cert-selector-detail-bullet {
-        font-size: 24rpx;
+        font-size: 18rpx;
         color: $primary-color;
-        margin-right: 8rpx;
+        margin-right: 12rpx;
     }
 
     .cert-selector-detail-title {
@@ -399,11 +468,25 @@
         color: #222222;
     }
 
+    .cert-selector-detail-badge {
+        margin-left: 12rpx;
+        padding: 4rpx 12rpx;
+        border-radius: 20rpx;
+        background-color: $primary-tint;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .cert-selector-detail-badge-text {
+        font-size: 18rpx;
+        color: $primary-color;
+    }
+
     .cert-selector-detail-content {
         font-size: 22rpx;
         color: #666666;
         line-height: 36rpx;
-        padding-left: 32rpx;
+        padding-left: 34rpx;
     }
 
     /* ---- 间距工具类（替代 gap） ---- */
@@ -420,8 +503,10 @@
     .cert-selector-hot-title { font-size: calc(#{$font-size-lg} + 0.5 * (1rem - 16px)); }
     .cert-selector-hot-card-title { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
     .cert-selector-hot-card-desc { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
-    .cert-selector-detail-bullet { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-detail-heading-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-detail-bullet { font-size: calc(18rpx + 0.5 * (1rem - 16px)); }
     .cert-selector-detail-title { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .cert-selector-detail-badge-text { font-size: calc(18rpx + 0.5 * (1rem - 16px)); }
     .cert-selector-detail-content { font-size: calc(22rpx + 0.5 * (1rem - 16px)); line-height: calc(36rpx + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

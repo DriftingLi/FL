@@ -24,13 +24,13 @@
             </view>
         </view>
 
-        <!-- 分类切换：数字为当前搜索命中数 -->
-        <scroll-view v-if="hasCategories" class="category-scroll" scroll-x="true">
+        <!-- 分类切换：数字为当前搜索命中数。换行排布而非横向滚动：保证每枚标签圆角边框与文字完整可见 -->
+        <view v-if="hasCategories" class="category-scroll">
             <view v-for="(c, idx) in categoryNav" :key="c.code" class="category-chip"
                 :class="{ 'category-chip-active': c.active }" @click="onSelectCategory(c.code)">
                 <text class="category-text" :class="{ 'category-text-active': c.active }">{{ c.label }}</text>
             </view>
-        </scroll-view>
+        </view>
 
         <scroll-view class="content-scroll" scroll-y="true">
             <!-- 加载态 -->
@@ -300,7 +300,7 @@ import { goBack } from '../../utils/navigation'
     .welcome {
         flex-direction: row;
         align-items: center;
-        padding: 8rpx 24rpx 24rpx 24rpx;
+        padding: 8rpx $spacing-md 8rpx;
         flex-shrink: 0;
     }
 
@@ -331,7 +331,7 @@ import { goBack } from '../../utils/navigation'
     /* 搜索栏：白胶囊承载「图标 + 输入 + 清空」三件（先例 pages/search/search.uvue 的 .search-input-wrap）。
        胶囊整块落在 24rpx 页面网格上，图标不再浮在页底、胶囊左缘也不再缩进 76rpx。 */
     .search-bar {
-        padding: 0 24rpx 24rpx 24rpx;
+        padding: 0 $spacing-md $spacing-xs;
         flex-direction: row;
         align-items: center;
         flex-shrink: 0;
@@ -371,16 +371,15 @@ import { goBack } from '../../utils/navigation'
         color: $text-color-secondary;
     }
 
-    /* 分类 chip 行（横滑）：靠 flex-direction:row + 子项 flex-shrink:0 撑出横向溢出。
-       ⚠️ **不写 `white-space: nowrap`** —— uvue 原生端该属性只支持 `<text>` / `<button>`，
-       写在 `<scroll-view>` 上会被渲染层直接判错并忽略（2026-09-17 真机日志实测：
-       `style property white-space is only supported on <text>|<button>. there is an error on
-       <scroll-view class="category-scroll" …>`）。旧的 `.filter-scroll` 写法照抄不得。 */
+    /* 分类 chip 行：flex-wrap 换行排布，保证每枚标签圆角边框与文字完整可见
+       （带计数后单行放不下，横滑会把末位标签压没——#3197 反馈）。
+       行间距靠子项 margin-bottom，容器底部 padding 归零。 */
     .category-scroll {
         background-color: transparent;
         flex-direction: row;
-        align-items: center;
-        padding: 8rpx 24rpx 20rpx 24rpx;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        padding: 4rpx $spacing-md 0;
         flex-shrink: 0;
     }
 
@@ -389,6 +388,7 @@ import { goBack } from '../../utils/navigation'
         border-radius: 32rpx;
         background-color: $card-bg;
         margin-right: 16rpx;
+        margin-bottom: 12rpx;
         flex-shrink: 0;
     }
 
