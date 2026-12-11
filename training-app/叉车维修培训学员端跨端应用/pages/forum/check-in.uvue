@@ -426,20 +426,20 @@ import { goBack } from '../../utils/navigation'
 
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .banner-title { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
-    .banner-desc { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .banner-desc-num { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .banner-btn-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .reminder-label { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .reminder-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .month-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .week-item { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .cell-num { font-size: calc(26rpx + 0.5 * (1rem - 16px)); line-height: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .badge-check-text { font-size: calc(20rpx + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .badge-coin-text { font-size: calc(20rpx + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .badge-coin-missed-text { font-size: calc(20rpx + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .badge-coin-faded-text { font-size: calc(20rpx + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .error-state-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .error-retry-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .banner-title { font-size: calc(17px + 0.5 * (1rem - 16px)); }
+    .banner-desc { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .banner-desc-num { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .banner-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .reminder-label { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .reminder-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .month-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .week-item { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .cell-num { font-size: calc(13px + 0.5 * (1rem - 16px)); line-height: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .badge-check-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .badge-coin-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .badge-coin-missed-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .badge-coin-faded-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .error-state-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .error-retry-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

@@ -279,12 +279,12 @@
     }
     /* #ifdef MP-WEIXIN */
     /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .page-title { font-size: calc(44rpx + 0.5 * (1rem - 16px)); }
-    .input-base { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .pwd-toggle { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .page-title { font-size: calc(22px + 0.5 * (1rem - 16px)); }
+    .input-base { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .pwd-toggle { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     /* 定高按钮（height: 96rpx）**不给 line-height 加斜率**：两者一起放大时行盒（53px）会超出定高（49.9px），
        26 档实测 ch=49 / sh=54 = 竖向裁字（C2）。只放大字号并保留原 96rpx 行高即可随字放大且居中（22.7px 字 / 49.9px 行盒）。 */
-    .btn-login { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
-    .student-exit-link { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .btn-login { font-size: calc(17px + 0.5 * (1rem - 16px)); }
+    .student-exit-link { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

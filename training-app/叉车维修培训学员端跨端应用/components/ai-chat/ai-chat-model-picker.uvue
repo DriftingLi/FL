@@ -139,11 +139,11 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .picker-title-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .picker-empty-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .picker-item-name { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .picker-item-desc { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .picker-action-name { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .picker-action-desc { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .picker-title-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .picker-empty-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .picker-item-name { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .picker-item-desc { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .picker-action-name { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .picker-action-desc { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>
