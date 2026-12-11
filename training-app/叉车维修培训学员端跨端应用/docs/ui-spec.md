@@ -257,6 +257,44 @@
 | `$md-table-padding-y` | `16rpx` | 表格单元格上下内边距（同上） |
 | `$md-table-padding-x` | `20rpx` | 表格单元格左右内边距（同上） |
 
+### 4.2 MP 覆盖层 px 孪生（#3233 / #3226 §3 R4）
+
+微信适老化覆盖层（`/* #ifdef MP-WEIXIN */` 段）的写法是 `calc(<px 基底> + 0.5 * (1rem - 16px))`（[ADR-0082](adr/0082-适老化字号跟随的落地层与三处与官方工具的刻意不同（2026-12-07 裁定）.md)），
+基底必须是 px；基座（App 端兜底）仍是 §4 / §4.1 的 rpx。**一个 SCSS 变量装不下两种单位** ⇒ 每条令牌配一条 `-px` 孪生，
+**值恒等于同名 rpx 令牌 ÷ 2**（375 基准下 1px = 2rpx，#3220），不改任何视觉（1rem = 16px 时与原值逐像素相等）。
+
+两套都定义、都在本表登记：`utils/uiDocDocMapContract.test.js` 双向对账两侧条数与值，**只改一侧必红**。
+消费方是 B1 机械 codemod（#3226 §4）把覆盖层的 `calc(#{$token} + …)` 站点切到 `-px` 组；本票只把令牌备好。
+`$md-table-size` / `$md-table-line` **不在本组**：§4.1 已裁定它们不属阅读刻度。
+
+| Token | 值 | 用途 |
+|---|---|---|
+| `$font-size-xs-px` | `10px` | 极小标注（角标、极小提示） |
+| `$font-size-sm-px` | `12px` | 辅助文字（标签、日期、meta） |
+| `$font-size-md-px` | `14px` | 正文（列表项、输入框） |
+| `$font-size-lg-px` | `16px` | 卡片标题、小标题 |
+| `$font-size-xl-px` | `18px` | 页面标题（居中大标题） |
+| `$font-size-2xl-px` | `20px` | 标题层级 2xl（§1.7 `$font-size-2xl` 的孪生） |
+| `$font-size-3xl-px` | `24px` | 标题层级 3xl（§1.7 `$font-size-3xl` 的孪生） |
+| `$md-size-h1-px` | `20px` | h1 字号基底 |
+| `$md-line-h1-px` | `28px` | h1 行高基底 |
+| `$md-size-h2-px` | `17px` | h2 字号基底 |
+| `$md-line-h2-px` | `24px` | h2 行高基底 |
+| `$md-size-h3-px` | `15px` | h3 字号基底 |
+| `$md-line-h3-px` | `24px` | h3 行高基底 |
+| `$md-size-h4-px` | `13px` | h4–h6 字号基底 |
+| `$md-line-h4-px` | `20px` | h4–h6 行高基底 |
+| `$md-size-body-px` | `15px` | 正方字号基底 |
+| `$md-line-body-px` | `24px` | 正文行高基底 |
+| `$md-size-quote-px` | `15px` | 引用字号基底 |
+| `$md-line-quote-px` | `24px` | 引用行高基底 |
+| `$md-size-code-px` | `13px` | 代码块字号基底 |
+| `$md-line-code-px` | `20px` | 代码块行高基底 |
+| `$md-size-code-inline-px` | `13px` | 行内码字号基底 |
+| `$md-size-list-text-px` | `15px` | 列表项文字基底 |
+| `$md-line-list-text-px` | `24px` | 列表项行高基底 |
+| `$md-size-list-bullet-px` | `15px` | 列表符号基底 |
+
 ---
 
 ## 5. 组件规范

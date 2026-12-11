@@ -119,7 +119,9 @@ describe('首页格式契约（对照设计稿截图）', () => {
     expect(styleBlock).not.toMatch(/\.credential-picker\s*\{[^}]*background-color/);
     expect(styleBlock).not.toMatch(/\.credential-picker\s*\{[^}]*border-radius/);
     expect(styleBlock).not.toMatch(/\.credential-picker\s*\{[^}]*padding/);
-    expect(styleBlock).toMatch(/\.credential-name\s*\{[^}]*font-size:\s*32rpx/);
+    // 字号 32rpx（#3233 R2）：基座裸 rpx 与 MP 覆盖层 calc(…) 两种形态都认 —— 375 基准下 16px ≡ 32rpx（#3220），
+    // 只认 rpx 会让覆盖层站点从判据里静默掉出
+    expect(styleBlock).toMatch(/\.credential-name\s*\{[^}]*font-size:\s*(?:32rpx|16px|calc\(\s*(?:32rpx|16px)\b)/);
     expect(styleBlock).toMatch(/\.credential-name\s*\{[^}]*color:\s*\$text-color/);
     expect(styleBlock).toMatch(/\.credential-arrow\s*\{[^}]*width:\s*24rpx/);
     expect(styleBlock).toMatch(/\.credential-arrow\s*\{[^}]*height:\s*24rpx/);

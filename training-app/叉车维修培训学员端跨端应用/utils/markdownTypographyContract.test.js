@@ -69,6 +69,24 @@ const SCALE_PROPS = new Set([
 /** 合法取值：刻度变量（`$md-*`，可空白分隔多个）或 `0`（归零是复位，不是刻度值） */
 const SCALE_TOKEN = /^\$md-[a-z0-9]+(?:-[a-z0-9]+)*$/i
 
+/**
+ * MP 覆盖层里的合法 calc 形状（#3233 S4 / ADR-0082）：
+ *   calc(#{$md-size-h1} + 0.5 * (1rem - 16px))
+ * 基底必须是刻度变量：裸 px / rpx 的 calc 仍旧判红（那是把刻度抄了一遍，不是刻度）。
+ */
+const SCALE_CALC = /^calc\(\s*#\{\s*(\$md-[a-z0-9]+(?:-[a-z0-9]+)*)\s*\}\s*\+\s*0\.5\s*\*\s*\(\s*1rem\s*-\s*16px\s*\)\s*\)$/i
+
+/**
+ * `rulesOf` 是给纯 CSS 写的大括号解析器，**不认 SCSS 的 `#{}` 插值** ——
+ * `#{...}` 里的花括号会被当成规则块边界，把 `font-size: calc(#{$x} + …)` 整条切碎
+ * （切碎后连分号都没了 ⇒ 覆盖层 23 条声明**零判定**，正是 #3224 查出的静默面）。
+ * 解析前把插值换成一对私用区哨兵，口径与先例 `utils/uvueFixedHeightTextContract.test.js:171` 逐字一致。
+ */
+const hideInterp = (text) => String(text).replace(/#\{([^}]*)\}/g, '\u0001$1\u0002')
+
+/** 哨兵还回原形：判 calc 形状时用带 `#{}` 的原样文本，正则才读得懂。 */
+const unwrapInterp = (text) => String(text).replace(/\u0001([^\u0002]*)\u0002/g, '#{$1}')
+
 /* ------------------------------------------------------------------ 读取与解析 */
 
 const readText = (rel) => readUtf8(path.join(ROOT, rel))
@@ -143,8 +161,9 @@ const scriptOf = (source) => (/<script[^>]*>([\s\S]*?)<\/script>/.exec(source) |
 function rulesOf(css) {
   const rules = []
   const re = /([^{}]+)\{([^{}]*)\}/g
+  const masked = hideInterp(css)
   let m
-  while ((m = re.exec(css)) !== null) {
+  while ((m = re.exec(masked)) !== null) {
     const selectors = m[1].split(',').map((s) => s.trim()).filter(Boolean)
     const declarations = []
     for (const seg of m[2].split(';')) {
@@ -177,9 +196,15 @@ function classNamesOf(selector) {
   return out
 }
 
-/** `font-size: 30rpx` / `line-height: 1.6` / `padding: 0 20rpx` 一律是字面量；`$md-*` 与 `0` 合法 */
+/**
+ * `font-size: 30rpx` / `line-height: 1.6` / `padding: 0 20rpx` 一律是字面量；`$md-*` 与 `0` 合法。
+ * #3233 S4 起再放行一种：覆盖层的 `calc(#{$md-*} + 0.5 * (1rem - 16px))`（见 SCALE_CALC）。
+ */
 function isScaleValue(value) {
-  const tokens = value.split(/\s+/).filter(Boolean)
+  const raw = String(value).trim()
+  if (raw.length === 0) return false
+  if (SCALE_CALC.test(unwrapInterp(raw))) return true
+  const tokens = raw.split(/\s+/).filter(Boolean)
   if (tokens.length === 0) return false
   return tokens.every((t) => t === '0' || SCALE_TOKEN.test(t))
 }
@@ -364,6 +389,25 @@ describe('阅读刻度与版式契约（#2358）', () => {
       const mutated = rendererSource.replace('margin-top: $md-space-24;', 'margin-top: 24rpx;')
       expect(mutated).not.toBe(rendererSource)
       expect(typographyViolationsOf(mutated, { wholeFile: true }).join('\n')).toMatch(/margin-top: 24rpx/)
+    })
+
+    test('覆盖层 calc（#3233 S4）：`#{}` 不再把规则切碎 —— 基底是刻度变量则放过，裸 px 仍旧判红', () => {
+      const ok = '.md-sz-h1 { font-size: calc(#{$md-size-h1} + 0.5 * (1rem - 16px)); }'
+      expect(typographyViolationsOf(fresh(ok), { wholeFile: true })).toEqual([])
+      const bad = '.md-sz-h1 { font-size: calc(13px + 0.5 * (1rem - 16px)); }'
+      expect(typographyViolationsOf(fresh(bad), { wholeFile: true }).join('\n')).toMatch(/13px/)
+      // 切碎的正面证据：这条规则现在能被解析成 1 条声明（修前花括号被当块边界，声明零产出）
+      const decls = rulesOf(ok).flatMap((r) => r.declarations)
+      expect(decls.map((d) => d.prop)).toEqual(['font-size'])
+    })
+
+    test('覆盖层带插值的字号/行高声明全部进判据面（#3224 查出的静默面归零）', () => {
+      const overlay = (rendererSource.match(/\/\* #ifdef MP-WEIXIN \*\/([\s\S]*?)\/\* #endif \*\//) || [, ''])[1]
+      const judged = rulesOf(overlay)
+        .flatMap((r) => r.declarations)
+        .filter((d) => SCALE_PROPS.has(d.prop))
+      // 现测 23 条（12 条规则）；下界判据防「解析器又读不到插值 ⇒ 静默掉出」
+      expect(judged.length).toBeGreaterThanOrEqual(20)
     })
 
     test('守卫 ② 自检：`.page-heading` 只要没居中就判红；旧类名只要带 text-align 就判红', () => {
