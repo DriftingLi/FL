@@ -154,6 +154,18 @@ $font-size-xl: 36rpx;
 $font-size-2xl: 40rpx;
 $font-size-3xl: 48rpx;
 
+/* 字号 px 孪生（#3233 / #3226 §3 R4）：只给微信适老化覆盖层用，值恒等于同名 rpx 令牌 ÷ 2（375 基准 1px = 2rpx，#3220）。
+ * 覆盖层写法是 calc(<px 基底> + 0.5 * (1rem - 16px))（ADR-0082），基底必须 px；基座仍用上面的 rpx 兜底 ——
+ * 一个 SCSS 变量装不下两种单位，故每条一条孪生。两套都定义、都在 docs/ui-spec.md §4.2 登记：只改一侧
+ * utils/uiDocDocMapContract.test.js 的双向对账必红。消费方是 B1 机械 codemod（#3226 §4），本票只把令牌备好。 */
+$font-size-xs-px: 10px;
+$font-size-sm-px: 12px;
+$font-size-md-px: 14px;
+$font-size-lg-px: 16px;
+$font-size-xl-px: 18px;
+$font-size-2xl-px: 20px;
+$font-size-3xl-px: 24px;
+
 /* ==================== 扩展 Token（UI 规范新增） ==================== */
 
 /* 页面渐变（tabBar 页面专用） */
@@ -264,6 +276,27 @@ $md-size-list-text: 30rpx;
 $md-line-list-text: 48rpx;
 $md-size-list-bullet: 30rpx; /* 块内子元素：同上 */
 $md-gap-list-bullet: 16rpx;
+
+/* 阅读刻度 px 孪生（#3233 / #3226 §3 R4）：口径同上方的 $font-size-*-px —— 值恒等于同名 rpx 令牌 ÷ 2。
+ * $md-table-size / $md-table-line 不在本组：spec §4.1 已裁定它们「不属阅读刻度」，其覆盖层 4 站本票不动。 */
+$md-size-h1-px: 20px;
+$md-line-h1-px: 28px;
+$md-size-h2-px: 17px;
+$md-line-h2-px: 24px;
+$md-size-h3-px: 15px;
+$md-line-h3-px: 24px;
+$md-size-h4-px: 13px;
+$md-line-h4-px: 20px;
+$md-size-body-px: 15px;
+$md-line-body-px: 24px;
+$md-size-quote-px: 15px;
+$md-line-quote-px: 24px;
+$md-size-code-px: 13px;
+$md-line-code-px: 20px;
+$md-size-code-inline-px: 13px;
+$md-size-list-text-px: 15px;
+$md-line-list-text-px: 24px;
+$md-size-list-bullet-px: 15px;
 
 /* 块间距四态（rpx）：令牌名 = 块级 class 选择器名（#2337） */
 $md-space-0: 0rpx; /* mt-0：首块（即使它是分隔线） */
