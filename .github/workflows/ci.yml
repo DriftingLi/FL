@@ -17,7 +17,8 @@ env:
   # 钉到含 2026-10 那批 net/http 公告修复的补丁版（#1623）：写成 "1.26" 时 setup-go 命中缓存里的
   # 1.26.8，security-scan 的 govulncheck 稳定判红（全仓后端 PR 一起红，且与改动无关）。
   # 1.26.11 修 GO-2026-6859（net/http MaxBytesReader header race）；1.26.10 在 2026-11-12 被 govulncheck 判红。
-  GO_VERSION: "1.26.11"
+  # 1.26.12 修 GO-2026-7052/7051/7049/7039/7037（2026-12-11 govulncheck 对 1.26.11 稳定判红，均与业务改动无关）。
+  GO_VERSION: "1.26.12"
   NODE_VERSION: "24"
   # CI 侧钉住 git 的路径输出编码（#2885，补 #2873 未闭环的 CI 侧）：runner 不装本仓钩子
   # （scripts/install-hooks.ps1 只写本地 .git/config，见其文件头），git 默认 core.quotepath=true
