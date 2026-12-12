@@ -27,7 +27,8 @@
  * #3166 批 3 新增 36 文件 / 72 行 ⇒ 80 文件 / 224 行；#3167 批 4 新增 16 文件 / 32 行
  * + resume-attach 4→6 ⇒ 96 文件 / 258 行；
  * #3238 B1 收口把 note-image-strip / recruiter-tab-bar 补上 calc 覆盖层 ⇒ 新增 2 文件 / 4 行
- * ⇒ 98 文件 / 262 行）
+ * ⇒ 98 文件 / 262 行；#3240 B2 表单/登录/编辑/引导把四件页内组件补上 calc 覆盖层
+ * ⇒ 新增 4 文件 / 8 行 ⇒ 102 文件 / 270 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -53,7 +54,8 @@ const BASE = {
   // #2641（Parent #2631 AC⑤）：WYSIWYG 组件只在有 editor 端的平台存在，支付宝 / 百度 / 头条
   // 小程序要在**编译期**把组件与脚本两侧一起摘掉（运行期 if 不解决「模块不存在」的编译错误）。
   'pages/forum/composables/useForumCreateForm.uts': 2,
-  'pages/forum/components/forum-contribution-form.uvue': 14,
+  // #3240：14 → 16（B2 给本件补 calc 覆盖层 +2 行，见文件末尾新增段）。
+  'pages/forum/components/forum-contribution-form.uvue': 16,
   // #3164：4 → 6（适老化 calc 覆盖层 +2 行，见文件末尾新增段）。
   'pages/forum/forum-create.uvue': 6,
   // #2642（回复面，与 #2641 同一口径）：回复浮层与它的 composable 也要在编译期摘掉 WYSIWYG
@@ -174,7 +176,13 @@ const BASE = {
   // ---- #3238（B1 收口）：两件页内组件补 calc 覆盖层 —— 2 文件 × 2 行。
   // 必要性同前四批：calc() 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
   'pages/profile/components/note-image-strip.uvue': 2,
-  'pages/recruiter/components/recruiter-tab-bar.uvue': 2
+  'pages/recruiter/components/recruiter-tab-bar.uvue': 2,
+  // ---- #3240（B2 表单/登录/编辑/引导）：四件页内组件补 calc 覆盖层 —— 3 新文件 × 2 行
+  // + forum-contribution-form 已有 14 行故就地 14 → 16（见上）。必要性同前五批：calc() 只有
+  // MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
+  'pages/forum/components/forum-markdown-input.uvue': 2,
+  'pages/profile/components/info-dialog.uvue': 2,
+  'pages/resume/components/resume-progress-card.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -226,9 +234,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（262 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（270 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(262);
+    expect(base).toBe(270);
   });
 });
 

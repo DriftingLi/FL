@@ -179,7 +179,10 @@ const LINE_BUDGET = 600;
 const TEMPLATE_SHA256 = '42ec6f14c68d2e7b4c06076ff64a59536c9055a308cf37829af7433d6c3844d6';
 // #3226 B1（2026-12-11）：全仓覆盖层 calc(Nrpx)→calc(px) 机械迁移 ⇒ 样式块逐字节前进（读数见
 // docs/design/20261211-B1机械杠杆px化读数-3226.md：375 下 654/656 站严格相等）。
-const STYLE_SHA256 = '7527d5966ca8461607b2c37703937eb19f8a34b9d13090f3367eb73d9c3d99ac';
+// #3240 B2（2026-12-12）：闪屏主标题 .splash-title（56rpx）补进同段 MP-only 覆盖层 ⇒ 样式块逐字节前进
+// （覆盖层新增一行 calc(28px + 0.5 * (1rem - 16px))，基座 56rpx 保留兜底，1rem=16px 时逐像素相等；
+//  读数见 docs/design/20261212-B2表单登录编辑引导px化读数-3240.md）。
+const STYLE_SHA256 = 'fda3e5086253985f1f10527d9040491215d4f7dc00a9e4114e106bf70631c6f2';
 
 /** 页面块（template / script / style）。模板**有嵌套** `<template v-if>` ⇒ 闭合取最后一个 */
 function block(src, tag) {

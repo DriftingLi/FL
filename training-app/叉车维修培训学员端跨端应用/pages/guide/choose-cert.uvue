@@ -296,5 +296,6 @@
     .guide-hi { font-size: calc(32px + 0.5 * (1rem - 16px)); }
     .guide-ask { font-size: calc(23px + 0.5 * (1rem - 16px)); }
     .guide-tip { font-size: calc(19px + 0.5 * (1rem - 16px)); }
+    /* #3240 豁免：.guide-close-icon（32rpx）是「✕」字形图标，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
     /* #endif */
 </style>
