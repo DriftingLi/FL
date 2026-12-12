@@ -28,8 +28,12 @@
  * + resume-attach 4→6 ⇒ 96 文件 / 258 行；
  * #3238 B1 收口把 note-image-strip / recruiter-tab-bar 补上 calc 覆盖层 ⇒ 新增 2 文件 / 4 行
  * ⇒ 98 文件 / 262 行；#3240 B2 表单/登录/编辑/引导把四件页内组件补上 calc 覆盖层
- * ⇒ 新增 4 文件 / 8 行 ⇒ 102 文件 / 270 行；#3239 B2 记录/列表/个人中心把 6 个页内组件补上
- * calc 覆盖层 ⇒ 新增 6 文件 / 12 行 ⇒ 108 文件 / 282 行）
+ * ⇒ 新增 4 文件 / 8 行（含 forum-contribution-form 14→16）⇒ 101 文件 / 270 行；#3239 B2
+ * 记录/列表/个人中心把 6 个页内组件补上 calc 覆盖层 ⇒ 新增 6 文件 / 12 行，另把
+ * forum-contribution-form 14 → 16（同件两批各补 2 行）⇒ 107 文件 / 282 行；#3243 B4 收口把
+ * 28 个页内组件补上 calc 覆盖层 ⇒ 新增 26 文件 / 52 行（forum-markdown-input 与 #3240 同件同值，
+ * 只在 #3240 段计一次）+ forum-reply-panel 4→6 ⇒ 133 文件 / 336 行；#3241 B3 给 12 件页内组件
+ * 补 calc 覆盖层，其中 resume-progress-card 已由 B2 计入 ⇒ 新增 12 文件 / 24 行 ⇒ 145 文件 / 360 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -68,7 +72,8 @@ const BASE = {
   'pages/forum/forum-detail.uvue': 6,
   // #2691：回复浮层从详情页拆出（ADR-0023 ③ 拆而不覆盖），WYSIWYG 的编译期摘除随之搬进新件
   // （模板 2 行 + import 2 行 = 4 行）。分叉总数不变，只是换了承载文件。
-  'pages/forum/components/forum-reply-panel.uvue': 4,
+  // #3243：4 → 6（适老化 B4 的 calc 覆盖层 +2 行，见文件末尾新增段）。
+  'pages/forum/components/forum-reply-panel.uvue': 6,
   'pages/resume/resume-attach.uvue': 6,
   'utils/externalLinkDispatch.uts': 4,
   'utils/secureStorage.uts': 12,
@@ -191,7 +196,51 @@ const BASE = {
   'pages/profile/components/activity-user-card.uvue': 2,
   'pages/profile/components/wrong-filter-bar.uvue': 2,
   'pages/profile/components/wrong-question-card.uvue': 2,
-  'pages/profile/components/wrong-stats-card.uvue': 2
+  'pages/profile/components/wrong-stats-card.uvue': 2,
+  // ---- #3243（B4 收口）：其余 26 件页内组件补 calc 覆盖层 —— 26 文件 × 2 行（论坛回复浮层已在上方 4→6，
+  // 论坛 Markdown 输入件已在 #3240 段）。必要性同前五批：calc() 只有 MP 端支持，覆盖层整段编译期摘掉、
+  // App 端由原 rpx 兜底。
+  'pages/courses/components/chapter-file-list.uvue': 2,
+  'pages/courses/components/chapter-nav.uvue': 2,
+  'pages/forum/components/forum-checkin-card.uvue': 2,
+  'pages/forum/components/forum-experience-sort-bar.uvue': 2,
+  'pages/forum/components/forum-featured-filter.uvue': 2,
+  'pages/forum/components/forum-mention-list.uvue': 2,
+  'pages/forum/components/forum-qa-header.uvue': 2,
+  'pages/forum/components/forum-reply-list.uvue': 2,
+  'pages/forum/components/forum-report-dialog.uvue': 2,
+  'pages/forum/components/forum-resource-panel.uvue': 2,
+  'pages/forum/components/forum-square-sort-bar.uvue': 2,
+  'pages/forum/components/forum-tab-bar.uvue': 2,
+  'pages/forum/components/forum-topic-actions.uvue': 2,
+  'pages/forum/components/forum-topic-body.uvue': 2,
+  'pages/forum/components/forum-topic-card.uvue': 2,
+  'pages/forum/components/forum-topic-header.uvue': 2,
+  'pages/jobs/components/notice-panel.uvue': 2,
+  'pages/mall/components/mall-balance-card.uvue': 2,
+  'pages/mall/components/mall-category-sidebar.uvue': 2,
+  'pages/mall/components/mall-course-card.uvue': 2,
+  'pages/mall/components/mall-float-actions.uvue': 2,
+  'pages/mall/components/mall-hot-section.uvue': 2,
+  'pages/mall/components/mall-range-filter.uvue': 2,
+  'pages/mall/components/mall-shop-card.uvue': 2,
+  'pages/profile/components/profile-user-row.uvue': 2,
+  'pages/recruiter/components/recruiter-filter-drawer.uvue': 2,
+  // ---- #3241（B3 中密度缺口）：12 件页内组件补 calc 覆盖层 —— 12 文件 × 2 行。
+  // resume-progress-card 已由 B2 就地补齐（同一形态、同一组站点），此处不重复计。
+  // 必要性同前五批：calc() 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
+  'pages/profile/components/feedback-dialog.uvue': 2,
+  'pages/dashboard/components/dashboard-menu-grid.uvue': 2,
+  'pages/dashboard/components/dashboard-continue-card.uvue': 2,
+  'pages/dashboard/components/dashboard-news-section.uvue': 2,
+  'pages/dashboard/components/dashboard-course-section.uvue': 2,
+  'pages/exam/components/exam-result-summary.uvue': 2,
+  'pages/exam/components/exam-result-detail-list.uvue': 2,
+  'pages/exam/components/exam-question-card.uvue': 2,
+  'pages/exam/components/exam-action-bar.uvue': 2,
+  'pages/practice/components/practice-stats-bar.uvue': 2,
+  'pages/practice/components/practice-feature-grid.uvue': 2,
+  'pages/practice/components/practice-module-list.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -243,9 +292,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（282 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（360 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(282);
+    expect(base).toBe(360);
   });
 });
 

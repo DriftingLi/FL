@@ -54,6 +54,8 @@ export interface Fields {
   description: string
   description_en?: string
   description_ru?: string
+  image2?: string
+  image3?: string
   model: string
   model_en?: string
   model_ru?: string
@@ -90,6 +92,7 @@ export interface PublicProduct {
   description_i18n: Record<string, string>
   id: string
   image: string
+  images?: string[]
   model: string
   model_i18n: Record<string, string>
   name: Record<string, string>

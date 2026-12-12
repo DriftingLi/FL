@@ -39,7 +39,7 @@
       </UiFormField>
       <fieldset class="grid gap-3 sm:col-span-2">
         <legend class="text-sm font-medium text-ink-2">英文和俄文型号、简介</legend>
-        <p class="text-xs text-ink-3">留空的字段会显示相应的中文内容。含中文的型号会自动翻译，纯字母数字的型号编码需手动填写。</p>
+        <p class="text-xs text-ink-3">新增产品或修改中文名称、含中文的型号或简介后，保存会自动翻译对应字段。人工译文会保留。翻译完成后请核对并发布。</p>
         <div class="grid gap-3 sm:grid-cols-2">
           <UiFormField label="英文型号" for-id="portal-product-model-en">
             <UiInput id="portal-product-model-en" v-model="draft.model_en" :maxlength="100" />
@@ -56,18 +56,20 @@
         </div>
       </fieldset>
       <div class="grid gap-2 sm:col-span-2">
-        <PortalProductCover :cover="draft.cover" />
-        <UiFormField label="封面图片（JPEG、PNG，最大 8 MB）">
-          <UiUpload
-            :show-file-list="false" :http-request="uploadCover" accept="image/jpeg,image/png"
-            :disabled="uploading || saving"
-          >
-            <UiButton :loading="uploading">{{ draft.cover ? '重新上传封面' : '选择封面' }}</UiButton>
+        <p class="text-sm text-ink-3">每款产品 1–3 张图片，首张为封面。支持 JPEG、PNG，每张不超过 8 MB。</p>
+        <div v-for="(slot, index) in photoSlots.slice(0, photoCount + 1)" :key="slot"
+          class="flex flex-wrap items-center gap-2">
+          <PortalProductCover v-if="draft[slot]" :cover="draft[slot] || ''" />
+          <UiUpload :show-file-list="false" :http-request="(option: UploadRequestOptions) => uploadPhoto(option, slot)"
+            accept="image/jpeg,image/png" :disabled="uploading || saving">
+            <UiButton :loading="uploadingSlot === slot">
+              {{ draft[slot] ? '重新上传' : '选择' }}{{ index ? '附图' + index : '封面' }}
+            </UiButton>
           </UiUpload>
-        </UiFormField>
-        <UiButton v-if="draft.cover" class="justify-self-start" variant="text" :disabled="uploading || saving" @click="draft.cover = ''">
-          移除封面
-        </UiButton>
+          <UiButton v-if="draft[slot]" variant="text" :disabled="uploading || saving" @click="removePhoto(index)">
+            移除{{ index ? '附图' + index : '封面' }}
+          </UiButton>
+        </div>
       </div>
     </div>
     <UiAlert v-if="error" class="mt-3" type="error" :closable="false" show-icon :title="error" />
@@ -97,7 +99,20 @@ const draft = reactive<Fields>(props.product ? { ...props.product.draft } : {
 })
 const sortOrder = ref(draft.sort_order)
 const saving = ref(false)
-const uploading = ref(false)
+const photoSlots = ['cover', 'image2', 'image3'] as const
+type PhotoSlot = typeof photoSlots[number]
+const photoCount = computed(() => photoSlots.filter(slot => draft[slot]).length)
+const uploadingSlot = ref<PhotoSlot>()
+const uploading = computed(() => !!uploadingSlot.value)
+
+function removePhoto(index: number) {
+  const photos = photoSlots.map(slot => draft[slot])
+  photos.splice(index, 1)
+  draft.cover = photos[0] || ''
+  draft.image2 = photos[1]
+  draft.image3 = photos[2]
+}
+
 const error = ref('')
 const categoryKey = ref(draft.category)
 const categoryLevels = computed(() => {
@@ -123,17 +138,17 @@ function selectCategory(key: string) {
   draft.category = selection?.parent ? selection.key : ''
 }
 
-async function uploadCover(option: UploadRequestOptions) {
+async function uploadPhoto(option: UploadRequestOptions, slot: PhotoSlot) {
   const file = option.file as File
   if (!file || uploading.value) return
-  uploading.value = true
+  uploadingSlot.value = slot
   error.value = ''
   try {
-    draft.cover = (await portalProductsApi.upload(file)).id
+    draft[slot] = (await portalProductsApi.upload(file)).id
   } catch {
-    error.value = '封面上传失败，请检查格式和文件大小。'
+    error.value = '图片上传失败，请检查格式和文件大小。'
   } finally {
-    uploading.value = false
+    uploadingSlot.value = undefined
   }
 }
 

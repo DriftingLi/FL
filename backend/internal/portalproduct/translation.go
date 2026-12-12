@@ -30,9 +30,11 @@ type TranslationStatus struct {
 type translationJob struct {
 	Code string `gorm:"primaryKey"`
 	TranslationStatus
-	Attempts int
-	ReadyAt  time.Time
-	Lease    string
+	Attempts  int
+	ReadyAt   time.Time
+	Lease     string
+	Generated map[string]bool `gorm:"serializer:json;type:jsonb"`
+	Targets   map[string]bool `gorm:"serializer:json;type:jsonb"`
 }
 
 func (translationJob) TableName() string { return "portal_product_translations" }
@@ -82,7 +84,7 @@ func (s *Service) queueTranslation(ctx context.Context, code string) error {
 	}
 	return db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "code"}},
-		DoUpdates: clause.AssignmentColumns([]string{"status", "reason", "attempts", "ready_at", "lease"}),
+		DoUpdates: clause.AssignmentColumns([]string{"status", "reason", "attempts", "ready_at", "lease", "targets"}),
 		Where: clause.Where{Exprs: []clause.Expression{clause.IN{
 			Column: clause.Column{Table: clause.CurrentTable, Name: "status"},
 			Values: []any{translationDone, translationReview, translationFailed},
@@ -153,7 +155,7 @@ func (s *Service) runTranslation(ctx context.Context, model translationModel) er
 	if err := s.db.WithContext(ctx).First(&product, "code = ?", job.Code).Error; err != nil {
 		return err
 	}
-	input := translationInput(product.Draft)
+	input := job.input(product.Draft)
 	var output map[string]string
 	var modelErr error
 	if len(input) > 0 {
@@ -187,7 +189,7 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "code = ?", job.Code).Error; err != nil {
 			return err
 		}
-		if mergeTranslations(&product.Draft, input, output) {
+		if current.mergeTranslations(&product.Draft, input, output) {
 			if err := tx.Model(&product).Updates(map[string]any{
 				"draft": fieldsJSON(product.Draft), "version": gorm.Expr("version + 1"),
 			}).Error; err != nil {
@@ -195,7 +197,7 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 			}
 		}
 		current.Status = translationDone
-		if len(translationInput(product.Draft)) > 0 {
+		if len(current.input(product.Draft)) > 0 {
 			current.Status = translationReview
 		}
 		return tx.Save(&current).Error

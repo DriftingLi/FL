@@ -132,4 +132,12 @@
         color: $primary-color;
         font-weight: bold;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    /* .ask-bar-btn-icon（① 「提问」按钮中央 + 字形，字号即图标尺寸） 按 #3225 §2.5 保持原尺寸不放大
+       —— 理由登记在 docs/design/20261212-字号px化豁免登记-3238.md 的 B4 小节。 */
+    .ask-bar-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .qa-chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -3553,6 +3553,12 @@ definitions:
       description_ru:
         type: string
         x-optional: true
+      image2:
+        type: string
+        x-optional: true
+      image3:
+        type: string
+        x-optional: true
       model:
         type: string
       model_en:
@@ -3621,6 +3627,11 @@ definitions:
         type: string
       image:
         type: string
+      images:
+        items:
+          type: string
+        type: array
+        x-optional: true
       model:
         type: string
       model_i18n:

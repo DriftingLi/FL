@@ -88,7 +88,11 @@
       <ul class="space-y-3">
         <li v-for="product in targets" :key="product.code" class="border-b border-line pb-3">
           <div class="flex items-start gap-3">
-            <PortalProductCover v-if="publishing" :cover="product.draft.cover" />
+            <template v-if="publishing">
+              <PortalProductCover :cover="product.draft.cover" />
+              <PortalProductCover v-if="product.draft.image2" :cover="product.draft.image2" />
+              <PortalProductCover v-if="product.draft.image3" :cover="product.draft.image3" />
+            </template>
             <div class="min-w-0">
               <p class="font-medium text-ink">{{ (publishing ? product.draft.name_zh : product.live.name_zh) || product.code }}</p>
               <p class="text-xs text-ink-3">{{ product.code }} · {{ categoryName(publishing ? product.draft.category : product.live.category) }}</p>

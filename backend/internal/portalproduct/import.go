@@ -5,15 +5,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/xuri/excelize/v2"
+	"golang.org/x/text/encoding/simplifiedchinese"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -21,12 +23,15 @@ import (
 const MaxArchiveBytes = 100 << 20
 const MaxSpreadsheetBytes = 4 << 20
 
+const maxImportProducts = 100
 const legacyColumnCount = 9
 
-var templateColumns = [...]string{
+var columnsWithCode = [...]string{
 	"分类", "产品编号", "中文名", "封面文件名", "英文名", "俄文名", "型号", "简介", "排序",
-	"英文型号", "俄文型号", "英文简介", "俄文简介",
+	"英文型号", "俄文型号", "英文简介", "俄文简介", "附图1文件名", "附图2文件名",
 }
+
+var templateColumns = slices.Concat(columnsWithCode[:1], columnsWithCode[2:])
 
 type RowIssue struct {
 	Row     int    `json:"row"`
@@ -50,47 +55,6 @@ type importBatch struct {
 
 func (importBatch) TableName() string { return "portal_product_imports" }
 
-func Template() ([]byte, error) {
-	book := excelize.NewFile()
-	defer func() { _ = book.Close() }()
-	if err := book.SetSheetName("Sheet1", "产品"); err != nil {
-		return nil, err
-	}
-	columns := templateColumns[:]
-	if err := book.SetSheetRow("产品", "A1", &columns); err != nil {
-		return nil, err
-	}
-	if err := book.SetColWidth("产品", "J", "K", 18); err != nil {
-		return nil, err
-	}
-	if err := book.SetColWidth("产品", "L", "M", 26); err != nil {
-		return nil, err
-	}
-	if _, err := book.NewSheet("分类"); err != nil {
-		return nil, err
-	}
-	header := []string{"完整分类路径", "分类编号"}
-	if err := book.SetSheetRow("分类", "A1", &header); err != nil {
-		return nil, err
-	}
-	row := 2
-	for _, category := range Categories {
-		if category.Parent == "" {
-			continue
-		}
-		entry := []string{categoryPath(category), category.Key}
-		if err := book.SetSheetRow("分类", fmt.Sprintf("A%d", row), &entry); err != nil {
-			return nil, err
-		}
-		row++
-	}
-	buffer, err := book.WriteToBuffer()
-	if err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
-}
-
 func readRows(sheet []byte) ([][]string, error) {
 	book, err := excelize.OpenReader(bytes.NewReader(sheet), excelize.Options{UnzipSizeLimit: 24 << 20, UnzipXMLSizeLimit: 4 << 20})
 	if err != nil {
@@ -102,9 +66,9 @@ func readRows(sheet []byte) ([][]string, error) {
 		return nil, InputError("Excel 缺少「产品」工作表")
 	}
 	defer func() { _ = iter.Close() }()
-	rows := make([][]string, 0, 101)
+	rows := make([][]string, 0, maxImportProducts+1)
 	for iter.Next() {
-		if len(rows) >= 101 {
+		if len(rows) >= maxImportProducts+1 {
 			return nil, InputError("每批最多导入 100 款产品")
 		}
 		columns, err := iter.Columns()
@@ -117,16 +81,25 @@ func readRows(sheet []byte) ([][]string, error) {
 		return nil, InputError("请使用模板并填写至少一款产品")
 	}
 	columnCount := len(rows[0])
-	if columnCount != legacyColumnCount && columnCount != len(templateColumns) {
+	headers := templateColumns
+	switch columnCount {
+	case legacyColumnCount, 13, len(columnsWithCode):
+		headers = columnsWithCode[:columnCount]
+	case len(templateColumns):
+	default:
 		return nil, InputError("Excel 列名或顺序与模板不符")
 	}
-	for i, title := range templateColumns[:columnCount] {
+	for i, title := range headers {
 		if strings.TrimSpace(rows[0][i]) != title {
 			return nil, InputError("Excel 列名或顺序与模板不符")
 		}
 	}
 	for i, row := range rows[1:] {
-		rows[i+1] = row[:min(len(row), columnCount)]
+		row = row[:min(len(row), columnCount)]
+		if columnCount == len(templateColumns) && len(row) > 0 {
+			row = slices.Insert(row, 1, "")
+		}
+		rows[i+1] = row
 	}
 	return rows[1:], nil
 }
@@ -136,13 +109,20 @@ func indexArchive(reader io.ReaderAt, size int64) (map[string]*zip.File, error) 
 	if err != nil {
 		return nil, InputError("无法读取图片 ZIP")
 	}
-	if len(archive.File) > 100 {
-		return nil, InputError("ZIP 最多包含 100 个图片文件")
+	if len(archive.File) > 3*maxImportProducts {
+		return nil, InputError("ZIP 最多包含 300 个图片文件")
 	}
 	files := make(map[string]*zip.File, len(archive.File))
 	var total uint64
 	for _, file := range archive.File {
 		name := file.Name
+		if !utf8.ValidString(name) {
+			decoded, err := simplifiedchinese.GBK.NewDecoder().String(name)
+			if err != nil || strings.ContainsRune(decoded, utf8.RuneError) {
+				return nil, InputError("无法识别 ZIP 文件名编码，请使用 UTF-8 或 GBK 重新压缩")
+			}
+			name = decoded
+		}
 		if !file.Mode().IsRegular() || name != path.Base(name) || strings.ContainsAny(name, "\\:") || name == "." || name == ".." {
 			return nil, InputError("请将普通图片文件平铺在 ZIP 根目录")
 		}
@@ -201,7 +181,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	products := make([]Product, 0, len(rows))
 	images := make(map[string]Media)
 	for index, row := range rows {
-		var cells [len(templateColumns)]string
+		var cells [len(columnsWithCode)]string
 		for i, cell := range row {
 			if i < len(cells) {
 				cells[i] = strings.TrimSpace(cell)
@@ -246,21 +226,10 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 			issue("请填写中文名")
 			continue
 		}
-		file := files[cells[3]]
-		if file == nil {
-			issue("ZIP 中找不到封面：" + cells[3])
+		if err := importPhotos(&fields, [3]string{cells[3], cells[13], cells[14]}, files, images); err != nil {
+			issue(err.Error())
 			continue
 		}
-		image, ok := images[cells[3]]
-		if !ok {
-			image, err = archiveMedia(file)
-			if err != nil {
-				issue(err.Error())
-				continue
-			}
-			images[cells[3]] = image
-		}
-		fields.Cover = image.ID
 		products = append(products, Product{Code: code, Draft: fields, Version: 1})
 		if code != "" {
 			preview.Codes = append(preview.Codes, code)
@@ -338,4 +307,34 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTran
 		return tx.Model(&batch).Select("result").Updates(importBatch{Result: codes}).Error
 	})
 	return codes, err
+}
+
+func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, images map[string]Media) error {
+	if names[0] == "" {
+		return InputError("请填写封面文件名")
+	}
+	if err := validatePhotos(names[0], names[1], names[2]); err != nil {
+		return err
+	}
+	slots := [3]*string{&fields.Cover, &fields.Image2, &fields.Image3}
+	for i, name := range names {
+		if name == "" {
+			break
+		}
+		file := files[name]
+		if file == nil {
+			return InputError("ZIP 中找不到" + [3]string{"封面", "附图1", "附图2"}[i] + "：" + name)
+		}
+		image, ok := images[name]
+		if !ok {
+			var err error
+			image, err = archiveMedia(file)
+			if err != nil {
+				return InputError(name + "：" + err.Error())
+			}
+			images[name] = image
+		}
+		*slots[i] = image.ID
+	}
+	return nil
 }

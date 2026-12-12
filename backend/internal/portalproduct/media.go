@@ -45,7 +45,7 @@ func (s *Service) Image(ctx context.Context, id string, public bool) (Media, err
 	var media Media
 	query := s.db.WithContext(ctx).Where("id = ?", id)
 	if public {
-		query = query.Where("EXISTS (SELECT 1 FROM portal_products WHERE published = true AND live->>'cover' = ?)", id)
+		query = query.Where("EXISTS (SELECT 1 FROM portal_products WHERE published = true AND (live->>'cover' = ? OR live->>'image2' = ? OR live->>'image3' = ?))", id, id, id)
 	}
 	err := query.First(&media).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -65,4 +65,14 @@ func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 		counts[row.Category] = row.Count
 	}
 	return counts, err
+}
+
+func validatePhotos(cover, second, third string) error {
+	if (cover == "" && second != "") || (second == "" && third != "") {
+		return InputError("请按封面、附图1、附图2的顺序填写图片")
+	}
+	if (second != "" && second == cover) || (third != "" && (third == cover || third == second)) {
+		return InputError("同一产品的图片不能重复")
+	}
+	return nil
 }

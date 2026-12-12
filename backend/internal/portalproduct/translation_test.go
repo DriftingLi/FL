@@ -86,7 +86,7 @@ func TestPortalProductTranslation(t *testing.T) {
 	})); err != nil {
 		t.Fatal(err)
 	}
-	if job := getTranslationJob(t, db, "translation-test"); job.Status != translationReview || job.Attempts != 1 {
+	if job := getTranslationJob(t, db, "translation-test"); job.Status != translationQueued || job.Attempts != 0 {
 		t.Fatalf("stale work: %+v", job)
 	}
 	var product Product

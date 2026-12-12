@@ -435,6 +435,18 @@ const MODULES = {
         reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后',
         issue: '#3164',
       },
+      // #3243（适老化 B4）：回复列表 / 回复浮层原有的裸 rpx 站批量转 calc 覆盖层，行数随字体站数线性增长撞上 600；
+      // 同属 ADR-0023 ⑤「样式型超限」——不拆件、只把例外摆到表上，覆盖值钉在实况（610 / 613 行），再长一行就红。
+      'pages/forum/components/forum-reply-list.uvue': {
+        budget: 610,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size 处数线性增长',
+        issue: '#3243',
+      },
+      'pages/forum/components/forum-reply-panel.uvue': {
+        budget: 613,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size 处数线性增长',
+        issue: '#3243',
+      },
     },
     maxDepth: MAX_DEPTH,
   },
