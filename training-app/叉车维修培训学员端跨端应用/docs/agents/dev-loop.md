@@ -533,6 +533,8 @@ style-loop.ps1 -MaxLineBytes 201   （[ValidateRange(40,200)] 拒收）
 
 **探针两条实测契约（#3137）**：① `ctx.screenshot` 是**输出路径字符串不是函数**（写成 `ctx.screenshot(name)` 直接 TypeError）；② **每次 automator 调用都要单独包容错** —— runner 只对整段 probe 包一个 try/catch，一处超时就把整轮判 `probe-failed`、已拿到的读数全废（两版探针各白付 224 s / 183 s）。骨架 `scripts/probe-template.cjs` 已内置 `guard(out, name, fn)`。
 
+**探针两条选择器/取样式硬事实（2026-12-12，#3241/#3243 复跑实测）**：① automator 0.13.0 的 Element **只认 tag 选择器**——`page.$('view')` / `page.$('text')` 取得到，`page.$('.class')` 一律 `NOT_FOUND`、`page.$$('.class')` 恒为 0（同一时刻 tag 有 ⇒ 不是页面没渲染）；② `wx.createSelectorQuery().fields({ computedStyle })` 经 `mp.evaluate` 必报 `An object could not be cloned`（返回值必须可结构化克隆）。⇒ 读字号一律 `page.$$('text')` 遍历 + `el.style('font-size')`，实现在 `scripts/mp-observe-readers.cjs`（`readTextFonts` / `readDeviceInfo`，runner 内置探针与 `probe-template.cjs` 共用）；多档字号**只能人工在工具栏切机型**（CDP `Emulation` 域不支持），每档跑一次并带上 `readDeviceInfo()` 的 windowWidth。
+
 **B 档其余要点**：devtools 窗口**不能最小化**（否则 connect 成功但 `systemInfo` / `currentPage` 全超时）；`√ auto` 之后 AppService 还要 ~30s 才响应；`--auto-port` 未必生效，连不上先 `netstat -ano | findstr :<port>` 看真实监听端口；automator 装**仓外固定目录**（`%LOCALAPPDATA%\fl-mpautomator`，pin `0.13.0`；已存在且版本相同就零安装）、不进 `package.json`；探活与取证写在**同一个进程**（#2771，`mp-observe-runner.cjs` 就是那个进程）；短名随构建/基础库变，先 dump `Object.keys($scope.data)` 再调。本机实测（2026-11-26，automator 0.13.0）：`connect` 30ms，`disconnect` 后可重连（40ms）——#2771 记过相反现象，别依赖重连，按同进程取证写。
 
 **迭代期别加 `-Close`**（#3073 retro，2026-12-04）：`-Close` 是**收尾**语义（关掉项目窗口），下一次调用就得冷启动重新编译。实测同批 22 次取证：带 `-Close` 的 14 次共 1020 s（均值 **73 s**），不带的 6 次共 53 s（均值 **9 s**，端口热复用）——白付约 14 min。**只有这一轮观测做完、要拆树或换票时才加。** 脚本现在会在带 `-Close` 时打一行提醒、在端口复用时打出行用读数。
