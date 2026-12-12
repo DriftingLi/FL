@@ -28,7 +28,8 @@
  * + resume-attach 4→6 ⇒ 96 文件 / 258 行；
  * #3238 B1 收口把 note-image-strip / recruiter-tab-bar 补上 calc 覆盖层 ⇒ 新增 2 文件 / 4 行
  * ⇒ 98 文件 / 262 行；#3240 B2 表单/登录/编辑/引导把四件页内组件补上 calc 覆盖层
- * ⇒ 新增 4 文件 / 8 行 ⇒ 102 文件 / 270 行）
+ * ⇒ 新增 4 文件 / 8 行 ⇒ 102 文件 / 270 行；#3239 B2 记录/列表/个人中心把 6 个页内组件补上
+ * calc 覆盖层 ⇒ 新增 6 文件 / 12 行 ⇒ 108 文件 / 282 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -182,7 +183,15 @@ const BASE = {
   // MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
   'pages/forum/components/forum-markdown-input.uvue': 2,
   'pages/profile/components/info-dialog.uvue': 2,
-  'pages/resume/components/resume-progress-card.uvue': 2
+  'pages/resume/components/resume-progress-card.uvue': 2,
+  // ---- #3239（B2 记录/列表/个人中心）：6 件页内组件补 calc 覆盖层 —— 6 文件 × 2 行。
+  // 必要性同前五批：calc() 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
+  'pages/profile/components/activity-tab-bar.uvue': 2,
+  'pages/profile/components/activity-topic-card.uvue': 2,
+  'pages/profile/components/activity-user-card.uvue': 2,
+  'pages/profile/components/wrong-filter-bar.uvue': 2,
+  'pages/profile/components/wrong-question-card.uvue': 2,
+  'pages/profile/components/wrong-stats-card.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -234,9 +243,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（270 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（282 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(270);
+    expect(base).toBe(282);
   });
 });
 
