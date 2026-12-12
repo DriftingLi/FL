@@ -28,7 +28,7 @@ func productTestImage(t *testing.T) []byte {
 
 func TestPortalProductLifecycle(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
-	if err := db.AutoMigrate(&Product{}, &Media{}); err != nil {
+	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
 	assertProductLifecycle(t, New(db))
@@ -36,7 +36,7 @@ func TestPortalProductLifecycle(t *testing.T) {
 
 func TestPortalProductCategoryScope(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
-	if err := db.AutoMigrate(&Product{}, &Media{}); err != nil {
+	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
 	service := New(db)
@@ -273,7 +273,7 @@ func migrateProductCounter(t *testing.T, db *gorm.DB) {
 
 func TestPortalProductAutomaticNumbering(t *testing.T) {
 	db := testutil.NewFileDB(t)
-	if err := db.AutoMigrate(&Product{}); err != nil {
+	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)

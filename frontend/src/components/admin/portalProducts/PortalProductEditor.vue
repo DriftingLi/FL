@@ -39,7 +39,7 @@
       </UiFormField>
       <fieldset class="grid gap-3 sm:col-span-2">
         <legend class="text-sm font-medium text-ink-2">英文和俄文型号、简介</legend>
-        <p class="text-xs text-ink-3">留空的字段会显示相应的中文内容。含中文的型号会自动翻译，纯字母数字的型号编码需手动填写。</p>
+        <p class="text-xs text-ink-3">新增产品或修改中文名称、含中文的型号或简介后，保存会自动翻译对应字段。人工译文会保留。翻译完成后请核对并发布。</p>
         <div class="grid gap-3 sm:grid-cols-2">
           <UiFormField label="英文型号" for-id="portal-product-model-en">
             <UiInput id="portal-product-model-en" v-model="draft.model_en" :maxlength="100" />

@@ -170,22 +170,19 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 	if version == 0 {
 		product := Product{Code: code, Draft: fields, Version: 1}
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			return createProduct(tx, &product, nil)
+			if err := createProduct(tx, &product, nil); err != nil {
+				return err
+			}
+			return enqueueTranslations(tx, []Product{product}, []string{product.Code}, time.Now())
 		}); err != nil {
 			return Product{}, err
 		}
 		return product, nil
 	}
-	update := db.Model(&Product{}).Where("code = ? AND version = ?", code, version).
-		Updates(map[string]any{"draft": fieldsJSON(fields), "version": gorm.Expr("version + 1")})
-	if update.Error != nil {
-		return Product{}, update.Error
-	}
-	if update.RowsAffected != 1 {
-		return Product{}, ErrConflict
-	}
 	var product Product
-	err = db.First(&product, "code = ?", code).Error
+	err = db.Transaction(func(tx *gorm.DB) error {
+		return saveTranslatedDraft(tx, code, version, fields, &product)
+	})
 	return product, err
 }
 

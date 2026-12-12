@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -17,6 +18,15 @@ func TestPortalProductPermission(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
 	if err := db.AutoMigrate(&portalproduct.Product{}); err != nil {
 		t.Fatal(err)
+	}
+	for _, file := range []string{"000096_portal_product_translations.up.sql", "000099_portal_translation_fields.up.sql"} {
+		sql, err := os.ReadFile("../../migrations/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(string(sql)).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	router := NewRouter(newContractDeps(t, db, cfg))
 	session := security.NewSession(cfg.JWTSecretKey, time.Hour, security.CookieConfig{})
