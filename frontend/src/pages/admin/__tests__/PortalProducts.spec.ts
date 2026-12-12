@@ -172,3 +172,19 @@ describe('PortalProducts 官网产品列表', () => {
 afterEach(() => {
   document.body.innerHTML = ''
 })
+
+it('移除封面后附图依次补位并保存', async () => {
+  const product = productOf('P-1', { draft: fields({ cover: 'one', image2: 'two', image3: 'three' }) })
+  const w = mount(PortalProductEditor, {
+    props: { modelValue: true, product, categories: CATEGORIES },
+    global: { plugins: [epLite()] },
+  })
+  await flushPromises()
+  await w.findAll('button').find(button => button.text() === '移除封面')!.trigger('click')
+  await w.findAll('.el-dialog__footer button')[1]!.trigger('click')
+  await flushPromises()
+  expect(portalProductsApi.save).toHaveBeenCalledWith({
+    code: 'P-1', version: 3, draft: fields({ cover: 'two', image2: 'three' }),
+  })
+  w.unmount()
+})
