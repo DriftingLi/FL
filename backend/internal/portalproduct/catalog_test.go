@@ -387,13 +387,17 @@ func assertProductImport(t *testing.T, service *Service) {
 		t.Fatal(err)
 	}
 	defer func() { _ = book.Close() }()
+	oldColumns := columnsWithCode[:]
+	if err := book.SetSheetRow("产品", "A1", &oldColumns); err != nil {
+		t.Fatal(err)
+	}
 	sheet := func(cover string) []byte {
 		t.Helper()
 		rows := [][]string{
 			{"大型叉车", "", "自动编号叉车", cover},
 			{"大型叉车", "prd-000001", "指定编号叉车", "cover.png"},
 			{"大型叉车", "", "另一款自动编号叉车", "cover.png"},
-			{"大型叉车", "import-test", "批量叉车", "cover.png", "", "", "中文型号", "中文简介", "", "Model EN", "Модель", "", "Описание"},
+			{"大型叉车", "import-test", "批量叉车", "cover.png", "", "", "中文型号", "中文简介", "", "Model EN", "Модель", "", "Описание", "左侧.png", "右侧.png"},
 		}
 		for i, row := range rows {
 			if err := book.SetSheetRow("产品", fmt.Sprintf("A%d", i+2), &row); err != nil {
@@ -408,12 +412,14 @@ func assertProductImport(t *testing.T, service *Service) {
 	}
 	var archive bytes.Buffer
 	zipper := zip.NewWriter(&archive)
-	entry, err := zipper.Create("cover.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := entry.Write(productTestImage(t)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"cover.png", "左侧.png", "右侧.png"} {
+		entry, err := zipper.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write(productTestImage(t)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := zipper.Close(); err != nil {
 		t.Fatal(err)
@@ -452,6 +458,35 @@ func assertProductImport(t *testing.T, service *Service) {
 	if imported.Draft.ModelEN != "Model EN" || imported.Draft.ModelRU != "Модель" ||
 		imported.Draft.DescriptionEN != "" || imported.Draft.DescriptionRU != "Описание" {
 		t.Fatalf("unexpected imported translations: %+v", imported.Draft)
+	}
+	photos := []string{imported.Draft.Cover, imported.Draft.Image2, imported.Draft.Image3}
+	if photos[2] == "" || validatePhotos(photos[0], photos[1], photos[2]) != nil {
+		t.Fatalf("invalid imported photos: %v", photos)
+	}
+	for step, published := range []bool{false, true, false} {
+		if step > 0 {
+			if err := service.SetPublished(t.Context(), []Change{{Code: imported.Code, Version: imported.Version}}, published); err != nil {
+				t.Fatal(err)
+			}
+			imported.Version++
+		}
+		for _, id := range photos {
+			_, err := service.Image(t.Context(), id, true)
+			if (published && err != nil) || (!published && !errors.Is(err, ErrNotFound)) {
+				t.Fatalf("image %s published=%v: %v", id, published, err)
+			}
+		}
+		if published {
+			items, err := service.Public(t.Context(), "large-forklifts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			idx := slices.IndexFunc(items, func(item PublicProduct) bool { return item.Code == imported.Code })
+			const prefix = "/api/portal/product-images/"
+			if idx < 0 || items[idx].Image != prefix+photos[0] || !slices.Equal(items[idx].Images, []string{prefix + photos[0], prefix + photos[1], prefix + photos[2]}) {
+				t.Fatalf("unexpected photo order: %v", items)
+			}
+		}
 	}
 	duplicate := preview(sheet("cover.png"))
 	if len(duplicate.Issues) != 2 || duplicate.Token != "" {

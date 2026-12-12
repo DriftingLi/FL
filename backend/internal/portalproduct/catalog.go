@@ -44,6 +44,8 @@ type Fields struct {
 	DescriptionEN string `json:"description_en,omitempty" extensions:"x-optional"`
 	DescriptionRU string `json:"description_ru,omitempty" extensions:"x-optional"`
 	Cover         string `json:"cover"`
+	Image2        string `json:"image2,omitempty" extensions:"x-optional"`
+	Image3        string `json:"image3,omitempty" extensions:"x-optional"`
 	Order         int    `json:"sort_order"`
 }
 
@@ -77,6 +79,7 @@ type PublicProduct struct {
 	ModelI18n       map[string]string `json:"model_i18n"`
 	DescriptionI18n map[string]string `json:"description_i18n"`
 	Image           string            `json:"image"`
+	Images          []string          `json:"images,omitempty" extensions:"x-optional"`
 }
 
 type Change struct {
@@ -102,6 +105,9 @@ func normalize(code string, fields *Fields, allowAutomatic bool) (string, error)
 	}
 	if category := categoriesByKey[fields.Category]; category.Parent == "" {
 		return "", InputError("请选择有效的产品分类")
+	}
+	if err := validatePhotos(fields.Cover, fields.Image2, fields.Image3); err != nil {
+		return "", err
 	}
 	fields.NameZH = strings.TrimSpace(fields.NameZH)
 	fields.NameEN = strings.TrimSpace(fields.NameEN)
@@ -148,11 +154,15 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 		if matching == 0 {
 			return Product{}, InputError("封面图片不存在")
 		}
-	} else if fields.Cover != "" {
+	}
+	for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
+		if id == "" || (id == fields.Cover && strings.HasPrefix(id, "/")) {
+			continue
+		}
 		var image Media
-		if err := db.Select("id").First(&image, "id = ?", fields.Cover).Error; err != nil {
+		if err := db.Select("id").First(&image, "id = ?", id).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return Product{}, InputError("封面图片不存在")
+				return Product{}, InputError("产品图片不存在")
 			}
 			return Product{}, err
 		}
@@ -239,9 +249,18 @@ func (s *Service) public(ctx context.Context, category string, descendants bool)
 	items := make([]PublicProduct, 0, len(products))
 	for _, product := range products {
 		fields := product.Live
-		image := fields.Cover
-		if !strings.HasPrefix(image, "/") {
-			image = "/api/portal/product-images/" + image
+		var images []string
+		for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
+			if id == "" {
+				continue
+			}
+			if !strings.HasPrefix(id, "/") {
+				id = "/api/portal/product-images/" + id
+			}
+			images = append(images, id)
+		}
+		if len(images) == 0 {
+			continue
 		}
 		items = append(items, PublicProduct{
 			Code: product.Code, Category: fields.Category,
@@ -249,7 +268,8 @@ func (s *Service) public(ctx context.Context, category string, descendants bool)
 			Model: fields.Model, Description: fields.Description,
 			ModelI18n:       productTranslations(fields.Model, fields.ModelEN, fields.ModelRU),
 			DescriptionI18n: productTranslations(fields.Description, fields.DescriptionEN, fields.DescriptionRU),
-			Image:           image,
+			Image:           images[0],
+			Images:          images,
 		})
 	}
 	return items, nil

@@ -35015,6 +35015,14 @@ const docTemplate = `{
                     "type": "string",
                     "x-optional": true
                 },
+                "image2": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "image3": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "model": {
                     "type": "string"
                 },
@@ -35117,6 +35125,13 @@ const docTemplate = `{
                 },
                 "image": {
                     "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-optional": true
                 },
                 "model": {
                     "type": "string"

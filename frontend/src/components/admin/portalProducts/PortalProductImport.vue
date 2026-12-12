@@ -5,7 +5,7 @@
     @confirm="confirm"
   >
     <div class="grid gap-3">
-      <p class="text-sm text-ink-3">下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
+      <p class="text-sm text-ink-3">每行填写一款产品。点击 A 列单元格，从下拉列表选择完整分类路径。新版模板在确认导入时自动生成产品编号。每款填 1–3 张图，C 列填封面，M、N 列依次选填附图。图片放在 ZIP 根目录，文件名含扩展名。每张 JPEG 或 PNG 不超过 8 MB，解压后合计不超过 100 MB。</p>
       <p class="text-sm text-ink-3">已有译文可直接填入对应列。发布时仍为空的译文字段会显示中文。原模板也可以导入。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>
       <UiFormField label="产品 Excel">
@@ -16,7 +16,7 @@
           <UiButton :disabled="checking || importing">{{ excel?.name ?? '选择 .xlsx 文件' }}</UiButton>
         </UiUpload>
       </UiFormField>
-      <UiFormField label="封面图片 ZIP">
+      <UiFormField label="产品图片 ZIP">
         <UiUpload
           :show-file-list="false" :auto-upload="false" accept=".zip" :disabled="checking || importing"
           @change="choose($event, 'zip')"
