@@ -175,8 +175,11 @@ const LINE_BUDGET = 600;
  * 机制与证据见 ADR-0082）；样式块**末尾追加**一段由 CSS 块注释包裹的 `#ifdef MP-WEIXIN` calc 覆盖层
  * （17 条 font-size / line-height 各一行，值一律不动，只把 0.5 的缩放斜率叠进 calc；
  * App 端由上方原 rpx 声明兜底，编译器整段剥离）⇒ 模板与样式两把 sha 同步前进，行为零变更。
+ * ⚠️ **2026-12-12 显式变更（开屏透字修复）**：`<scroll-view class="login-page">` 增加
+ * `v-show="!splashVisible"`，闪屏保持/淡出期间隐藏登录主体，避免占位文案透出；
+ * 样式块逐字节不变 ⇒ 仅 TEMPLATE_SHA256 前进。
  */
-const TEMPLATE_SHA256 = '42ec6f14c68d2e7b4c06076ff64a59536c9055a308cf37829af7433d6c3844d6';
+const TEMPLATE_SHA256 = 'cb037fb38cfa3d04671cac86d6513bc0fd8c7f43148a185afd5fb232f68826c2';
 // #3226 B1（2026-12-11）：全仓覆盖层 calc(Nrpx)→calc(px) 机械迁移 ⇒ 样式块逐字节前进（读数见
 // docs/design/20261211-B1机械杠杆px化读数-3226.md：375 下 654/656 站严格相等）。
 // #3240 B2（2026-12-12）：闪屏主标题 .splash-title（56rpx）补进同段 MP-only 覆盖层 ⇒ 样式块逐字节前进

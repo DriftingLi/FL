@@ -1,7 +1,7 @@
 /**
  * 启动闪屏态**时序** · 行为级测试（#2535，行为腿）
  *
- * 票面 Q1 拍板：「首帧品牌图 → 1.5s 后淡出到着陆页内容」，且「已登录仍直接 reLaunch
+ * 票面 Q1 拍板：「首帧品牌图 → 1.5s 后淡出」，且「已登录仍直接 reLaunch
  * dashboard、不闪」。这两条都**只有真跑计时器才看得见** —— 读源码只能证明「有个
  * setTimeout(…, 1500)」，证明不了「1499ms 时还满不透明」「淡出走完真的摘层」
  * 「中途 reLaunch 走掉后计时器不再往回写状态」。
@@ -69,7 +69,7 @@ describe('useLandingSplash 时序（#2535 Q1：1.5s 保持 + 淡出）', () => {
     expect(splash.splashVisible.value).toBe(true);
   });
 
-  it('淡出走完即摘层：opacity=0 且 visible=false（此时露出的正是登录页内容）', () => {
+  it('淡出走完即摘层：opacity=0 且 visible=false（此时才显示登录页内容）', () => {
     const mod = loadSplash();
     const splash = mod.useLandingSplash();
     splash.start();
@@ -194,6 +194,10 @@ describe('接线（#2535：闪屏层叠在冷启动首页（#3137 起 = 登录�
     const splash = src.indexOf('class="splash"');
     expect(form).toBeGreaterThan(start);
     expect(splash).toBeGreaterThan(form);
+  });
+
+  it('闪屏期间隐藏登录主体：login-page 由 splashVisible 门控（防止占位文案透出）', () => {
+    expect(src).toMatch(/<scroll-view[^>]*class="login-page"[^>]*v-show="!splashVisible"/);
   });
 
   it('闪屏不新增任何导航：本页仍恰一条 reLaunch（唯一已登录冷启动落地路由）', () => {
