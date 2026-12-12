@@ -311,8 +311,10 @@ describe('首页 uvue 兼容性（逐编译单元：页面 + 各组件独立样�
     for (const m of tpl.matchAll(/:class="([^"]+)"/g)) {
       for (const q of m[1].matchAll(/'([^']+)'/g)) used.add(q[1]);
     }
+    // 注释不是选择器：覆盖层注释里会写到文档名（`…-3238.md`），不剥会把 `md` 当成死样式。
+    const stNoComment = st.replace(/\/\*[\s\S]*?\*\//g, '');
     const defined = new Set();
-    for (const m of st.matchAll(/\.([A-Za-z][A-Za-z0-9_-]*)/g)) defined.add(m[1]);
+    for (const m of stNoComment.matchAll(/\.([A-Za-z][A-Za-z0-9_-]*)/g)) defined.add(m[1]);
 
     const undefinedClasses = [...used].filter((c) => !defined.has(c));
     const deadClasses = [...defined].filter((c) => !used.has(c));
