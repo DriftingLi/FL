@@ -488,7 +488,10 @@
     }
 
     /* #ifdef MP-WEIXIN */
-    /* #3240 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    /* #3240/#3243 适老化：字号只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    /* 本文件两条豁免（均为字形图标，登记见 docs/design/20261212-字号px化豁免登记-3238.md）：
+       .image-remove-text（28rpx「×」字形，咬 40rpx 徽标；#3240 登记）
+       .image-add-icon（44rpx ＋/… 字形，撑 148~160rpx 固定框；#3240 与 #3243 同判） */
     .format-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .view-tab-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .md-textarea { font-size: calc(15px + 0.5 * (1rem - 16px)); }
@@ -500,6 +503,6 @@
     .boundary-notice { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .preview-empty { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .image-add-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
-    /* #3240 豁免：.image-remove-text（28rpx，「×」字形）与 .image-add-icon（44rpx，＋/… 字形撑 160rpx 框）均为字形图标，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
+    /* .image-remove-text / .image-add-icon 保持基座 rpx（字形图标豁免，见上两行注释）：字号即图标尺寸，放大会溢出写死的徽标/选图框。 */
     /* #endif */
 </style>
