@@ -25,7 +25,9 @@
  * #3164 适老化 calc 覆盖层新增 15 文件 / 30 行 + 2 文件各 +2 行 ⇒ 30 文件 / 122 行；
  * #3165 批 2 同一形态新增 14 文件 / 28 行 + personal-info 6→8 ⇒ 44 文件 / 152 行；
  * #3166 批 3 新增 36 文件 / 72 行 ⇒ 80 文件 / 224 行；#3167 批 4 新增 16 文件 / 32 行
- * + resume-attach 4→6 ⇒ 96 文件 / 258 行）
+ * + resume-attach 4→6 ⇒ 96 文件 / 258 行；
+ * #3238 B1 收口把 note-image-strip / recruiter-tab-bar 补上 calc 覆盖层 ⇒ 新增 2 文件 / 4 行
+ * ⇒ 98 文件 / 262 行）
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -168,7 +170,11 @@ const BASE = {
   'pages/recruiter/job-edit.uvue': 2,
   'pages/recruiter/login.uvue': 2,
   'pages/resources/materials.uvue': 2,
-  'pages/resources/my-uploads.uvue': 2
+  'pages/resources/my-uploads.uvue': 2,
+  // ---- #3238（B1 收口）：两件页内组件补 calc 覆盖层 —— 2 文件 × 2 行。
+  // 必要性同前四批：calc() 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
+  'pages/profile/components/note-image-strip.uvue': 2,
+  'pages/recruiter/components/recruiter-tab-bar.uvue': 2
 };
 
 /** vendor 面：不属本仓策略边界（见文件头口径） */
@@ -220,9 +226,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（258 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（262 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(258);
+    expect(base).toBe(262);
   });
 });
 
