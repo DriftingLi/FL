@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,13 +78,28 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, previewRequest)
 	var preview portalproduct.Preview
-	if err := json.Unmarshal(adminData(t, rec, http.StatusOK), &preview); err != nil || preview.Count != 3 || preview.Token == "" {
+	if err := json.Unmarshal(adminData(t, rec, http.StatusOK), &preview); err != nil || preview.Count != 3 || len(preview.Codes) != 0 || preview.Token == "" {
 		t.Fatalf("import preview: %+v, %v", preview, err)
 	}
+	var codes []string
 	for range 2 {
-		adminData(t, doWithToken(t, router, token, http.MethodPost, path+"/import/confirm",
+		body := adminData(t, doWithToken(t, router, token, http.MethodPost, path+"/import/confirm",
 			map[string]any{"token": preview.Token, "auto_translate": true}), http.StatusOK)
+		var confirmed []string
+		if err := json.Unmarshal(body, &confirmed); err != nil || len(confirmed) != 3 {
+			t.Fatalf("import codes: %s, %v", body, err)
+		}
+		if codes != nil && !slices.Equal(codes, confirmed) {
+			t.Fatalf("confirmation changed codes: %v -> %v", codes, confirmed)
+		}
+		codes = confirmed
 	}
+	for i, code := range codes {
+		if !strings.HasPrefix(code, "prd-") || slices.Contains(codes[:i], code) {
+			t.Fatalf("invalid generated codes: %v", codes)
+		}
+	}
+	forkliftCode, manualCode := codes[0], codes[1]
 	list := func() portalproduct.AdminList {
 		t.Helper()
 		var data portalproduct.AdminList
@@ -93,11 +109,11 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 		return data
 	}
 	ready := list()
-	if len(ready.Translations) != 1 || ready.Translations["smoke-forklift"].Status != "queued" {
+	if len(ready.Translations) != 1 || ready.Translations[forkliftCode].Status != "queued" {
 		t.Fatalf("automatic queue: %+v", ready.Translations)
 	}
 	for _, product := range ready.Products {
-		if product.Code == "smoke-manual" {
+		if product.Code == manualCode {
 			product.Draft.NameRU = ""
 			adminData(t, doWithToken(t, router, token, http.MethodPost, path, portalproduct.SaveRequest{
 				Code: product.Code, Version: product.Version, Draft: product.Draft,
@@ -105,13 +121,13 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 		}
 	}
 	for range 2 {
-		adminData(t, doWithToken(t, router, token, http.MethodPost, path+"/smoke-manual/translation", nil), http.StatusOK)
+		adminData(t, doWithToken(t, router, token, http.MethodPost, path+"/"+manualCode+"/translation", nil), http.StatusOK)
 	}
-	if pending := list().Translations; len(pending) != 2 || pending["smoke-forklift"].Status != "queued" || pending["smoke-manual"].Status != "queued" {
+	if pending := list().Translations; len(pending) != 2 || pending[forkliftCode].Status != "queued" || pending[manualCode].Status != "queued" {
 		t.Fatalf("queued products: %+v", pending)
 	}
 	adminData(t, doWithToken(t, router, token, http.MethodPut, path+"/publication", portalproduct.PublicationRequest{
-		Products: []portalproduct.Change{{Code: "smoke-forklift", Version: 1}}, Publish: new(true),
+		Products: []portalproduct.Change{{Code: forkliftCode, Version: 1}}, Publish: new(true),
 	}), http.StatusOK)
 
 	var data portalproduct.AdminList
@@ -121,7 +137,7 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 	deadline := time.Now().Add(70 * time.Second)
 	for time.Now().Before(deadline) {
 		data = list()
-		first, second := data.Translations["smoke-forklift"], data.Translations["smoke-manual"]
+		first, second := data.Translations[forkliftCode], data.Translations[manualCode]
 		if first.Status == "failed" || second.Status == "failed" {
 			t.Fatalf("translation failed: %+v", data.Translations)
 		}
@@ -130,14 +146,14 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	if data.Translations["smoke-forklift"].Status != "done" || data.Translations["smoke-manual"].Status != "done" {
+	if data.Translations[forkliftCode].Status != "done" || data.Translations[manualCode].Status != "done" {
 		t.Fatalf("translation did not complete: %+v", data.Translations)
 	}
 	products := make(map[string]portalproduct.Product)
 	for _, product := range data.Products {
 		products[product.Code] = product
 	}
-	forklift, manual := products["smoke-forklift"], products["smoke-manual"]
+	forklift, manual := products[forkliftCode], products[manualCode]
 	if forklift.Draft.NameEN == "" || forklift.Draft.NameRU == "" || forklift.Draft.Model != "CPD25" ||
 		!strings.Contains(forklift.Draft.DescriptionEN, "2.5") ||
 		!strings.Contains(strings.ReplaceAll(forklift.Draft.DescriptionRU, ",", "."), "2.5") ||
@@ -183,9 +199,9 @@ func portalTranslationPreviewRequest(t *testing.T, path, token string) *http.Req
 	}
 	defer func() { _ = book.Close() }()
 	for cell, row := range map[string][]string{
-		"A2": {"大型叉车", "smoke-forklift", "电动叉车", "cover.png", "", "", "CPD25", "额定载荷 2.5 吨，起升高度 3 米。"},
-		"A3": {"大型叉车", "smoke-manual", "电动叉车", "cover.png", "Manual English name", "Электропогрузчик"},
-		"A4": {"大型叉车", "smoke-complete", "电动叉车", "cover.png", "Electric forklift", "Электропогрузчик"},
+		"A2": {"大型叉车", "电动叉车", "cover.png", "", "", "CPD25", "额定载荷 2.5 吨，起升高度 3 米。"},
+		"A3": {"大型叉车", "电动叉车", "cover.png", "Manual English name", "Электропогрузчик"},
+		"A4": {"大型叉车", "电动叉车", "cover.png", "Electric forklift", "Электропогрузчик"},
 	} {
 		if err := book.SetSheetRow("产品", cell, &row); err != nil {
 			t.Fatal(err)
