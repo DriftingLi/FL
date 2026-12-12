@@ -364,5 +364,6 @@
     .feedback-done-title { font-size: calc(18px + 0.5 * (1rem - 16px)); }
     .feedback-done-sub { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .feedback-done-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    /* #3240 豁免：.feedback-done-icon（96rpx）是「✓」字形图标，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
     /* #endif */
 </style>

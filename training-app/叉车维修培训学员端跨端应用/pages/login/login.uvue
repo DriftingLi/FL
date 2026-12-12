@@ -592,5 +592,6 @@
     .btn-login { line-height: calc(108rpx + 0.5 * (1rem - 16px)); font-size: calc(16px + 0.5 * (1rem - 16px)); }
     .small-link { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .splash-subtitle { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .splash-title { font-size: calc(28px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>
