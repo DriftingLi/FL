@@ -1074,6 +1074,7 @@ var Domains = []Domain{
 		Roots: []string{"portalproduct.AdminList", "portalproduct.ImageUpload", "portalproduct.Preview", "portalproduct.PublicProduct"},
 		Endpoints: []Endpoint{
 			{Method: "GET", Path: "/portal/products"},
+			{Method: "GET", Path: "/portal/products/{code}"},
 			{Method: "GET", Path: "/portal/product-counts"},
 			{Method: "GET", Path: "/portal/product-images/{id}", NoData: true},
 			{Method: "GET", Path: "/admin/portal-products"},
