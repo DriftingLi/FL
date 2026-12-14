@@ -54,11 +54,116 @@ export function isDiagnosisFeature(featureKey : string) : boolean {
     return false
 }
 
-/** 快捷提示语列表 */
-export const QUICK_PROMPTS : string[] = [
-    '如何高效阅读书籍？',
-    '帮我写近期的学习汇报',
-    '总结这个章节的主要内容',
+/**
+ * 「猜你想问」的一个分类（#3277 裁定 1）：标签 + 语色 + 提问池。
+ *
+ * - `toneClass` 直接产出两个类名（`ask-tag` + 语色），模板只绑一次 `class`，
+ *   避免在模板里拼字符串（Kotlin 侧对表达式拼接的容忍度低于脚本侧）。
+ * - `asks` **每类 ≥3 问**：「换一换」按类轮换游标，若某类不足 2 问，点一次换一换会出现重复卡。
+ */
+export type QuickAskCategory = { key : string; label : string; toneClass : string; asks : string[] }
+
+/** 「猜你想问」渲染到卡片上的一行（分类签 + 问题正文），由页面的 askCardsOf 组装 */
+export type QuickAskCard = { label : string; toneClass : string; text : string }
+
+/**
+ * 通用区的提问池（跨域业务问题：#3277 裁定 1「问题库随 AI 模式切换」的通用一侧）。
+ *
+ * 四条分类与视觉稿一致（诊断 / 保养 / 操作 / 考证），四色只用 uni.scss 现值：
+ * 主色 `$primary-tint`、成功 `$success-tint`、警示 `$warning-tint`、链接 `$color-link` + `$bg-tint`
+ * （硬边界要求不新增全局 Token，视觉稿的 indigo 分类签因此落在链接色上）。
+ * 文案口径：都是**学员真会问、且能由现有通道答**的业务问题，不写「示例」「测试」类文案。
+ */
+export const GENERAL_ASK_CATEGORIES : QuickAskCategory[] = [
+    {
+        key: 'diagnosis',
+        label: '诊断',
+        toneClass: 'ask-tag ask-tag-primary',
+        asks: [
+            '起升无力，液压系统怎么排查？',
+            '叉车行驶中突然熄火，先查哪里？',
+            '电瓶叉车不走，可能是什么故障？',
+        ],
+    },
+    {
+        key: 'maintenance',
+        label: '保养',
+        toneClass: 'ask-tag ask-tag-success',
+        asks: [
+            '3 吨内燃叉车一级保养包含哪些项目？',
+            '叉车液压油多久更换一次？',
+            '电瓶补水与均衡充电怎么做？',
+        ],
+    },
+    {
+        key: 'operation',
+        label: '操作',
+        toneClass: 'ask-tag ask-tag-warning',
+        asks: [
+            '雨天和低温环境作业要注意什么？',
+            '窄通道堆垛有哪些安全要点？',
+            '托盘货架取货的正确步骤是什么？',
+        ],
+    },
+    {
+        key: 'certificate',
+        label: '考证',
+        toneClass: 'ask-tag ask-tag-link',
+        asks: [
+            '理论考试高频错题有哪些？',
+            '实操考试常见的扣分项怎么避免？',
+            '叉车证复审需要准备什么材料？',
+        ],
+    },
+]
+
+/**
+ * 诊断通道的提问池（故障排查问题：#3277 裁定 1 的诊断一侧）。
+ *
+ * 与通用池同四类、同语色，但每问都按「可排查的故障现象」写 —— 诊断通道吃的是维修手册与
+ * 故障码知识库（`feature_registry.go:103-108`），泛泛的学习类问题在那边命中率低。
+ */
+export const DIAGNOSIS_ASK_CATEGORIES : QuickAskCategory[] = [
+    {
+        key: 'diagnosis',
+        label: '诊断',
+        toneClass: 'ask-tag ask-tag-primary',
+        asks: [
+            '起升缓慢且油缸有异响，从哪查起？',
+            '门架前倾卡顿，可能原因有哪些？',
+            '转向沉重并伴随跑偏，怎么排查？',
+        ],
+    },
+    {
+        key: 'maintenance',
+        label: '保养',
+        toneClass: 'ask-tag ask-tag-success',
+        asks: [
+            '液压油污染会引发哪些故障？',
+            '滤芯堵塞的典型现象是什么？',
+            '链条润滑不足会有什么后果？',
+        ],
+    },
+    {
+        key: 'operation',
+        label: '操作',
+        toneClass: 'ask-tag ask-tag-warning',
+        asks: [
+            '低温启动困难，操作上要注意什么？',
+            '湿滑地面作业如何防止打滑？',
+            '满载起升时有哪些禁忌动作？',
+        ],
+    },
+    {
+        key: 'certificate',
+        label: '考证',
+        toneClass: 'ask-tag ask-tag-link',
+        asks: [
+            '故障判断类题目常见的误区有哪些？',
+            '遇到故障码题怎么快速定位答案？',
+            '安全规程考题的高频考点是什么？',
+        ],
+    },
 ]
 
 /** 抽屉菜单项类型（左抽屉「设置」分组的一行） */

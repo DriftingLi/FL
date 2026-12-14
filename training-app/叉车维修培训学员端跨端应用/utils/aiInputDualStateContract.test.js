@@ -120,46 +120,71 @@ describe('AI 助手页输入卡双态契约（#2788）', () => {
     });
   });
 
-  describe('⑤ 三张提问卡只活在欢迎态（#2814）', () => {
+  describe('⑤ 「猜你想问」只在空态出现，问题库随模式切换（#2814 / #3277）', () => {
     /** 取 prompt-list 节点的 v-if 表达式（判据源） */
-    function promptGateOf(src) {
+    function askGateOf(src) {
       const m = src.match(/<view v-if="([^"]+)" class="prompt-list">/);
       return m ? m[1] : '';
     }
 
-    /** QUICK_PROMPTS 的条目数（常量里每条是一行带引号的字符串） */
-    function quickPromptCount(src) {
-      const m = src.match(/export const QUICK_PROMPTS : string\[\] = \[([\s\S]*?)\]/);
+    /** 判据本体（唯一 computed）—— 与 judgeOf 同一取法，写成一整行就是为了这里能代入求值 */
+    function askJudgeOf(src) {
+      const m = src.match(/const askVisible = computed<boolean>\(\(\) : boolean => ([^\n]+)\)/);
+      return m ? m[1] : '';
+    }
+
+    /** 某个问题库的分类数（每个分类是一条 `label: '...'`） */
+    function categoryCount(src, name) {
+      const m = src.match(new RegExp('export const ' + name + ' : QuickAskCategory\\[\\] = \\[([\\s\\S]*?)\\n\\]'));
       if (!m) return -1;
-      return (m[1].match(/'[^']*'/g) || []).length;
+      return (m[1].match(/label: '[^']+'/g) || []).length;
     }
 
-    /** 把 ① 的判据本体代入 (scoped, 消息条数) 求值 —— 只替换两个输入，不掺第二套条件 */
-    function renderCardCount(scoped, messageCount) {
-      const judge = judgeOf(PAGE);
-      const expr = judge
-        .replace(/isScoped\.value/g, String(scoped))
-        .replace(/messages\.value\.length/g, String(messageCount));
+    /** 某个问题库每类的最少问数（「换一换」点一次不能换回同一问 ⇒ 每类至少 2 问；实际按 3 问写） */
+    function minAsksPerCategory(src, name) {
+      const m = src.match(new RegExp('export const ' + name + ' : QuickAskCategory\\[\\] = \\[([\\s\\S]*?)\\n\\]'));
+      if (!m) return -1;
+      const blocks = m[1].split(/\n    \{\n/).slice(1);
+      return blocks.reduce((min, b) => Math.min(min, (b.match(/'[^']*'/g) || []).length), Infinity);
+    }
+
+    /** 把 askVisible 的判据本体代入 (scoped, 消息条数, 是否诊断通道) 求值 —— 只替换输入，不掺第二套条件 */
+    function renderCardCount(scoped, messageCount, diagnosis) {
+      const expr = askJudgeOf(PAGE)
+        .replace(/messages\.value\.length/g, String(messageCount))
+        .replace(/isWelcomeState\.value/g, '(' + String(!scoped) + ' && ' + String(messageCount) + ' == 0)')
+        .replace(/isDiagnosis\.value/g, String(diagnosis));
       const visible = Function('return (' + expr + ')')();
-      return visible ? quickPromptCount(CONSTANTS) : 0;
+      return visible ? categoryCount(CONSTANTS, 'GENERAL_ASK_CATEGORIES') : 0;
     }
 
-    it('prompt-list 的 v-if 就是 isWelcomeState，不再另写 !isScoped', () => {
-      expect(promptGateOf(PAGE)).toBe('isWelcomeState');
+    it('prompt-list 的 v-if 就是 askVisible，不在模板里另写 !isScoped', () => {
+      expect(askGateOf(PAGE)).toBe('askVisible');
     });
 
-    it('欢迎态 3 张、对话态 0 张（同一条判据代入两态）', () => {
-      expect(quickPromptCount(CONSTANTS)).toBe(3);
-      expect(renderCardCount(false, 0)).toBe(3);
-      expect(renderCardCount(false, 1)).toBe(0);
-      // 专项 scope 本来就无提问卡（回归：别因为这次收窄把它放出来）
-      expect(renderCardCount(true, 0)).toBe(0);
+    it('两套问题库都是四类（诊断 / 保养 / 操作 / 考证），每类至少两问', () => {
+      expect(categoryCount(CONSTANTS, 'GENERAL_ASK_CATEGORIES')).toBe(4);
+      expect(categoryCount(CONSTANTS, 'DIAGNOSIS_ASK_CATEGORIES')).toBe(4);
+      // 少于 2 问 = 「换一换」点一次换回同一问，按钮看起来坏了
+      expect(minAsksPerCategory(CONSTANTS, 'GENERAL_ASK_CATEGORIES')).toBeGreaterThanOrEqual(2);
+      expect(minAsksPerCategory(CONSTANTS, 'DIAGNOSIS_ASK_CATEGORIES')).toBeGreaterThanOrEqual(2);
     });
 
-    it('把 v-if 写回「仅通用区」的变形样本会被检出', () => {
-      const broken = '<view v-if="!isScoped" class="prompt-list">';
-      expect(promptGateOf(broken)).not.toBe('isWelcomeState');
-      expect(promptGateOf(broken)).toBe('!isScoped');
+    it('四类卡在通用欢迎态与诊断空态都出现、对话态归零', () => {
+      expect(renderCardCount(false, 0, false)).toBe(4);
+      expect(renderCardCount(false, 1, false)).toBe(0);
+      // 非诊断的专项通道没有自己的空态内容 ⇒ 不渲染一组通用问题（回归：别放回来）
+      expect(renderCardCount(true, 0, false)).toBe(0);
+      // 诊断空态有自己的品牌快选，分类卡与它并存（#3277 把可见性扩到这里）
+      expect(renderCardCount(true, 0, true)).toBe(4);
+    });
+
+    it('把 v-if 写回「仅通用区」、或让对话态也渲染的变形样本会被检出', () => {
+      const onlyGeneral = '<view v-if="!isScoped" class="prompt-list">';
+      expect(askGateOf(onlyGeneral)).not.toBe('askVisible');
+      expect(askGateOf(onlyGeneral)).toBe('!isScoped');
+      const alwaysOn = 'const askVisible = computed<boolean>(() : boolean => true)';
+      expect(askJudgeOf(alwaysOn)).not.toContain('messages.value.length');
     });
   });
 

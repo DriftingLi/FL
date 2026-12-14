@@ -16,8 +16,13 @@
 			<!-- 行内轴 = `plain`（#2366）：块文本交给分词器切成 runs，记号由渲染层吞，
 			     与课程章节页 / 论坛 / 内容精选走同一套嵌套 `<text>`；不传这个 prop 就是
 			     `none`（直出块文本），`**粗**` 会原样外露。 -->
-			<MarkdownBlocks v-if="role != 'user'" :blocks="assistantBlocks" :caps="AI_ANSWER_CAPS"
+			<MarkdownBlocks v-if="role != 'user' && !assistantStructured" :blocks="assistantBlocks" :caps="AI_ANSWER_CAPS"
 				inline-axis="plain" @image-click="onPreviewAssistantImageAt" />
+			<!-- 诊断结构化回答（#3277）：命中 ≥2 个已知段落标题时换卡面渲染（故障判断 / 重点提示 /
+			     排查步骤 / 标准值表 / 处理方法 / 知识来源）。判定是纯函数、真执行断言；
+			     未命中或普通问答仍走上面的 MarkdownBlocks，行为与从前完全一致。 -->
+			<AiChatDiagnosisAnswer v-if="role != 'user' && assistantStructured" :content="messageContent"
+				:sources="messageSources" />
 		</view>
 		<!-- 诊断能力徽章与耗时（#2361）：位置按票面 AC「回答下方」，排在来源折叠件之前。
 		     要不要出现由 `utils/aiDiagnosisMeta.uts#metaViewOf` 的 visible 判定（meta 为 null /
@@ -25,7 +30,8 @@
 		<AiChatBadges v-if="role == 'assistant'" :meta="messageMeta" />
 		<!-- 诊断来源资料（#988）：位置对齐 web 的 `#assistant-extra`（回答下方、操作按钮上方）。
 		     仅助手消息且有来源才出现；调用方不传 `sources` 时行为与从前完全一致。 -->
-		<AiChatSources v-if="role == 'assistant' && messageSources.length > 0" :sources="messageSources" />
+		<!-- 结构化诊断卡自带「知识来源」段 ⇒ 卡外折叠件让位（同一批来源不重复出现，#3277） -->
+		<AiChatSources v-if="role == 'assistant' && !assistantStructured && messageSources.length > 0" :sources="messageSources" />
 		<view v-if="showActions" class="message-actions">
 			<text class="action-btn" @click="onCopy">&#x1F4CB; 复制</text>
 			<text v-if="isLast" class="action-btn" @click="onRetry">&#x1F504; 重试</text>
@@ -37,10 +43,12 @@
 	import { computed } from 'vue'
 	import AiChatSources from './ai-chat-sources.uvue'
 	import AiChatBadges from './ai-chat-badges.uvue'
+	import AiChatDiagnosisAnswer from './ai-chat-diagnosis-answer.uvue'
 	import MarkdownBlocks from '../markdown/markdown-blocks.uvue'
 	import { expandImageMarkers } from '../../utils/aiSourcesDisplay'
 	import { previewImages } from '../../utils/forumDetailDisplay'
 	import { aiAnswerBlocks, aiAnswerImageUrls, aiAnswerImageIndexAt } from '../../utils/aiAnswerBody'
+	import { isStructuredDiagnosis } from '../../utils/aiDiagnosisAnswer'
 	import type { AiDiagnosisSource, AiDiagnosisMeta, MarkdownBlock, MarkdownImageClick } from '../../types/index'
 
 	/**
@@ -140,6 +148,14 @@
 		return v as AiDiagnosisMeta
 	})
 
+	/**
+	 * 是否换诊断卡面（#3277）：判据住在 `utils/aiDiagnosisAnswer.uts#isStructuredDiagnosis`
+	 * （≥2 个已知段落标题才算，单标题回答仍走 Markdown 正文）。
+	 */
+	const assistantStructured = computed<boolean>(() : boolean => {
+		return isStructuredDiagnosis(messageContent.value)
+	})
+
 	/** 用户附图预览：口径单点在 `utils/forumDetailDisplay.previewImages`，本处只包本地名（.invoke 雷同） */
 	function onPreviewImage(index : number) : void {
 		previewImages(userImages.value, index)
@@ -216,10 +232,14 @@
 		max-width: 560rpx;
 	}
 
+	/* #3277（视觉稿 `.scratch/ai-visual-3states/` ② 态）：助手回答升成白卡浮在渐变页底上 ——
+	   与用户浅灰气泡形成「我在问 / 它在答」的两层，也让诊断卡内的浅底段有色可依。
+	   用户气泡不动（#2520 的原型裁定仍成立）。 */
 	.message-bubble--assistant {
-		background-color: transparent;
-		padding: 0;
-		max-width: 690rpx;
+		background-color: $card-bg;
+		padding: 24rpx 28rpx;
+		max-width: 680rpx;
+		border-radius: 20rpx;
 	}
 
 	.message-text {
