@@ -161,8 +161,10 @@ describe('AI 助手「功能入口常驻」契约（#998）', () => {
       expect(gridNeverCollapses(PAGE.replace('class="func-head"', 'class="func-head" @click="toggleFunctionHeader"'))).toBe(false);
       expect(gridNeverCollapses(PAGE.replace('class="function-grid"', 'class="func-head-handle"'))).toBe(false);
       // 折叠字段重新声明（宫格虽仍恒展开，字段复活即等于把旧状态机请回来）
+      // 锚点挑的是「与折叠字段无关、且不会随欢迎态改造消失」的一行（#3277 把快捷提问常量
+      // QUICK_PROMPTS 换成了分类问题库，原锚点已不存在）—— 这条测的是检出器自检，不是钉字面量。
       expect(
-        gridNeverCollapses(PAGE.replace('\tconst quickPrompts = QUICK_PROMPTS', '\tconst quickPrompts = QUICK_PROMPTS\n\tconst functionHeaderCollapsed = ref<boolean>(false)'))
+        gridNeverCollapses(PAGE.replace('\tconst functionItems = FUNCTION_ITEMS', '\tconst functionItems = FUNCTION_ITEMS\n\tconst functionHeaderCollapsed = ref<boolean>(false)'))
       ).toBe(false);
     });
   });

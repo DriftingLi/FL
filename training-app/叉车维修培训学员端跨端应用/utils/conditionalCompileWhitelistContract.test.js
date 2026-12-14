@@ -34,6 +34,8 @@
  * 28 个页内组件补上 calc 覆盖层 ⇒ 新增 26 文件 / 52 行（forum-markdown-input 与 #3240 同件同值，
  * 只在 #3240 段计一次）+ forum-reply-panel 4→6 ⇒ 133 文件 / 336 行；#3241 B3 给 12 件页内组件
  * 补 calc 覆盖层，其中 resume-progress-card 已由 B2 计入 ⇒ 新增 12 文件 / 24 行 ⇒ 145 文件 / 360 行）
+ * #3277 新增 components/ai-chat/ai-chat-diagnosis-answer.uvue（诊断结构化回答卡）的 calc 覆盖层
+ * ⇒ 新增 1 文件 / 2 行 ⇒ 146 文件 / 362 行。
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -126,6 +128,8 @@ const BASE = {
   // 必要性同 #3164 / #3165：calc(rpx + rem) 只有 MP 端支持，覆盖层整段编译期摘掉、App 端由原 rpx 兜底。
   'components/ai-chat/ai-chat-badges.uvue': 2,
   'components/ai-chat/ai-chat-bubble.uvue': 2,
+  // #3277：诊断结构化回答卡的 calc 覆盖层（形态同 #3166 批 3）。
+  'components/ai-chat/ai-chat-diagnosis-answer.uvue': 2,
   'components/ai-chat/ai-chat-custom-form.uvue': 2,
   'components/ai-chat/ai-chat-diagnosis-guide.uvue': 2,
   'components/ai-chat/ai-chat-drawer-left.uvue': 2,
@@ -292,9 +296,9 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
     expect(violations(sources())).toEqual([]);
   });
 
-  it('基线与现值同量级（360 行基线不许悄悄翻倍）', () => {
+  it('基线与现值同量级（362 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(360);
+    expect(base).toBe(362);
   });
 });
 
