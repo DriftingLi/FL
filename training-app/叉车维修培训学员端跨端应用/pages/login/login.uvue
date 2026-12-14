@@ -1,6 +1,6 @@
 <template>
     <page-meta root-font-size="system" page-font-size="system"></page-meta>
-    <scroll-view scroll-y class="login-page">
+    <scroll-view scroll-y class="login-page" v-show="!splashVisible">
         <view class="status-bar" :style="{ height: safeArea.statusBarHeight + 'px' }"></view>
 
         <!-- 居中品牌区（#3137 设计稿）：logo + 标题，无副标题、无托底板。
@@ -142,7 +142,7 @@
         </view>
     </scroll-view>
 
-    <!-- 启动闪屏态（#2535，设计稿 307_6152.png）：首帧品牌图，1.5s 后淡出到上面这块登录页内容。
+    <!-- 启动闪屏态（#2535，设计稿 307_6152.png）：首帧品牌图，1.5s 后淡出；结束后再显示登录页内容。
          #3137 登录页提为冷启动第一屏，闪屏随之从着陆页迁到本页。已登录冷启动在 onLoad 里
          直接 reLaunch 走，本层不会上屏。scroll-view 不能做绝对定位父级，故与它平级挂在根上。 -->
     <view class="splash" v-if="splashVisible" :style="{ opacity: splashOpacity }">
@@ -234,7 +234,7 @@
             uni.reLaunch({ url: landingPathForActiveRole() })
             return
         }
-        // 未登录（#3137：本页是冷启动第一屏）：先放 1.5s 品牌图，再淡出到本页
+        // 未登录（#3137：本页是冷启动第一屏）：先放 1.5s 品牌图，淡出结束后再显示本页表单
         startSplash()
         // 图形验证码改为延迟加载：点「获取验证码」展开人机验证行时才拉图（#2517）
         initBiometricGate()
