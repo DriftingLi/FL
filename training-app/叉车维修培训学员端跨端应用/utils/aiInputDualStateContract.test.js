@@ -120,7 +120,7 @@ describe('AI 助手页输入卡双态契约（#2788）', () => {
     });
   });
 
-  describe('⑤ 「猜你想问」只在空态出现，问题库随模式切换（#2814 / #3277）', () => {
+  describe('⑤ 「猜你想问」只在通用欢迎态出现（#2814 / #3277）', () => {
     /** 取 prompt-list 节点的 v-if 表达式（判据源） */
     function askGateOf(src) {
       const m = src.match(/<view v-if="([^"]+)" class="prompt-list">/);
@@ -162,21 +162,35 @@ describe('AI 助手页输入卡双态契约（#2788）', () => {
       expect(askGateOf(PAGE)).toBe('askVisible');
     });
 
-    it('两套问题库都是四类（诊断 / 保养 / 操作 / 考证），每类至少两问', () => {
+    it('通用问题库是四类（诊断 / 保养 / 操作 / 考证），每类至少两问；诊断题库已随模式切换规则退役', () => {
       expect(categoryCount(CONSTANTS, 'GENERAL_ASK_CATEGORIES')).toBe(4);
-      expect(categoryCount(CONSTANTS, 'DIAGNOSIS_ASK_CATEGORIES')).toBe(4);
       // 少于 2 问 = 「换一换」点一次换回同一问，按钮看起来坏了
       expect(minAsksPerCategory(CONSTANTS, 'GENERAL_ASK_CATEGORIES')).toBeGreaterThanOrEqual(2);
-      expect(minAsksPerCategory(CONSTANTS, 'DIAGNOSIS_ASK_CATEGORIES')).toBeGreaterThanOrEqual(2);
+      expect(CONSTANTS).not.toContain('DIAGNOSIS_ASK_CATEGORIES');
     });
 
-    it('四类卡在通用欢迎态与诊断空态都出现、对话态归零', () => {
+    it('四类卡只在通用欢迎态出现；诊断空态与对话态都不再渲染猜你想问', () => {
       expect(renderCardCount(false, 0, false)).toBe(4);
       expect(renderCardCount(false, 1, false)).toBe(0);
       // 非诊断的专项通道没有自己的空态内容 ⇒ 不渲染一组通用问题（回归：别放回来）
       expect(renderCardCount(true, 0, false)).toBe(0);
-      // 诊断空态有自己的品牌快选，分类卡与它并存（#3277 把可见性扩到这里）
-      expect(renderCardCount(true, 0, true)).toBe(4);
+      // 诊断空态的提示引导只保留「大家常问」，不再与猜你想问同屏叠放
+      expect(renderCardCount(true, 0, true)).toBe(0);
+    });
+
+    it('诊断空态的「大家常问」沿用猜你想问的卡片格式（分类签 + 问题 + 右箭头），旧行样式已清掉', () => {
+      const start = PAGE.indexOf('v-if="faq.length > 0" class="welcome-faq"');
+      const title = PAGE.indexOf('大家常问', start);
+      const card = PAGE.indexOf('class="prompt-card" @click="onPickFaq(f.q)"', start);
+      const arrow = PAGE.indexOf('class="prompt-arrow"', card);
+      expect(start).toBeGreaterThan(-1);
+      expect(title).toBeGreaterThan(start);
+      expect(card).toBeGreaterThan(title);
+      expect(arrow).toBeGreaterThan(card);
+      expect(PAGE.slice(card, arrow)).toContain('class="ask-tag ask-tag-primary"');
+      expect(PAGE).not.toContain('welcome-faq-row');
+      expect(PAGE).not.toContain('welcome-faq-q');
+      expect(PAGE).not.toContain('welcome-faq-title');
     });
 
     it('把 v-if 写回「仅通用区」、或让对话态也渲染的变形样本会被检出', () => {

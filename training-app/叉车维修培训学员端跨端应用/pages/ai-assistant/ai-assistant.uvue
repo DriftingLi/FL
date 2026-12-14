@@ -65,9 +65,13 @@
 						</view>
 					</view>
 					<view v-if="faq.length > 0" class="welcome-faq">
-						<text class="welcome-faq-title">大家常问</text>
-						<view v-for="(f, idx) in faq" :key="idx" class="welcome-faq-row" @click="onPickFaq(f.q)">
-							<text class="welcome-faq-q">{{ f.q }}</text>
+						<view class="ask-head">
+							<text class="ask-head-title">大家常问</text>
+						</view>
+						<view v-for="(f, idx) in faq" :key="idx" class="prompt-card" @click="onPickFaq(f.q)">
+							<text class="ask-tag ask-tag-primary">诊断</text>
+							<text class="prompt-text">{{ f.q }}</text>
+							<image class="prompt-arrow" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
 						</view>
 					</view>
 				</view>
@@ -84,11 +88,10 @@
 					</view>
 				</view>
 
-				<!-- 猜你想问（#3277 裁定 1，取代 #2814 的三张固定提问卡）：四类维修域问题 + 换一换。
-				     可见性判据单点在 `askVisible`（无消息 且（通用欢迎态 或 诊断空态）），问题库由
-				     `askCategories` 按当前 AI 模式切换（通用 = 跨域业务问题，诊断 = 故障排查问题）。
-				     判据必须收在 computed 里：模板直接写 `!isScoped` 与 `isDiagnosis` 各一份，
-				     就会出现「主区已切对话态、提问卡还挂在消息上方」的半态（#2814 的原始问题）。 -->
+				<!-- 猜你想问（#3277 裁定 1）：四类维修域问题 + 换一换。
+				     只在**通用欢迎态**出现；诊断空态的提示引导只保留「大家常问」（.welcome-faq），
+				     两者不再同屏叠放。可见性判据单点在 `askVisible`，模板不另写 `!isScoped` /
+				     `isDiagnosis`，防止「主区已切对话态、提问卡还挂在消息上方」的半态（#2814）。 -->
 				<view v-if="askVisible" class="prompt-list">
 					<view class="ask-head">
 						<text class="ask-head-title">猜你想问</text>
@@ -184,8 +187,8 @@
 	import type { AiModel, AiUserModel, AIModelOption, AiChatMessage, AiSession, AIFunctionItem, DiagnosisCodeHint } from '../../types/index'
 
 	import { STORAGE_KEY_AI_SELECTED_USER_MODEL } from '../../constants/app'
-	import { FUNCTION_ITEMS, GENERAL_ASK_CATEGORIES, DIAGNOSIS_ASK_CATEGORIES, DRAWER_MENU_ITEMS, isDiagnosisFeature } from './ai-assistant-constants'
-	import type { MenuItem, QuickAskCategory, QuickAskCard } from './ai-assistant-constants'
+	import { FUNCTION_ITEMS, GENERAL_ASK_CATEGORIES, DRAWER_MENU_ITEMS, isDiagnosisFeature } from './ai-assistant-constants'
+	import type { MenuItem, QuickAskCard } from './ai-assistant-constants'
 	import AiChatNav from '../../components/ai-chat/ai-chat-nav.uvue'
 	import AiChatBubble from '../../components/ai-chat/ai-chat-bubble.uvue'
 	import AiChatDrawerLeft from '../../components/ai-chat/ai-chat-drawer-left.uvue'
@@ -282,21 +285,16 @@
 	// 学员手打未发出的字（draftText）不会丢；键盘高度由微信自身处理，再叠一层补偿会把输入区顶出屏幕（ADR-0073）。
 	const isWelcomeState = computed<boolean>(() : boolean => !isScoped.value && messages.value.length == 0)
 
-	// ===== 猜你想问（#3277 裁定 1）=====
+	// ===== 猜你想问（#3277 裁定 1，仅通用欢迎态）=====
 	//
 	// 「换一换」的轮换游标：单游标而不是每类一个 —— 按钮只有一个、读起来是「整组换一批」；
 	// 每类各转会让四张卡错位（有的换、有的没换），看起来像坏了一半。
 	const askCursor = ref<number>(0)
 
-	// 当前模式的问题库：诊断通道吃故障排查问题，其余吃跨域业务问题（票面「问题库随 AI 模式切换」）。
-	const askCategories = computed<QuickAskCategory[]>(() : QuickAskCategory[] => {
-		return isDiagnosis.value ? DIAGNOSIS_ASK_CATEGORIES : GENERAL_ASK_CATEGORIES
-	})
-
 	// 渲染到卡片上的四行：游标按**每类自己的长度**取模，保证点一次「换一换」四张卡都换到不同问，
 	// 且各类问数不等时不会跳到某一类的越界下标。返回新对象（不就地改常量），常量保持不可变。
 	const askCards = computed<QuickAskCard[]>(() : QuickAskCard[] => {
-		const bank = askCategories.value
+		const bank = GENERAL_ASK_CATEGORIES
 		const out : QuickAskCard[] = []
 		for (let i = 0; i < bank.length; i++) {
 			const c = bank[i]
@@ -309,11 +307,10 @@
 		return out
 	})
 
-	// 分类卡的可见性（#2814 判据的延续 + #3277 扩到诊断空态）：**还没有任何消息**，且
-	// （通用欢迎态 或 诊断区）。对话态一律让位给消息列表；非诊断的专项通道（图纸/习题/维保）
-	// 仍不渲染 —— 它们没有自己的空态内容，放一组通用问题反而与专项通道的答法不符。
+	// 分类卡的可见性：**还没有任何消息**，且是通用欢迎态。对话态一律让位给消息列表；
+	// 专项通道不渲染 —— 诊断空态的提示引导只保留「大家常问」，其余专项通道没有自己的空态内容。
 	// 写成一整行是有意的：契约测试要取出这行判据本体代入两态求值（同 isWelcomeState 的取法）。
-	const askVisible = computed<boolean>(() : boolean => messages.value.length == 0 && (isWelcomeState.value || isDiagnosis.value))
+	const askVisible = computed<boolean>(() : boolean => messages.value.length == 0 && isWelcomeState.value)
 
 	/** 「换一换」：游标 +1，四类同时轮换到下一问 */
 	function onRefreshAsks() : void {
@@ -1457,27 +1454,6 @@
 		margin-top: 8rpx;
 	}
 
-	.welcome-faq-title {
-		font-size: 24rpx;
-		color: $text-color-placeholder;
-		margin-bottom: 8rpx;
-	}
-
-	.welcome-faq-row {
-		border-width: 1rpx;
-		border-style: solid;
-		border-color: $border-color-light;
-		border-radius: $radius-md;
-		padding: 16rpx 20rpx;
-		margin-bottom: 12rpx;
-		background-color: $card-bg;
-	}
-
-	.welcome-faq-q {
-		font-size: 26rpx;
-		color: $text-color-secondary;
-	}
-
 	/* ===== 引导入口 / 故障码体检行（#2296 / #2297）===== */
 	.guide-entry {
 		align-items: flex-start;
@@ -1540,8 +1516,6 @@
     .welcome-degraded { font-size: calc(12px + 0.5 * (1rem - 16px)); line-height: calc(32rpx + 0.5 * (1rem - 16px)); }
     .welcome-brand-name { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .welcome-brand-tagline { font-size: calc(11px + 0.5 * (1rem - 16px)); }
-    .welcome-faq-title { font-size: calc(12px + 0.5 * (1rem - 16px)); }
-    .welcome-faq-q { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .guide-entry-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .code-hint-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .code-hint-action { font-size: calc(12px + 0.5 * (1rem - 16px)); }
