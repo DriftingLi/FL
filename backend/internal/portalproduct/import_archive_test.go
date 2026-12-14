@@ -31,7 +31,7 @@ func TestIndexArchiveFilenames(t *testing.T) {
 			if err := w.Close(); err != nil {
 				t.Fatal(err)
 			}
-			files, err := indexArchive(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+			files, err := indexArchive(bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)
 			if tc.issue != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.issue) {
 					t.Fatalf("expected %q, got %v", tc.issue, err)

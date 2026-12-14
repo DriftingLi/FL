@@ -188,3 +188,24 @@ it('移除封面后附图依次补位并保存', async () => {
   })
   w.unmount()
 })
+
+it('批量上传详情图按选择顺序保存，支持排序且不修改原草稿', async () => {
+  const product = productOf('P-1', { draft: fields({ detail_images: { common: ['first'], en: ['english'] } }) })
+  const editor = mount(PortalProductEditor, {
+    props: { modelValue: true, product, categories: CATEGORIES },
+    global: { plugins: [epLite()] }
+  })
+  await flushPromises()
+  vi.mocked(portalProductsApi.upload).mockResolvedValueOnce({ id: 'second' }).mockResolvedValueOnce({ id: 'third' })
+  const upload = editor.findAllComponents({ name: 'UiUpload' }).at(-1)!
+  const request = upload.vm.$attrs['http-request'] as (option: { file: File }) => Promise<void>
+  await Promise.all(['2.png', '3.png'].map(name => request({ file: new File([], name) })))
+  await flushPromises()
+  await editor.findAll('button').find(button => button.text() === '下移')!.trigger('click')
+  await editor.findAll('.el-dialog__footer button')[1]!.trigger('click')
+  await flushPromises()
+  expect(vi.mocked(portalProductsApi.save).mock.calls.at(-1)?.[0].draft.detail_images)
+    .toEqual({ common: ['second', 'first', 'third'], en: ['english'] })
+  expect(product.draft.detail_images?.common).toEqual(['first'])
+  editor.unmount()
+})

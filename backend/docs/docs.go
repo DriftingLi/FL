@@ -17373,6 +17373,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/products/{code}": {
+            "get": {
+                "summary": "读取已发布产品详情",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.PublicProduct"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/positions": {
             "get": {
                 "security": [
@@ -35015,6 +35049,16 @@ const docTemplate = `{
                     "type": "string",
                     "x-optional": true
                 },
+                "detail_images": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "x-optional": true
+                },
                 "image2": {
                     "type": "string",
                     "x-optional": true
@@ -35068,6 +35112,13 @@ const docTemplate = `{
                 "count": {
                     "type": "integer"
                 },
+                "image_counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    },
+                    "x-optional": true
+                },
                 "issues": {
                     "type": "array",
                     "items": {
@@ -35119,6 +35170,16 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "detail_images": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "x-optional": true
                 },
                 "id": {
                     "type": "string"
