@@ -56,7 +56,7 @@
         </div>
       </fieldset>
       <div class="grid gap-2 sm:col-span-2">
-        <p class="text-sm text-ink-3">每款产品 1–3 张图片，首张为封面。支持 JPEG、PNG，每张不超过 8 MB。</p>
+        <p class="text-sm text-ink-3">产品轮播图：每款产品 1–3 张图片，首张为封面。支持 JPEG、PNG，每张不超过 8 MB。</p>
         <div v-for="(slot, index) in photoSlots.slice(0, photoCount + 1)" :key="slot"
           class="flex flex-wrap items-center gap-2">
           <PortalProductCover v-if="draft[slot]" :cover="draft[slot] || ''" />
@@ -71,6 +71,7 @@
           </UiButton>
         </div>
       </div>
+      <PortalDetailImages v-model="draft.detail_images" v-model:busy="detailBusy" :disabled="saving || !!uploadingSlot" />
     </div>
     <UiAlert v-if="error" class="mt-3" type="error" :closable="false" show-icon :title="error" />
   </UiDialog>
@@ -87,6 +88,7 @@ import UiFormField from '@/components/ui/UiFormField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiUpload from '@/components/ui/UiUpload.vue'
+import PortalDetailImages from './PortalDetailImages.vue'
 import PortalProductCover from './PortalProductCover.vue'
 import { portalCategoryPath } from '@/utils/portalProductCategories'
 
@@ -103,7 +105,8 @@ const photoSlots = ['cover', 'image2', 'image3'] as const
 type PhotoSlot = typeof photoSlots[number]
 const photoCount = computed(() => photoSlots.filter(slot => draft[slot]).length)
 const uploadingSlot = ref<PhotoSlot>()
-const uploading = computed(() => !!uploadingSlot.value)
+const detailBusy = ref(false)
+const uploading = computed(() => detailBusy.value || !!uploadingSlot.value)
 
 function removePhoto(index: number) {
   const photos = photoSlots.map(slot => draft[slot])

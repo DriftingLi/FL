@@ -34,6 +34,7 @@ type ImageUpload struct {
 func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Service, logger *zap.Logger) {
 	h := handler{service: service, logger: logger, previews: make(chan struct{}, 2)}
 	api.GET("/portal/products", h.public)
+	api.GET("/portal/products/:code", h.detail)
 	api.GET("/portal/product-counts", h.counts)
 	api.GET("/portal/product-images/:id", h.publicImage)
 
@@ -78,6 +79,20 @@ func (h handler) public(c *gin.Context) {
 		return
 	}
 	response.Success(c, items)
+}
+
+// @Summary 读取已发布产品详情
+// @Param code path string true "产品编号"
+// @Success 200 {object} response.R{data=portalproduct.PublicProduct}
+// @Router /portal/products/{code} [get]
+func (h handler) detail(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	item, err := h.service.Detail(c.Request.Context(), c.Param("code"))
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	response.Success(c, item)
 }
 
 // @Summary 读取官网各分类已上架产品数量

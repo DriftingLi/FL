@@ -3,6 +3,7 @@ package portalproduct
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestPortalProductTranslation(t *testing.T) {
 	if err := db.First(&product, "code = ?", "translation-test").Error; err != nil {
 		t.Fatal(err)
 	}
-	if product.Version != 3 || product.Draft != fields || product.Live.Description != "额定载荷 2.5 吨" || product.Live.NameRU != "" {
+	if product.Version != 3 || !reflect.DeepEqual(product.Draft, fields) || product.Live.Description != "额定载荷 2.5 吨" || product.Live.NameRU != "" {
 		t.Fatalf("overwrote human changes or published snapshot: %+v", product)
 	}
 }

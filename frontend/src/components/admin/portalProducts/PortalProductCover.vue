@@ -1,13 +1,13 @@
 <template>
-  <img v-if="source" :src="source" alt="产品封面预览" class="h-20 w-28 shrink-0 object-contain" />
-  <p v-else-if="failed" role="status">无法加载封面预览</p>
+  <img v-if="source" :src="source" alt="产品图片预览" :class="full ? 'h-auto w-full' : 'h-20 w-28 shrink-0 object-contain'" />
+  <p v-else-if="failed" role="status">无法加载图片预览</p>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { portalProductsApi } from '@/api/portalProducts'
 
-const props = defineProps<{ cover: string }>()
+const props = defineProps<{ cover: string, full?: boolean }>()
 const source = ref('')
 const failed = ref(false)
 

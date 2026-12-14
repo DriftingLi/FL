@@ -3553,6 +3553,13 @@ definitions:
       description_ru:
         type: string
         x-optional: true
+      detail_images:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        type: object
+        x-optional: true
       image2:
         type: string
         x-optional: true
@@ -3589,6 +3596,11 @@ definitions:
         type: array
       count:
         type: integer
+      image_counts:
+        additionalProperties:
+          type: integer
+        type: object
+        x-optional: true
       issues:
         items:
           $ref: '#/definitions/portalproduct.RowIssue'
@@ -3623,6 +3635,13 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      detail_images:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        type: object
+        x-optional: true
       id:
         type: string
       image:
@@ -16934,6 +16953,25 @@ paths:
                   type: array
               type: object
       summary: 读取官网已上架产品
+  /portal/products/{code}:
+    get:
+      parameters:
+      - description: 产品编号
+        in: path
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.PublicProduct'
+              type: object
+      summary: 读取已发布产品详情
   /positions:
     get:
       description: 学员端/招聘端可用的岗位字典（仅启用项）

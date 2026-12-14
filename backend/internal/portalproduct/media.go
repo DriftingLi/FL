@@ -45,7 +45,11 @@ func (s *Service) Image(ctx context.Context, id string, public bool) (Media, err
 	var media Media
 	query := s.db.WithContext(ctx).Where("id = ?", id)
 	if public {
-		query = query.Where("EXISTS (SELECT 1 FROM portal_products WHERE published = true AND (live->>'cover' = ? OR live->>'image2' = ? OR live->>'image3' = ?))", id, id, id)
+		detailMatch := "EXISTS (SELECT 1 FROM jsonb_each(live->'detail_images') AS detail WHERE detail.value @> jsonb_build_array(CAST(? AS text)))"
+		if s.db.Name() == "sqlite" {
+			detailMatch = "EXISTS (SELECT 1 FROM json_tree(live, '$.detail_images') WHERE atom = ?)"
+		}
+		query = query.Where("EXISTS (SELECT 1 FROM portal_products WHERE published = true AND (live->>'cover' = ? OR live->>'image2' = ? OR live->>'image3' = ? OR "+detailMatch+"))", id, id, id, id)
 	}
 	err := query.First(&media).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

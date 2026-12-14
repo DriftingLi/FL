@@ -33,20 +33,21 @@ type Category struct {
 }
 
 type Fields struct {
-	Category      string `json:"category"`
-	NameZH        string `json:"name_zh"`
-	NameEN        string `json:"name_en"`
-	NameRU        string `json:"name_ru"`
-	Model         string `json:"model"`
-	Description   string `json:"description"`
-	ModelEN       string `json:"model_en,omitempty" extensions:"x-optional"`
-	ModelRU       string `json:"model_ru,omitempty" extensions:"x-optional"`
-	DescriptionEN string `json:"description_en,omitempty" extensions:"x-optional"`
-	DescriptionRU string `json:"description_ru,omitempty" extensions:"x-optional"`
-	Cover         string `json:"cover"`
-	Image2        string `json:"image2,omitempty" extensions:"x-optional"`
-	Image3        string `json:"image3,omitempty" extensions:"x-optional"`
-	Order         int    `json:"sort_order"`
+	Category      string              `json:"category"`
+	NameZH        string              `json:"name_zh"`
+	NameEN        string              `json:"name_en"`
+	NameRU        string              `json:"name_ru"`
+	Model         string              `json:"model"`
+	Description   string              `json:"description"`
+	ModelEN       string              `json:"model_en,omitempty" extensions:"x-optional"`
+	ModelRU       string              `json:"model_ru,omitempty" extensions:"x-optional"`
+	DescriptionEN string              `json:"description_en,omitempty" extensions:"x-optional"`
+	DescriptionRU string              `json:"description_ru,omitempty" extensions:"x-optional"`
+	Cover         string              `json:"cover"`
+	Image2        string              `json:"image2,omitempty" extensions:"x-optional"`
+	Image3        string              `json:"image3,omitempty" extensions:"x-optional"`
+	DetailImages  map[string][]string `json:"detail_images,omitempty" extensions:"x-optional"`
+	Order         int                 `json:"sort_order"`
 }
 
 type Product struct {
@@ -71,15 +72,16 @@ type Media struct {
 func (Media) TableName() string { return "portal_product_media" }
 
 type PublicProduct struct {
-	Code            string            `json:"id"`
-	Category        string            `json:"category"`
-	Name            map[string]string `json:"name"`
-	Model           string            `json:"model"`
-	Description     string            `json:"description"`
-	ModelI18n       map[string]string `json:"model_i18n"`
-	DescriptionI18n map[string]string `json:"description_i18n"`
-	Image           string            `json:"image"`
-	Images          []string          `json:"images,omitempty" extensions:"x-optional"`
+	Code            string              `json:"id"`
+	Category        string              `json:"category"`
+	Name            map[string]string   `json:"name"`
+	Model           string              `json:"model"`
+	Description     string              `json:"description"`
+	ModelI18n       map[string]string   `json:"model_i18n"`
+	DescriptionI18n map[string]string   `json:"description_i18n"`
+	Image           string              `json:"image"`
+	DetailImages    map[string][]string `json:"detail_images,omitempty" extensions:"x-optional"`
+	Images          []string            `json:"images,omitempty" extensions:"x-optional"`
 }
 
 type Change struct {
@@ -154,6 +156,9 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 		if matching == 0 {
 			return Product{}, InputError("封面图片不存在")
 		}
+	}
+	if err := validateDetails(db, fields.DetailImages); err != nil {
+		return Product{}, err
 	}
 	for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
 		if id == "" || (id == fields.Cover && strings.HasPrefix(id, "/")) {
@@ -245,29 +250,35 @@ func (s *Service) public(ctx context.Context, category string, descendants bool)
 	}
 	items := make([]PublicProduct, 0, len(products))
 	for _, product := range products {
-		fields := product.Live
-		var images []string
-		for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
-			if id == "" {
-				continue
-			}
-			if !strings.HasPrefix(id, "/") {
-				id = "/api/portal/product-images/" + id
-			}
-			images = append(images, id)
+		if item, ok := publicProduct(product); ok {
+			items = append(items, item)
 		}
-		if len(images) == 0 {
-			continue
-		}
-		items = append(items, PublicProduct{
-			Code: product.Code, Category: fields.Category,
-			Name:  productTranslations(fields.NameZH, fields.NameEN, fields.NameRU),
-			Model: fields.Model, Description: fields.Description,
-			ModelI18n:       productTranslations(fields.Model, fields.ModelEN, fields.ModelRU),
-			DescriptionI18n: productTranslations(fields.Description, fields.DescriptionEN, fields.DescriptionRU),
-			Image:           images[0],
-			Images:          images,
-		})
 	}
 	return items, nil
+}
+
+func publicProduct(product Product) (PublicProduct, bool) {
+	fields := product.Live
+	var images []string
+	for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
+		if id == "" {
+			continue
+		}
+		if !strings.HasPrefix(id, "/") {
+			id = "/api/portal/product-images/" + id
+		}
+		images = append(images, id)
+	}
+	if len(images) == 0 {
+		return PublicProduct{}, false
+	}
+	return PublicProduct{
+		Code: product.Code, Category: fields.Category,
+		Name:  productTranslations(fields.NameZH, fields.NameEN, fields.NameRU),
+		Model: fields.Model, Description: fields.Description,
+		ModelI18n:       productTranslations(fields.Model, fields.ModelEN, fields.ModelRU),
+		DescriptionI18n: productTranslations(fields.Description, fields.DescriptionEN, fields.DescriptionRU),
+		Image:           images[0],
+		Images:          images,
+	}, true
 }

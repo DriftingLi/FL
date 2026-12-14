@@ -6,6 +6,7 @@
 //
 // 覆盖端点：
 //   GET  /portal/products
+//   GET  /portal/products/{code}
 //   GET  /portal/product-counts
 //   GET  /portal/product-images/{id}
 //   GET  /admin/portal-products
@@ -54,6 +55,7 @@ export interface Fields {
   description: string
   description_en?: string
   description_ru?: string
+  detail_images?: Record<string, string[]>
   image2?: string
   image3?: string
   model: string
@@ -72,6 +74,7 @@ export interface ImageUpload {
 export interface Preview {
   codes: string[]
   count: number
+  image_counts?: Record<string, number>
   issues: RowIssue[]
   token: string
 }
@@ -90,6 +93,7 @@ export interface PublicProduct {
   category: string
   description: string
   description_i18n: Record<string, string>
+  detail_images?: Record<string, string[]>
   id: string
   image: string
   images?: string[]
