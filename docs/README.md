@@ -8,7 +8,7 @@
 
 | 目录 | 入库 | 用途 |
 | --- | --- | --- |
-| `docs/adr/` | ✅ | 架构决策记录（编号 `ADR-0001`–`ADR-0115`，**篇数用时现测** `ls docs/adr/*.md | wc -l`；移动端另有独立 ADR 体系见 `training-app/…/docs/adr/`） |
+| `docs/adr/` | ✅ | 架构决策记录（编号 `ADR-0001`–`ADR-0116`，**篇数用时现测** `ls docs/adr/*.md | wc -l`；移动端另有独立 ADR 体系见 `training-app/…/docs/adr/`） |
 | `docs/agents/` | ✅ | AI/agent 工作约定，由根 `AGENTS.md` 导航（issue-tracker / triage-labels / domain / ui-conventions / checks / release / multi-agent-git 等；**只放跨侧约定**，移动端专题在移动端工程的 `docs/`） |
 | `docs/README.md` | ✅ | 本索引 |
 | `docs/design/` | ✅ | 调研与实测账本（如 `1445-api-contract-test-audit.md`、`1445-p4-comment-audit.md`）——**可被引用的判据来源**，不是草稿。**只放跨侧文档**（全站 / Web / 后端 / 部署 / 跨端契约）；移动端专题在移动端工程的 `docs/design/` |
@@ -44,7 +44,7 @@
 
 ### docs/adr/（入库）
 
-112 篇，文件名一律 `ADR-NNNN-主题.md`（如 `ADR-0001-验证码通道适配器seam`、`ADR-0028-打卡积分直记化与每日登录事实源迁移`）。清单与最新决策见仓库 `docs/adr/` 目录本身，不在此重复维护。
+115 篇，文件名一律 `ADR-NNNN-主题.md`（如 `ADR-0001-验证码通道适配器seam`、`ADR-0028-打卡积分直记化与每日登录事实源迁移`）。清单与最新决策见仓库 `docs/adr/` 目录本身，不在此重复维护。
 <!-- 计数基线 2026-11-27（ADR-0113 入库后）；新增 ADR 时同步这里、根 README 的两处计数，或按 `ls docs/adr/ADR-*.md | wc -l` 重算。 -->
 
 ### docs/plans/（本地，当前为空）

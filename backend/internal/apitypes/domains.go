@@ -1087,6 +1087,8 @@ var Domains = []Domain{
 			{Method: "POST", Path: "/admin/portal-products/import/confirm"},
 			{Method: "POST", Path: "/admin/portal-products/{code}/translation", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products/{code}/translation/retry", NoData: true},
+			// 删除无返回载荷（response.R，无 data）；版本号走 query（DELETE 不带 body）。
+			{Method: "DELETE", Path: "/admin/portal-products/{code}", NoData: true},
 		},
 	},
 	{
