@@ -24,7 +24,7 @@ vi.mock('@/api/portalProducts', () => ({
   },
 }))
 
-import { portalProductsApi, type Category, type Fields, type Product } from '@/api/portalProducts'
+import { portalProductsApi, type AdminProduct, type Category, type Fields } from '@/api/portalProducts'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiErrorState from '@/components/ui/UiErrorState.vue'
@@ -32,6 +32,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiMoreMenu from '@/components/ui/UiMoreMenu.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import PortalProductEditor from '@/components/admin/portalProducts/PortalProductEditor.vue'
+import UiPagination from '@/components/ui/UiPagination.vue'
 import PortalProducts from '../PortalProducts.vue'
 
 const CATEGORIES: Category[] = [
@@ -46,17 +47,25 @@ function fields(over: Partial<Fields> = {}): Fields {
   }
 }
 
-function productOf(code: string, over: Partial<Product> = {}): Product {
+function productOf(code: string, over: Partial<AdminProduct> = {}): AdminProduct {
   const draft = fields()
   return {
-    code, draft, live: draft, published: false, version: 3,
+    code, draft, live: draft, published: false, state: 'draft', version: 3,
     created_at: '', updated_at: '', ...over,
   }
 }
 
-function mockList(products: Product[], translations: Record<string, { status: string; reason: string }> = {}) {
+function mockList(
+  products: AdminProduct[],
+  translations: Record<string, { status: string; reason: string }> = {},
+  over: { total?: number; page?: number; page_size?: number; translation_pending?: boolean } = {}
+) {
   vi.mocked(portalProductsApi.list).mockResolvedValue({
     categories: CATEGORIES, products, translations,
+    page: over.page ?? 1,
+    page_size: over.page_size ?? 20,
+    total: over.total ?? products.length,
+    translation_pending: over.translation_pending ?? false,
   } as never)
 }
 
@@ -71,8 +80,13 @@ beforeEach(() => {
 })
 
 describe('PortalProducts 官网产品列表', () => {
-  it('渲染产品名、编号、分类与状态标签', async () => {
-    mockList([productOf('P-1'), productOf('P-2', { published: true })])
+  it('渲染产品名、编号、分类与状态标签（状态取服务端给的 row.state）', async () => {
+    // draft === live 但 state 是 pending：证明前端不再自己拿两份 JSON 比较推导状态
+    const sameDraft = fields()
+    mockList([
+      productOf('P-1', { state: 'offline', published: false, live: fields({ name_zh: '旧版' }) }),
+      productOf('P-2', { state: 'pending', published: true, draft: sameDraft, live: sameDraft }),
+    ])
     const w = mountPage()
     await flushPromises()
 
@@ -80,34 +94,53 @@ describe('PortalProducts 官网产品列表', () => {
     expect(w.text()).toContain('P-1')
     expect(w.text()).toContain('整机 / 电动')
     expect(w.text()).toContain('已下架')
-    expect(w.text()).toContain('已上架')
+    expect(w.text()).toContain('待发布修改')
     w.unmount()
   })
 
-  it('关键词筛选收窄可见行', async () => {
-    mockList([productOf('P-1'), productOf('P-2', { draft: fields({ name_zh: '内燃叉车' }) })])
-    const w = mountPage()
-    await flushPromises()
+  it('关键词筛选下推到服务端：去抖后带 keyword 回第一页重装', async () => {
+    vi.useFakeTimers()
+    try {
+      mockList([productOf('P-1')])
+      const w = mountPage()
+      await flushPromises()
+      expect(portalProductsApi.list).toHaveBeenCalledTimes(1)
 
-    await w.findComponent(UiInput).vm.$emit('update:modelValue', '内燃')
-    await flushPromises()
+      // UiInput 把 @input 透传给内层 el-input；测试里直接 emit 它（v-model 先落地，再触发去抖）
+      await w.findComponent(UiInput).vm.$emit('update:modelValue', '内燃')
+      await w.findComponent(UiInput).vm.$emit('input', '内燃')
+      // 去抖窗口内不请求：每敲一个字都发一次既费流量又会让结果闪烁
+      await vi.advanceTimersByTimeAsync(200)
+      expect(portalProductsApi.list).toHaveBeenCalledTimes(1)
 
-    expect(w.text()).toContain('内燃叉车')
-    expect(w.text()).not.toContain('电动叉车')
-    w.unmount()
+      mockList([productOf('P-2')], {}, { total: 1 })
+      await vi.advanceTimersByTimeAsync(150)
+      await flushPromises()
+
+      expect(portalProductsApi.list).toHaveBeenCalledTimes(2)
+      expect(vi.mocked(portalProductsApi.list).mock.calls[1]?.[0]).toMatchObject({
+        page: 1, page_size: 20, keyword: '内燃',
+      })
+      w.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('状态筛选只留对应状态', async () => {
-    mockList([productOf('P-1'), productOf('P-2', { published: true })])
+  it('状态筛选下推到服务端：带 status 回第一页重装', async () => {
+    mockList([productOf('P-1')])
     const w = mountPage()
     await flushPromises()
 
+    mockList([productOf('P-2', { published: true, state: 'online' })])
     const statusSelect = w.findAllComponents(UiSelect)[1]!
     await statusSelect.vm.$emit('update:modelValue', 'online')
+    await statusSelect.vm.$emit('change', 'online')
     await flushPromises()
 
-    expect(w.text()).toContain('P-2')
-    expect(w.text()).not.toContain('P-1')
+    expect(vi.mocked(portalProductsApi.list).mock.calls.at(-1)?.[0]).toMatchObject({
+      page: 1, page_size: 20, status: 'online',
+    })
     w.unmount()
   })
 
@@ -134,6 +167,33 @@ describe('PortalProducts 官网产品列表', () => {
     expect(w.findComponent(UiAlert).exists()).toBe(true)
     w.unmount()
     document.body.innerHTML = ''
+  })
+
+  it('首次装载带分页参数，并按服务端 total 渲染分页器', async () => {
+    mockList([productOf('P-1')], {}, { total: 57 })
+    const w = mountPage()
+    await flushPromises()
+
+    expect(vi.mocked(portalProductsApi.list).mock.calls[0]?.[0]).toMatchObject({ page: 1, page_size: 20 })
+    const pagination = w.findComponent(UiPagination)
+    expect(pagination.exists()).toBe(true)
+    expect(pagination.props('total')).toBe(57)
+    w.unmount()
+  })
+
+  it('翻页只请求下一页（不再整表取回）', async () => {
+    mockList([productOf('P-1')], {}, { total: 57 })
+    const w = mountPage()
+    await flushPromises()
+
+    mockList([productOf('P-21')], {}, { total: 57, page: 2 })
+    w.findComponent(UiPagination).vm.$emit('update:currentPage', 2)
+    w.findComponent(UiPagination).vm.$emit('current-change', 2)
+    await flushPromises()
+
+    expect(vi.mocked(portalProductsApi.list).mock.calls.at(-1)?.[0]).toMatchObject({ page: 2, page_size: 20 })
+    expect(w.text()).toContain('P-21')
+    w.unmount()
   })
 
   it('无产品时渲染空态', async () => {

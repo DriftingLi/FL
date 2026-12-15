@@ -152,7 +152,7 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 	}
 	products := make(map[string]portalproduct.Product)
 	for _, product := range data.Products {
-		products[product.Code] = product
+		products[product.Code] = product.Product
 	}
 	forklift, manual := products[forkliftCode], products[manualCode]
 	if forklift.Draft.NameEN == "" || forklift.Draft.NameRU == "" || forklift.Draft.Model != "CPD25" ||

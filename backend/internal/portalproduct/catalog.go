@@ -136,12 +136,6 @@ func normalize(code string, fields *Fields, allowAutomatic bool) (string, error)
 	return code, nil
 }
 
-func (s *Service) List(ctx context.Context) ([]Product, error) {
-	products := []Product{}
-	err := s.db.WithContext(ctx).Order("updated_at DESC, code").Find(&products).Error
-	return products, err
-}
-
 func (s *Service) Save(ctx context.Context, code string, version int, fields Fields) (Product, error) {
 	code, err := normalize(code, &fields, version == 0)
 	if err != nil {

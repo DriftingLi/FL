@@ -6306,7 +6306,39 @@
                         "BearerAuth": []
                     }
                 ],
-                "summary": "管理官网产品",
+                "summary": "管理官网产品（分页 + 筛选）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "页码（缺省 1）",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页数量（缺省 20，上限 100；超上限回退默认值）",
+                        "name": "page_size",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词：命中产品编号、中/英/俄名称与型号",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "分类编号（含其子分类）",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 draft|online|pending|offline（省略或 all = 全部）",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -6324,6 +6356,12 @@
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "状态筛选值无效",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
                         }
                     }
                 }
@@ -34989,17 +35027,58 @@
                         "$ref": "#/definitions/portalproduct.Category"
                     }
                 },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
                 "products": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/portalproduct.Product"
+                        "$ref": "#/definitions/portalproduct.AdminProduct"
                     }
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "translation_pending": {
+                    "type": "boolean"
                 },
                 "translations": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/portalproduct.TranslationStatus"
                     }
+                }
+            }
+        },
+        "portalproduct.AdminProduct": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "draft": {
+                    "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "live": {
+                    "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "published": {
+                    "type": "boolean"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },

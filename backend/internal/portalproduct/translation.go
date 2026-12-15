@@ -66,6 +66,35 @@ func (s *Service) translationStatuses(ctx context.Context) (map[string]Translati
 	return statuses, nil
 }
 
+// translationStatusesOf 当前页的译文状态 + 「是否还有任务在跑」。
+//
+// 为什么要按页收窄：列表页分页后一次只有一页的行，译文状态表却是全量的——不收窄的话
+// 每次翻页都要把整张任务表搬过来，分页省下的那一半流量又还回去了。
+// pending 单独回答「还有没有 queued/running」：轮询要靠它决定继不继续，
+// 而它不能由「这一页有没有 running」推出来（在跑的任务可能落在别的页上）。
+func (s *Service) translationStatusesOf(ctx context.Context, codes []string) (map[string]TranslationStatus, bool, error) {
+	statuses := make(map[string]TranslationStatus, len(codes))
+	if len(codes) > 0 {
+		var jobs []translationJob
+		err := s.db.WithContext(ctx).Select("code", "status", "reason").
+			Where("code IN ?", codes).Find(&jobs).Error
+		if err != nil {
+			return nil, false, err
+		}
+		for _, job := range jobs {
+			statuses[job.Code] = job.TranslationStatus
+		}
+	}
+	var running int64
+	err := s.db.WithContext(ctx).Model(&translationJob{}).
+		Where("status IN ?", []string{translationQueued, translationRunning}).
+		Count(&running).Error
+	if err != nil {
+		return nil, false, err
+	}
+	return statuses, running > 0, nil
+}
+
 func (s *Service) queueTranslation(ctx context.Context, code string) error {
 	// 事务内先锁产品行再写译文行，与删除产品同锁序（删除会随产品一并清掉译文任务）。
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
