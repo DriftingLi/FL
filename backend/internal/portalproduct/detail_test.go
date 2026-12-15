@@ -13,7 +13,7 @@ import (
 )
 
 func TestDetailImport(t *testing.T) {
-	images := map[string]Media{"a.jpg": {ID: "1"}, "b.jpg": {ID: "2"}, "c.jpg": {ID: "3"}}
+	images := map[string]pendingMedia{"a.jpg": {Media: Media{ID: "1"}}, "b.jpg": {Media: Media{ID: "2"}}, "c.jpg": {Media: Media{ID: "3"}}}
 	var fields Fields
 	err := importDetails(&fields, []string{"b.jpg； a.jpg\nc.jpg", "", "a.jpg;b.jpg", ""}, nil, images)
 	want := map[string][]string{"common": {"2", "1", "3"}, "en": {"1", "2"}}

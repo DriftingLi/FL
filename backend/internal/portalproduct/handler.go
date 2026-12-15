@@ -238,7 +238,7 @@ func (h handler) privateImage(c *gin.Context) { h.image(c, false) }
 
 func (h handler) image(c *gin.Context, public bool) {
 	c.Header("Cache-Control", "no-store")
-	// 公开面：先按「已发布 live 是否引用这张图」判可见性；可见且对象已就位时
+	// 公开面：先按「已发布 live 是否引用这张图」判可见性；可见时
 	// 302 跳到对象 URL（CDN 直出），不必把整图从对象存储读回内存。
 	image, err := h.service.Image(c.Request.Context(), c.Param("id"), public)
 	if err != nil {
@@ -246,7 +246,7 @@ func (h handler) image(c *gin.Context, public bool) {
 		return
 	}
 	c.Header("X-Content-Type-Options", "nosniff")
-	if public && image.StorageURL != "" {
+	if public {
 		// 缓存由对象 URL（CDN 的投递头）承担；本路由不缓存，保证删除/下架后 API 层立即 404。
 		c.Redirect(http.StatusFound, image.StorageURL)
 		return

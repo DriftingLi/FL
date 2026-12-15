@@ -52,7 +52,7 @@ func TestIndexArchiveFilenames(t *testing.T) {
 
 func TestImportPhotoSequence(t *testing.T) {
 	files := map[string]*zip.File{"a.png": {}, "b.png": {}}
-	images := map[string]Media{"a.png": {ID: "a"}, "b.png": {ID: "b"}}
+	images := map[string]pendingMedia{"a.png": {Media: Media{ID: "a"}}, "b.png": {Media: Media{ID: "b"}}}
 	var fields Fields
 	if err := importPhotos(&fields, [3]string{"a.png", "b.png"}, files, images); err != nil || fields.Cover != "a" || fields.Image2 != "b" || fields.Image3 != "" {
 		t.Fatalf("two photos: %+v, %v", fields, err)

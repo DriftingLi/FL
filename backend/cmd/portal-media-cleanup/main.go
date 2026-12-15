@@ -79,8 +79,8 @@ func run(ctx context.Context, svc *portalproduct.Service, write bool, out io.Wri
 	fmt.Fprintf(out, "过期导入批次: 将清 %d / 已清 %d\n", report.ExpiredBatches, report.ExpiredBatchesRemoved)
 	fmt.Fprintf(out, "孤儿媒体: %d 行 / %d 字节；已删 %d 行，对象 %d 个\n",
 		report.OrphanMedia, report.OrphanMediaBytes, report.OrphanMediaRowsRemoved, report.OrphanObjectsRemoved)
-	fmt.Fprintf(out, "前缀差集对象: 清理 %d 个；遗留行（storage_url 为空）跳过 %d 行；删除失败 %d\n",
-		report.PrefixObjectsRemoved, report.SkippedLegacy, report.DeleteFailures)
+	fmt.Fprintf(out, "前缀差集对象: 清理 %d 个；删除失败 %d\n",
+		report.PrefixObjectsRemoved, report.DeleteFailures)
 	if report.DryRun {
 		fmt.Fprint(out, "确认无误后加 -write 执行删除。\n")
 	}

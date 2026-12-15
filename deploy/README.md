@@ -366,21 +366,21 @@ docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backen
 
 ## 上线：官网产品图片迁对象存储与回收（ADR-0116）
 
-官网产品图片从 PG `bytea` 迁到对象存储（经 sidecar 转 WebP），存量字节用一次性命令回填：
+官网产品图片从 PG `bytea` 迁到对象存储（经 sidecar 转 WebP），存量字节已回填完成，**迁移 000101 已删除 `content` 列**（回滚需从备份恢复该列）。一次性回填命令 `backfill-portal-product-media` 已退役；回收命令仍随镜像提供：
 
 ```bash
-docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-portal-product-media            # dry-run：只清点
-docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-portal-product-media -write     # 逐张转 WebP 写对象并更新元数据
-docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/portal-media-cleanup                    # dry-run：清点孤儿
-docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backend /app/bin/portal-media-cleanup -write             # 回收过期导入批次与孤儿媒体
+docker exec forklift-backend-prod /app/bin/portal-media-cleanup           # dry-run：清点孤儿
+docker exec forklift-backend-prod /app/bin/portal-media-cleanup -write    # 回收过期导入批次与孤儿媒体
 ```
+
+**为什么是 `docker exec` 而不是 `docker compose run --rm backend`**：`compose run` 会按 `docker-compose.prod.yml` 里的服务定义注入内置 `postgres` 服务的 `DATABASE_URL`（`postgres:5432`），生产实际库在外部主机；`docker exec` 进正在运行的后端容器，用的才是生产环境的连接串与存储配置。
 
 三条要点（**完整核对查询与失败处置见
 [`docs/design/portal-media-回填与回收-上线步骤.md`](../docs/design/portal-media-回填与回收-上线步骤.md)**）：
 
-- **默认 dry-run**，`-write` 才写；回填只处理 `storage_url=''` 的行，幂等可续跑，**不清空 `content`**；
-- 回填完成前清理任务会跳过遗留行（`storage_url=''`），不会误删；对象删失败回滚保留行，下轮/重跑重试；
-- 回填核对完成后再单独出迁移 000101 `DROP COLUMN content` 并移除回退读代码；该迁移之后回滚需要从备份恢复 `content`，所以不要和本次发布同批。
+- **默认 dry-run**，`-write` 才删；对象删失败回滚保留行，下轮/重跑重试；引用集为空/查询失败整轮放弃；
+- 守护 `portal-product-media-cleanup` 每 6 小时自动跑一轮，手动命令与守护同源；
+- 000101 之后图片只在对象存储，`storage_url=''` 的行不可读，清理任务按异常行跳过。
 
 
 ## 客户端 IP：EdgeOne 回源鉴权（票 #1746）

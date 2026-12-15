@@ -31,21 +31,27 @@ type MediaFiles interface {
 // ErrMediaStorageUnconfigured 存储后端未装配：上传必须失败而不是静默落回 PG。
 var ErrMediaStorageUnconfigured = errors.New("图片存储未配置")
 
-// newMedia 校验源图片（大小、JPEG/PNG、尺寸与像素上限），返回带 ID 与原始字节的媒体。
-// 此时字节还只在内存里：落对象存储由 storeMedia 负责（手动上传与批量导入共用）。
-func newMedia(content []byte) (Media, error) {
+// pendingMedia 校验通过、尚未落对象存储的图片：Media 元数据 + 内存里的源图字节。
+// 落库行的类型是 Media：source 字节不属持久化形态（000101 起 content 列已删除）。
+type pendingMedia struct {
+	Media
+	content []byte
+}
+
+// newMedia 校验源图片（大小、JPEG/PNG、尺寸与像素上限），返回尚未落对象的待存图片。
+func newMedia(content []byte) (pendingMedia, error) {
 	if len(content) == 0 || len(content) > MaxImageBytes {
-		return Media{}, InputError("图片须为 8 MB 以内")
+		return pendingMedia{}, InputError("图片须为 8 MB 以内")
 	}
 	kind := http.DetectContentType(content)
 	if kind != "image/jpeg" && kind != "image/png" {
-		return Media{}, InputError("图片须为 JPEG 或 PNG")
+		return pendingMedia{}, InputError("图片须为 JPEG 或 PNG")
 	}
 	dim, _, err := image.DecodeConfig(bytes.NewReader(content))
 	if err != nil || dim.Width < 1 || dim.Height < 1 || dim.Width > 10000 || dim.Height > 10000 || int64(dim.Width)*int64(dim.Height) > 40_000_000 {
-		return Media{}, InputError("图片损坏或尺寸过大")
+		return pendingMedia{}, InputError("图片损坏或尺寸过大")
 	}
-	return Media{ID: uuid.NewString(), Type: kind, Content: content}, nil
+	return pendingMedia{Media: Media{ID: uuid.NewString(), Type: kind}, content: content}, nil
 }
 
 // mediaFilename 源图在对象存储里的文件名：用媒体 ID 作 basename，扩展名来自检测到的真实类型。
@@ -57,19 +63,19 @@ func mediaFilename(id, kind string) string {
 }
 
 // storeMedia 把内存中的源图写到对象存储（FileStore.SaveImage 会经 sidecar 转 WebP，失败或变大则保留原格式），
-// 并把 Media 改成落库形态：Type/StorageURL/ByteSize 就位，Content 清空（字节不再进 PG）。
-func (s *Service) storeMedia(media *Media) error {
+// 并把 Media 改成落库形态：Type/StorageURL/ByteSize 就位，源图字节不再留在结构里。
+func (s *Service) storeMedia(media *pendingMedia) error {
 	if s.files == nil {
 		return ErrMediaStorageUnconfigured
 	}
-	saved, err := s.files.SaveImage(media.Content, mediaFilename(media.ID, media.Type), filestore.PortalProductImageDirPrefix)
+	saved, err := s.files.SaveImage(media.content, mediaFilename(media.ID, media.Type), filestore.PortalProductImageDirPrefix)
 	if err != nil {
 		return err
 	}
 	media.StorageURL = saved.URL
 	media.Type = saved.ContentType
 	media.ByteSize = int64(saved.Size)
-	media.Content = nil
+	media.content = nil
 	return nil
 }
 
@@ -83,7 +89,7 @@ func (s *Service) Upload(ctx context.Context, content []byte) (string, error) {
 	if err := s.storeMedia(&image); err != nil {
 		return "", err
 	}
-	if err := s.db.WithContext(ctx).Create(&image).Error; err != nil {
+	if err := s.db.WithContext(ctx).Create(&image.Media).Error; err != nil {
 		if s.files != nil && image.StorageURL != "" {
 			_ = s.files.DeleteWithContext(ctx, image.StorageURL)
 		}
@@ -92,14 +98,13 @@ func (s *Service) Upload(ctx context.Context, content []byte) (string, error) {
 	return image.ID, nil
 }
 
-// Image 读取媒体元数据。public=true 时只认已发布产品 live 里的引用；
-// 对象存储形态不再把字节读进内存（遗留行回退读 content，供回填前双读）。
+// Image 读取媒体元数据。public=true 时只认已发布产品 live 里的引用。
+// 000101 起所有媒体都只在对象存储里，storage_url 为空的行视为不可读。
 func (s *Service) Image(ctx context.Context, id string, public bool) (Media, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return Media{}, ErrNotFound
 	}
 	var media Media
-	// 一次查询取全行：对象形态的 content 为 NULL，遗留行仍带 content（回填前的双读）。
 	query := s.db.WithContext(ctx).Where("id = ?", id)
 	if public {
 		detailMatch := "EXISTS (SELECT 1 FROM jsonb_each(live->'detail_images') AS detail WHERE detail.value @> jsonb_build_array(CAST(? AS text)))"
@@ -115,17 +120,16 @@ func (s *Service) Image(ctx context.Context, id string, public bool) (Media, err
 	if err != nil {
 		return Media{}, err
 	}
-	if media.StorageURL == "" && len(media.Content) == 0 {
+	if media.StorageURL == "" {
 		return Media{}, ErrNotFound
 	}
 	return media, nil
 }
 
-// ImageContent 取回图片字节：对象存储形态经 FileStore 读对象（后台私有预览用），
-// 遗留行直接返回 PG 里的 content。
+// ImageContent 取回图片字节：经对象存储读回（后台私有预览用，草稿图不经 CDN 暴露）。
 func (s *Service) ImageContent(ctx context.Context, media Media) ([]byte, string, error) {
 	if media.StorageURL == "" {
-		return media.Content, media.Type, nil
+		return nil, "", ErrMediaStorageUnconfigured
 	}
 	if s.files == nil {
 		return nil, "", ErrMediaStorageUnconfigured
