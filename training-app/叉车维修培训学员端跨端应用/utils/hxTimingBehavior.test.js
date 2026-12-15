@@ -146,6 +146,34 @@ describe('HBuilderX 时序判据行为级守护（#974，运行期）', () => {
     });
   });
 
+  describe('hx-busy PID 复用：活着的 pid 未必是原持有者（2026-12-15）', () => {
+    const r = runProbe([
+      '$now = Get-Date',
+      '$fresh = $now.ToString("yyyy-MM-dd HH:mm:ss")',
+      '$old = $now.AddMinutes(-10).ToString("yyyy-MM-dd HH:mm:ss")',
+      'Write-Output ("REUSE_STALE=" + (Test-HxLockStale -Info @{ Pid = "$PID"; Started = $old; MTime = $now }))',
+      'Write-Output ("FRESH_STALE=" + (Test-HxLockStale -Info @{ Pid = "$PID"; Started = $fresh; MTime = $now }))',
+      'Write-Output ("REUSE_BEFORE=" + (Test-HxProcessStartedBeforeRecord -PidText "$PID" -RecordTime $old))',
+      'Write-Output ("FRESH_BEFORE=" + (Test-HxProcessStartedBeforeRecord -PidText "$PID" -RecordTime $fresh))',
+      'Write-Output ("UNPARSEABLE=" + (Test-HxProcessStartedBeforeRecord -PidText "$PID" -RecordTime "x"))',
+    ]);
+    mustRun(r);
+
+    test('B5: 活 pid 但启动晚于锁记录 ⇒ 判陈旧（旧判据只比时间会判 False）', () => {
+      expect(pick(r.stdout, 'REUSE_STALE')).toBe('True');
+    });
+
+    test('B6: 真持有者（启动不晚于记录）仍判不陈旧', () => {
+      expect(pick(r.stdout, 'FRESH_STALE')).toBe('False');
+      expect(pick(r.stdout, 'FRESH_BEFORE')).toBe('True');
+    });
+
+    test('B7: 记录时间不可解析 ⇒ 拿不准，维持原判据（fail-safe）', () => {
+      expect(pick(r.stdout, 'UNPARSEABLE')).toBe('');
+      expect(pick(r.stdout, 'REUSE_BEFORE')).toBe('False');
+    });
+  });
+
   describe('hx-run 部署观察窗：落盘晚于首次采样（现象二）', () => {
     const r = runProbe([
       SIMULATOR,

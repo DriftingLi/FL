@@ -33,7 +33,7 @@
  *       必须有 `-CompileOnly` 开关，其参数**只在这个分支里**传 `--compile true`（官方语义的「仅编译」）、
  *       **不传 `--deviceId`**、并跳过设备解析（⇒ 不接设备的机器上也能拿到编译期诊断）；
  *       必须有部署停滞判据（`Test-HxCompileFinished` + `-DeployStallSeconds`）；
- *       忙等待默认 120（忙就快速 exit 2，不无声等十分钟）、轮询上限默认 900；
+ *       忙等待默认 120（忙就快速 exit 2，不无声等十分钟）、轮询上限默认 1800；
  *       `package.json` 注册 `hx:compile-only`；`AGENTS.md` 写明分层内循环
  *   C14 **最短部署观察窗**（2026-09-14，#974 假阴性）：部署判定必须有 `-DeployDeadlineSeconds`（默认 ≥60 秒）——
  *       设备侧事实一旦前进就立即 PASS；**未前进时必须等满这个窗**才允许因「会话退出 / 停滞 / 到顶」收手。
@@ -260,7 +260,7 @@ function scanContract(sources) {
     `有 Get-HxErrorLines 调用点没包 @()（${ghcSafe}/${ghcCalls}）—— 空数组退化成 $null 会让 StrictMode 抛错`
   );
   must(/\[int\]\$DeployStallSeconds\s*=\s*300/.test(code), 'C13', '缺 -DeployStallSeconds（默认 300）');
-  must(/\[int\]\$TimeoutSeconds\s*=\s*900/.test(code), 'C13', '部署轮询上限默认不是 900（#949 要求由 1800 下调）');
+  must(/\[int\]\$TimeoutSeconds\s*=\s*1800/.test(code), 'C13', '部署轮询上限默认不是 1800（独立工作树冷编译 1200s 仍未完成，2026-12-15 上调）');
   must(/"hx:compile-only"\s*:\s*"[^"]*hx-run\.ps1\s+-CompileOnly"/.test(pkg), 'C13', 'package.json 未注册 hx:compile-only');
   must(agents.includes('CompileOnly') || agents.includes('compile-only'), 'C13', 'AGENTS.md 未写分层内循环（诊断走 CompileOnly）');
 
@@ -453,7 +453,7 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
         ...s,
         script: s.script.replace('[int]$DeployStallSeconds = 300', '[int]$DeployStallSeconds = 0')
       })],
-      ['C13', '轮询上限被调回 1800', (s) => ({ ...s, script: s.script.replace('[int]$TimeoutSeconds = 900', '[int]$TimeoutSeconds = 1800') })],
+      ['C13', '轮询上限被调回 1200', (s) => ({ ...s, script: s.script.replace('[int]$TimeoutSeconds = 1800', '[int]$TimeoutSeconds = 1200') })],
       ['C13', 'package.json 未注册 hx:compile-only', (s) => ({ ...s, pkg: s.pkg.replace('"hx:compile-only"', '"hxcompileonly"') })],
       ['C13', 'AGENTS.md 不再写 CompileOnly 分层', (s) => ({
         ...s,
@@ -578,7 +578,7 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
     expect(code).toContain("$target = @{ Serial = ''; Mode = 'compile-only' }");
     expect(code).toContain('Test-HxCompileFinished');
     expect(code).toMatch(/\[int\]\$DeployStallSeconds\s*=\s*300/);
-    expect(code).toMatch(/\[int\]\$TimeoutSeconds\s*=\s*900/);
+    expect(code).toMatch(/\[int\]\$TimeoutSeconds\s*=\s*1800/);
     expect(code).toMatch(/\[int\]\$WaitSeconds\s*=\s*120/);
     expect(real.pkg).toMatch(/"hx:compile-only"\s*:\s*"[^"]*hx-run\.ps1\s+-CompileOnly"/);
   });

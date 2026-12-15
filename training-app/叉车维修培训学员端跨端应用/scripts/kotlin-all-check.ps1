@@ -405,9 +405,10 @@ $summary = "KOTLIN_ALL_RESULT errors=$($errorLines.Count) classes=$classCount fi
 Write-Log "`n$summary"
 Stop-GateStage
 
-if ($errorLines.Count -gt 0) {
+# 退出码也是判据（P0）：非零退出即失败，哪怕输出里没有 error 行（否则 kotlinc 崩溃会被当成通过）。
+if ($errorLines.Count -gt 0 -or $result.ExitCode -ne 0) {
     Write-Host ''
-    Write-Host "❌ ④c 未过：整模块编译报 $($errorLines.Count) 条 error ——" -ForegroundColor Red
+    Write-Host "❌ ④c 未过：kotlinc 退出码 $($result.ExitCode)，error 行 $($errorLines.Count) 条 ——" -ForegroundColor Red
     (Select-KotlincGateErrorLines -Output $result.Output | Select-Object -First 20) |
         ForEach-Object { Write-Host "   $($_.Trim())" -ForegroundColor Red }
     Write-Host "完整日志：$logPath" -ForegroundColor Yellow
