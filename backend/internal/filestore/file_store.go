@@ -89,6 +89,9 @@ type SavedFile struct {
 // SaveImage 保存文件并返回附加信息：可压缩图片经 sidecar 转 WebP，sidecar 不可用或转换失败保留原字节。
 // 命名契约与 Save 相同（<subfolder>/<name>_<毫秒时间戳>.<ext>）。
 func (s *FileStore) SaveImage(content []byte, filename, subfolder string) (SavedFile, error) {
+	if s.storage == nil {
+		return SavedFile{}, ErrStorageUnconfigured
+	}
 	ext := filepath.Ext(filename)
 	name := strings.TrimSuffix(filename, ext)
 

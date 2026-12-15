@@ -246,7 +246,20 @@ func TestDeleteProductRacesFinishTranslationPostgres(t *testing.T) {
 			t.Fatal("delete and finishTranslation deadlocked")
 		}
 	}
-	if err := service.DeleteProduct(ctx, product.Code, product.Version); err != nil && !errors.Is(err, ErrNotFound) {
+	// 收尾：两种合法结局都接受——删除先拿到锁（产品已不存在 → NotFound），
+	// 或翻译先收尾把版本推到 2（删除拿到旧版本 → Conflict，此时按新版本再删一次）。
+	err = service.DeleteProduct(ctx, product.Code, product.Version)
+	switch {
+	case err == nil, errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrConflict):
+		var fresh Product
+		if err := db.First(&fresh, "code = ?", product.Code).Error; err != nil {
+			t.Fatalf("reload after conflict: %v", err)
+		}
+		if err := service.DeleteProduct(ctx, product.Code, fresh.Version); err != nil {
+			t.Fatalf("delete with fresh version: %v", err)
+		}
+	default:
 		t.Fatalf("final delete: %v", err)
 	}
 }
