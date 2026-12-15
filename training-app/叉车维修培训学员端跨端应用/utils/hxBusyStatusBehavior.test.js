@@ -234,7 +234,9 @@ describe('HBuilderX 占用现场快照（HX_STATUS）行为级守护 —— 2026
     const dir = mkLockDir();
     try {
       const r = runProbe(dir, [
-        'Write-FakeLock -PidText "$PID"',
+        // 2026-12-15：锁的真身是命名互斥体（Acquire-HxLock → Enter-HxMutex），光写锁文件已不算被占
+        // （互斥体空闲 ⇒ 会覆盖残留锁文件）。先**真拿锁**，Wait-HxFree 才会走「已持有」的等待路径。
+        'Acquire-HxLock | Out-Null',
         '$hx = Wait-HxFree -CliExe "C:\\nonexistent\\cli.exe" -TimeoutSeconds 2 -PollSeconds 1',
         // 跑到这里说明没有超时（超时会在 Wait-HxFree 里 exit 2）
         'Write-Output ("UNEXPECTED=" + $hx.Result)',
@@ -256,7 +258,7 @@ describe('HBuilderX 占用现场快照（HX_STATUS）行为级守护 —— 2026
     const dir = mkLockDir();
     try {
       const r = runProbe(dir, [
-        'Write-FakeLock -PidText "$PID"',
+        'Acquire-HxLock | Out-Null',
         '$hx = Wait-HxFree -CliExe "C:\\nonexistent\\cli.exe" -TimeoutSeconds 600 -NoWait',
         'Write-Output ("UNEXPECTED=" + $hx.Result)',
       ]);
