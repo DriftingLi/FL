@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { encodeCommand } = require('./probeSpawn.js');
+const { readText } = require('./utsHarness');
 
 const ROOT = path.join(__dirname, '..');
 const DEV_FINISH = path.join(ROOT, 'scripts', 'dev-finish.ps1');
@@ -40,7 +41,7 @@ function extractFunction(src, name) {
   throw new Error(`函数 ${name} 花括号未闭合`);
 }
 
-const fnText = extractFunction(fs.readFileSync(DEV_FINISH, 'utf8'), 'Test-HeadDriftedSince');
+const fnText = extractFunction(readText(DEV_FINISH), 'Test-HeadDriftedSince');
 
 function runDrift(nowSha, startSha) {
   const script = [
