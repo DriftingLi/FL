@@ -3494,14 +3494,41 @@ definitions:
         items:
           $ref: '#/definitions/portalproduct.Category'
         type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
       products:
         items:
-          $ref: '#/definitions/portalproduct.Product'
+          $ref: '#/definitions/portalproduct.AdminProduct'
         type: array
+      total:
+        type: integer
+      translation_pending:
+        type: boolean
       translations:
         additionalProperties:
           $ref: '#/definitions/portalproduct.TranslationStatus'
         type: object
+    type: object
+  portalproduct.AdminProduct:
+    properties:
+      code:
+        type: string
+      created_at:
+        type: string
+      draft:
+        $ref: '#/definitions/portalproduct.Fields'
+      live:
+        $ref: '#/definitions/portalproduct.Fields'
+      published:
+        type: boolean
+      state:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
     type: object
   portalproduct.Category:
     properties:
@@ -10278,6 +10305,27 @@ paths:
       - 管理端-积分
   /admin/portal-products:
     get:
+      parameters:
+      - description: 页码（缺省 1）
+        in: query
+        name: page
+        type: integer
+      - description: 每页数量（缺省 20，上限 100；超上限回退默认值）
+        in: query
+        name: page_size
+        type: integer
+      - description: 关键词：命中产品编号、中/英/俄名称与型号
+        in: query
+        name: keyword
+        type: string
+      - description: 分类编号（含其子分类）
+        in: query
+        name: category
+        type: string
+      - description: 状态 draft|online|pending|offline（省略或 all = 全部）
+        in: query
+        name: status
+        type: string
       responses:
         "200":
           description: OK
@@ -10288,9 +10336,13 @@ paths:
                 data:
                   $ref: '#/definitions/portalproduct.AdminList'
               type: object
+        "400":
+          description: 状态筛选值无效
+          schema:
+            $ref: '#/definitions/response.R'
       security:
       - BearerAuth: []
-      summary: 管理官网产品
+      summary: 管理官网产品（分页 + 筛选）
     post:
       parameters:
       - description: 草稿
