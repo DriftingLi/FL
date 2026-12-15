@@ -149,15 +149,15 @@ func indexArchive(reader io.ReaderAt, size int64, rows [][]string) (map[string]*
 	return files, nil
 }
 
-func archiveMedia(file *zip.File) (Media, error) {
+func archiveMedia(file *zip.File) (pendingMedia, error) {
 	reader, err := file.Open()
 	if err != nil {
-		return Media{}, InputError("无法解压图片")
+		return pendingMedia{}, InputError("无法解压图片")
 	}
 	defer func() { _ = reader.Close() }()
 	content, err := io.ReadAll(io.LimitReader(reader, MaxImageBytes+1))
 	if err != nil {
-		return Media{}, InputError("图片损坏")
+		return pendingMedia{}, InputError("图片损坏")
 	}
 	return newMedia(content)
 }
@@ -186,7 +186,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	}
 	preview := Preview{ImageCounts: map[string]int{}, Codes: []string{}, Issues: []RowIssue{}}
 	products := make([]Product, 0, len(rows))
-	images := make(map[string]Media)
+	images := make(map[string]pendingMedia)
 	for index, row := range rows {
 		var cells [len(columnsWithCode) + len(detailKeys)]string
 		for i, cell := range row {
@@ -283,7 +283,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	err = db.Transaction(func(tx *gorm.DB) error {
 		for _, name := range sortedImageNames(images) {
 			image := images[name]
-			if err := tx.Create(&image).Error; err != nil {
+			if err := tx.Create(&image.Media).Error; err != nil {
 				return err
 			}
 		}
@@ -358,7 +358,7 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTran
 	return codes, err
 }
 
-func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, images map[string]Media) error {
+func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, images map[string]pendingMedia) error {
 	if names[0] == "" {
 		return InputError("请填写封面文件名")
 	}
@@ -380,7 +380,7 @@ func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, i
 }
 
 // sortedImageNames 按文件名排序批量图片：写对象与落库用同一顺序，失败回滚与测试断言可预期。
-func sortedImageNames(images map[string]Media) []string {
+func sortedImageNames(images map[string]pendingMedia) []string {
 	names := make([]string, 0, len(images))
 	for name := range images {
 		names = append(names, name)

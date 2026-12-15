@@ -37,9 +37,6 @@ func TestUploadStoresObjectNotBytes(t *testing.T) {
 	if err := db.First(&row, "id = ?", id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if len(row.Content) != 0 {
-		t.Fatalf("new media still stores bytes in PG: %d", len(row.Content))
-	}
 	if row.StorageURL == "" || !strings.Contains(row.StorageURL, filestore.PortalProductImageDirPrefix+"/") {
 		t.Fatalf("media URL = %q, want prefix %s", row.StorageURL, filestore.PortalProductImageDirPrefix)
 	}
@@ -109,28 +106,19 @@ func TestUploadDeletesObjectWhenRowInsertFails(t *testing.T) {
 	}
 }
 
-// TestLegacyMediaFallback：回填前旧行（content 有值、storage_url 为空）仍能读，且公开判定不变。
-func TestLegacyMediaFallback(t *testing.T) {
+// TestMediaWithoutStorageURLIsNotFound：000101 起字节只在对象存储，storage_url 为空的行不可读。
+func TestMediaWithoutStorageURLIsNotFound(t *testing.T) {
 	db := mediaTestDB(t)
 	service := New(db, nil)
-	legacy := Media{ID: "11111111-1111-4111-8111-111111111111", Type: "image/png", Content: productTestImage(t)}
-	if err := db.Create(&legacy).Error; err != nil {
-		t.Fatal(err)
-	}
-	media, err := service.Image(t.Context(), legacy.ID, false)
-	if err != nil || len(media.Content) == 0 || media.StorageURL != "" {
-		t.Fatalf("legacy read: %+v %v", media, err)
-	}
-	content, mime, err := service.ImageContent(t.Context(), media)
-	if err != nil || mime != "image/png" || len(content) == 0 {
-		t.Fatalf("legacy content: %q %q %v", content, mime, err)
-	}
 	empty := Media{ID: "22222222-2222-4222-8222-222222222222", Type: "image/png"}
 	if err := db.Create(&empty).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Image(t.Context(), empty.ID, false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("row without content or URL should be not found: %v", err)
+	}
+	if _, _, err := service.ImageContent(t.Context(), empty); !errors.Is(err, ErrMediaStorageUnconfigured) {
+		t.Fatalf("content without URL should report unconfigured storage: %v", err)
 	}
 }
 
@@ -277,8 +265,8 @@ func TestCleanupMediaReportAndSkipRules(t *testing.T) {
 	// 2) 旧但被草稿产品引用的图：不能删。
 	usedID := "55555555-5555-4555-8555-555555555555"
 	usedURL := "https://cdn.example.test/images/portal-products/used.webp"
-	// 3) 旧遗留行（storage_url 为空）：回填前跳过。
-	legacyOld := Media{ID: "66666666-6666-4666-8666-666666666666", Type: "image/png", Content: productTestImage(t), CreatedAt: old}
+	// 3) 异常空 URL 行：不按对象口径回收，留在表里。
+	legacyOld := Media{ID: "66666666-6666-4666-8666-666666666666", Type: "image/png", CreatedAt: old}
 	// 4) 新鲜孤儿（刚刚上传）：TTL 保护。
 	freshURL := "https://cdn.example.test/images/portal-products/fresh.webp"
 	rows := []Media{
@@ -305,7 +293,7 @@ func TestCleanupMediaReportAndSkipRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !dry.DryRun || dry.OrphanMedia != 1 || dry.OrphanMediaBytes != 10 || dry.SkippedLegacy != 1 {
+	if !dry.DryRun || dry.OrphanMedia != 1 || dry.OrphanMediaBytes != 10 {
 		t.Fatalf("dry-run report: %+v", dry)
 	}
 	if dry.OrphanMediaRowsRemoved != 0 || !files.has(orphanURL) {

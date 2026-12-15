@@ -36,7 +36,6 @@ type CleanupReport struct {
 	OrphanMediaRowsRemoved int   `json:"orphan_media_rows_removed"`
 	OrphanObjectsRemoved   int   `json:"orphan_objects_removed"`
 	PrefixObjectsRemoved   int   `json:"prefix_objects_removed"`
-	SkippedLegacy          int   `json:"skipped_legacy"`
 	DeleteFailures         int   `json:"delete_failures"`
 }
 
@@ -44,7 +43,7 @@ type CleanupReport struct {
 //  1. 删过期导入批次（expires_at 早于 now-24h）；
 //  2. 删孤儿媒体行与对象：早于 now-24h、不被任何产品 draft/live 引用、也不被未过期导入批次引用；
 //     先 FOR UPDATE 锁行并在同事务内重查引用，确认无引用后删对象再删行——对象删失败就回滚保留行，下轮重试；
-//     没有 storage_url 的遗留行跳过（回填前不能按对象口径判断它是否被用）；
+//     没有 storage_url 的异常行跳过（000101 起所有媒体都应有对象，空 URL 行不按对象口径判断是否被用）；
 //  3. 对象前缀差集：以全部 media.storage_url 为引用集，回收前缀下 24h 前且无人引用的对象
 //     （覆盖「对象已写、DB 行没落成」的残件）。引用集查不到/为空时整轮放弃。
 //
@@ -114,12 +113,6 @@ func collectMediaReferences(db *gorm.DB, now time.Time) (map[string]bool, error)
 
 func (s *Service) cleanupOrphanMedia(ctx context.Context, now time.Time, write bool, report *CleanupReport) error {
 	db := s.db.WithContext(ctx)
-	var legacy int64
-	if err := db.Model(&Media{}).Where("storage_url = '' AND created_at < ?", now.Add(-MediaOrphanTTL)).Count(&legacy).Error; err != nil {
-		return err
-	}
-	report.SkippedLegacy = int(legacy)
-
 	refs, err := collectMediaReferences(db, now)
 	if err != nil {
 		return err

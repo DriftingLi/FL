@@ -37,7 +37,7 @@ func archiveIssue(rows [][]string, name, reason string) error {
 	return InputError(reason + "：" + name)
 }
 
-func resolvePhoto(name, label string, files map[string]*zip.File, images map[string]Media) (string, error) {
+func resolvePhoto(name, label string, files map[string]*zip.File, images map[string]pendingMedia) (string, error) {
 	if image, ok := images[name]; ok {
 		return image.ID, nil
 	}
@@ -53,7 +53,7 @@ func resolvePhoto(name, label string, files map[string]*zip.File, images map[str
 	return image.ID, nil
 }
 
-func importDetails(fields *Fields, cells []string, files map[string]*zip.File, images map[string]Media) error {
+func importDetails(fields *Fields, cells []string, files map[string]*zip.File, images map[string]pendingMedia) error {
 	for index, cell := range cells {
 		names := splitFilenames(cell)
 		label := detailColumns[index]

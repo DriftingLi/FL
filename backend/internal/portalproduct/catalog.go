@@ -65,7 +65,6 @@ func (Product) TableName() string { return "portal_products" }
 type Media struct {
 	ID         string `gorm:"primaryKey"`
 	Type       string
-	Content    []byte
 	StorageURL string
 	ByteSize   int64
 	CreatedAt  time.Time
