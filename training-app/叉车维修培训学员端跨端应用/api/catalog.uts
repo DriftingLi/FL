@@ -1,0 +1,51 @@
+/**
+ * 培训分类字典 API（#3286）
+ *
+ * 接口：GET /api/catalog/categories（公开只读，无鉴权、无证件分区）
+ *   → { categories: [{ id, name, status?, sort_order? }] }
+ *
+ * ## 为什么单独一个出口，而不是塞进 search.uts
+ * 分类字典不是搜索资源，Web 侧也走独立的 `trainingApi.getCategories`（搜索页只消费）。
+ * 出口形态与 `api/faq.uts` 同构：相对路径 + `getMapped` + 具名 mapper，便于
+ * `utils/apiBatchAContract.test.js` 的出口拓扑锁按同一口径抽站点。
+ *
+ * ## 取不到时的口径（#3286 验收 1）
+ * 本出口**不兜假数据**：网络 / 5xx 直接 reject，交调用方保留「全部分类」这一项，
+ * 不阻断搜索（分类只是收窄条件，不是搜索前提）。
+ */
+import { getMapped } from './request'
+import { toNumber, toNumberOrNull, toStr } from './helpers'
+import type { TrainingCategory } from '../types/index'
+
+function buildTrainingCategory(obj : UTSJSONObject) : TrainingCategory {
+    return {
+        id: toNumber(obj['id']),
+        name: toStr(obj['name']),
+        status: toNumberOrNull(obj['status']),
+        sort_order: toNumberOrNull(obj['sort_order']),
+    } as TrainingCategory
+}
+
+/**
+ * 培训分类列表（仅启用项、按 sort_order，后端已排好序 —— 端上不重排）
+ *
+ * 缺键 / 非数组一律回空数组（同 `api/credential.uts:112` 的形状判定口径）：
+ * 选择器只剩「全部分类」，搜索照常可用。
+ */
+export function getTrainingCategoriesApi() : Promise<TrainingCategory[]> {
+    return getMapped<TrainingCategory[]>('/catalog/categories', null, (data : UTSJSONObject) : TrainingCategory[] => {
+        const raw = data['categories']
+        if (raw == null) {
+            return [] as TrainingCategory[]
+        }
+        if (!Array.isArray(raw)) {
+            return [] as TrainingCategory[]
+        }
+        const arr = raw as Array<UTSJSONObject>
+        const list : TrainingCategory[] = []
+        for (let i = 0; i < arr.length; i++) {
+            list.push(buildTrainingCategory(arr[i]))
+        }
+        return list
+    })
+}
