@@ -20,9 +20,13 @@ type fileStoreMemStorage struct {
 	savedURLs []string
 	deleted   []string
 	files     []string
+	failSave  error
 }
 
 func (m *fileStoreMemStorage) Save(_ context.Context, key string, _ []byte, _ string) (string, error) {
+	if m.failSave != nil {
+		return "", m.failSave
+	}
 	m.savedKeys = append(m.savedKeys, key)
 	url := "/static/uploads/" + key
 	m.savedURLs = append(m.savedURLs, url)

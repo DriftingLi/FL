@@ -63,10 +63,12 @@ type Product struct {
 func (Product) TableName() string { return "portal_products" }
 
 type Media struct {
-	ID        string `gorm:"primaryKey"`
-	Type      string
-	Content   []byte
-	CreatedAt time.Time
+	ID         string `gorm:"primaryKey"`
+	Type       string
+	Content    []byte
+	StorageURL string
+	ByteSize   int64
+	CreatedAt  time.Time
 }
 
 func (Media) TableName() string { return "portal_product_media" }
@@ -89,9 +91,14 @@ type Change struct {
 	Version int    `json:"version"`
 }
 
-type Service struct{ db *gorm.DB }
+type Service struct {
+	db    *gorm.DB
+	files MediaFiles
+}
 
-func New(db *gorm.DB) *Service { return &Service{db: db} }
+// New 构造官网产品服务。files 是图片对象存储端口（生产由 *filestore.FileStore 实现）；
+// 为 nil 时上传直接报存储未配置，读取只能走遗留的 content 列。
+func New(db *gorm.DB, files MediaFiles) *Service { return &Service{db: db, files: files} }
 
 func fieldsJSON(fields Fields) string {
 	data, _ := json.Marshal(fields)
@@ -164,17 +171,16 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 		if id == "" || (id == fields.Cover && strings.HasPrefix(id, "/")) {
 			continue
 		}
-		var image Media
-		if err := db.Select("id").First(&image, "id = ?", id).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return Product{}, InputError("产品图片不存在")
-			}
+		if err := ensureMediaExists(db, id); err != nil {
 			return Product{}, err
 		}
 	}
 	if version == 0 {
 		product := Product{Code: code, Draft: fields, Version: 1}
 		if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := lockMedia(tx, mediaIDsOf(fields)); err != nil {
+				return err
+			}
 			if err := createProduct(tx, &product, nil); err != nil {
 				return err
 			}
@@ -186,6 +192,9 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 	}
 	var product Product
 	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := lockMedia(tx, mediaIDsOf(fields)); err != nil {
+			return err
+		}
 		return saveTranslatedDraft(tx, code, version, fields, &product)
 	})
 	return product, err

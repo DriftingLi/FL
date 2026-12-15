@@ -33,6 +33,9 @@ RUN go build -trimpath -buildvcs=false -ldflags="-s -w" -o /bin/backfill-asset-d
 # 一次性运维命令（票 #2981 的存量 docx 正文块补转：ADR-0114）：
 #   docker compose -f deploy/docker-compose.prod.yml run --rm backend /app/bin/backfill-docx-blocks
 RUN go build -trimpath -buildvcs=false -ldflags="-s -w" -o /bin/backfill-docx-blocks ./cmd/backfill-docx-blocks
+# 官网产品图片迁对象存储（#portal-media）：先把 PG 里的旧字节回填到对象存储（默认 dry-run，-write 才写）
+RUN go build -trimpath -buildvcs=false -ldflags="-s -w" -o /bin/backfill-portal-product-media ./cmd/backfill-portal-product-media
+RUN go build -trimpath -buildvcs=false -ldflags="-s -w" -o /bin/portal-media-cleanup ./cmd/portal-media-cleanup
 
 # ----- Runtime 阶段：轻量运行时镜像 -----
 FROM alpine:3.24
@@ -67,6 +70,8 @@ COPY --from=builder /bin/open-school /app/bin/open-school
 COPY --from=builder /bin/migrate /app/bin/migrate
 COPY --from=builder /bin/backfill-asset-domain /app/bin/backfill-asset-domain
 COPY --from=builder /bin/backfill-docx-blocks /app/bin/backfill-docx-blocks
+COPY --from=builder /bin/backfill-portal-product-media /app/bin/backfill-portal-product-media
+COPY --from=builder /bin/portal-media-cleanup /app/bin/portal-media-cleanup
 
 # 复制迁移文件（启动时自动迁移需要）
 COPY --from=builder /build/migrations /app/migrations

@@ -73,16 +73,34 @@ func UniqueFileName(name, ext string) string {
 // 时间戳命名契约由本 module 的 Save 写入；解析方自行遵守该契约。
 // 可压缩图片（jpg/png/bmp 等，不含 svg/gif）会经 sidecar 转 WebP 后上传。
 func (s *FileStore) Save(content []byte, filename, subfolder string) (string, error) {
+	saved, err := s.SaveImage(content, filename, subfolder)
+	return saved.URL, err
+}
+
+// SavedFile 保存产物：调用方拿 URL 落库，还能知道实际内容类型、字节数与是否经 sidecar 转成 WebP。
+// SaveImage 与 Save 共用同一条写入实现（#portal-media：官网产品图片要记 type 与 byte_size）。
+type SavedFile struct {
+	URL         string
+	ContentType string
+	Size        int
+	WebP        bool
+}
+
+// SaveImage 保存文件并返回附加信息：可压缩图片经 sidecar 转 WebP，sidecar 不可用或转换失败保留原字节。
+// 命名契约与 Save 相同（<subfolder>/<name>_<毫秒时间戳>.<ext>）。
+func (s *FileStore) SaveImage(content []byte, filename, subfolder string) (SavedFile, error) {
 	ext := filepath.Ext(filename)
 	name := strings.TrimSuffix(filename, ext)
 
 	contentType := mimeTypeFromExt(FileExtension(filename))
 	finalExt := ext
+	webp := false
 	if shouldCompressImage(contentType) {
 		if webpData, ok := s.compressImageViaSidecar(content); ok {
 			content = webpData
 			contentType = "image/webp"
 			finalExt = ".webp"
+			webp = true
 		}
 	}
 
@@ -91,7 +109,11 @@ func (s *FileStore) Save(content []byte, filename, subfolder string) (string, er
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	return s.storage.Save(ctx, key, content, contentType)
+	url, err := s.storage.Save(ctx, key, content, contentType)
+	if err != nil {
+		return SavedFile{}, err
+	}
+	return SavedFile{URL: url, ContentType: contentType, Size: len(content), WebP: webp}, nil
 }
 
 // Delete 删除文件。URL 为空时直接返回。

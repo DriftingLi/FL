@@ -129,6 +129,7 @@ import UiMoreMenu, { type UiMoreMenuItem } from '@/components/ui/UiMoreMenu.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTag, { type UiTagTone } from '@/components/ui/UiTag.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import PortalProductCover from '@/components/admin/portalProducts/PortalProductCover.vue'
 import PortalProductEditor from '@/components/admin/portalProducts/PortalProductEditor.vue'
 import PortalProductImport from '@/components/admin/portalProducts/PortalProductImport.vue'
@@ -159,6 +160,7 @@ const translationFailures: Record<string, string> = {
 const categories = ref<Category[]>([])
 const translations = ref<Record<string, TranslationStatus>>({})
 const queuing = ref(new Set<string>())
+const deleting = ref(new Set<string>())
 const notice = ref('')
 const search = ref('')
 const category = ref('')
@@ -233,6 +235,7 @@ function rowActions(product: Product): UiMoreMenuItem[] {
     items.push({ key: 'publish', label: product.published ? '发布修改' : '上架' })
   }
   if (product.published) items.push({ key: 'unpublish', label: '下架', tone: 'danger', divided: true })
+  items.push({ key: 'delete', label: '删除', tone: 'danger', divided: true })
   return items
 }
 
@@ -241,6 +244,7 @@ function onRowAction(key: string, product: Product) {
   else if (key === 'translate') void queueTranslation(product.code)
   else if (key === 'publish') review([product], true)
   else if (key === 'unpublish') review([product], false)
+  else if (key === 'delete') void removeProduct(product)
 }
 
 function onSelectionChange(rows: Product[]) {
@@ -286,6 +290,30 @@ async function queueTranslation(code: string) {
     notice.value = '未能排队补翻译，请刷新后再试。'
   } finally {
     queuing.value.delete(code)
+  }
+}
+
+async function removeProduct(product: Product) {
+  if (deleting.value.has(product.code)) return
+  const name = product.draft.name_zh || product.code
+  const message = product.published
+    ? `确定删除产品「${name}」？它当前已上架，官网会立即不可见；产品与它的图片将永久删除，不可恢复。`
+    : `确定删除产品「${name}」？删除后不可恢复。`
+  try {
+    await useConfirm().confirmDanger(message, '删除产品')
+  } catch {
+    return // 取消确认：不发请求
+  }
+  deleting.value.add(product.code)
+  try {
+    await portalProductsApi.remove(product.code, product.version)
+    notice.value = `已删除产品「${name}」`
+    await reload()
+  } catch {
+    notice.value = '删除未完成，产品可能已被他人修改，请刷新后重试。'
+    await reload()
+  } finally {
+    deleting.value.delete(product.code)
   }
 }
 

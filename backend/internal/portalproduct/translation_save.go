@@ -20,17 +20,18 @@ func (job translationJob) input(draft Fields) map[string]string {
 }
 
 func saveTranslatedDraft(tx *gorm.DB, code string, version int, draft Fields, product *Product) error {
-	var job translationJob
 	lock := clause.Locking{Strength: "UPDATE"}
-	if err := tx.Clauses(lock).Where("code = ?", code).Limit(1).Find(&job).Error; err != nil {
-		return err
-	}
+	// 锁顺序固定为「产品行 → 译文行」，与 finishTranslation、DeleteProduct 同序，避免互等。
 	result := tx.Clauses(lock).Where("code = ? AND version = ?", code, version).Limit(1).Find(product)
 	if result.Error != nil {
 		return result.Error
 	}
 	if result.RowsAffected != 1 {
 		return ErrConflict
+	}
+	var job translationJob
+	if err := tx.Clauses(lock).Where("code = ?", code).Limit(1).Find(&job).Error; err != nil {
+		return err
 	}
 	changed := job.prepareEdit(product.Draft, &draft)
 	update := tx.Model(product).Where("version = ?", version).Updates(map[string]any{"draft": fieldsJSON(draft), "version": gorm.Expr("version + 1")})

@@ -6571,6 +6571,41 @@
                 }
             }
         },
+        "/admin/portal-products/{code}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "永久删除产品（含译文任务）；不再被其它产品/未过期导入批次引用的图片由回收任务清理。",
+                "summary": "删除官网产品",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "列表里看到的版本号（乐观锁）",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/{code}/translation": {
             "post": {
                 "security": [

@@ -6,7 +6,11 @@ import { nextTick } from 'vue'
 import { epLite } from '@/test/element-lite'
 
 const ElMessage = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
+const confirmDanger = vi.hoisted(() => vi.fn())
 vi.mock('element-plus', () => ({ ElMessage }))
+vi.mock('@/composables/useConfirm', () => ({
+  useConfirm: () => ({ confirm: confirmDanger, confirmDanger, prompt: vi.fn() }),
+}))
 
 vi.mock('@/api/portalProducts', () => ({
   portalProductsApi: {
@@ -16,6 +20,7 @@ vi.mock('@/api/portalProducts', () => ({
     upload: vi.fn(),
     image: vi.fn(),
     save: vi.fn(),
+    remove: vi.fn(),
   },
 }))
 
@@ -62,6 +67,7 @@ function mountPage() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(portalProductsApi.publication).mockResolvedValue(undefined as never)
+  confirmDanger.mockResolvedValue('confirm')
 })
 
 describe('PortalProducts 官网产品列表', () => {
@@ -164,6 +170,53 @@ describe('PortalProducts 官网产品列表', () => {
     await flushPromises()
 
     expect(w.findComponent(PortalProductEditor).exists()).toBe(true)
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('行内菜单选「删除」：已上架产品确认文案提示官网立即不可见，确认后带版本号调用并刷新', async () => {
+    mockList([productOf('P-1', { published: true })])
+    vi.mocked(portalProductsApi.remove).mockResolvedValue(undefined as never)
+    const w = mountPage()
+    await flushPromises()
+
+    w.findComponent(UiMoreMenu).vm.$emit('select', 'delete')
+    await flushPromises()
+
+    expect(confirmDanger).toHaveBeenCalledTimes(1)
+    expect(confirmDanger.mock.calls[0]?.[0]).toContain('官网会立即不可见')
+    expect(portalProductsApi.remove).toHaveBeenCalledWith('P-1', 3)
+    expect(portalProductsApi.list).toHaveBeenCalledTimes(2)
+    expect(w.findComponent(UiAlert).text()).toContain('已删除产品')
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('删除确认框被取消时不发请求', async () => {
+    mockList([productOf('P-1')])
+    confirmDanger.mockRejectedValueOnce('cancel')
+    const w = mountPage()
+    await flushPromises()
+
+    w.findComponent(UiMoreMenu).vm.$emit('select', 'delete')
+    await flushPromises()
+
+    expect(portalProductsApi.remove).not.toHaveBeenCalled()
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('删除失败（版本冲突）给出刷新提示并重新拉列表', async () => {
+    mockList([productOf('P-1')])
+    vi.mocked(portalProductsApi.remove).mockRejectedValueOnce(new Error('conflict'))
+    const w = mountPage()
+    await flushPromises()
+
+    w.findComponent(UiMoreMenu).vm.$emit('select', 'delete')
+    await flushPromises()
+
+    expect(w.findComponent(UiAlert).text()).toContain('请刷新后重试')
+    expect(portalProductsApi.list).toHaveBeenCalledTimes(2)
     w.unmount()
     document.body.innerHTML = ''
   })

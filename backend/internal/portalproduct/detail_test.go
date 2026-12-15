@@ -43,7 +43,7 @@ func TestDetailWorkbookPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	service := New(db)
+	service := newTestService(t, db)
 	template, err := Template()
 	if err != nil {
 		t.Fatal(err)

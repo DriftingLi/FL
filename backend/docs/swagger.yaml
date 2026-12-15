@@ -10312,6 +10312,28 @@ paths:
       security:
       - BearerAuth: []
       summary: 保存产品草稿
+  /admin/portal-products/{code}:
+    delete:
+      description: 永久删除产品（含译文任务）；不再被其它产品/未过期导入批次引用的图片由回收任务清理。
+      parameters:
+      - description: 产品编号
+        in: path
+        name: code
+        required: true
+        type: string
+      - description: 列表里看到的版本号（乐观锁）
+        in: query
+        name: version
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 删除官网产品
   /admin/portal-products/{code}/translation:
     post:
       parameters:
