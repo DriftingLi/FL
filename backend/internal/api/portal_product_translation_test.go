@@ -20,6 +20,7 @@ import (
 	"forklift-training/internal/config"
 	"forklift-training/internal/model"
 	"forklift-training/internal/portalproduct"
+	"forklift-training/internal/storage"
 	"forklift-training/internal/testutil"
 
 	"github.com/xuri/excelize/v2"
@@ -27,7 +28,7 @@ import (
 
 func TestPortalProductTranslationImportHTTP(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
-	deps := newContractDeps(t, db, &config.Config{JWTSecretKey: "portal-product-translation-test"})
+	deps := newContractDepsWithStorage(t, db, &config.Config{JWTSecretKey: "portal-product-translation-test"}, storage.NewLocalStorage(t.TempDir()))
 	key := os.Getenv("PORTAL_TRANSLATION_TEST_DEEPSEEK_KEY")
 	baseURL, modelName := "https://api.deepseek.com", "deepseek-flash"
 	if key == "" {

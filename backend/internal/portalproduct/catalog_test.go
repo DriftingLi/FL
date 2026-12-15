@@ -31,7 +31,7 @@ func TestPortalProductLifecycle(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	assertProductLifecycle(t, New(db))
+	assertProductLifecycle(t, newTestService(t, db))
 }
 
 func TestPortalProductCategoryScope(t *testing.T) {
@@ -39,7 +39,7 @@ func TestPortalProductCategoryScope(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	service := New(db)
+	service := newTestService(t, db)
 	ctx := t.Context()
 	cover, err := service.Upload(ctx, productTestImage(t))
 	if err != nil {
@@ -136,7 +136,7 @@ func TestPortalProductTaxonomyShapes(t *testing.T) {
 
 func TestPortalProductPostgresMigration(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
-	service := New(db)
+	service := newTestService(t, db)
 	items, err := service.Public(t.Context(), "")
 	if err != nil || len(items) != 57 {
 		t.Fatalf("initial catalog has %d products, err=%v", len(items), err)
@@ -271,7 +271,7 @@ func TestPortalProductImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	assertProductImport(t, New(db))
+	assertProductImport(t, newTestService(t, db))
 }
 
 func migrateProductCounter(t *testing.T, db *gorm.DB) {
@@ -291,7 +291,7 @@ func TestPortalProductAutomaticNumbering(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	service := New(db)
+	service := newTestService(t, db)
 	ctx := t.Context()
 	fields := Fields{Category: "large-forklifts", NameZH: "测试叉车"}
 	if _, err := service.Save(ctx, "prd-000001", 0, fields); err != nil {

@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -49,6 +50,7 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.POST("/import/confirm", h.confirm)
 	admin.POST("/:code/translation", h.queueTranslation)
 	admin.POST("/:code/translation/retry", h.retryTranslation)
+	admin.DELETE("/:code", h.remove)
 }
 
 func (h handler) fail(c *gin.Context, err error) {
@@ -236,6 +238,8 @@ func (h handler) privateImage(c *gin.Context) { h.image(c, false) }
 
 func (h handler) image(c *gin.Context, public bool) {
 	c.Header("Cache-Control", "no-store")
+	// 公开面：先按「已发布 live 是否引用这张图」判可见性；可见时
+	// 302 跳到对象 URL（CDN 直出），不必把整图从对象存储读回内存。
 	image, err := h.service.Image(c.Request.Context(), c.Param("id"), public)
 	if err != nil {
 		h.fail(c, err)
@@ -243,9 +247,19 @@ func (h handler) image(c *gin.Context, public bool) {
 	}
 	c.Header("X-Content-Type-Options", "nosniff")
 	if public {
-		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		// 缓存由对象 URL（CDN 的投递头）承担；本路由不缓存，保证删除/下架后 API 层立即 404。
+		c.Redirect(http.StatusFound, image.StorageURL)
+		return
 	}
-	c.Data(http.StatusOK, image.Type, image.Content)
+	content, mime, err := h.service.ImageContent(c.Request.Context(), image)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if mime == "" {
+		mime = image.Type
+	}
+	c.Data(http.StatusOK, mime, content)
 }
 
 // @Summary 下载产品导入模板
@@ -354,6 +368,28 @@ func (h handler) queueTranslation(c *gin.Context) {
 func (h handler) retryTranslation(c *gin.Context) {
 	code := c.Param("code")
 	if err := h.service.retryTranslation(c.Request.Context(), code); err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Set("audit_subjects", []string{code})
+	response.Success(c, nil)
+}
+
+// @Summary 删除官网产品
+// @Description 永久删除产品（含译文任务）；不再被其它产品/未过期导入批次引用的图片由回收任务清理。
+// @Security BearerAuth
+// @Param code path string true "产品编号"
+// @Param version query int true "列表里看到的版本号（乐观锁）"
+// @Success 200 {object} response.R
+// @Router /admin/portal-products/{code} [delete]
+func (h handler) remove(c *gin.Context) {
+	version, err := strconv.Atoi(c.Query("version"))
+	if err != nil || version < 1 {
+		h.fail(c, InputError("请带上当前版本号"))
+		return
+	}
+	code := c.Param("code")
+	if err := h.service.DeleteProduct(c.Request.Context(), code, version); err != nil {
 		h.fail(c, err)
 		return
 	}

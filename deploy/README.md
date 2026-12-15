@@ -364,6 +364,25 @@ docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm backen
 读者端在补转期间**不会白屏**：公开详情只在 `ready` 时下发正文块，未就绪的自动退回
 「说明 + 下载卡」——所以补转是纯增益，转不好也是上线前的老样子。
 
+## 上线：官网产品图片迁对象存储与回收（ADR-0116）
+
+官网产品图片从 PG `bytea` 迁到对象存储（经 sidecar 转 WebP），存量字节已回填完成，**迁移 000101 已删除 `content` 列**（回滚需从备份恢复该列）。一次性回填命令 `backfill-portal-product-media` 已退役；回收命令仍随镜像提供：
+
+```bash
+docker exec forklift-backend-prod /app/bin/portal-media-cleanup           # dry-run：清点孤儿
+docker exec forklift-backend-prod /app/bin/portal-media-cleanup -write    # 回收过期导入批次与孤儿媒体
+```
+
+**为什么是 `docker exec` 而不是 `docker compose run --rm backend`**：`compose run` 会按 `docker-compose.prod.yml` 里的服务定义注入内置 `postgres` 服务的 `DATABASE_URL`（`postgres:5432`），生产实际库在外部主机；`docker exec` 进正在运行的后端容器，用的才是生产环境的连接串与存储配置。
+
+三条要点（**完整核对查询与失败处置见
+[`docs/design/portal-media-回填与回收-上线步骤.md`](../docs/design/portal-media-回填与回收-上线步骤.md)**）：
+
+- **默认 dry-run**，`-write` 才删；对象删失败回滚保留行，下轮/重跑重试；引用集为空/查询失败整轮放弃；
+- 守护 `portal-product-media-cleanup` 每 6 小时自动跑一轮，手动命令与守护同源；
+- 000101 之后图片只在对象存储，`storage_url=''` 的行不可读，清理任务按异常行跳过。
+
+
 ## 客户端 IP：EdgeOne 回源鉴权（票 #1746）
 
 经 EdgeOne 回源时，反代看到的对端是边缘节点，但 EdgeOne 会带 `EO-Connecting-IP`（实测为真实客户端；同一次请求里的 `X-Forwarded-For` / `X-Real-IP` 都只是边缘链路）。门户（EdgeOne Pages）的 `/api` 代理回源时带 `X-Origin-Token`，**只有 token 命中才采信** `EO-Connecting-IP`（`frontend/Caddyfile` 的 `(backend_api)` 片段：命中走单独的 `handle`，`header_up` 只给这一个值、不追加对端），否则沿用「追加对端」的语义 —— 直连源站伪造该头无效。

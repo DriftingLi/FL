@@ -149,15 +149,15 @@ func indexArchive(reader io.ReaderAt, size int64, rows [][]string) (map[string]*
 	return files, nil
 }
 
-func archiveMedia(file *zip.File) (Media, error) {
+func archiveMedia(file *zip.File) (pendingMedia, error) {
 	reader, err := file.Open()
 	if err != nil {
-		return Media{}, InputError("无法解压图片")
+		return pendingMedia{}, InputError("无法解压图片")
 	}
 	defer func() { _ = reader.Close() }()
 	content, err := io.ReadAll(io.LimitReader(reader, MaxImageBytes+1))
 	if err != nil {
-		return Media{}, InputError("图片损坏")
+		return pendingMedia{}, InputError("图片损坏")
 	}
 	return newMedia(content)
 }
@@ -186,7 +186,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	}
 	preview := Preview{ImageCounts: map[string]int{}, Codes: []string{}, Issues: []RowIssue{}}
 	products := make([]Product, 0, len(rows))
-	images := make(map[string]Media)
+	images := make(map[string]pendingMedia)
 	for index, row := range rows {
 		var cells [len(columnsWithCode) + len(detailKeys)]string
 		for i, cell := range row {
@@ -263,14 +263,35 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	}
 	preview.Token = uuid.NewString()
 	batch := importBatch{ID: preview.Token, Actor: actor, Draft: products, ExpiresAt: time.Now().Add(30 * time.Minute)}
+	// 预检通过后才落对象存储：校验阶段（上面）不写任何对象，避免拿着废图占回收名额。
+	// 存对象是逐张的，失败时把本轮已经写进去的对象尽力删掉，删不掉的留给前缀差集回收。
+	stored := make([]string, 0, len(images))
+	rollbackObjects := func() {
+		for _, url := range stored {
+			_ = s.files.DeleteWithContext(ctx, url)
+		}
+	}
+	for _, name := range sortedImageNames(images) {
+		image := images[name]
+		if err := s.storeMedia(&image); err != nil {
+			rollbackObjects()
+			return Preview{}, err
+		}
+		images[name] = image
+		stored = append(stored, image.StorageURL)
+	}
 	err = db.Transaction(func(tx *gorm.DB) error {
-		for _, image := range images {
-			if err := tx.Create(&image).Error; err != nil {
+		for _, name := range sortedImageNames(images) {
+			image := images[name]
+			if err := tx.Create(&image.Media).Error; err != nil {
 				return err
 			}
 		}
 		return tx.Create(&batch).Error
 	})
+	if err != nil {
+		rollbackObjects()
+	}
 	return preview, err
 }
 
@@ -294,6 +315,15 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTran
 		}
 		if time.Now().After(batch.ExpiresAt) {
 			return InputError("预检已过期，请重新上传")
+		}
+		// 与媒体回收互斥：本批次引用的图片在事务内先加共享锁并确认都还在（预览到确认之间
+		// 可能隔了 30 分钟，期间回收任务可能已把未过期批次不含的旧图清走——本批次受保护）。
+		allIDs := make([]string, 0, len(batch.Draft))
+		for _, product := range batch.Draft {
+			allIDs = append(allIDs, mediaIDsOf(product.Draft)...)
+		}
+		if err := lockMedia(tx, allIDs); err != nil {
+			return err
 		}
 		explicitCodes := make(map[string]bool, len(batch.Draft))
 		for _, product := range batch.Draft {
@@ -328,7 +358,7 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTran
 	return codes, err
 }
 
-func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, images map[string]Media) error {
+func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, images map[string]pendingMedia) error {
 	if names[0] == "" {
 		return InputError("请填写封面文件名")
 	}
@@ -347,4 +377,14 @@ func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, i
 		*slots[i] = id
 	}
 	return nil
+}
+
+// sortedImageNames 按文件名排序批量图片：写对象与落库用同一顺序，失败回滚与测试断言可预期。
+func sortedImageNames(images map[string]pendingMedia) []string {
+	names := make([]string, 0, len(images))
+	for name := range images {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
