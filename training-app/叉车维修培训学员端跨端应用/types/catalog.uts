@@ -1,0 +1,17 @@
+/**
+ * 培训分类字典类型（#3286）
+ *
+ * 契约来源：后端公开端点 `GET /api/catalog/categories`
+ * （`backend/internal/training/handler.go:37` 注册 `rg.GET("/catalog/categories", h.ListPublicCategories)`）。
+ * 响应形状 `TrainingCategoryListDTO`（`backend/internal/training/catalog_types.go:24`）：
+ *   { categories: [{ id, name, status?, sort_order? }] }
+ *
+ * `status` / `sort_order` 在 DTO 上是 `omitempty` ⇒ 端上按可选读，缺键不当错误。
+ * 全局搜索只用 id + name（选择器选项），两列在响应里恒有。
+ */
+export type TrainingCategory = {
+    id : number
+    name : string
+    status ? : number | null
+    sort_order ? : number | null
+}

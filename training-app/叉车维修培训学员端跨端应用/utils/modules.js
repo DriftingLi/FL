@@ -742,7 +742,14 @@ const MODULES = {
 
   search: {
     extraDirs: [],
-    files: ['api/search.uts', 'pages/search/search.uvue'],
+    // #3286：培训分类筛选——分类字典 api 由本模块私有 composable 唯一消费（无第二个消费方，
+    // 按归属规则②归 search），筛选状态/重置协议落在本模块 composable。
+    files: [
+      'api/catalog.uts',
+      'api/search.uts',
+      'pages/search/composables/useSearchCategoryFilter.uts',
+      'pages/search/search.uvue',
+    ],
     extractDirs: [],
     /** 消费 `dashboard` 的 `api/credential.uts`（登记在 dashboard 的消费者面） */
     crossModuleConsumers: [],

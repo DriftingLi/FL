@@ -24,3 +24,4 @@ export { type StudyStats, type CourseProgressItem, type StudentProfile, type Stu
 export { type NoteItem, type NoteListResult } from './note'
 export { type FeedbackItem, type FeedbackListResult } from './feedback'
 export { type FaqEntry, type FaqCategory, type FaqNavItem, type FaqGroup } from './faq'
+export { type TrainingCategory } from './catalog'

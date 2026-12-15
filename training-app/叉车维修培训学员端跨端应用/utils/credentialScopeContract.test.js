@@ -244,8 +244,10 @@ describe('#1107 消费面接线：页面/组合式函数把证件交给 api', ()
   it('搜索页：浏览器指定名 browseCredentialId 随两个出口下发', () => {
     const page = read('pages/search/search.uvue');
     expect(page).toContain('const browseCredentialId = ref<number>(0)');
-    expect(page).toContain('searchAllApi(kw, browseCredentialId.value)');
-    expect(page).toContain('searchByTypeApi(kw, tab.value, requestPage, pageSize.value, browseCredentialId.value)');
+    expect(page).toContain('searchAllApi(kw, browseCredentialId.value, selectedCategoryId.value)');
+    expect(page).toContain(
+      'searchByTypeApi(kw, tab.value, requestPage, pageSize.value, browseCredentialId.value, selectedCategoryId.value)',
+    );
   });
 
   it('课程页：解析当前证件 + 随 /courses 下发 + 证件切换后回到第一页重取', () => {
