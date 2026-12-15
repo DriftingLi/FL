@@ -76,7 +76,7 @@
     **不会自己返回**（实测一个会话活了 **51 分钟**，期间每约 10 分钟重试一次 `wakeUpDevice`；那次重试被设备以
     `INJECT_EVENTS` 拒绝，**非致命**，部署照常完成）；它最终是在**下一次 `launch` 发出后约 10 秒**打出
     `已停止运行...` 才收口 ⇒ **不需要手工清理**。只有「仅编译」调用才会自己立刻收口。
-    ⇒ 本脚本对 launch 步**不等待进程退出**：发出去 → **有界轮询设备侧事实**（`-TimeoutSeconds`，默认 900 秒）→
+    ⇒ 本脚本对 launch 步**不等待进程退出**：发出去 → **有界轮询设备侧事实**（`-TimeoutSeconds`，默认 1800 秒）→
     判完即返回，**既不等待也不终止**那个会话（要提前停就由人在 HBuilderX 里点停止）。
     ⚠️ **副作用（2026-09-13 实测，一天踩到两次，勿删）**：那个常驻会话会把 `.ci-verify\launch-*.out/.err`
     **攥在手里**（本脚本给它的输出做了重定向）⇒ **只要它还活着，项目目录就删不掉、也改不了名**
@@ -146,7 +146,8 @@
     `open` / `project open` 两小步的超时秒数（默认 180）。超时**不强杀**，判环境不可用并 exit 2。
 
 .PARAMETER TimeoutSeconds
-    部署轮询上限（**默认 900 秒**，2026-09-13 由 1800 下调）：launch 发出后最多等这么久去观察**设备侧事实**是否前进。
+    部署轮询上限（**默认 1800 秒**，2026-12-15 由 1200 上调：实测独立工作树冷编译 1200 秒仍未完成（还在「正在编译为 android class」）⇒ 1200 先超时；
+    热缓存 132 秒不能作依据）：launch 发出后最多等这么久去观察**设备侧事实**是否前进。
     超时**不强杀**任何进程（真运行会话本来就不返回），判未部署 ⇒ 环境不可用并 exit 2。
     `-CompileOnly` 模式下它是"仅编译"那一步的超时。
 
@@ -194,7 +195,7 @@ param(
     # 但重启 App / 重拍截图确实可能需要在无变更时重跑 ⇒ 给显式开关，不靠猜、也不放宽默认。
     [switch]$Force,
     [int]$StepTimeoutSeconds = 180,
-    [int]$TimeoutSeconds = 900,
+    [int]$TimeoutSeconds = 1800,
     [int]$DeployStallSeconds = 300,
     [int]$DeployDeadlineSeconds = 60,
     [int]$PollSeconds = 10,
@@ -270,11 +271,25 @@ $script:HxCompileEndMarkers = @(
     '运行到手机', '正在运行', '启动App', 'compile success', 'compile finished', 'built in'
 )
 
+# **编译成功**专用判据表（2026-12-15 加）：`HxCompileEndMarkers` 混着「安装/运行阶段」的猜词，只说明
+# 「编译段结束了」，不能说明编译成功。仓内真实日志样本（.ci-verify 的 hx-run/build/kotlin-all/mp-weixin）
+# 只确认过一条 `项目 … 编译成功。`；其余 11 条没有真实输出样本。判绿（仅编译退出码）用这张表。
+$script:HxCompileSuccessMarkers = @('编译成功')
+
 function Test-HxCompileFinished {
     <# 编译段是否已结束（命中结束标记表）—— 用于部署停滞的快速失败判据（#949）。 #>
     param([string]$Output)
     foreach ($m in $script:HxCompileEndMarkers) {
         if ("$Output".Contains($m) -or "$Output".ToLower().Contains($m.ToLower())) { return $true }
+    }
+    return $false
+}
+
+function Test-HxCompileSucceeded {
+    <# 编译**成功**的正证据（只认实测过的「编译成功」；「正在安装/正在运行」不算成功）。 #>
+    param([string]$Output)
+    foreach ($m in $script:HxCompileSuccessMarkers) {
+        if ("$Output".Contains($m)) { return $true }
     }
     return $false
 }
@@ -521,9 +536,18 @@ function Invoke-CliStep {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $proc = Start-Process -FilePath $CliExe -ArgumentList $argLine -NoNewWindow -PassThru `
         -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    # 子进程在跑期间把它登记成 holder（与继承 holder 同一目录/同一判据，不是第二套锁）：
+    # 超时或本进程异常退出后 finally 会释放互斥体，但 Acquire-HxLock 会看到活着的 holder 而拒绝下一个任务。
+    $childHeld = Add-HxChildHolder -ProcessId $proc.Id
+    if (-not $childHeld) {
+        # 登记失败（holder 写不了）= 没人接手保护：绝不先放锁。本进程继续持着互斥体，
+        # 等 CLI 自己退出（不 kill）；期间其他任务 Acquire-HxLock 拿不到互斥体。
+        $proc.WaitForExit()
+    }
     $exited = $proc.WaitForExit($StepTimeout * 1000)
     $sw.Stop()
     $seconds = [int]$sw.Elapsed.TotalSeconds
+    if ($exited -or $proc.HasExited) { Remove-HxChildHolder -ProcessId $proc.Id }
 
     $out = ''
     # #2027：读回时**必须显式声明 UTF-8**。`Start-Process -RedirectStandardOutput` 写的是 cli 的原始
@@ -533,10 +557,12 @@ function Invoke-CliStep {
     # 不新造一条没有行为守护兜底的接线守护（guards.md 末节第 3 问）。
     if (Test-Path -LiteralPath $outFile) { $out += (Get-Content -LiteralPath $outFile -Raw -Encoding utf8) }
     if (Test-Path -LiteralPath $errFile) { $out += (Get-Content -LiteralPath $errFile -Raw -Encoding utf8) }
-    Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+    # 超时且子进程还活着时不要删它仍在写的文件（也不清 holder）。
+    if ($exited -or $proc.HasExited) { Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue }
 
     if (-not $exited) {
         $out += "`n[timeout] 该步超过 $StepTimeout 秒未返回（HBuilderX 主程序可能不可达）。本脚本**不终止**该 cli 子进程（绝不 kill）。"
+        if ($childHeld) { $out += " 已登记 holder（pid=$($proc.Id)）：该子进程结束前，其他任务拿不到 HBuilderX 锁。" }
     }
     Add-Content -LiteralPath $LogFile -Value $out -Encoding utf8
     Write-Host $out
@@ -952,6 +978,17 @@ if ($CompileOnly) {
         $errorLines | Select-Object -First 20 | ForEach-Object { Write-Host "   $_" -ForegroundColor Red }
         Write-Host "完整日志：$LogPath" -ForegroundColor Yellow
         Write-Host '   这类诊断**不该拖到真机**（#949）：先在本地清干净，再走真运行 / ① 取证。' -ForegroundColor Yellow
+        Write-HxRunResult -Mode $mode -Compile $segment.Compile -Deploy 0 -Total $totalSeconds -Exit 'fail' -LogFile $LogPath
+        exit 1
+    }
+
+    # 只证明「没有诊断行」是负证据（P0：hx-run 编译假绿，与 kotlinc 同族）：
+    # CLI 崩溃/提前退出时输出里同样没有 error 行。判绿前必须命中**编译成功**标记（正证据）。
+    if (-not (Test-HxCompileSucceeded -Output $compileStep.Output)) {
+        Write-Host ''
+        Write-Host '❌ 仅编译未命中编译成功标记 —— 无从确认编译成功，不判绿。' -ForegroundColor Red
+        Write-Host '   若 HBuilderX 输出格式已变，请按真实输出校准 $script:HxCompileSuccessMarkers。' -ForegroundColor Yellow
+        Write-Host "完整日志：$LogPath" -ForegroundColor Yellow
         Write-HxRunResult -Mode $mode -Compile $segment.Compile -Deploy 0 -Total $totalSeconds -Exit 'fail' -LogFile $LogPath
         exit 1
     }
