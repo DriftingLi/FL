@@ -5,8 +5,8 @@
  * loader 接线、keyword 参数名。请求时序、防抖、竞态、分页的判据在行为测试：
  * `jobListKeywordLoaderBehavior.test.js` / `jobListKeywordApiBehavior.test.js`。
  */
-const fs = require('fs');
 const path = require('path');
+const { readText } = require('./utsHarness');
 
 const ROOT = path.join(__dirname, '..');
 const PAGE = path.join(ROOT, 'pages', 'jobs', 'job-list.uvue');
@@ -15,8 +15,8 @@ const LOADER = path.join(ROOT, 'pages', 'jobs', 'composables', 'useJobListLoader
 const API = path.join(ROOT, 'api', 'job.uts');
 const TYPES = path.join(ROOT, 'types', 'job.uts');
 
-const pageSrc = fs.readFileSync(PAGE, 'utf8');
-const barSrc = fs.readFileSync(BAR, 'utf8');
+const pageSrc = readText(PAGE);
+const barSrc = readText(BAR);
 /** 只看 .panel 到 scroll-view 的列表头，避免被后续卡片里的同名 class 干扰 */
 const panelHead = /<view class="panel">([\s\S]*?)<scroll-view/.exec(pageSrc)[1];
 
@@ -80,7 +80,7 @@ describe('job-list 页面：空态 / 失败态 / 装载器接线', () => {
 
 describe('loader / API / 类型：关键词参数', () => {
   it('loader 判分页只认信封 hasMore，不重算 total', () => {
-    const src = fs.readFileSync(LOADER, 'utf8');
+    const src = readText(LOADER);
     expect(src).toMatch(/hasMore\s*:\s*r\.hasMore/);
     expect(src).not.toContain('PAGE_SIZE');
     expect(src).not.toMatch(/\bpage\s*=\s*ref/);
@@ -90,13 +90,13 @@ describe('loader / API / 类型：关键词参数', () => {
   });
 
   it('API 层 trim 后仅非空关键词下发，清空即不带 keyword', () => {
-    const src = fs.readFileSync(API, 'utf8');
+    const src = readText(API);
     expect(src).toMatch(/params\.keyword != null && params\.keyword!\.trim\(\)\.length > 0/);
     expect(src).toContain("query['keyword'] = params.keyword!.trim()");
   });
 
   it('JobListParams 增加可选 keyword', () => {
-    const src = fs.readFileSync(TYPES, 'utf8');
+    const src = readText(TYPES);
     expect(src).toMatch(/keyword\s*\?\s*:\s*string/);
   });
 });
