@@ -1,9 +1,17 @@
 # uni-app-x (uvue) CSS 兼容性规则
 
-> 本文件是移动端 `AGENTS.md` 该节的**按需层全文**（#1509 根线式分层）：常驻层只留判据摘要，
-> 表格、手法与实测叙述在这里。**引用本文件时引小节名，不引行号。**
+> 本文件是移动端 `.uvue` / `<style>` / UTS 约束的**按需层全文**（#1509 根线式分层）；ADR-0087 起「四条红线」也只在这里维护。**引用本文件时引小节名，不引行号。**
 
 本项目使用 uni-app-x (uvue 模式) 编译到 Android/iOS 原生端。uvue 的 CSS 引擎是**原生渲染器**，仅支持 CSS 属性的子集，与 Web CSS 有显著差异。编写 `.uvue` 文件的 `<style>` 时必须遵守：
+
+## 四条红线（改 `.uvue` / `<style>` 前先看）
+
+- `<style>` 必须 `lang="scss"`。
+- 选择器只认 `.class`：tag / ID / 伪类 / 属性选择器一律不可用。
+- 文字类样式只落 `<text>` / `<button>` / `<input>` / `<textarea>`；落 `<view>` 上静默忽略并逐处打 error，机检 `utils/uvueFontCarrierContract.test.js`。
+- `gap` / `calc()` / `env()` / `var(--x)` / `transition` / `animation` 原生端不支持。
+
+**WARNING 不阻断但可能不生效**（`gap` 被静默忽略就是这样把布局搞坏的）。
 
 ## 布局默认值（与 Web 不同）
 
