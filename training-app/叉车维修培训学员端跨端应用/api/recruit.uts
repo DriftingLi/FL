@@ -244,8 +244,8 @@ function buildJobInputPayload(input : RecruitJobInput) : UTSJSONObject {
     return body
 }
 
-/** 8 维筛选 → query 参数（空值**不发**该键，避免把「未筛选」写成空串筛选） */
-function buildFilterParams(filters : RecruitResumeFilters, page : number) : UTSJSONObject {
+/** 8 维筛选 + 可选关键词 → query 参数（空值**不发**该键，避免把「未筛选」写成空串筛选） */
+function buildFilterParams(filters : RecruitResumeFilters, page : number, keyword : string = '') : UTSJSONObject {
     const params : UTSJSONObject = {} as UTSJSONObject
     params['page'] = page.toString()
     params['page_size'] = RECRUIT_PAGE_SIZE.toString()
@@ -273,6 +273,9 @@ function buildFilterParams(filters : RecruitResumeFilters, page : number) : UTSJ
     if (jobNature.length > 0) params['job_nature'] = jobNature
     const availableIn = filters.available_in.trim()
     if (availableIn.length > 0) params['available_in'] = availableIn
+    // #3287：关键词与 8 维筛选取交集；空/纯空白不发键（后端把空串当条件会筛成 0 条）
+    const kw = keyword.trim()
+    if (kw.length > 0) params['keyword'] = kw
     return params
 }
 
@@ -452,13 +455,14 @@ export function getRecruitJobDetailApi(id : number) : Promise<RecruitJobInput> {
  * 简历库列表 `GET /recruit/resumes`
  * @param filters 8 维筛选（空值不发键）
  * @param page 页码，从 1 起（**响应不回显 page**，由调用方自记）
+ * @param keyword 关键词（#3287；空/纯空白不发该键，与筛选参数共存）
  * @note 每页固定 `page_size=20`；后端超 50 截断为 50 且不回显 —— 我们不会用到那个区间。
  * @note PR-D #1664：「不回显分页字段的端点」样本（ADR-0037 ④.4）—— items / total 走 decodePage，
  *       pageSize 传本域常量 `RECRUIT_PAGE_SIZE`（与 buildFilterParams 下发的 `page_size` 同源，
  *       不是新造的数）。出口走 getMapped（PR-E #1665）。
  */
-export function getRecruitResumesApi(filters : RecruitResumeFilters, page : number = 1) : Promise<RecruitResumeListResult> {
-    const params = buildFilterParams(filters, page)
+export function getRecruitResumesApi(filters : RecruitResumeFilters, page : number = 1, keyword : string = '') : Promise<RecruitResumeListResult> {
+    const params = buildFilterParams(filters, page, keyword)
     const url = '/recruit/resumes'
     return getMapped<RecruitResumeListResult>(url, params, (data : UTSJSONObject) : RecruitResumeListResult => {
         const paged = decodePage<RecruitResumeCard>(data, url, page, RECRUIT_PAGE_SIZE, (obj : UTSJSONObject) : RecruitResumeCard => buildRecruitResumeCard(obj))

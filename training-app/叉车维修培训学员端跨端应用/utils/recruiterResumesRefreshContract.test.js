@@ -22,6 +22,8 @@ const ROOT = path.join(__dirname, '..');
 const read = (rel) => readText(path.join(ROOT, rel));
 
 const PAGE = 'pages/recruiter/resumes.uvue';
+/** #3287：列表状态 / 取数 / 刷新收口移到 composable；页面只剩生命周期接线 */
+const LIST_COMPOSABLE = 'composables/useRecruiterResumes.uts';
 
 /** 取 marker 之后的函数/回调体，花括号配平判收尾 */
 function bodyAfter(src, marker) {
@@ -43,6 +45,7 @@ function bodyAfter(src, marker) {
 
 describe('#1340 简历库刷新：onShow 驱动 + 下拉刷新 + 不清空列表', () => {
   const src = read(PAGE);
+  const listSrc = read(LIST_COMPOSABLE);
 
   it('从 uni-app 引入了 onShow', () => {
     expect(src).toMatch(/import\s*\{[^}]*\bonShow\b[^}]*\}\s*from\s*'@dcloudio\/uni-app'/);
@@ -55,23 +58,25 @@ describe('#1340 简历库刷新：onShow 驱动 + 下拉刷新 + 不清空列表
   });
 
   it('refreshResumes 拉第一页、成功后整体替换 items', () => {
-    const body = bodyAfter(src, 'function refreshResumes');
+    const body = bodyAfter(listSrc, 'function refreshResumes');
     expect(body).not.toBe('');
-    expect(body).toContain('getRecruitResumesApi(filters.value, 1)');
-    expect(body).toContain('items.value = result.items');
+    expect(body).toContain('paged.loadFirst()');
+    const fetch = bodyAfter(listSrc, 'function fetchBatch');
+    expect(fetch).toContain('getRecruitResumesApi(filters.value, page, keyword.value)');
+    expect(fetch).toContain('items: result.items');
   });
 
   it('refreshResumes 不在取数前清空列表（避免闪烁 + 失败保留旧数据）', () => {
-    const body = bodyAfter(src, 'function refreshResumes');
-    const fetchAt = body.indexOf('getRecruitResumesApi');
-    const clearAt = body.indexOf('items.value = []');
+    const body = bodyAfter(listSrc, 'function refreshResumes');
+    const fetchAt = body.indexOf('paged.loadFirst()');
+    const clearAt = body.indexOf('paged.items.value = []');
     expect(clearAt).toBe(-1);
     expect(fetchAt).toBeGreaterThan(-1);
   });
 
   it('refreshResumes 以 loading 收口，避免并发（也挡住首屏 onLoad+onShow 双取）', () => {
-    const body = bodyAfter(src, 'function refreshResumes');
-    expect(body).toMatch(/if\s*\(\s*loading\.value\s*\)/);
+    const body = bodyAfter(listSrc, 'function refreshResumes');
+    expect(body).toMatch(/if\s*\(\s*paged\.loading\.value\s*\)/);
   });
 
   it('scroll-view 已挂下拉刷新（refresher-enabled + @refresherrefresh），且保留 @scrolltolower', () => {

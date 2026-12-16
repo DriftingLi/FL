@@ -37,9 +37,10 @@ const MODULE_FILE = 'composables/usePagedList.uts';
  * #1733 让 `composables/useTopicFeed.uts` 内部改持 `usePagedList` ⇒ 21→20；
  * #2262 摘除 ai-feature.uvue 诊断面板（faultPage + loadFaultCodes 随面板删除）⇒ 20→19；
  * 该页本身又在 #2593 退役（专项会话并入 ai-assistant 的页内 scope），本数不再变化）。
+ * #3287 招聘端简历库（resumes.uvue）迁入 useRecruiterResumes（内部持 usePagedList）⇒ 19→18。
  * 迁移一页 ⇒ **同一 PR 下调本数**；新增一页 ⇒ 判红。
  */
-const HAND_ROLLED_BASELINE = 19;
+const HAND_ROLLED_BASELINE = 18;
 
 /** 页码游标：`page = ref` / `replyPage = ref` / `faultPage = ref<number>(1)` … */
 const CURSOR_RE = /\b\w*[Pp]age\s*=\s*ref/;
