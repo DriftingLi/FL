@@ -325,7 +325,7 @@
         flex: 1;
         flex-direction: row;
         align-items: center;
-        height: 88rpx;
+        min-height: 88rpx;
         background-color: $bg-color;
         border-radius: $radius-pill;
         padding: 0 8rpx 0 24rpx;
@@ -338,7 +338,7 @@
     }
 
     .search-cancel-hit {
-        height: 88rpx;
+        min-height: 88rpx;
         padding: 0 8rpx 0 24rpx;
         margin-left: 8rpx;
         align-items: center;
