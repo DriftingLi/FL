@@ -581,4 +581,29 @@
         font-size: 24rpx;
         color: $text-color-placeholder;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    /* .reply-like-icon（① 点赞 ♥/♡ 字形图标（tabular 图标位）） 按 #3225 §2.5 保持原尺寸不放大
+       —— 理由登记在 docs/design/20261212-字号px化豁免登记-3238.md 的 B4 小节。 */
+    .replies-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .reply-sort-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .empty-replies-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .reply-author { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .reply-time { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .reply-delete-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .reply-content { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .reply-content-seg { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .reply-mention { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .reply-more-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .reply-action-time { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .reply-region { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .reply-action-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .reply-like-count { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .reply-accepted-badge { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .reply-accept-btn-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .reply-cancel-accept-btn-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .replies-more-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .replies-end-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

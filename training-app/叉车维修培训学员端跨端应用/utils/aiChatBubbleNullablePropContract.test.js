@@ -115,8 +115,19 @@ describe('气泡对可空 prop 的归一契约（#2328）', () => {
      * 与承载它的标签名无关 ⇒ 按 ADR-0007「可更新文件路径指向，禁删 / 弱化断言」**等价改写**：
      * 断言的仍然是**同一个 v-if 条件**，只是跟着承载要素搬到了 `<MarkdownBlocks>` 上。
      */
-    it('助手块用 v-if="role != \'user\'"', () => {
-      expect(template).toContain('<MarkdownBlocks v-if="role != \'user\'"');
+    /**
+     * #3277：助手面从一条分支变成两条互斥分支（结构化诊断卡 / 普通 markdown），
+     * 两条都带**显式**的 `role != 'user'` 前缀 —— 语义不变：助手块绝不靠 v-else 承接。
+     * 断言按 ADR-0007「可更新路径指向、禁弱化」等价改写：从「某个标签带该条件」变成
+     * 「每条助手分支都带该条件，且模板里没有 v-else」。
+     */
+    it('助手块的每条分支用显式条件 v-if="role != \'user\' …"，不靠 v-else 承接', () => {
+      const branches = template.match(/<(?:MarkdownBlocks|AiChatDiagnosisAnswer) v-if="([^"]+)"/g) || [];
+      expect(branches.length).toBe(2);
+      for (const line of branches) {
+        expect(line).toContain("v-if=\"role != 'user' && ");
+      }
+      expect(template).not.toMatch(/\sv-else\b/);
     });
 
     it('不再有 `<view v-else class="md-body">`，也不再有 v-else 承接助手块', () => {

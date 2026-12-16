@@ -132,4 +132,14 @@
         width: 1rpx;
         background-color: rgba(255, 255, 255, 0.3);
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3241 适老化 B3：只把斜率叠进 calc，原值不动；1rem=16px 时与原 rpx 逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。
+       字形图标按 #3225 §2.5 保持原尺寸，理由登记在 docs/design/20261212-字号px化豁免登记-3238.md。 */
+    .summary-status-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .summary-score-num { font-size: calc(48px + 0.5 * (1rem - 16px)); }
+    .summary-score-total { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .summary-meta-num { font-size: calc(18px + 0.5 * (1rem - 16px)); }
+    .summary-meta-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

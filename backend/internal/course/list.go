@@ -6,6 +6,7 @@ import (
 	"forklift-training/internal/model"
 	"forklift-training/internal/publicscope"
 	"forklift-training/internal/scope"
+	"forklift-training/internal/textx"
 	"forklift-training/pkg/paging"
 	"forklift-training/pkg/response"
 )
@@ -48,7 +49,10 @@ func ListCourses(db *gorm.DB, page, pageSize int, opts CourseListOptions) (Cours
 			}
 		}
 		if opts.Keyword != "" {
-			q = q.Where("name LIKE ?", "%"+opts.Keyword+"%")
+			// 名称 ∪ 简介，两侧 LOWER + 显式 ESCAPE（#3289）：元字符按字面匹配，
+			// 且 SQLite 没有 ILIKE。与公开网校读面（public_school.go）同一口径。
+			pattern := textx.LikePattern(opts.Keyword)
+			q = q.Where("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\')", pattern, pattern)
 		}
 		if opts.Status != nil {
 			q = q.Where("course.status = ?", *opts.Status)

@@ -189,4 +189,12 @@
     .mention-row-text-disabled {
         color: $text-disabled;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .mention-panel-close-text { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
+    .mention-panel-hint-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .mention-panel-empty-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .mention-row-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -17,11 +17,17 @@
  *         mp  = automator MiniProgram 实例；ctx = { ws, screenshot }
  *         result 必须可 JSON 序列化，会原样塞进 payload.probe。
  *   出口  一行 MP_OBSERVE_PAYLOAD {"ok":..,"reason":..,"page":..,"shot":..,"probe":..}
+ *
+ *   内置探针（不给 --probe 时）除「现在停在哪个页面」外，还带两段公共读数：
+ *     device = 会话当前设备档（windowWidth / pixelRatio / model）
+ *     fonts  = 当前页 text 节点字号直方图（automator 只认 tag 选择器，详见 mp-observe-readers.cjs）
+ *   探针里要复用这两段，`require('./mp-observe-readers.cjs')` 即可，别重写。
  *         exit 0 有 payload 输出（即便 ok=false，由 ps1 判红）；其余错误也在 payload 里。
  */
 
 const path = require('path');
 const fs = require('fs');
+const readers = require('./mp-observe-readers.cjs');
 
 function parseArgs(argv) {
   const out = { retries: 3, connectTimeout: 30, readyTimeout: 90, probe: null, screenshot: null, wsCandidates: [] };
@@ -155,7 +161,9 @@ async function waitForReady(mp, timeoutSec, log) {
   throw err;
 }
 
-// 内置探针：只回答「现在停在哪个页面」，够定位「看着的那页不是要的那页」。
+// 内置探针：回答「现在停在哪个页面 + 这一档的字号长什么样」。
+// 字号口径与坑位在 mp-observe-readers.cjs 文件头（automator 只认 tag 选择器；
+// fields({computedStyle}) 跨作用域必报 could not be cloned）。
 async function builtinProbe(mp) {
   const page = await mp.currentPage();
   const result = { page: page ? page.path : null };
@@ -170,6 +178,20 @@ async function builtinProbe(mp) {
     result.dataKeys = Object.keys(data || {});
   } catch (e) {
     result.dataError = e.message;
+  }
+  // 公共读数两段，各自容错：读数缺一段不该毁掉「停在哪一页」这个结论
+  try {
+    result.device = await readers.readDeviceInfo(mp);
+  } catch (e) {
+    result.deviceError = e.message;
+  }
+  // 内置探针只作诊断，限 80 个节点，别让冷页把 -WatchdogSeconds 吃掉。
+  // 传 mp 而不是 page：readTextFonts 会自己重取 currentPage（页面栈一动 page 句柄就失效，
+  // 曾报 "page is not on top of page stack"，见 mp-observe-readers.cjs 文件头）。
+  try {
+    result.fonts = await readers.readTextFonts(mp, { max: 80 });
+  } catch (e) {
+    result.fontsError = e.message;
   }
   return result;
 }

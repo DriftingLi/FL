@@ -28,18 +28,18 @@ func productTestImage(t *testing.T) []byte {
 
 func TestPortalProductLifecycle(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
-	if err := db.AutoMigrate(&Product{}, &Media{}); err != nil {
+	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	assertProductLifecycle(t, New(db))
+	assertProductLifecycle(t, newTestService(t, db))
 }
 
 func TestPortalProductCategoryScope(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
-	if err := db.AutoMigrate(&Product{}, &Media{}); err != nil {
+	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	service := New(db)
+	service := newTestService(t, db)
 	ctx := t.Context()
 	cover, err := service.Upload(ctx, productTestImage(t))
 	if err != nil {
@@ -87,6 +87,9 @@ func TestPortalProductImportCategory(t *testing.T) {
 		"燃油装载机":          "mall-c262",
 		"叉车配件、属具与工具 > 叉车配件 > 制动系统 > 刹车片": "mall-c93",
 		"mall-c93": "mall-c93",
+		"侧移调距叉":    "mall-c151",
+		"叉车配件、属具与工具 > 属具及附件 > 叉类 > 侧移调距叉": "mall-c151",
+		"mall-c151": "mall-c151",
 	} {
 		if got, err := importCategory(input); got != want || err != nil {
 			t.Errorf("importCategory(%q) = %q, %v; want %q", input, got, err, want)
@@ -98,11 +101,42 @@ func TestPortalProductImportCategory(t *testing.T) {
 	if _, err := importCategory("parts-tools"); err == nil {
 		t.Fatal("homepage group was accepted as an assignable category")
 	}
+	for _, removed := range []string{"调距叉", "侧移器", "mall-c152"} {
+		if _, err := importCategory(removed); err == nil {
+			t.Fatalf("merged-away category %q was accepted", removed)
+		}
+	}
+}
+
+func TestPortalProductTaxonomyShapes(t *testing.T) {
+	seen := make(map[string]bool, len(Categories))
+	for _, category := range Categories {
+		if category.Key == "" {
+			t.Fatal("empty category key")
+		}
+		if seen[category.Key] {
+			t.Fatalf("duplicate category key: %s", category.Key)
+		}
+		seen[category.Key] = true
+		if category.Parent != "" {
+			if _, ok := categoriesByKey[category.Parent]; !ok {
+				t.Fatalf("category %s has unknown parent %s", category.Key, category.Parent)
+			}
+		}
+	}
+	if got := categoriesByKey["mall-c151"]; got.Name != "侧移调距叉" || got.Parent != "mall-c142" {
+		t.Fatalf("merged category = %+v, want 侧移调距叉 under mall-c142", got)
+	}
+	for _, removed := range []string{"调距叉", "侧移器", "mall-c152"} {
+		if _, ok := categoriesByKey[removed]; ok {
+			t.Fatalf("merged-away category %q still present", removed)
+		}
+	}
 }
 
 func TestPortalProductPostgresMigration(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
-	service := New(db)
+	service := newTestService(t, db)
 	items, err := service.Public(t.Context(), "")
 	if err != nil || len(items) != 57 {
 		t.Fatalf("initial catalog has %d products, err=%v", len(items), err)
@@ -150,8 +184,13 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 		t.Fatalf("private preview unavailable: %v", err)
 	}
 
+	detailID, err := service.Upload(ctx, productTestImage(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	product, err := service.Save(ctx, "test-product", 0, Fields{
-		Category: "large-forklifts", NameZH: "测试叉车", Cover: cover,
+		DetailImages: map[string][]string{"en": {detailID}},
+		Category:     "large-forklifts", NameZH: "测试叉车", Cover: cover,
 		Model: "中文型号", Description: "中文简介",
 	})
 	if err != nil {
@@ -163,7 +202,12 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		detail, detailErr := service.Detail(ctx, product.Code)
+		_, imageErr := service.Image(ctx, detailID, true)
 		if want == "" {
+			if !errors.Is(detailErr, ErrNotFound) || !errors.Is(imageErr, ErrNotFound) {
+				t.Fatalf("hidden detail exposed: %v %v", detailErr, imageErr)
+			}
 			if len(items) != 0 {
 				t.Fatalf("expected hidden product, got %+v", items)
 			}
@@ -173,6 +217,10 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 			t.Fatalf("want public name %q and translation fallback, got %+v", want, items)
 		}
 		item := items[0]
+		if detailErr != nil || imageErr != nil || item.DetailImages != nil || len(detail.DetailImages["en"]) != 1 ||
+			detail.DetailImages["en"][0] != "/api/portal/product-images/"+detailID {
+			t.Fatalf("unexpected public detail: %+v %v %v", detail, detailErr, imageErr)
+		}
 		if item.Model != "中文型号" || item.ModelI18n["zh"] != "中文型号" || item.ModelI18n["ru"] != "中文型号" ||
 			item.ModelI18n["en"] != enModel || item.Description != "中文简介" || item.DescriptionI18n["zh"] != "中文简介" ||
 			item.DescriptionI18n["en"] != "中文简介" || item.DescriptionI18n["ru"] != ruDescription {
@@ -223,7 +271,7 @@ func TestPortalProductImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	assertProductImport(t, New(db))
+	assertProductImport(t, newTestService(t, db))
 }
 
 func migrateProductCounter(t *testing.T, db *gorm.DB) {
@@ -239,11 +287,11 @@ func migrateProductCounter(t *testing.T, db *gorm.DB) {
 
 func TestPortalProductAutomaticNumbering(t *testing.T) {
 	db := testutil.NewFileDB(t)
-	if err := db.AutoMigrate(&Product{}); err != nil {
+	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	service := New(db)
+	service := newTestService(t, db)
 	ctx := t.Context()
 	fields := Fields{Category: "large-forklifts", NameZH: "测试叉车"}
 	if _, err := service.Save(ctx, "prd-000001", 0, fields); err != nil {
@@ -280,6 +328,68 @@ func TestPortalProductAutomaticNumbering(t *testing.T) {
 	}
 }
 
+func TestPortalProductCategoryMergeMigration(t *testing.T) {
+	db := testutil.NewPostgresDB(t)
+
+	seed := func(code, category string) {
+		t.Helper()
+		fields := fieldsJSON(Fields{Category: category, NameZH: code})
+		if err := db.Exec(
+			"INSERT INTO portal_products (code, draft, live, published, version) VALUES (?, ?, ?, false, 1)",
+			code, fields, fields,
+		).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("merge-keep", "mall-c151")
+	seed("merge-move", "mall-c152")
+	seed("merge-other", "mall-c60")
+
+	apply := func(name string) {
+		t.Helper()
+		sql, err := os.ReadFile("../../migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(string(sql)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply("000098_merge_fork_positioner_sideshifter.up.sql")
+
+	categoryAndVersion := func(code string) (string, int) {
+		t.Helper()
+		var draft, live string
+		var version int
+		if err := db.Raw(
+			"SELECT draft->>'category', live->>'category', version FROM portal_products WHERE code = ?", code,
+		).Row().Scan(&draft, &live, &version); err != nil {
+			t.Fatal(err)
+		}
+		if draft != live {
+			t.Fatalf("%s draft/live category diverged: %q vs %q", code, draft, live)
+		}
+		return draft, version
+	}
+	if got, version := categoryAndVersion("merge-move"); got != "mall-c151" || version != 2 {
+		t.Fatalf("merged product category=%q version=%d, want mall-c151/2", got, version)
+	}
+	if got, version := categoryAndVersion("merge-keep"); got != "mall-c151" || version != 1 {
+		t.Fatalf("unchanged c151 product category=%q version=%d, want mall-c151/1", got, version)
+	}
+	if got, version := categoryAndVersion("merge-other"); got != "mall-c60" || version != 1 {
+		t.Fatalf("unrelated product category=%q version=%d, want mall-c60/1", got, version)
+	}
+
+	// Re-applying the up migration must be a no-op (idempotent WHERE clause).
+	apply("000098_merge_fork_positioner_sideshifter.up.sql")
+	if got, version := categoryAndVersion("merge-move"); got != "mall-c151" || version != 2 {
+		t.Fatalf("re-applied migration changed product: category=%q version=%d", got, version)
+	}
+
+	apply("000098_merge_fork_positioner_sideshifter.down.sql")
+}
+
 func assertProductImport(t *testing.T, service *Service) {
 	t.Helper()
 	template, err := Template()
@@ -291,13 +401,22 @@ func assertProductImport(t *testing.T, service *Service) {
 		t.Fatal(err)
 	}
 	defer func() { _ = book.Close() }()
+	for range detailColumns {
+		if err := book.RemoveCol("产品", "O"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldColumns := columnsWithCode[:]
+	if err := book.SetSheetRow("产品", "A1", &oldColumns); err != nil {
+		t.Fatal(err)
+	}
 	sheet := func(cover string) []byte {
 		t.Helper()
 		rows := [][]string{
 			{"大型叉车", "", "自动编号叉车", cover},
 			{"大型叉车", "prd-000001", "指定编号叉车", "cover.png"},
 			{"大型叉车", "", "另一款自动编号叉车", "cover.png"},
-			{"大型叉车", "import-test", "批量叉车", "cover.png", "", "", "中文型号", "中文简介", "", "Model EN", "Модель", "", "Описание"},
+			{"大型叉车", "import-test", "批量叉车", "cover.png", "", "", "中文型号", "中文简介", "", "Model EN", "Модель", "", "Описание", "左侧.png", "右侧.png"},
 		}
 		for i, row := range rows {
 			if err := book.SetSheetRow("产品", fmt.Sprintf("A%d", i+2), &row); err != nil {
@@ -312,12 +431,14 @@ func assertProductImport(t *testing.T, service *Service) {
 	}
 	var archive bytes.Buffer
 	zipper := zip.NewWriter(&archive)
-	entry, err := zipper.Create("cover.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := entry.Write(productTestImage(t)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"cover.png", "左侧.png", "右侧.png"} {
+		entry, err := zipper.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write(productTestImage(t)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := zipper.Close(); err != nil {
 		t.Fatal(err)
@@ -356,6 +477,35 @@ func assertProductImport(t *testing.T, service *Service) {
 	if imported.Draft.ModelEN != "Model EN" || imported.Draft.ModelRU != "Модель" ||
 		imported.Draft.DescriptionEN != "" || imported.Draft.DescriptionRU != "Описание" {
 		t.Fatalf("unexpected imported translations: %+v", imported.Draft)
+	}
+	photos := []string{imported.Draft.Cover, imported.Draft.Image2, imported.Draft.Image3}
+	if photos[2] == "" || validatePhotos(photos[0], photos[1], photos[2]) != nil {
+		t.Fatalf("invalid imported photos: %v", photos)
+	}
+	for step, published := range []bool{false, true, false} {
+		if step > 0 {
+			if err := service.SetPublished(t.Context(), []Change{{Code: imported.Code, Version: imported.Version}}, published); err != nil {
+				t.Fatal(err)
+			}
+			imported.Version++
+		}
+		for _, id := range photos {
+			_, err := service.Image(t.Context(), id, true)
+			if (published && err != nil) || (!published && !errors.Is(err, ErrNotFound)) {
+				t.Fatalf("image %s published=%v: %v", id, published, err)
+			}
+		}
+		if published {
+			items, err := service.Public(t.Context(), "large-forklifts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			idx := slices.IndexFunc(items, func(item PublicProduct) bool { return item.Code == imported.Code })
+			const prefix = "/api/portal/product-images/"
+			if idx < 0 || items[idx].Image != prefix+photos[0] || !slices.Equal(items[idx].Images, []string{prefix + photos[0], prefix + photos[1], prefix + photos[2]}) {
+				t.Fatalf("unexpected photo order: %v", items)
+			}
+		}
 	}
 	duplicate := preview(sheet("cover.png"))
 	if len(duplicate.Issues) != 2 || duplicate.Token != "" {

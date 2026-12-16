@@ -30,6 +30,36 @@ describe('UiCollapse', () => {
     expect(w.find('.collapse-body').exists()).toBe(true)
   })
 
+  it('transition="shell"：不跑高度/透明度过渡，但仍保留 inert 与内容', () => {
+    const w = mount(UiCollapse, {
+      props: { open: false, transition: 'shell' },
+      slots: { default: '<p class="collapse-body">内容</p>' }
+    })
+    const [root, inner] = w.findAll('div')
+    // shell = 只让位：两条过渡类都不出现（祖先在过渡几何时，N 个折叠容器不许跟着做布局过渡）
+    expect(root.classes()).toContain('transition-none')
+    expect(root.classes()).not.toContain('transition-[grid-template-rows]')
+    expect(inner.classes()).toContain('transition-none')
+    expect(inner.classes()).not.toContain('transition-opacity')
+    // 语义不变
+    expect(root.classes()).toContain('grid-rows-[0fr]')
+    expect(inner.attributes('inert')).toBeDefined()
+    expect(w.find('.collapse-body').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('transition 缺省仍是 content（过渡类在位）', () => {
+    const w = mount(UiCollapse, {
+      props: { open: true },
+      slots: { default: '<p class="collapse-body">内容</p>' }
+    })
+    const [root, inner] = w.findAll('div')
+    expect(root.classes()).toContain('transition-[grid-template-rows]')
+    expect(root.classes()).not.toContain('transition-none')
+    expect(inner.classes()).toContain('transition-opacity')
+    w.unmount()
+  })
+
   it('lazy：首次展开前不挂载内容，展开后保留（收起不卸载）', async () => {
     const w = mount(UiCollapse, {
       props: { open: false, lazy: true },

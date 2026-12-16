@@ -366,11 +366,11 @@
     /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .hint-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
     .filter-tag-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
-    .news-spark { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .news-spark { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .news-title { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
     .news-category { font-size: calc(#{$font-size-xs} + 0.5 * (1rem - 16px)); }
     .news-date { font-size: calc(#{$font-size-xs} + 0.5 * (1rem - 16px)); }
     .loading-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
-    .fake-tab-label { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
+    .fake-tab-label { font-size: calc(10px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

@@ -21,6 +21,22 @@ const read = h.read;
 const WHITELIST = require('./uiHexWhitelist');
 const scan = require('./privateComponentUiScan');
 
+/**
+ * 某 class 规则的 font-size，归一成 **rpx 基准**（#3233 R1）。
+ *
+ * 为什么不能只认 `(\d+)rpx`：字号站点在 MP 覆盖层里是
+ * `calc(26rpx + 0.5 * (1rem - 16px))` 或 `calc(13px + …)`（ADR-0082），只认裸 rpx 会让这些站点
+ * 从判据里**静默掉出**（正则不中 ⇒ 预算断言不再看守它们，而它们正是适老化放大后的真值）。
+ * 375 基准下 1px = 2rpx（#3220），故 px 一律 ×2 归一到 rpx 基准 —— 预算口径一个字不改。
+ */
+function fontSizeRpxOf(src, className) {
+  const re = new RegExp('\\.' + className + '\\s*\\{[^}]*?font-size\\s*:\\s*(?:calc\\(\\s*)?(-?\\d+(?:\\.\\d+)?)(rpx|px)');
+  const m = String(src).match(re);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return m[2] === 'px' ? n * 2 : n;
+}
+
 /** 批4 十九页（N01 蓝底套，S01 簇 20 − my-forum，#1595 台账） */
 const PAGES = [
   'pages/courses/course-detail.uvue',
@@ -174,11 +190,17 @@ describe('批4 特殊页动作落点（#2761 统一 #toolbar；#3025 featured-de
     expect(src).toContain('timer-text');
     // 倒计时字号预算（票 1847）：单段最长 5 字符（MM:SS），估算法 = 字号 × 5 × 0.94em/字符
     //（顶部布局调研 §4.2 对 32rpx 记约 150rpx 的口径），预算 ≤150rpx
-    const m = src.match(/\.timer-text\s*\{[^}]*?font-size:\s*(\d+)rpx/);
-    expect(m).not.toBeNull();
-    const size = Number(m[1]);
+    const size = fontSizeRpxOf(src, 'timer-text');
+    expect(size).not.toBeNull();
     expect(size).toBeLessThanOrEqual(26);
     expect(size * 5 * 0.94).toBeLessThanOrEqual(150);
+    // 判据自检（#3233 R1）：三种合法形态都归一成 rpx 基准；px 不会因为「数字更小」被蒙过去
+    expect(fontSizeRpxOf('.timer-text { font-size: 26rpx; }', 'timer-text')).toBe(26);
+    expect(fontSizeRpxOf('.timer-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }', 'timer-text')).toBe(26);
+    expect(fontSizeRpxOf('.timer-text { font-size: 13px; }', 'timer-text')).toBe(26);
+    expect(fontSizeRpxOf('.timer-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }', 'timer-text')).toBe(26);
+    // 超预算形态仍被认出来（30px ≡ 60rpx > 26rpx 预算），不是「认不出 ⇒ 放行」
+    expect(fontSizeRpxOf('.timer-text { font-size: 30px; }', 'timer-text')).toBe(60);
   });
 
   it('notebook 保留新建入口；notifications 保留全部已读', () => {
@@ -256,10 +278,10 @@ describe('导航栏返回箭头命中区', () => {
   const navBar = read('components/app-nav-bar/app-nav-bar.uvue');
 
   it('返回键由共享 app-icon-button 承载 88×88rpx 命中区，字形仍是 34rpx 切片图', () => {
-    expect(navBar).toMatch(/<view class="nav-bar-side nav-bar-left"\s*:class="\[leftSlotFloatClass, \{ 'nav-bar-left--back': leftIcon == '‹' \}\]" @click="onLeftClick">/);
+    expect(navBar).toMatch(/<view class="nav-bar-side nav-bar-left"\s*:class="\[leftSlotFloatClass, \{ 'nav-bar-left--back': leftIcon == '‹' \}\]" @click="onPrimaryLeftClick">/);
     // #3184（收编 1e267270）：命中盒与按压反馈收归共享件 app-icon-button，本文件不再自造叠加层。
     expect(navBar).toMatch(/<app-icon-button v-if="leftIcon == '‹'">[\s\S]*?<image class="nav-bar-back-img"\s*:src="isInverse \? '\/static\/icons\/profile\/chevron-left-inverse\.png' : '\/static\/icons\/ai-chat\/chevron-model\.png'" mode="aspectFit" \/>[\s\S]*?<\/app-icon-button>/);
-    expect(navBar).toMatch(/<text v-else-if="leftIcon.length > 0" class="nav-bar-icon"\s*:class="titleColorClass">/);
+    expect(navBar).toMatch(/<text v-else-if="leftIcon.length > 0 && !suppressLeftGlyph" class="nav-bar-icon"\s*:class="titleColorClass">/);
     // 盒贴屏幕左缘（left: 0）：字形中心 44rpx，与改前 image 贴 24rpx 的中心 41rpx 对齐；标题仍让位 56rpx。
     expect(navBar).toMatch(/\.nav-bar-left--back\s*\{[^}]*position:\s*absolute;[^}]*left:\s*0;[^}]*width:\s*88rpx;[^}]*height:\s*88rpx;[^}]*justify-content:\s*flex-start;[^}]*align-items:\s*center;/);
     expect(navBar).toMatch(/\.nav-bar-back-img\s*\{\s*width:\s*34rpx;\s*height:\s*34rpx;/);

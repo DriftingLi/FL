@@ -40,6 +40,13 @@ func TestSwaggerQueryParamAnchors(t *testing.T) {
 		{"/forum/topics", "get", "solved", "category=question"},
 		// 课程：免费/付费按积分兑换价派生（不是现金价）。
 		{"/courses", "get", "paid", "积分兑换价"},
+		// #3289：五处搜索的 keyword 必须在生成物里真的存在，且描述说清「命中哪几个字段」。
+		// 注解被删而代码还在，新鲜度锁看不出来（它只保证生成物 = 注解）。
+		{"/courses", "get", "keyword", "名称或简介"},
+		{"/forum/topics", "get", "keyword", "标题或正文"},
+		{"/points/shop/items", "get", "keyword", "标题或描述"},
+		{"/jobs", "get", "keyword", "职位名称或描述"},
+		{"/recruit/resumes", "get", "keyword", "公开字段"},
 	}
 	for _, tc := range cases {
 		ops, ok := doc.Paths[tc.path]

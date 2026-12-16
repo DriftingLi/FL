@@ -343,15 +343,15 @@
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .overview-num { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
-    .overview-label { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .card-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .acc-num { font-size: calc(56rpx + 0.5 * (1rem - 16px)); }
-    .acc-label { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .acc-stat { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .type-name { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .type-count { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .type-acc { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .type-empty-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .tip-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .overview-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .card-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .acc-num { font-size: calc(28px + 0.5 * (1rem - 16px)); }
+    .acc-label { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .acc-stat { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .type-name { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .type-count { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .type-acc { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .type-empty-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .tip-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

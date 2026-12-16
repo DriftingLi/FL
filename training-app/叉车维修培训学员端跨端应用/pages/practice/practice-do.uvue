@@ -407,41 +407,41 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .status-timer { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .status-progress { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .status-progress-total { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .question-type-tag { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .question-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); line-height: calc(52rpx + 0.5 * (1rem - 16px)); }
-    .option-key-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .option-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); line-height: calc(44rpx + 0.5 * (1rem - 16px)); }
-    .result-answer-label { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .result-answer-value { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .stats-label { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .stats-value { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
-    .section-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .section-pill-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .section-link-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .section-content { font-size: calc(28rpx + 0.5 * (1rem - 16px)); line-height: calc(44rpx + 0.5 * (1rem - 16px)); }
-    .section-empty { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .knowledge-tag-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .comment-author { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .comment-time { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .comment-delete-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .comment-content { font-size: calc(28rpx + 0.5 * (1rem - 16px)); line-height: calc(42rpx + 0.5 * (1rem - 16px)); }
-    .section-empty-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .comment-input { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .comment-send-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .submit-btn-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .loading-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .answer-card-title { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
-    .answer-card-close { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .answer-card-num { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .submit-paper-text { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .summary-title { font-size: calc(36rpx + 0.5 * (1rem - 16px)); }
-    .summary-stat-num { font-size: calc(44rpx + 0.5 * (1rem - 16px)); }
-    .summary-stat-label { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .summary-btn-primary-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .summary-btn-secondary-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .status-timer { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .status-progress { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .status-progress-total { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .question-type-tag { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .question-title { font-size: calc(16px + 0.5 * (1rem - 16px)); line-height: calc(52rpx + 0.5 * (1rem - 16px)); }
+    .option-key-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .option-text { font-size: calc(15px + 0.5 * (1rem - 16px)); line-height: calc(44rpx + 0.5 * (1rem - 16px)); }
+    .result-answer-label { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .result-answer-value { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .stats-label { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .stats-value { font-size: calc(17px + 0.5 * (1rem - 16px)); }
+    .section-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .section-pill-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .section-link-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .section-content { font-size: calc(14px + 0.5 * (1rem - 16px)); line-height: calc(44rpx + 0.5 * (1rem - 16px)); }
+    .section-empty { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .knowledge-tag-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .comment-author { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .comment-time { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .comment-delete-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .comment-content { font-size: calc(14px + 0.5 * (1rem - 16px)); line-height: calc(42rpx + 0.5 * (1rem - 16px)); }
+    .section-empty-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .comment-input { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .comment-send-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .submit-btn-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .answer-card-title { font-size: calc(17px + 0.5 * (1rem - 16px)); }
+    .answer-card-close { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .answer-card-num { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .submit-paper-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .summary-title { font-size: calc(18px + 0.5 * (1rem - 16px)); }
+    .summary-stat-num { font-size: calc(22px + 0.5 * (1rem - 16px)); }
+    .summary-stat-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .summary-btn-primary-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .summary-btn-secondary-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

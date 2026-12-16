@@ -72,7 +72,14 @@ describe('页头左入口接线契约（真实源码，#1677 / #2479）', () => 
   it('左槽 @click 链仍在（左槽有 icon 时的原返回入口不被拆）', () => {
     // 判据容忍标签内插入其它属性（2026-10-27 插了抬层 :class，2026-11-10 起值是 titleCentered）。
     // 用 [^>]* 把范围钉在**同一个标签内** —— 放宽成 [\s\S]* 会跨标签，@click 落到别家也算命中（假绿）。
-    expect(src).toMatch(/class="nav-bar-side nav-bar-left"[^>]*@click="onLeftClick"/);
+    expect(src).toMatch(/class="nav-bar-side nav-bar-left"[^>]*@click="onPrimaryLeftClick"/);
+  });
+
+  it('下沉模式下第一行空槽不再上抛（避免左上留不可见重复开关）', () => {
+    const fn = (src.match(/function onPrimaryLeftClick\(\)[\s\S]*?\{[\s\S]*?\n    \}/) || [''])[0];
+    expect(fn).toContain('suppressLeftGlyph.value');
+    expect(fn).toContain('return');
+    expect(fn).toContain('onLeftClick()');
   });
 });
 

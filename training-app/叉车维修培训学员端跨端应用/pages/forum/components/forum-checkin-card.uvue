@@ -92,4 +92,12 @@
         color: $text-color-inverse;
         font-weight: bold;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .checkin-card-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .checkin-card-date { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .checkin-card-players { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .checkin-card-btn-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

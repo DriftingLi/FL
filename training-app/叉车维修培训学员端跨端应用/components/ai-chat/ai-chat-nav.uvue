@@ -9,14 +9,16 @@
 			title="基础版 ✨"
 			:subtitle="subtitle"
 			:subtitle-accent="true"
+			:leading-in-subtitle="true"
 			:transparent="transparent"
 			:left-icon="leftIcon"
 			@left-click="onLeftClick"
 		>
 			<!-- #2520：左槽字形改原型切图（image 36 / 35，灰 / 蓝两态随抽屉开合）。
 			     保留 `leftIcon` 非空（页头件按它决定是否上抛 leftClick，见 app-nav-bar）⇒
-			     命中区由本插槽的 88rpx 方块撑足。 -->
-			<template #left>
+			     命中盒（88rpx）随 panel 经 #leading 落到副标题行最左；leadingInSubtitle 抑制第一行 ☰ 默认字形，leftIcon 非空仍是放行 leftClick 的开关。 -->
+			<template #left></template>
+			<template #leading>
 				<view class="nav-panel-box">
 					<image class="nav-panel-img" :src="drawerOpen ? '/static/icons/ai-chat/panel-active.png' : '/static/icons/ai-chat/panel.png'" mode="aspectFit" />
 				</view>

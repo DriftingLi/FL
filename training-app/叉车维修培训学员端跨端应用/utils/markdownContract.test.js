@@ -998,7 +998,12 @@ describe('ADR-0046 / API.md 的移动端登记（本票的口径落点）', () =
     expect(stylePart.length).toBeGreaterThan(200);   // 防空集合假绿
     // 基类若被建回来（`.md-run { ... }`），旧表就回来了
     expect(/\.md-run\s*\{/.test(stylePart)).toBe(false);
-    const bodies = [...stylePart.matchAll(/\.md-run-[a-z]+\s*\{([^}]*)\}/g)].map((m) => m[1]);
+    // #3233 S5：SCSS 插值 `#{}` 里的花括号会被下面 `[^}]*` 当成规则边界，把覆盖层那条
+    // `calc(#{$md-size-code-inline} + …)` 切碎（切完没有分号 ⇒ 取不到值 ⇒ 静默放过，正是 #3224 查出的面）。
+    // 解析前换私用区哨兵，口径同 `utils/uvueFixedHeightTextContract.test.js` 的 hideInterp。
+    const hideInterp = (t) => String(t).replace(/#\{([^}]*)\}/g, '\u0001$1\u0002');
+    const unwrap = (t) => String(t).replace(/\u0001([^\u0002]*)\u0002/g, '#{$1}');
+    const bodies = [...hideInterp(stylePart).matchAll(/\.md-run-[a-z]+\s*\{([^}]*)\}/g)].map((m) => m[1]);
     expect(bodies.length).toBeGreaterThan(3);   // 防空集合假绿：样式位至少 b/i/s/c/l 五种
     const sizes = [];
     for (const body of bodies) {
@@ -1006,8 +1011,17 @@ describe('ADR-0046 / API.md 的移动端登记（本票的口径落点）', () =
       const m = body.match(/\bfont-size\s*:\s*([^;]+);/);
       if (m) sizes.push(m[1].trim());
     }
-    // 唯一允许的字号声明：行内码（刻度规定它是 26rpx，与正文 30rpx 不同档）
-    expect(sizes).toEqual(['$md-size-code-inline']);
+    // 唯一允许的字号声明：行内码（刻度规定它是 26rpx，与正文 30rpx 不同档）。
+    // 两种合法形态（#3233 S5）：基座裸 token；MP 覆盖层 `calc(#{$md-size-code-inline} + 0.5 * (1rem - 16px))`（ADR-0082）。
+    // 换成「每条都必须引行内码刻度」而不是钉死数组：覆盖层的存在不该让判据从 1 条变成 2 条就对不上。
+    expect(sizes.length).toBeGreaterThan(0);
+    const LEGAL_RUN_SIZE = [
+      /^\$md-size-code-inline$/,
+      /^calc\s*\(\s*#\{\$md-size-code-inline\}\s*\+\s*0\.5\s*\*\s*\(\s*1rem\s*-\s*16px\s*\)\s*\)$/
+    ];
+    for (const s of sizes.map(unwrap)) {
+      expect([s, LEGAL_RUN_SIZE.some((re) => re.test(s))]).toEqual([s, true]);
+    }
   });
 
   it('论坛轴只走格式轴：`forum` 分派到 forumInlineRuns，分词器的运行期引用只服务 `plain`', () => {

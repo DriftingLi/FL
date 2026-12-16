@@ -1,0 +1,445 @@
+<template>
+	<!-- 智能维修诊断的结构化回答卡（#3277 / 视觉稿 `.scratch/ai-visual-3states/` ③ 态）。
+	     **不自带白底**：外层 `ai-chat-bubble` 的助手容器已经是白卡，本件只做卡内分段；
+	     再套一层白底就是双卡片边影（视觉稿 notes 也只要求「白卡内分五段」）。 -->
+	<view class="diag">
+		<view class="diag-head">
+			<text class="diag-head-title">结构化诊断结论</text>
+			<text class="diag-head-note">请结合实车与对应车型手册核对</text>
+		</view>
+
+		<!-- ① 故障判断：主色浅底（视觉稿 `$primary-tint` + 3px 左条） -->
+		<view v-if="view.verdict.length > 0" class="diag-sec">
+			<view class="diag-title-row">
+				<view class="diag-bar diag-bar-primary"></view>
+				<text class="diag-sec-title">{{ view.verdictTitle }}</text>
+			</view>
+			<view class="diag-verdict">
+				<MarkdownBlocks :blocks="verdictBlocks" :caps="DIAG_BODY_CAPS" inline-axis="plain" />
+			</view>
+		</view>
+
+		<!-- ② 重点提示 / 安全警示：暖色警示条（停机泄压这类「先看这一条」） -->
+		<view v-if="view.notice.length > 0" class="diag-sec">
+			<view class="diag-title-row">
+				<view class="diag-bar diag-bar-warn"></view>
+				<text class="diag-sec-title">{{ view.noticeTitle }}</text>
+			</view>
+			<view class="diag-notice">
+				<MarkdownBlocks :blocks="noticeBlocks" :caps="DIAG_BODY_CAPS" inline-axis="plain" />
+			</view>
+		</view>
+
+		<!-- ③ 排查步骤：序号圆点 + 一行一条（动作 / 判据） -->
+		<view v-if="view.steps.length > 0" class="diag-sec">
+			<view class="diag-title-row">
+				<view class="diag-bar diag-bar-plain"></view>
+				<text class="diag-sec-title">{{ view.stepTitle }}</text>
+			</view>
+			<view class="diag-steps">
+				<view v-for="(step, si) in view.steps" :key="si" class="diag-step">
+					<view class="diag-step-no"><text class="diag-step-no-text">{{ stepNo(si) }}</text></view>
+					<text class="diag-step-text">{{ step }}</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- ④ 关键标准值：对照表（首行表头；判定列走 $success / $danger 语义色） -->
+		<view v-if="view.rows.length > 0" class="diag-sec">
+			<view class="diag-title-row">
+				<view class="diag-bar diag-bar-plain"></view>
+				<text class="diag-sec-title">{{ view.valueTitle }}</text>
+			</view>
+			<view class="diag-table">
+				<view v-for="(row, ri) in view.rows" :key="ri" class="diag-table-row" :class="{ 'diag-table-row-head': ri == 0 }">
+					<view v-for="(cell, ci) in row.texts" :key="ci" class="diag-cell">
+						<text class="diag-cell-text" :class="row.tones[ci]">{{ cell }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- ⑤ 处理方法：与排查步骤同形，不改「序号 = 先后」的读法 -->
+		<view v-if="view.fixes.length > 0" class="diag-sec">
+			<view class="diag-title-row">
+				<view class="diag-bar diag-bar-primary"></view>
+				<text class="diag-sec-title">{{ view.fixTitle }}</text>
+			</view>
+			<view class="diag-steps">
+				<view v-for="(fix, fi) in view.fixes" :key="fi" class="diag-step">
+					<view class="diag-step-no diag-step-no-fix"><text class="diag-step-no-text">{{ stepNo(fi) }}</text></view>
+					<text class="diag-step-text">{{ fix }}</text>
+				</view>
+			</view>
+		</view>
+
+		<!-- ⑥ 知识来源：v2 诊断通道 `sources` 恒空（§8 G3），存量历史行仍会回放到这里 -->
+		<view v-if="sourceItems.length > 0" class="diag-sec">
+			<view class="diag-title-row">
+				<view class="diag-bar diag-bar-plain"></view>
+				<text class="diag-sec-title">知识来源</text>
+			</view>
+			<view v-for="(src, ci) in sourceItems" :key="ci" class="diag-src">
+				<text class="diag-src-idx">{{ srcNo(ci) }}</text>
+				<text class="diag-src-text">{{ src.text }}</text>
+				<text v-if="src.page.length > 0" class="diag-src-page">{{ src.page }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	/**
+	 * 诊断回答的结构化展示件（#3277）：把模型正文里的五段标题映射成视觉稿 ③ 的卡面。
+	 *
+	 * 切段**不在本件里做** —— 纯函数 `utils/aiDiagnosisAnswer.uts` 真执行断言，本件只排版；
+	 * 这样「哪几行算一段」可以被 ③ 门证伪，而不是靠读源码猜。
+	 *
+	 * 渲染分工：故障判断 / 安全警示的正文是**成段 markdown**（列表、粗体、表格），交
+	 * 共享件 `components/markdown/markdown-blocks.uvue`（不复制一套 .md-* 刻度，同 #2354）；
+	 * 排查步骤 / 处理方法是纯文本行，本件自己排（要序号圆点与逐行间距）；
+	 * 标准值表本件自己排（单元格语义色 `$success-color` / `$danger-color` 是公共件没有的位）。
+	 */
+	import { computed } from 'vue'
+	import MarkdownBlocks from '../markdown/markdown-blocks.uvue'
+	import { stripImageMarkers, pageLabel } from '../../utils/aiSourcesDisplay'
+	import { aiAnswerBlocks } from '../../utils/aiAnswerBody'
+	import {
+		KIND_VERDICT, KIND_NOTICE, KIND_STEPS, KIND_VALUES, KIND_FIX,
+		diagnosisSectionsOf, diagnosisStepsOf, diagnosisRowsOf, judgementToneOf
+	} from '../../utils/aiDiagnosisAnswer'
+	import type { AiDiagnosisSource, MarkdownBlock } from '../../types/index'
+
+	/**
+	 * 卡内 markdown 的能力位：只放开成段正文用得上的四位。
+	 * `table` 留着 —— 模型偶尔在「故障判断」里直接给对照表，不能静默吞掉。
+	 * 常量写在脚本里、不进 withDefaults（defineProps 的默认值会被提升，编译期报错）。
+	 */
+	const DIAG_BODY_CAPS : string[] = ['heading', 'paragraph', 'list', 'quote', 'table']
+
+	/** 标准值表一行：`tones` 与 `texts` 同序并行，模板只按下标取，不在 v-for 里调函数 */
+	type ValueRow = {
+		texts : string[]
+		tones : string[]
+	}
+
+	/** 来源卡片（与 `ai-chat-sources.uvue` 同口径：剥旧标记、页码单独成签） */
+	type SourceItem = {
+		text : string
+		page : string
+	}
+
+	/** 卡面视图模型：标题取模型原标题，正文按类别合并（同类多段用空行接起来，不丢内容） */
+	type DiagView = {
+		verdictTitle : string
+		verdict : string
+		noticeTitle : string
+		notice : string
+		stepTitle : string
+		steps : string[]
+		valueTitle : string
+		rows : ValueRow[]
+		fixTitle : string
+		fixes : string[]
+	}
+
+	const props = withDefaults(defineProps<{
+		/** 助手回答正文（已由调用方判过 isStructuredDiagnosis） */
+		content?: string
+		/** 结构化来源：v2 诊断恒空，仅历史行回放（§8 G3） */
+		sources?: AiDiagnosisSource[]
+	}>(), {
+		content: '',
+		sources: () => [] as AiDiagnosisSource[]
+	})
+
+	/**
+	 * 空值归一（#2328 同口径）：`content` / `sources` 都可能被父级显式传 null，
+	 * 模板里的 `.length` 一旦落在 null 上会打断整帧渲染（症状 = 发了消息没有回答）。
+	 */
+	const messageContent = computed<string>(() : string => {
+		const v = props.content
+		if (v == null) return ''
+		return `${v}`
+	})
+
+	const messageSources = computed<AiDiagnosisSource[]>(() : AiDiagnosisSource[] => {
+		const v = props.sources
+		if (v == null) return [] as AiDiagnosisSource[]
+		return v
+	})
+
+	/* 两个拼装 helper 必须写在首次调用之前：script setup 顶层的前向引用在 Kotlin 侧编不过
+	   （③ 门 utils/utsAndroidCompile.test.js 的 A 类地雷）。 */
+	function appendBody(current : string, body : string) : string {
+		if (current.length == 0) return body
+		return current + '\n\n' + body
+	}
+
+	function valueRowOf(cells : string[]) : ValueRow {
+		const tones : string[] = []
+		for (let i = 0; i < cells.length; i++) {
+			const tone = judgementToneOf(cells[i])
+			if (tone == 'ok') tones.push('diag-tone-ok')
+			else if (tone == 'bad') tones.push('diag-tone-bad')
+			else tones.push('diag-tone-base')
+		}
+		return { texts: cells, tones: tones } as ValueRow
+	}
+
+	const view = computed<DiagView>(() : DiagView => {
+		const sections = diagnosisSectionsOf(messageContent.value)
+		const out : DiagView = {
+			verdictTitle: '故障判断',
+			verdict: '',
+			noticeTitle: '重点提示',
+			notice: '',
+			stepTitle: '排查步骤',
+			steps: [] as string[],
+			valueTitle: '关键标准值',
+			rows: [] as ValueRow[],
+			fixTitle: '处理方法',
+			fixes: [] as string[],
+		}
+		for (let i = 0; i < sections.length; i++) {
+			const s = sections[i]
+			if (s.kind == KIND_VERDICT) {
+				out.verdictTitle = s.title
+				out.verdict = appendBody(out.verdict, s.body)
+			} else if (s.kind == KIND_NOTICE) {
+				out.noticeTitle = s.title
+				out.notice = appendBody(out.notice, s.body)
+			} else if (s.kind == KIND_STEPS) {
+				out.stepTitle = s.title
+				const items = diagnosisStepsOf(s.body)
+				for (let j = 0; j < items.length; j++) out.steps.push(items[j])
+			} else if (s.kind == KIND_VALUES) {
+				out.valueTitle = s.title
+				const raw = diagnosisRowsOf(s.body)
+				for (let j = 0; j < raw.length; j++) out.rows.push(valueRowOf(raw[j]))
+			} else if (s.kind == KIND_FIX) {
+				out.fixTitle = s.title
+				const items = diagnosisStepsOf(s.body)
+				for (let j = 0; j < items.length; j++) out.fixes.push(items[j])
+			}
+		}
+		return out
+	})
+
+	const verdictBlocks = computed<MarkdownBlock[]>(() : MarkdownBlock[] => aiAnswerBlocks(view.value.verdict))
+	const noticeBlocks = computed<MarkdownBlock[]>(() : MarkdownBlock[] => aiAnswerBlocks(view.value.notice))
+
+	const sourceItems = computed<SourceItem[]>(() : SourceItem[] => {
+		const list : SourceItem[] = []
+		const src = messageSources.value
+		for (let i = 0; i < src.length; i++) {
+			list.push({ text: stripImageMarkers(src[i].text), page: pageLabel(src[i]) } as SourceItem)
+		}
+		return list
+	})
+
+	/** 模板里只调本地名：直调 import 函数会被编成 `.invoke()`（Kotlin error18，见 #1279） */
+	function stepNo(index : number) : string {
+		return (index + 1).toString()
+	}
+
+	function srcNo(index : number) : string {
+		return '来源 ' + (index + 1).toString()
+	}
+</script>
+
+<style lang="scss">
+	.diag {
+		flex-direction: column;
+	}
+
+	.diag-head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 8rpx;
+	}
+
+	.diag-head-title {
+		font-size: 24rpx;
+		font-weight: 700;
+		color: $text-color-secondary;
+	}
+
+	.diag-head-note {
+		flex: 1;
+		font-size: 20rpx;
+		color: $text-color-placeholder;
+		text-align: right;
+		margin-left: 16rpx;
+	}
+
+	.diag-sec {
+		flex-direction: column;
+		margin-top: 24rpx;
+	}
+
+	.diag-title-row {
+		flex-direction: row;
+		align-items: center;
+		margin-bottom: 12rpx;
+	}
+
+	/* 视觉稿的 3px 左边框在 UCSS 里改用独立色条（边框逐边写法各端不一致） */
+	.diag-bar {
+		width: 6rpx;
+		height: 26rpx;
+		border-radius: 3rpx;
+		margin-right: 10rpx;
+	}
+
+	.diag-bar-primary {
+		background-color: $primary-color;
+	}
+
+	.diag-bar-warn {
+		background-color: $warning-color;
+	}
+
+	.diag-bar-plain {
+		background-color: $border-color;
+	}
+
+	.diag-sec-title {
+		font-size: 28rpx;
+		font-weight: 700;
+		color: $text-color;
+	}
+
+	.diag-verdict {
+		background-color: $primary-tint;
+		border-radius: 12rpx;
+		padding: 18rpx 20rpx;
+		flex-direction: column;
+	}
+
+	.diag-notice {
+		background-color: $warning-tint;
+		border-radius: 12rpx;
+		padding: 18rpx 20rpx;
+		flex-direction: column;
+	}
+
+	.diag-steps {
+		flex-direction: column;
+	}
+
+	.diag-step {
+		flex-direction: row;
+		align-items: flex-start;
+		margin-bottom: 14rpx;
+	}
+
+	.diag-step-no {
+		width: 36rpx;
+		/* 定高文字容器在微信字号跟随后会裁字（#3163 G0）⇒ 按 R1 处置改成同值 min-height。 */
+		min-height: 36rpx;
+		border-radius: 18rpx;
+		background-color: $primary-tint;
+		align-items: center;
+		justify-content: center;
+		margin-right: 14rpx;
+		flex-shrink: 0;
+	}
+
+	.diag-step-no-fix {
+		background-color: $success-tint;
+	}
+
+	.diag-step-no-text {
+		font-size: 22rpx;
+		font-weight: 700;
+		color: $primary-color;
+	}
+
+	.diag-step-text {
+		flex: 1;
+		font-size: 26rpx;
+		color: $text-color;
+		line-height: 1.6;
+	}
+
+	.diag-table {
+		flex-direction: column;
+		border-width: 1rpx;
+		border-style: solid;
+		border-color: $border-color;
+		border-radius: 12rpx;
+		background-color: $card-bg;
+	}
+
+	.diag-table-row {
+		flex-direction: row;
+		align-items: stretch;
+	}
+
+	.diag-table-row-head {
+		background-color: $bg-color;
+	}
+
+	.diag-cell {
+		flex: 1;
+		padding: 12rpx 14rpx;
+	}
+
+	.diag-cell-text {
+		font-size: 24rpx;
+		color: $text-color;
+		line-height: 1.5;
+	}
+
+	.diag-tone-ok {
+		color: $success-color;
+	}
+
+	.diag-tone-bad {
+		color: $danger-color;
+	}
+
+	.diag-tone-base {
+		color: $text-color;
+	}
+
+	.diag-src {
+		flex-direction: row;
+		align-items: flex-start;
+		margin-top: 10rpx;
+	}
+
+	.diag-src-idx {
+		font-size: 20rpx;
+		color: $text-color-placeholder;
+		margin-right: 10rpx;
+	}
+
+	.diag-src-text {
+		flex: 1;
+		font-size: 24rpx;
+		color: $text-color-secondary;
+		line-height: 1.5;
+	}
+
+	.diag-src-page {
+		font-size: 20rpx;
+		color: $text-color-placeholder;
+		margin-left: 10rpx;
+	}
+
+	/* #ifdef MP-WEIXIN */
+	/* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only。 */
+	.diag-head-title { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+	.diag-head-note { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+	.diag-sec-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+	.diag-step-no-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+	.diag-step-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+	.diag-cell-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+	.diag-src-idx { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+	.diag-src-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+	.diag-src-page { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+	/* #endif */
+</style>

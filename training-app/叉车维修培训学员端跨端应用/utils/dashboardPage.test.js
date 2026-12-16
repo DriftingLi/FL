@@ -119,7 +119,9 @@ describe('首页格式契约（对照设计稿截图）', () => {
     expect(styleBlock).not.toMatch(/\.credential-picker\s*\{[^}]*background-color/);
     expect(styleBlock).not.toMatch(/\.credential-picker\s*\{[^}]*border-radius/);
     expect(styleBlock).not.toMatch(/\.credential-picker\s*\{[^}]*padding/);
-    expect(styleBlock).toMatch(/\.credential-name\s*\{[^}]*font-size:\s*32rpx/);
+    // 字号 32rpx（#3233 R2）：基座裸 rpx 与 MP 覆盖层 calc(…) 两种形态都认 —— 375 基准下 16px ≡ 32rpx（#3220），
+    // 只认 rpx 会让覆盖层站点从判据里静默掉出
+    expect(styleBlock).toMatch(/\.credential-name\s*\{[^}]*font-size:\s*(?:32rpx|16px|calc\(\s*(?:32rpx|16px)\b)/);
     expect(styleBlock).toMatch(/\.credential-name\s*\{[^}]*color:\s*\$text-color/);
     expect(styleBlock).toMatch(/\.credential-arrow\s*\{[^}]*width:\s*24rpx/);
     expect(styleBlock).toMatch(/\.credential-arrow\s*\{[^}]*height:\s*24rpx/);
@@ -309,8 +311,10 @@ describe('首页 uvue 兼容性（逐编译单元：页面 + 各组件独立样�
     for (const m of tpl.matchAll(/:class="([^"]+)"/g)) {
       for (const q of m[1].matchAll(/'([^']+)'/g)) used.add(q[1]);
     }
+    // 注释不是选择器：覆盖层注释里会写到文档名（`…-3238.md`），不剥会把 `md` 当成死样式。
+    const stNoComment = st.replace(/\/\*[\s\S]*?\*\//g, '');
     const defined = new Set();
-    for (const m of st.matchAll(/\.([A-Za-z][A-Za-z0-9_-]*)/g)) defined.add(m[1]);
+    for (const m of stNoComment.matchAll(/\.([A-Za-z][A-Za-z0-9_-]*)/g)) defined.add(m[1]);
 
     const undefinedClasses = [...used].filter((c) => !defined.has(c));
     const deadClasses = [...defined].filter((c) => !used.has(c));

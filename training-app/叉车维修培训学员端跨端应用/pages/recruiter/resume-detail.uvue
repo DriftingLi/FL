@@ -686,23 +686,23 @@
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .name { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
-    .position { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .section-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .meta-strong { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .meta-item { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .updated-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .paragraph { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .contact-notice { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .exp-company { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .exp-period { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .exp-position { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .cert-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .cert-line { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .contact-label { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .contact-value { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .btn-primary-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .btn-secondary-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .loading-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .position { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .section-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .meta-strong { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .meta-item { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .updated-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .paragraph { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .contact-notice { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .exp-company { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .exp-period { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .exp-position { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .cert-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .cert-line { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .contact-label { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .contact-value { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .btn-primary-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .btn-secondary-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

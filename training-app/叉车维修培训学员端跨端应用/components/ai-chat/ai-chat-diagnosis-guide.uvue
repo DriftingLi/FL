@@ -481,16 +481,16 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .guide-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .guide-close { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .guide-step-sep { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .guide-step-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .chip-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .guide-hint { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .guide-search { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .guide-secondary-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .guide-textarea { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .guide-preview-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .guide-cta-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
+    .guide-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .guide-close { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .guide-step-sep { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .guide-step-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .guide-hint { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .guide-search { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .guide-secondary-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .guide-textarea { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .guide-preview-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .guide-cta-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

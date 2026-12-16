@@ -63,20 +63,6 @@ const (
 // searchAllSectionLimit 聚合搜索每个分区的 top N（ADR-0049；契约：SearchAllDTO 各分区最多 5 条）。
 const searchAllSectionLimit = 5
 
-// escapeLike 转义 LIKE 的元字符：用户串必须按**字面**匹配——
-// 否则「100%」会退化成「以 100 开头」、「%」直接命中全表（#980）。
-func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, "\\", "\\\\")
-	s = strings.ReplaceAll(s, "%", "\\%")
-	s = strings.ReplaceAll(s, "_", "\\_")
-	return s
-}
-
-// likePattern 构造 LIKE 模式串；与 escapeLike 成对使用，查询侧一律带 ESCAPE 子句。
-func likePattern(keyword string) string {
-	return "%" + escapeLike(strings.ToLower(keyword)) + "%"
-}
-
 // Service 全局搜索服务。
 type Service struct {
 	db     *gorm.DB
@@ -254,7 +240,7 @@ type searchParams struct {
 
 // newSearchParams 构造 LIKE 模式串 + 原始分页参数（钳制见 searchPartitionPage）。
 func newSearchParams(keyword string, page, pageSize int, cred *int, category scope.CategoryFilter) searchParams {
-	return searchParams{keyword: keyword, like: likePattern(keyword), page: page, pageSize: pageSize, cred: cred, category: category}
+	return searchParams{keyword: keyword, like: textx.LikePattern(keyword), page: page, pageSize: pageSize, cred: cred, category: category}
 }
 
 func (p searchParams) contentCategory(query *gorm.DB, categoryColumn, credentialColumn string) *gorm.DB {

@@ -435,15 +435,15 @@
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .nav-bell { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
-    .user-name { font-size: calc(34rpx + 0.5 * (1rem - 16px)); }
-    .lv-badge-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .stat-num { font-size: calc(36rpx + 0.5 * (1rem - 16px)); }
-    .stat-label { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .resume-guide-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .resume-guide-sub { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .resume-guide-btn-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .section-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .func-title { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .func-desc { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .user-name { font-size: calc(17px + 0.5 * (1rem - 16px)); }
+    .lv-badge-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .stat-num { font-size: calc(18px + 0.5 * (1rem - 16px)); }
+    .stat-label { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .resume-guide-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .resume-guide-sub { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .resume-guide-btn-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .section-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .func-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .func-desc { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

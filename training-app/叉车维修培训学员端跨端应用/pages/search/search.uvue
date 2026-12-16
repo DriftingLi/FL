@@ -4,7 +4,7 @@
 		<view class="status-bar" :style="{ height: safeArea.statusBarHeight + 'px' }"></view>
 		<view class="search-header" :style="searchHeaderStyle">
 			<view class="search-input-wrap">
-				<input class="search-input" type="text" v-model="keyword" placeholder="搜索课程、章节、题目"
+				<input class="search-input" type="text" v-model="keyword" placeholder="搜索您要查找的内容"
 					confirm-type="search" @confirm="onSearch" />
 				<view v-if="keyword.length > 0" class="search-clear" @click="onClear">
 					<text class="search-clear-text">✕</text>
@@ -13,6 +13,20 @@
 			<view class="search-cancel-hit" @click="onCancel">
 				<text class="search-cancel">取消</text>
 			</view>
+		</view>
+
+		<!-- 培训分类筛选（#3286）：默认「全部分类」；选项来自公开字典，取不到时只剩「全部分类」 -->
+		<view class="category-filter">
+			<text class="category-filter-label">培训分类</text>
+			<scroll-view class="category-filter-scroll" scroll-x="true">
+				<view class="category-filter-tabs">
+					<view v-for="(opt, idx) in categoryOptions" :key="opt.value" class="category-filter-item"
+						:class="{ 'category-filter-item--lead': idx == 0 }">
+						<AppChip :text="opt.label" :active="selectedCategoryId == opt.value"
+							@click="onCategoryFilterChange(opt.value)" />
+					</view>
+				</view>
+			</scroll-view>
 		</view>
 
 		<scroll-view v-if="!hasSearched" class="initial-scroll" scroll-y="true">
@@ -134,6 +148,7 @@
 	import { useSafeArea, CAPSULE_CLEARANCE_RPX } from '../../utils/system'
 	import { getCurrentCredentialApi } from '../../api/credential'
 	import { searchAllApi, searchByTypeApi } from '../../api/search'
+	import { useSearchCategoryFilter } from './composables/useSearchCategoryFilter'
 	import { splitHighlight, searchItemPath, hitLabel, displaySnippet, sectionLabel, itemPrimaryText, shouldShowSnippet } from '../../utils/searchDisplay'
 	import AppChip from '../../components/app-chip/app-chip.uvue'
 	import AppEmptyState from '../../components/app-empty-state/app-empty-state.uvue'
@@ -163,6 +178,11 @@
 		{ label: '精选', summary: '优质学习内容', value: 'content', icon: 'https://cdn.gdyidao.cn/app-assets/search/star.png' },
 		{ label: '帖子', summary: '交流与讨论', value: 'topic', icon: '/static/tabbar/forum.png' },
 	]
+
+	/** 培训分类筛选（#3286）：选项与当前选择都在 composable，页面只消费 */
+	const categoryFilter = useSearchCategoryFilter()
+	const categoryOptions = categoryFilter.categoryOptions
+	const selectedCategoryId = categoryFilter.selectedCategoryId
 	const activeTypeIdx = ref<number>(0)
 
 	const keyword = ref<string>('')
@@ -307,6 +327,7 @@
 
 	onShow(() : void => {
 		credentialRefresh = loadCredential()
+		categoryFilter.loadCategories()
 	})
 
 	// ===== 检索（请求序号 + 成功才推进页码） =====
@@ -324,11 +345,11 @@
 		try {
 			await ensureCredential()
 			if (tab.value.length == 0) {
-				const result = await searchAllApi(kw, browseCredentialId.value)
+				const result = await searchAllApi(kw, browseCredentialId.value, selectedCategoryId.value)
 				if (seq != searchSeq) return
 				allResult.value = result
 			} else {
-				const result = await searchByTypeApi(kw, tab.value, requestPage, pageSize.value, browseCredentialId.value)
+				const result = await searchByTypeApi(kw, tab.value, requestPage, pageSize.value, browseCredentialId.value, selectedCategoryId.value)
 				if (seq != searchSeq) return
 				if (append && requestPage > 1) {
 					const prev = typedResult.value
@@ -374,6 +395,27 @@
 		if (activeTypeIdx.value == 0) return
 		if (!hasMore.value) return
 		runSearch(page.value + 1, true)
+	}
+
+	/**
+	 * 切换培训分类（#3286）：类型回「全部」、页码回 1、清空各分区总数；
+	 * 已搜索过立即按新分类重搜，未搜索过只更新选择不发请求（同项重复点击直接返回）。
+	 */
+	async function onCategoryFilterChange(nextId : number) : Promise<void> {
+		const plan = categoryFilter.selectCategory(nextId, hasSearched.value)
+		if (!plan.changed) return
+		activeTypeIdx.value = plan.activeTypeIdx
+		page.value = plan.page
+		allResult.value = emptySearchResult()
+		typedResult.value = emptyPagedResult()
+		if (plan.shouldSearchAgain) {
+			// 关键词已被手动清空时无处可搜：退回初始视图，不留一个「未找到相关内容」的空结果壳
+			if (keyword.value.trim().length == 0) {
+				hasSearched.value = false
+				return
+			}
+			await runSearch(1, false)
+		}
 	}
 
 	async function onTypeChange(idx : number) : Promise<void> {
@@ -607,6 +649,39 @@
 		margin-left: 0;
 	}
 
+	/* 培训分类筛选（#3286）：标签 + 横滑胶囊，与类型筛选条同底色/分隔线 */
+	.category-filter {
+		flex-direction: row;
+		align-items: center;
+		background-color: $card-bg;
+		padding: 12rpx 24rpx;
+		border-bottom-width: 1rpx;
+		border-bottom-color: $border-color-light;
+	}
+
+	.category-filter-label {
+		font-size: $font-size-sm;
+		color: $text-color-secondary;
+		margin-right: 12rpx;
+	}
+
+	.category-filter-scroll {
+		flex: 1;
+	}
+
+	.category-filter-tabs {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.category-filter-item {
+		margin-left: 12rpx;
+	}
+
+	.category-filter-item--lead {
+		margin-left: 0;
+	}
+
 	.result-scroll {
 		flex: 1;
 	}
@@ -810,23 +885,24 @@
     /* #ifdef MP-WEIXIN */
     /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .search-input { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
-    .search-clear-text { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .search-clear-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     .search-cancel { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
     .category-title { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
     .category-name { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
     .category-summary { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
-    .section-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
+    .category-filter-label { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
+    .section-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     .section-total { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
     .section-more { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
     .section-empty { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
     .item-title { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
     .item-summary { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
-    .item-hit { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .loading-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
+    .item-hit { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .no-more-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
     .history-title { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
     .history-clear { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); line-height: calc(88rpx + 0.5 * (1rem - 16px)); }
-    .history-tag-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); line-height: calc(88rpx + 0.5 * (1rem - 16px)); }
-    .history-tag-delete { font-size: calc(24rpx + 0.5 * (1rem - 16px)); line-height: calc(88rpx + 0.5 * (1rem - 16px)); }
+    .history-tag-text { font-size: calc(13px + 0.5 * (1rem - 16px)); line-height: calc(88rpx + 0.5 * (1rem - 16px)); }
+    .history-tag-delete { font-size: calc(12px + 0.5 * (1rem - 16px)); line-height: calc(88rpx + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

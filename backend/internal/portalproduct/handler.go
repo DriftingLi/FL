@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -12,6 +13,7 @@ import (
 	"forklift-training/internal/authz"
 	"forklift-training/internal/middleware"
 	"forklift-training/internal/security"
+	"forklift-training/pkg/httpx"
 	"forklift-training/pkg/response"
 )
 
@@ -21,10 +23,21 @@ type handler struct {
 	previews chan struct{}
 }
 
+// AdminList 管理端列表响应。
+//
+// 字段声明序 = 输出字节序（ADR-0009 §2），改序要同步 internal/api/envelope_registry.go 的 Keys。
+//
+// translations 只覆盖**当前页**的行（前端只拿它渲染本行状态与「补翻译」入口）；
+// 「还有没有翻译在跑」由 translation_pending 回答——轮询判据据此决定要不要继续，
+// 不必再为了知道这件事去取全表。
 type AdminList struct {
-	Products     []Product                    `json:"products"`
-	Categories   []Category                   `json:"categories"`
-	Translations map[string]TranslationStatus `json:"translations"`
+	Products           []AdminProduct               `json:"products" nullability:"nonnil"`
+	Page               int                          `json:"page"`
+	PageSize           int                          `json:"page_size"`
+	Total              int64                        `json:"total"`
+	Categories         []Category                   `json:"categories"`
+	Translations       map[string]TranslationStatus `json:"translations"`
+	TranslationPending bool                         `json:"translation_pending"`
 }
 
 type ImageUpload struct {
@@ -34,6 +47,7 @@ type ImageUpload struct {
 func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Service, logger *zap.Logger) {
 	h := handler{service: service, logger: logger, previews: make(chan struct{}, 2)}
 	api.GET("/portal/products", h.public)
+	api.GET("/portal/products/:code", h.detail)
 	api.GET("/portal/product-counts", h.counts)
 	api.GET("/portal/product-images/:id", h.publicImage)
 
@@ -48,6 +62,7 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.POST("/import/confirm", h.confirm)
 	admin.POST("/:code/translation", h.queueTranslation)
 	admin.POST("/:code/translation/retry", h.retryTranslation)
+	admin.DELETE("/:code", h.remove)
 }
 
 func (h handler) fail(c *gin.Context, err error) {
@@ -80,6 +95,20 @@ func (h handler) public(c *gin.Context) {
 	response.Success(c, items)
 }
 
+// @Summary 读取已发布产品详情
+// @Param code path string true "产品编号"
+// @Success 200 {object} response.R{data=portalproduct.PublicProduct}
+// @Router /portal/products/{code} [get]
+func (h handler) detail(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	item, err := h.service.Detail(c.Request.Context(), c.Param("code"))
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	response.Success(c, item)
+}
+
 // @Summary 读取官网各分类已上架产品数量
 // @Success 200 {object} response.R{data=map[string]int}
 // @Router /portal/product-counts [get]
@@ -93,24 +122,54 @@ func (h handler) counts(c *gin.Context) {
 	response.Success(c, counts)
 }
 
-// @Summary 管理官网产品
+// @Summary 管理官网产品（分页 + 筛选）
 // @Security BearerAuth
+// @Param page query int false "页码（缺省 1）"
+// @Param page_size query int false "每页数量（缺省 20，上限 100；超上限回退默认值）"
+// @Param keyword query string false "关键词：命中产品编号、中/英/俄名称与型号"
+// @Param category query string false "分类编号（含其子分类）"
+// @Param status query string false "状态 draft|online|pending|offline（省略或 all = 全部）"
 // @Success 200 {object} response.R{data=portalproduct.AdminList}
+// @Failure 400 {object} response.R "状态筛选值无效"
 // @Router /admin/portal-products [get]
 func (h handler) list(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	// 先读状态，避免列表轮询看到「已完成」却拿到回填前的草稿版本。
-	translations, err := h.service.translationStatuses(c.Request.Context())
+	page, err := h.service.ListPaged(c.Request.Context(), AdminListQuery{
+		Page:     httpx.QueryIntDefault(c, "page", 1),
+		PageSize: httpx.QueryIntDefault(c, "page_size", adminListDefaultPageSize),
+		Keyword:  c.Query("keyword"),
+		Category: c.Query("category"),
+		Status:   c.Query("status"),
+	})
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	products, err := h.service.List(c.Request.Context())
+	// 先读状态再读列表会多一次往返；这里列表已拿到当前页，状态按**这一页的编号**收窄。
+	// 顺序上仍先取状态：轮询时先看状态再取产品，才不会出现「状态已完成、产品还是回填前版本」。
+	translations, pending, err := h.service.translationStatusesOf(c.Request.Context(), codesOf(page.Products))
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	response.Success(c, AdminList{Products: products, Categories: Categories, Translations: translations})
+	response.Success(c, AdminList{
+		Products:           page.Products,
+		Page:               page.Page,
+		PageSize:           page.PageSize,
+		Total:              page.Total,
+		Categories:         Categories,
+		Translations:       translations,
+		TranslationPending: pending,
+	})
+}
+
+// codesOf 取这一页的产品编号（译文状态按它收窄）。
+func codesOf(products []AdminProduct) []string {
+	codes := make([]string, 0, len(products))
+	for _, product := range products {
+		codes = append(codes, product.Code)
+	}
+	return codes
 }
 
 func bindJSON(c *gin.Context, data any) bool {
@@ -221,6 +280,8 @@ func (h handler) privateImage(c *gin.Context) { h.image(c, false) }
 
 func (h handler) image(c *gin.Context, public bool) {
 	c.Header("Cache-Control", "no-store")
+	// 公开面：先按「已发布 live 是否引用这张图」判可见性；可见时
+	// 302 跳到对象 URL（CDN 直出），不必把整图从对象存储读回内存。
 	image, err := h.service.Image(c.Request.Context(), c.Param("id"), public)
 	if err != nil {
 		h.fail(c, err)
@@ -228,9 +289,19 @@ func (h handler) image(c *gin.Context, public bool) {
 	}
 	c.Header("X-Content-Type-Options", "nosniff")
 	if public {
-		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		// 缓存由对象 URL（CDN 的投递头）承担；本路由不缓存，保证删除/下架后 API 层立即 404。
+		c.Redirect(http.StatusFound, image.StorageURL)
+		return
 	}
-	c.Data(http.StatusOK, image.Type, image.Content)
+	content, mime, err := h.service.ImageContent(c.Request.Context(), image)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	if mime == "" {
+		mime = image.Type
+	}
+	c.Data(http.StatusOK, mime, content)
 }
 
 // @Summary 下载产品导入模板
@@ -339,6 +410,28 @@ func (h handler) queueTranslation(c *gin.Context) {
 func (h handler) retryTranslation(c *gin.Context) {
 	code := c.Param("code")
 	if err := h.service.retryTranslation(c.Request.Context(), code); err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.Set("audit_subjects", []string{code})
+	response.Success(c, nil)
+}
+
+// @Summary 删除官网产品
+// @Description 永久删除产品（含译文任务）；不再被其它产品/未过期导入批次引用的图片由回收任务清理。
+// @Security BearerAuth
+// @Param code path string true "产品编号"
+// @Param version query int true "列表里看到的版本号（乐观锁）"
+// @Success 200 {object} response.R
+// @Router /admin/portal-products/{code} [delete]
+func (h handler) remove(c *gin.Context) {
+	version, err := strconv.Atoi(c.Query("version"))
+	if err != nil || version < 1 {
+		h.fail(c, InputError("请带上当前版本号"))
+		return
+	}
+	code := c.Param("code")
+	if err := h.service.DeleteProduct(c.Request.Context(), code, version); err != nil {
 		h.fail(c, err)
 		return
 	}

@@ -80,6 +80,27 @@ describe('管理端工作台与导航', () => {
     wrapper.unmount()
   })
 
+  it('收起侧栏不改写分组展开态，组容器也不跟着跑高度过渡', async () => {
+    const capabilities = managePages.flatMap(page => page.capability ? [page.capability] : [])
+    const { wrapper } = await mountWorkspace(capabilities)
+    const groups = wrapper.findAll('.nav-group-label')
+    const expanded = () => groups.filter(g => g.attributes('aria-expanded') === 'true').length
+    // 工作台不在任何分组里：手风琴把全部分组收起
+    expect(groups.length).toBeGreaterThan(1)
+    expect(expanded()).toBe(0)
+
+    await wrapper.get('.collapse-btn').trigger('click')
+    // #2840 的回归形态：收起侧栏会把全部分组一起打开，于是一次收起要跑 N 组高度过渡
+    expect(expanded()).toBe(0)
+    // 收起态外壳在过渡宽度，组容器必须让位（不跑高度过渡）
+    expect(wrapper.findAll('.nav-group-collapse.transition-none')).toHaveLength(groups.length)
+
+    await wrapper.get('.collapse-btn').trigger('click')
+    expect(expanded()).toBe(0)
+    expect(wrapper.findAll('.nav-group-collapse.transition-none')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('直接访问详情页时展开所属分组并归入列表页签', async () => {
     const { wrapper } = await mountWorkspace(['featured.manage'], '/admin/featured-content/edit/12')
     expect(wrapper.get('.nav-group-label.is-active').text()).toBe('内容运营')

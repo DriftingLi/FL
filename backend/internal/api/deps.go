@@ -181,7 +181,7 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 	// 各域装配：一行一域，顺序即依赖序（域之间只经 core 的共享单例交互）。
 	provideAuth(shared, d)
 	provideAI(shared, d)
-	d.portalProductSvc = portalproduct.New(db)
+	d.portalProductSvc = portalproduct.New(db, d.FileSvc)
 	provideForum(shared, d)
 	provideTraining(shared, d)
 	provideExam(shared, d)
@@ -193,6 +193,21 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 	d.Daemons = []daemon.Task{
 		{Name: "portal-product-translation", Interval: 3 * time.Second, Run: func(ctx context.Context) {
 			d.portalProductSvc.RunTranslations(ctx, d.AIModelPort, logger)
+		}},
+		// 官网产品媒体回收（#portal-media）：过期导入批次 + 孤儿媒体行/对象 + 前缀差集。
+		// 6 小时与本仓其它差集清理同节奏；空引用集/查询失败整轮放弃，单条失败下轮重试。
+		{Name: "portal-product-media-cleanup", Interval: 6 * time.Hour, Run: func(ctx context.Context) {
+			report, err := d.portalProductSvc.CleanupMedia(ctx, portalproduct.CleanupOptions{Write: true})
+			if err != nil {
+				logger.Warn("官网产品图片回收未全部完成", zap.Error(err))
+			}
+			if report.ExpiredBatchesRemoved > 0 || report.OrphanMediaRowsRemoved > 0 || report.PrefixObjectsRemoved > 0 {
+				logger.Info("官网产品图片回收完成",
+					zap.Int("expired_batches", report.ExpiredBatchesRemoved),
+					zap.Int("orphan_media", report.OrphanMediaRowsRemoved),
+					zap.Int("prefix_objects", report.PrefixObjectsRemoved),
+					zap.Int("failures", report.DeleteFailures))
+			}
 		}},
 		// 两个悬空文件清理都是 6 小时差集扫描（算法在各 service 里，这里只声明节奏）。
 		{Name: "forum-image-cleanup", Interval: 6 * time.Hour, Run: func(ctx context.Context) {

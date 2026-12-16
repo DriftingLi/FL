@@ -27,8 +27,16 @@
 
 .PARAMETER Probe
     probe 模块路径（.cjs），导出 module.exports = async (mp, ctx) => result。
-    ctx = @{ ws = <wsEndpoint>; screenshot = <路径或 $null> }。缺省跑内置探针
-    （currentPage().path + pageStack + 当前页 data 的键名）。
+    ctx = @{ ws = <wsEndpoint>; screenshot = <路径或 $null> }。缺省跑内置探针：
+    currentPage().path + pageStack + 当前页 data 的键名 + **设备档 + 字号直方图**
+    （device / fonts 两段，实现在 mp-observe-readers.cjs；不写 probe 也能先看基线）。
+
+    读样式的两条硬事实（2026-12-12 #3241/#3243 实测）：
+      · automator 0.13.0 的 Element **只认 tag 选择器**（page.$('text') 有、page.$('.cls') 恒无）
+        ⇒ 只能 page.$$('text') 遍历 + el.style('font-size')；
+      · wx.createSelectorQuery().fields({ computedStyle }) 经 mp.evaluate 必报
+        "An object could not be cloned" ⇒ 别走这条路。
+      · 设备档位自动化切不了（CDP Emulation 不支持的 domain）⇒ 人工切机型、每档跑一次。
     注意：tabBar 页面只能用 mp.switchTab()，用 navigateTo() 会抛 Uncaught [object Object]（实测）。
 
 .PARAMETER Port

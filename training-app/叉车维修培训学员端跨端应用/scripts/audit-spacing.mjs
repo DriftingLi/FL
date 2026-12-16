@@ -12,6 +12,10 @@
  *   R2 卡 / 行（*-card / *-item / *-cell / .card / .cell）水平内距 ∈ {0, 24rpx}
  *   R3 箭头类（*-arrow / *-chevron）若补了 width|line-height|text-align 任一项，则三项须齐全
  *
+ * 值语法（#3233 R4）：`Nrpx` / `Npx` / `$spacing-*` / 适老化覆盖层的 `calc(N[px|rpx] + 0.5 * (1rem - 16px))`。
+ * px 按 375 基准 ×2 归一到 rpx（#3220），故三条判据的数值口径（24 / 12）不变；**仍保持单列 silent**
+ * ——解析不出就 continue，不升级成 ERROR、不改退出码、不门化（#3223 / #2317 的「不立守护」裁定）。
+ *
  * 自动跳过（与人工判据一致，不重复读注释）：
  *   - 规则前 6 行内出现「原型 / 实测 / 票号 NNN / #NNN」的（原型锁值）；
  *   - `scripts/spacing-whitelist.json` 登记的（整文件前缀或单条选择器，必带理由）。
@@ -66,13 +70,52 @@ const SPACING_TOKEN_PX = {
   '$spacing-xl': 48,
 }
 
-/** rpx 值解析；`$spacing-*` 查 token 表；解析不出返回 null（如 50%、rgba） */
-function px(v) {
+/** 适老化覆盖层的固有形状：calc(<基底> + 0.5 * (1rem - 16px))（ADR-0082）。斜率按 0 计价 ——
+ * 1rem = 16px 时它就是那个基底值，与「用户调大字体后该不该守 24rpx」无关（间距不随字号放大）。 */
+const AGING_CALC_RE = /^calc\(\s*([\s\S]+?)\s*\+\s*0\.5\s*\*\s*\(\s*1rem\s*-\s*16px\s*\)\s*\)$/
+
+/** 值 → { 数值, 单位 }：token 查表得 rpx 数值；字面量认 rpx / px；calc 先剥壳（#3233 R4）。 */
+function quantity(v) {
   const s = String(v).trim().replace(/;$/, '')
-  if (s === '0') return 0
-  if (Object.prototype.hasOwnProperty.call(SPACING_TOKEN_PX, s)) return SPACING_TOKEN_PX[s]
-  const m = s.match(/^(-?\d+(?:\.\d+)?)rpx$/)
-  return m ? Number(m[1]) : null
+  if (s === '0') return { n: 0, unit: 'rpx' }
+  if (Object.prototype.hasOwnProperty.call(SPACING_TOKEN_PX, s)) {
+    return { n: SPACING_TOKEN_PX[s], unit: 'rpx' }
+  }
+  // px 孪生 token（`$spacing-md-px`）：值 = rpx 表的一半，单位为 px
+  const twin = /^(\$spacing-[a-z]+)-px$/.exec(s)
+  if (twin && Object.prototype.hasOwnProperty.call(SPACING_TOKEN_PX, twin[1])) {
+    return { n: SPACING_TOKEN_PX[twin[1]] / 2, unit: 'px' }
+  }
+  const calc = AGING_CALC_RE.exec(s)
+  if (calc) return quantity(calc[1])
+  const m = s.match(/^(-?\d+(?:\.\d+)?)(rpx|px)$/)
+  return m ? { n: Number(m[1]), unit: m[2] } : null
+}
+
+/** 值 → **rpx 基准**数值；解析不出返回 null（如 50%、rgba、auto）。
+ *  #3233 起同时认 px —— 375 基准下 1px = 2rpx（#3220），归一后判据（24 / 12）口径不变，
+ *  否则 B1 px 化后的覆盖层 declaration 会整条静默跳过（本脚本「解析不出就 continue」）。 */
+function px(v) {
+  const q = quantity(v)
+  if (!q) return null
+  return q.unit === 'px' ? q.n * 2 : q.n
+}
+
+/** 按空白切值，但括号内的空白不切：`calc(12px + 0.5 * (1rem - 16px))` 是一个值（#3233）。 */
+function splitValues(v) {
+  const out = []
+  let depth = 0
+  let buf = ''
+  for (const ch of String(v)) {
+    if (ch === '(') depth++
+    else if (ch === ')') depth--
+    if (/\s/.test(ch) && depth === 0) {
+      if (buf) out.push(buf)
+      buf = ''
+    } else buf += ch
+  }
+  if (buf) out.push(buf)
+  return out
 }
 
 /** 取一条规则的左 / 右水平内距（分别吃 `padding` 简写与 `padding-left/right`） */
@@ -82,7 +125,7 @@ function horizontal(decls, prop) {
   let seen = false
   for (const d of decls) {
     if (d.prop === prop) {
-      const t = d.value.split(/\s+/).map(px)
+      const t = splitValues(d.value).map(px)
       if (t.some((n) => n === null)) continue
       seen = true
       if (t.length === 1) { left = right = t[0] }

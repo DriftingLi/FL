@@ -161,6 +161,7 @@ const MODULES = {
       'api/aiAssistant.uts',
       'components/ai-chat/ai-chat-badges.uvue',
       'components/ai-chat/ai-chat-bubble.uvue',
+      'components/ai-chat/ai-chat-diagnosis-answer.uvue',
       'components/ai-chat/ai-chat-diagnosis-guide.uvue',
       'components/ai-chat/ai-chat-custom-form.uvue',
       'components/ai-chat/ai-chat-drawer-left.uvue',
@@ -434,6 +435,18 @@ const MODULES = {
         budget: 604,
         reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后',
         issue: '#3164',
+      },
+      // #3243（适老化 B4）：回复列表 / 回复浮层原有的裸 rpx 站批量转 calc 覆盖层，行数随字体站数线性增长撞上 600；
+      // 同属 ADR-0023 ⑤「样式型超限」——不拆件、只把例外摆到表上，覆盖值钉在实况（610 / 613 行），再长一行就红。
+      'pages/forum/components/forum-reply-list.uvue': {
+        budget: 610,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size 处数线性增长',
+        issue: '#3243',
+      },
+      'pages/forum/components/forum-reply-panel.uvue': {
+        budget: 613,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size 处数线性增长',
+        issue: '#3243',
       },
     },
     maxDepth: MAX_DEPTH,
@@ -729,7 +742,14 @@ const MODULES = {
 
   search: {
     extraDirs: [],
-    files: ['api/search.uts', 'pages/search/search.uvue'],
+    // #3286：培训分类筛选——分类字典 api 由本模块私有 composable 唯一消费（无第二个消费方，
+    // 按归属规则②归 search），筛选状态/重置协议落在本模块 composable。
+    files: [
+      'api/catalog.uts',
+      'api/search.uts',
+      'pages/search/composables/useSearchCategoryFilter.uts',
+      'pages/search/search.uvue',
+    ],
     extractDirs: [],
     /** 消费 `dashboard` 的 `api/credential.uts`（登记在 dashboard 的消费者面） */
     crossModuleConsumers: [],

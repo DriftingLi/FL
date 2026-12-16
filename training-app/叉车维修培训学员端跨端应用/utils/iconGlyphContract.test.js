@@ -87,7 +87,8 @@ const ARROW_IMAGE_SLOTS = [
   ['components/ai-chat/ai-chat-drawer-left.uvue', 'recent-chevron', ARROW_DOWN, 1],
   ['components/app-nav-bar/app-nav-bar.uvue', 'nav-bar-back-img', [ARROW_LEFT, ARROW_LEFT_INVERSE], 1],
   ['pages/ai-assistant/ai-assistant.uvue', 'scope-chip-arrow', ARROW_DOWN, 1],
-  ['pages/ai-assistant/ai-assistant.uvue', 'prompt-arrow', ARROW_RIGHT, 1],
+  // 大家常问（诊断空态）与猜你想问（通用欢迎态）共用同一张右箭头切片
+  ['pages/ai-assistant/ai-assistant.uvue', 'prompt-arrow', ARROW_RIGHT, 2],
   ['pages/ai-assistant/ai-assistant.uvue', 'code-hint-arrow', ARROW_RIGHT, 1],
   ['pages/courses/components/chapter-file-list.uvue', 'file-arrow', ARROW_RIGHT, 1],
   ['pages/courses/components/chapter-nav.uvue', 'nav-arrow-prev', ARROW_LEFT, 1],

@@ -300,4 +300,20 @@
     .submit-btn { width: 100%; height: 88rpx; border-radius: 44rpx; background-color: $primary-color; align-items: center; justify-content: center; }
     .submit-btn.disabled { background-color: $text-disabled; }
     .submit-btn-text { font-size: 32rpx; color: $text-color-inverse; font-weight: bold; }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3240 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .attach-label { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .method-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .method-sub { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .file-item-name { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .file-item-size { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .file-item-remove { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .upload-total { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .credential-label { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .credential-name { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .submit-error-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .submit-btn-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    /* #3240 豁免：.method-icon（36rpx）是 💬/📁/📦 emoji 字形，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
+    /* #endif */
 </style>
