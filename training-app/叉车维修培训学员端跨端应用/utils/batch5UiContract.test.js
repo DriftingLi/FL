@@ -147,10 +147,11 @@ describe('批5 特殊页头形态（app-nav-bar 槽位承载）', () => {
     expect(left[1]).not.toMatch(/create-pill|header-right|发帖/);
     // #2479：一级页标题居中于屏幕中心 ⇒ 右槽一律为空（左槽动作如论坛 ✉️ 原地保留）
     expect(s).not.toMatch(/<template #right>/);
-    // 移出页头的入口页内可达（#1846）：搜索栏右端 pill 与搜索栏本体同走 onCreate（触发行为不变）
+    // 移出页头的入口页内可达（#1846）：搜索栏右端 pill 走 onCreate（触发行为不变）
     // #2445：@click 改挂 88rpx 命中盒 .create-pill-hit（视觉胶囊仍 56rpx）
-    expect(s).toMatch(/v-if="currentTab !== 'experience'" class="res-search-bar"/);
-    expect(s).toMatch(/class="create-pill-hit"[\s\S]{0,120}?@click="onCreate"/);
+    // #3283 评审 M1：搜索栏本体跨全部 Tab 保留（经验 Tab 也有搜索入口），只有 pill 按 tab 隐藏
+    expect(s).toMatch(/<view class="res-search-bar">/);
+    expect(s).toMatch(/v-if="currentTab !== 'experience'" class="create-pill-hit"[\s\S]{0,120}?@click="onCreate"/);
   });
 
   it('dashboard 共享页头左槽承载 HRWAI 品牌，证件、搜索、商城仍下移业务栏', () => {

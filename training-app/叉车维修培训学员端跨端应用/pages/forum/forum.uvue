@@ -17,10 +17,10 @@
             </template>
         </app-nav-bar>
         <ForumTabBar :current-tab="currentTab" :avatar-url="avatarUrl" @switch-tab="onSwitchTab" @personal-activity="onPersonalActivity" />
-        <!-- 搜索栏（#3284：原地关键词搜索，跨全部 Tab；右侧发帖 pill 与搜索相互独立）：
+        <!-- 搜索栏（#3284：原地关键词搜索，跨全部 Tab —— 经验 Tab 也有搜索入口）：
              #1846 发帖 pill 自页头右槽下沉至本栏右端；经验 Tab 是只读策展流（ADR-0040），
-             学员不能自称考经，故搜索栏与发帖 pill 仍随同一 v-if 隐藏 -->
-        <view v-if="currentTab !== 'experience'" class="res-search-bar">
+             学员不能自称考经 ⇒ 只有发帖 pill 按 currentTab 隐藏，搜索框对所有 Tab 保留 -->
+        <view class="res-search-bar">
             <view class="res-search-input-wrap">
                 <image class="res-search-icon" src="/static/icons/forum/search.png" mode="aspectFit"></image>
                 <input class="res-search-input" type="text" :value="keyword" placeholder="搜索帖子标题或正文"
@@ -32,7 +32,7 @@
             <view v-if="searchActive" class="res-search-cancel-hit" @click="onCancelSearch">
                 <text class="res-search-cancel-text">取消</text>
             </view>
-            <view class="create-pill-hit" @click="onCreate">
+            <view v-if="currentTab !== 'experience'" class="create-pill-hit" @click="onCreate">
                 <view class="create-pill">
                     <text class="create-pill-text">发帖</text>
                 </view>

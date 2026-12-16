@@ -265,13 +265,16 @@ describe('备考经验 tab 接线契约（#706：第四 tab 进场，复用 Topi
     expect(createForm).not.toContain("{ label: '资源', value: 'resource' }");
   });
 
-  it('经验 tab 无任何发布入口（只读策展流）：搜索栏（含发帖 pill）与空态按钮按 currentTab 隐藏', () => {
-    // 入口都点进 onCreate（发布），经验 tab 下必须全部不渲染——
+  it('经验 tab 无发布入口（只读策展流）：仅发帖 pill 与空态按钮按 currentTab 隐藏，搜索框全 tab 保留', () => {
+    // 发布入口都点进 onCreate，经验 tab 下必须不渲染——
     // 学员不能自称考经，让按钮留着只会把用户送进一个必然落到 discussion 的表单。
-    // #1846：发帖 pill 自页头右槽下沉进搜索栏右端，随 res-search-bar 同一 v-if 隐藏（不再单独挂条件）
-    // #2445：@click 改挂 88rpx 命中盒 .create-pill-hit（视觉胶囊仍 56rpx）
-    expect(page).toMatch(/v-if="currentTab !== 'experience'" class="res-search-bar"/);
-    expect(page).toMatch(/class="create-pill-hit"[\s\S]{0,120}?@click="onCreate"/);
+    // #1846：发帖 pill 自页头右槽下沉进搜索栏右端。
+    // #2445：@click 改挂 88rpx 命中盒 .create-pill-hit（视觉胶囊仍 56rpx）。
+    // #3283 评审 M1：搜索是跨全部 Tab 的（#3284 原地搜帖），v-if 只压 pill，
+    // 不许把搜索栏本体一起藏掉 —— 经验 tab 没有搜索入口，与「跨全部 Tab」直接矛盾。
+    expect(page).toMatch(/<view class="res-search-bar">/);
+    expect(page).not.toMatch(/v-if="currentTab !== 'experience'" class="res-search-bar"/);
+    expect(page).toMatch(/v-if="currentTab !== 'experience'" class="create-pill-hit"[\s\S]{0,120}?@click="onCreate"/);
     // 空态按钮同期（先前的批次已加）
     expect(page).toMatch(/v-if="currentTab !== 'experience'" class="empty-btn"/);
     // 悬浮按钮本就只在广场显示

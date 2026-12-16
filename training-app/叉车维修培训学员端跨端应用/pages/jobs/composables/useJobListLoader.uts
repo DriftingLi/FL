@@ -9,8 +9,15 @@
  * 空白关键词不排计时器；已有搜索时清空/退格成空白立即回原列表（不等 300ms）。
  *
  * ## 竞态
- * 请求序号由 `usePagedList` 的代际守卫统一管：`loadFirst` 递增代际，旧响应到达即丢。
- * 本层不另造序号，避免两套「谁是最新」互相打架。
+ * 关键词一改就**换代**（`reset`）：在飞请求作废、`items` 清空、页码归 1 —— 上一关键词的结果
+ * 不许挂在新关键词下面（#3283 评审 M2）。`loadFirst` 同样换代。
+ * 代际有两层、职责不同：`usePagedList` 的代际守「写 items / 页码」，本层的代际守
+ * 「批次之外的副作用」—— `onBatch` 在 `usePagedList` 判代际**之前**执行，只靠那边
+ * 会把过期批次要求的证件项吸进页面筛选项。
+ *
+ * ## 加载态
+ * 防抖窗口内（请求还没发）也算加载中：否则换代清空后模板会先闪一帧「没有匹配的职位」。
+ * 换代的代价是失败态不再保留上一关键词的列表 —— 那是刻意的：旧结果挂在新关键词下更糟。
  *
  * ## 分页
  * 页码、`hasMore`、失败保留旧数据都归 `usePagedList`；本层只把信封的 `hasMore` 原样递过去，
@@ -29,7 +36,8 @@ import type { Page } from '../../../api/envelope'
 /** useJobListLoader 的返回值（显式类型：UTS 对返回对象的函数字段推断不可靠） */
 export type UseJobListLoaderResult = {
     items : Ref<JobPosting[]>
-    loading : Ref<boolean>
+    /** 加载中：含防抖窗口（见文件头「加载态」） */
+    loading : ComputedRef<boolean>
     failed : Ref<boolean>
     isEmpty : ComputedRef<boolean>
     hasMore : Ref<boolean>
@@ -58,6 +66,10 @@ export function useJobListLoader(
 ) : UseJobListLoaderResult {
     const keyword = ref<string>('')
     let timer : number = 0
+    /** 本层代际：只有最新一发的批次允许跑 `onBatch`（见文件头「竞态」） */
+    let generation : number = 0
+    /** 防抖窗口内也算加载中；`loadFirst` / `reset` / 到点发请求时归零 */
+    const pending = ref<boolean>(false)
 
     /** 取消尚未到点的那一发（到点的计时器会把自己归零） */
     function cancelTimer() : void {
@@ -68,9 +80,11 @@ export function useJobListLoader(
     }
 
     const paged = usePagedList<JobPosting>((page : number) : Promise<PagedBatch<JobPosting>> => {
+        const mine = generation
         const q = keyword.value.trim()
         return fetchJobs(buildParams(q, page)).then((r : Page<JobPosting>) : PagedBatch<JobPosting> => {
-            onBatch(r.items)
+            // 过期批次连副作用都不许有：usePagedList 只在写 items 处判代际，这里再挡一道
+            if (mine == generation) onBatch(r.items)
             // 分页终止只认信封算好的 hasMore（不重算 total）
             return { items: r.items, hasMore: r.hasMore } as PagedBatch<JobPosting>
         })
@@ -80,17 +94,44 @@ export function useJobListLoader(
         return keyword.value.trim().length > 0
     })
 
-    /** 输入框每次变化：空白立即回原列表，非空重排防抖计时器 */
+    /** 加载中 = 模块在飞（或翻页）| 防抖窗口内还没发的那一发 */
+    const loading = computed<boolean>(() : boolean => {
+        return pending.value || paged.loading.value
+    })
+
+    /** 空态只看「已成功装载且一条都没有」：失败态与加载中都各占一态，模板四态不混 */
+    const isEmpty = computed<boolean>(() : boolean => {
+        return paged.items.value.length == 0 && !loading.value && !paged.failed.value
+    })
+
+    /** 换代但不发请求：作废在飞批次、清 items、页码归 1；防抖窗口继续算加载中 */
+    function invalidate() : void {
+        generation = generation + 1
+        pending.value = true
+        paged.reset()
+    }
+
+    /** 换代并立即按当前关键词重载第 1 页（首屏 / 清空 / 重试 / 切筛选） */
+    function reload() : void {
+        generation = generation + 1
+        pending.value = false
+        paged.loadFirst()
+    }
+
+    /** 输入框每次变化：空白立即回原列表，非空换代 + 重排防抖计时器 */
     function onKeywordInput(text : string) : void {
         const wasActive = keyword.value.trim().length > 0
         keyword.value = text
         cancelTimer()
         if (keyword.value.trim().length == 0) {
-            if (wasActive) paged.loadFirst()
+            if (wasActive) reload()
             return
         }
+        // 新关键词先换代：上一关键词的在飞响应（含 onBatch 的证件累积）到此作废
+        invalidate()
         timer = setTimeout(() => {
             timer = 0
+            pending.value = false
             paged.loadFirst()
         }, debounceMs)
     }
@@ -100,7 +141,7 @@ export function useJobListLoader(
         const hadSearch = keyword.value.trim().length > 0 || timer != 0
         cancelTimer()
         keyword.value = ''
-        if (hadSearch) paged.loadFirst()
+        if (hadSearch) reload()
     }
 
     /** 取消按钮：与清空同义，但保留独立入口（页面「取消」= 退出搜索态） */
@@ -111,7 +152,7 @@ export function useJobListLoader(
     /** 首屏 / 筛选切换 / 重试：取消待发搜索，立即按当前关键词重载 */
     function loadFirst() : void {
         cancelTimer()
-        paged.loadFirst()
+        reload()
     }
 
     /** 翻页：防抖未到点时不追旧关键词的下一页 */
@@ -122,13 +163,16 @@ export function useJobListLoader(
 
     function dispose() : void {
         cancelTimer()
+        // 卸载后再到的响应也不许碰页面态（onBatch 属页面侧副作用）
+        generation = generation + 1
+        pending.value = false
     }
 
     return {
         items: paged.items,
-        loading: paged.loading,
+        loading: loading,
         failed: paged.failed,
-        isEmpty: paged.isEmpty,
+        isEmpty: isEmpty,
         hasMore: paged.hasMore,
         keyword: keyword,
         searchActive: searchActive,

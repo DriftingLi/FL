@@ -1,11 +1,13 @@
 /**
  * #3288 学员岗位列表：关键词搜索 · **装载行为测试**
  *
- * 守三件只有跑起来才看得见的事：
+ * 守四件只有跑起来才看得见的事：
  *   ① 防抖：连打不逐字发请求，静默 300ms 后只发最后一次；
  *   ② 竞态：先发后到的旧搜索结果不得覆盖新结果（代际守卫）；
- *   ③ 清空 / 取消：立即回第 1 页且请求不带 keyword；分页第 2 页仍带当前 keyword。
- * 另外守住筛选共存、失败保留旧数据、卸载取消定时器。
+ *   ③ 换代：输入新关键词即作废旧代 —— 在飞响应既不许写 items，也不许经 onBatch
+ *      把过期批次的证件项吸进筛选项（#3283 评审 M2，双层代际）；
+ *   ④ 清空 / 取消：立即回第 1 页且请求不带 keyword；分页第 2 页仍带当前 keyword。
+ * 另外守住筛选共存、换代的代价（失败态不保留上一关键词的列表）、卸载取消定时器。
  *
  * 缝：真跑 `composables/usePagedList.uts` + 新 `pages/jobs/composables/useJobListLoader.uts`；
  * 页面只提供 buildParams（筛选 → 参数）与 onBatch（证件累积），测试里用替身记录请求。
@@ -192,7 +194,41 @@ describe('学员岗位列表关键词搜索：装载协议', () => {
     expect(h.loader.loading.value).toBe(false);
   });
 
-  it('失败：failed 可见且保留已有数据，不清成空列表', async () => {
+  it('换代：旧关键词的在飞响应既不写列表，也不经 onBatch 吸收证件项', async () => {
+    const h = makeHarness();
+    h.loader.loadFirst();
+    await resolveCall(h.calls[0], [0], false);
+    expect(h.batches).toHaveLength(1);
+
+    // 旧关键词的请求已经发出（在飞，尚未回）
+    h.loader.onKeywordInput('叉车');
+    jest.advanceTimersByTime(300);
+    expect(h.calls).toHaveLength(2);
+    expect(h.calls[1].params.keyword).toBe('叉车');
+
+    // 没等它回，用户又改成新关键词：换代立即清列表、页码归 1，防抖窗口里仍算加载中
+    h.loader.onKeywordInput('维修');
+    expect(h.loader.items.value).toEqual([]);
+    expect(h.loader.loading.value).toBe(true);
+    expect(h.loader.isEmpty.value).toBe(false);
+
+    // 旧关键词的响应此刻才到：列表不许写、批次不许吸收（含证件项累积）
+    await resolveCall(h.calls[1], [11, 12], false);
+    expect(h.loader.items.value).toEqual([]);
+    expect(h.batches).toHaveLength(1);
+
+    // 新关键词照常装进列表
+    jest.advanceTimersByTime(300);
+    expect(h.calls).toHaveLength(3);
+    expect(h.calls[2].params.keyword).toBe('维修');
+    await resolveCall(h.calls[2], [21, 22], false);
+    expect(h.loader.items.value.map((job) => job.id)).toEqual([21, 22]);
+    expect(h.batches).toHaveLength(2);
+    expect(h.batches[1].map((job) => job.id)).toEqual([21, 22]);
+    expect(h.loader.loading.value).toBe(false);
+  });
+
+  it('失败：failed 可见，且不把上一关键词的结果冒充成这一发的', async () => {
     const h = makeHarness();
     h.loader.loadFirst();
     await resolveCall(h.calls[0], [1], false);
@@ -201,8 +237,12 @@ describe('学员岗位列表关键词搜索：装载协议', () => {
     h.calls[1].reject(new Error('network'));
     await flush();
     expect(h.loader.failed.value).toBe(true);
-    expect(h.loader.items.value.map((job) => job.id)).toEqual([1]);
+    // 换代的代价（刻意）：旧关键词的列表已在换代时清空，失败不把它捡回来 ——
+    // 旧结果挂在新关键词下正是本条要修的 bug；页面落「加载失败 + 重试」。
+    expect(h.loader.items.value).toEqual([]);
+    // 失败态与空态互斥：模板不落「没有匹配的职位」
     expect(h.loader.isEmpty.value).toBe(false);
+    expect(h.loader.loading.value).toBe(false);
   });
 
   it('防抖期间翻页不追加旧关键词的下一页', async () => {

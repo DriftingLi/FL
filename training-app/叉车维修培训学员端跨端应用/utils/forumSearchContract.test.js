@@ -22,6 +22,13 @@ describe('论坛搜帖接线契约（#3284）', () => {
     expect(page).toMatch(/class="create-pill-hit"[\s\S]{0,120}?@click="onCreate"/);
   });
 
+  it('页面：搜索框对全部 tab 保留（经验 tab 也有搜索入口），发帖 pill 仍按 currentTab 隐藏', () => {
+    // #3283 评审 M1：搜索栏容器不带 tab 条件；只有发帖 pill 因「学员不能自称考经」按 currentTab 隐藏
+    expect(page).toMatch(/<view class="res-search-bar">/);
+    expect(page).not.toMatch(/v-if="currentTab !== 'experience'" class="res-search-bar"/);
+    expect(page).toMatch(/v-if="currentTab !== 'experience'" class="create-pill-hit"[\s\S]{0,120}?@click="onCreate"/);
+  });
+
   it('页面：搜索结果原地替换 tab 列表，卡片吃 searchTopics，触底走搜索分页', () => {
     expect(page).toMatch(/<scroll-view v-if="searchActive"[\s\S]{0,200}?@scrolltolower="onSearchLoadMore"/);
     expect(page).toMatch(/v-for="\(item, idx\) in searchTopics"/);
