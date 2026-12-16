@@ -36,6 +36,7 @@
  * 补 calc 覆盖层，其中 resume-progress-card 已由 B2 计入 ⇒ 新增 12 文件 / 24 行 ⇒ 145 文件 / 360 行）
  * #3277 新增 components/ai-chat/ai-chat-diagnosis-answer.uvue（诊断结构化回答卡）的 calc 覆盖层
  * ⇒ 新增 1 文件 / 2 行 ⇒ 146 文件 / 362 行。
+ * #3288 岗位关键词搜索条拆件 ⇒ 新增 1 文件 / 2 行 ⇒ 147 文件 / 364 行。
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -220,6 +221,8 @@ const BASE = {
   'pages/forum/components/forum-topic-body.uvue': 2,
   'pages/forum/components/forum-topic-card.uvue': 2,
   'pages/forum/components/forum-topic-header.uvue': 2,
+  // #3288：岗位关键词搜索条从列表页抽出，随带的 MP calc 覆盖层 1 文件 × 2 行。
+  'pages/jobs/components/job-search-bar.uvue': 2,
   'pages/jobs/components/notice-panel.uvue': 2,
   'pages/mall/components/mall-balance-card.uvue': 2,
   'pages/mall/components/mall-category-sidebar.uvue': 2,
@@ -298,7 +301,7 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
 
   it('基线与现值同量级（362 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(362);
+    expect(base).toBe(364);
   });
 });
 
