@@ -1,0 +1,142 @@
+/**
+ * 职位广场列表装载（#3288）—— 关键词搜索的防抖、竞态与分页都在这一层。
+ *
+ * 页面只提供两件事：`buildParams`（当前筛选 + 关键词 + 页码 → 查询参数）与
+ * `onBatch`（新批次到达时累积证件筛选项）；取数函数由页面注入，行为用例可换替身。
+ *
+ * ## 防抖
+ * 连续输入不逐字发请求：每次输入取消上一发计时器，静默 `debounceMs` 后才 `loadFirst`。
+ * 空白关键词不排计时器；已有搜索时清空/退格成空白立即回原列表（不等 300ms）。
+ *
+ * ## 竞态
+ * 请求序号由 `usePagedList` 的代际守卫统一管：`loadFirst` 递增代际，旧响应到达即丢。
+ * 本层不另造序号，避免两套「谁是最新」互相打架。
+ *
+ * ## 分页
+ * 页码、`hasMore`、失败保留旧数据都归 `usePagedList`；本层只把信封的 `hasMore` 原样递过去，
+ * 不再用 `items.length < pageSize || total` 重算终止条件（#3288 票面：分页行为不变）。
+ *
+ * ## 计时器
+ * 页面 `onUnload` 调 `dispose()` 取消未到点的计时器（本仓反模式：裸 setTimeout 不管生命周期）。
+ */
+import { ref, computed } from 'vue'
+import type { Ref, ComputedRef } from 'vue'
+import { usePagedList } from '../../../composables/usePagedList'
+import type { PagedBatch } from '../../../composables/usePagedList'
+import type { JobPosting, JobListParams } from '../../../types/index'
+import type { Page } from '../../../api/envelope'
+
+/** useJobListLoader 的返回值（显式类型：UTS 对返回对象的函数字段推断不可靠） */
+export type UseJobListLoaderResult = {
+    items : Ref<JobPosting[]>
+    loading : Ref<boolean>
+    failed : Ref<boolean>
+    isEmpty : ComputedRef<boolean>
+    hasMore : Ref<boolean>
+    keyword : Ref<string>
+    /** 当前是否处于搜索态（trim 后非空）；页面据此切换空态文案 */
+    searchActive : ComputedRef<boolean>
+    onKeywordInput : (text : string) => void
+    clearKeyword : () => void
+    cancelSearch : () => void
+    loadFirst : () => void
+    onLoadMore : () => void
+    dispose : () => void
+}
+
+/**
+ * @param buildParams 页面侧映射：当前筛选 + 关键词 + 页码 → JobListParams
+ * @param onBatch 每批新数据到达时回调（页面用它累积证件筛选项）
+ * @param fetchJobs 取数（页面注入 getJobListApi；行为用例注入替身）
+ * @param debounceMs 静默多久后发搜索请求
+ */
+export function useJobListLoader(
+    buildParams : (keyword : string, page : number) => JobListParams,
+    onBatch : (items : JobPosting[]) => void,
+    fetchJobs : (params : JobListParams) => Promise<Page<JobPosting>>,
+    debounceMs : number = 300
+) : UseJobListLoaderResult {
+    const keyword = ref<string>('')
+    let timer : number = 0
+
+    /** 取消尚未到点的那一发（到点的计时器会把自己归零） */
+    function cancelTimer() : void {
+        if (timer != 0) {
+            clearTimeout(timer)
+            timer = 0
+        }
+    }
+
+    const paged = usePagedList<JobPosting>((page : number) : Promise<PagedBatch<JobPosting>> => {
+        const q = keyword.value.trim()
+        return fetchJobs(buildParams(q, page)).then((r : Page<JobPosting>) : PagedBatch<JobPosting> => {
+            onBatch(r.items)
+            // 分页终止只认信封算好的 hasMore（不重算 total）
+            return { items: r.items, hasMore: r.hasMore } as PagedBatch<JobPosting>
+        })
+    })
+
+    const searchActive = computed<boolean>(() : boolean => {
+        return keyword.value.trim().length > 0
+    })
+
+    /** 输入框每次变化：空白立即回原列表，非空重排防抖计时器 */
+    function onKeywordInput(text : string) : void {
+        const wasActive = keyword.value.trim().length > 0
+        keyword.value = text
+        cancelTimer()
+        if (keyword.value.trim().length == 0) {
+            if (wasActive) paged.loadFirst()
+            return
+        }
+        timer = setTimeout(() => {
+            timer = 0
+            paged.loadFirst()
+        }, debounceMs)
+    }
+
+    /** 清空按钮：作废待发防抖，回到不带 keyword 的第 1 页 */
+    function clearKeyword() : void {
+        const hadSearch = keyword.value.trim().length > 0 || timer != 0
+        cancelTimer()
+        keyword.value = ''
+        if (hadSearch) paged.loadFirst()
+    }
+
+    /** 取消按钮：与清空同义，但保留独立入口（页面「取消」= 退出搜索态） */
+    function cancelSearch() : void {
+        clearKeyword()
+    }
+
+    /** 首屏 / 筛选切换 / 重试：取消待发搜索，立即按当前关键词重载 */
+    function loadFirst() : void {
+        cancelTimer()
+        paged.loadFirst()
+    }
+
+    /** 翻页：防抖未到点时不追旧关键词的下一页 */
+    function onLoadMore() : void {
+        if (timer != 0) return
+        paged.onLoadMore()
+    }
+
+    function dispose() : void {
+        cancelTimer()
+    }
+
+    return {
+        items: paged.items,
+        loading: paged.loading,
+        failed: paged.failed,
+        isEmpty: paged.isEmpty,
+        hasMore: paged.hasMore,
+        keyword: keyword,
+        searchActive: searchActive,
+        onKeywordInput: (text : string) => onKeywordInput(text),
+        clearKeyword: () => clearKeyword(),
+        cancelSearch: () => cancelSearch(),
+        loadFirst: () => loadFirst(),
+        onLoadMore: () => onLoadMore(),
+        dispose: () => dispose(),
+    } as UseJobListLoaderResult
+}

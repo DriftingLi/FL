@@ -117,6 +117,9 @@ export function getJobListApi(params : JobListParams = {}) : Promise<Page<JobPos
     // 所需证件收窄（#2066）：只在 > 0 时下发；后端对非法 id 判 400（票面「非法证件 id 400」），
     // 所以「全部证件」/非法值由页面经 credentialFilterParam 折成 null，这里再兜一道 > 0。
     if (params.credential_id != null && params.credential_id! > 0) query['credential_id'] = params.credential_id!.toString()
+    // 关键词（#3288）：后端按职位名称/描述模糊匹配；空白关键词不下发（清空/取消后回到原列表）。
+    // trim 放在 api 层：页面传什么都不会让服务端收到一串空格。
+    if (params.keyword != null && params.keyword!.trim().length > 0) query['keyword'] = params.keyword!.trim()
 
     const page = params.page != null && params.page! > 0 ? params.page! : 1
     const pageSize = params.page_size != null && params.page_size! > 0 ? params.page_size! : 20
