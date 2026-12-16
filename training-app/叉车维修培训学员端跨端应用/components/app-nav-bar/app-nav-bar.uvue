@@ -34,8 +34,12 @@
         </view>
         <!-- R6（#3164 批 1）：副标题外移出 88rpx 标题锚点，自成一行 —— 定高锚点里只放单行可省略的标题，
              副标题随字号放大整行长高（不写 height），小屏双行降级由文字自然换行承担。 -->
-        <view v-if="subtitle.length > 0" class="nav-bar-subtitle-row">
-            <text class="nav-bar-subtitle" :class="[titleColorClass, subtitleAccent ? 'nav-bar-subtitle--accent' : '']">{{ subtitle }}</text>
+        <view v-if="subtitle.length > 0" class="nav-bar-subtitle-row" :class="[leadingInSubtitle ? 'nav-bar-subtitle-row--leading' : '']">
+            <view v-if="leadingInSubtitle" class="nav-bar-subtitle-leading" @click="onLeftClick">
+                <slot name="leading"></slot>
+            </view>
+            <text class="nav-bar-subtitle" :class="[titleColorClass, subtitleAccent ? 'nav-bar-subtitle--accent' : '', leadingInSubtitle ? 'nav-bar-subtitle--leading' : '']">{{ subtitle }}</text>
+            <view v-if="leadingInSubtitle" class="nav-bar-subtitle-tail"></view>
         </view>
         <view v-if="showToolbar" class="nav-bar-toolbar">
             <slot name="toolbar"></slot>
@@ -80,6 +84,13 @@
          * 「基础版 ✨ / 维修助手」两级页头。默认 false ⇒ 其余调用方零 diff。
          */
         subtitleAccent ?: boolean
+        /**
+         * 左入口下沉副标题行（AI 助手专用，原型「基础版 / 维修助手」两级页头）：
+         * 为 true 且有 subtitle 时，`#leading` 插槽渲染在副标题行最左、与副标题同一水平带；
+         * 第一行左槽由调用方以空 `#left` 占位抑制默认字形。默认 false ⇒ 其余页面零 diff。
+         * 仅在同时传 subtitle 时有意义（副标题行不渲染则无下沉落点）。
+         */
+        leadingInSubtitle ?: boolean
     }>(), {
         title: '',
         leftIcon: '‹',
@@ -89,7 +100,8 @@
         subtitle: '',
         divider: false,
         showToolbar: false,
-        subtitleAccent: false
+        subtitleAccent: false,
+        leadingInSubtitle: false
     })
 
     const emit = defineEmits(['leftClick', 'rightClick', 'titleClick'])
@@ -411,6 +423,31 @@
         font-weight: 600;
         color: $primary-color;
         margin-top: 2rpx;
+    }
+
+    /* 左入口下沉副标题行（AI 原型排版）：leading 与 tail 等宽 88rpx 对称，副标题 flex:1 仍屏幕居中；
+       leading 是 88rpx 命中盒并与副标题垂直居中对齐。默认不挂 --leading，他页零 diff。 */
+    .nav-bar-subtitle-row--leading {
+        align-items: center;
+    }
+
+    .nav-bar-subtitle-leading {
+        width: 88rpx;
+        height: 88rpx;
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .nav-bar-subtitle-tail {
+        width: 88rpx;
+        height: 88rpx;
+        flex-shrink: 0;
+    }
+
+    .nav-bar-subtitle--leading {
+        flex: 1;
     }
 
     .nav-bar-icon {
