@@ -26,7 +26,7 @@ import { ref } from 'vue'
 import type { Ref } from 'vue'
 import { getCourseListApi } from '../../../api/course'
 import { getCurrentCredentialApi } from '../../../api/credential'
-import { getPointsBalanceApi, getShopItemsApi, getShopItemsFilteredApi, redeemShopItemApi } from '../../../api/points'
+import { getPointsBalanceApi, getShopItemsApi, getShopItemsFilteredApi, getShopItemsByKeywordApi, redeemShopItemApi } from '../../../api/points'
 import { errMsg } from '../../../api/helpers'
 import { AI_PRO_SKU } from '../../../composables/useAiPro'
 import type { CourseItem, ShopItem, ShopItemsResult } from '../../../types/index'
@@ -54,6 +54,18 @@ export type UseMallResult = {
     setCategory : (idx : number) => void
     /** 四态首屏（tab 决定初始分区；两源各一次装载） */
     startMall : (tab : string) => void
+    searchActive : Ref<boolean>
+    searchKeyword : Ref<string>
+    searchCourses : Ref<CourseItem[]>
+    searchItems : Ref<ShopItem[]>
+    searchLoading : Ref<boolean>
+    searchError : Ref<boolean>
+    openSearch : () => void
+    cancelSearch : () => void
+    onSearchInput : (value : string) => void
+    submitSearch : () => void
+    retrySearch : () => void
+    disposeMall : () => void
     /** 四态分区的切片/派生 */
     hotItems : Ref<ShopItem[]>
     redeemableCourses : Ref<CourseItem[]>
@@ -91,6 +103,12 @@ export function useMall() : UseMallResult {
     // ===== 课程路状态（声明先于引用它的函数：UTS 无提升，后置声明即 Kotlin 编译错）=====
     // 四态（ADR-0072 决策 2 的 MECE 分区）：0 热门 / 1 课程 / 2 图书系列 / 3 积分兑换 —— 全是本页态
     const activeCategory = ref<number>(0)
+    const searchActive = ref<boolean>(false)
+    const searchKeyword = ref<string>('')
+    const searchCourses = ref<CourseItem[]>([]) as Ref<CourseItem[]>
+    const searchItems = ref<ShopItem[]>([]) as Ref<ShopItem[]>
+    const searchLoading = ref<boolean>(false)
+    const searchError = ref<boolean>(false)
     const courses = ref<CourseItem[]>([]) as Ref<CourseItem[]>
     const page = ref<number>(1)
     const pageSize = 12
@@ -137,6 +155,120 @@ export function useMall() : UseMallResult {
     ]
 
     const activeRangeIdx = ref<number>(0)
+
+    // ===== 页内搜索（#3285）：停顿 300ms 发两路；序号在输入 / 提交 / 取消时递增，旧响应按序号丢弃 =====
+    const SEARCH_DEBOUNCE_MS = 300
+    let searchSeq = 0
+    let searchTimer = 0
+    let searchPending = 0
+    function cancelSearchTimer() : void {
+        if (searchTimer != 0) clearTimeout(searchTimer)
+        searchTimer = 0
+    }
+    /** 清空搜索态数据，不动货架 refs / 分区 / 积分档 */
+    function resetSearchResults() : void {
+        searchKeyword.value = ''
+        searchCourses.value = []
+        searchItems.value = []
+        searchLoading.value = false
+        searchError.value = false
+    }
+    /** 仅当前序号且搜索态仍开着才记账，过期响应不碰 loading */
+    function finishSearchPart(mySeq : number) : void {
+        if (mySeq != searchSeq || !searchActive.value) return
+        searchPending = searchPending - 1
+        if (searchPending > 0) return
+        searchPending = 0
+        searchLoading.value = false
+    }
+    /** 课程路：不带证件 / 专业 / 等级 / 付费口径，覆盖全部课程 */
+    async function fetchSearchCourses(keyword : string, mySeq : number) : Promise<void> {
+        try {
+            const result : Page<CourseItem> = await getCourseListApi(1, pageSize, 0, 0, 0, '', '', keyword)
+            if (mySeq != searchSeq || !searchActive.value) return
+            searchCourses.value = result.items
+        } catch (e) {
+            if (mySeq != searchSeq || !searchActive.value) return
+            searchError.value = true
+            console.warn('[mall] search courses failed:', errMsg(e, '课程搜索失败'))
+        } finally {
+            finishSearchPart(mySeq)
+        }
+    }
+    /** 积分商品路：只带 keyword，不带 category / points_min / points_max（覆盖全部在售） */
+    async function fetchSearchItems(keyword : string, mySeq : number) : Promise<void> {
+        try {
+            const result : ShopItemsResult = await getShopItemsByKeywordApi(keyword)
+            if (mySeq != searchSeq || !searchActive.value) return
+            searchItems.value = result.items
+        } catch (e) {
+            if (mySeq != searchSeq || !searchActive.value) return
+            searchError.value = true
+            console.warn('[mall] search items failed:', errMsg(e, '商品搜索失败'))
+        } finally {
+            finishSearchPart(mySeq)
+        }
+    }
+    function runSearch(keyword : string, mySeq : number) : void {
+        if (mySeq != searchSeq || !searchActive.value) return
+        searchLoading.value = true
+        searchError.value = false
+        searchCourses.value = []
+        searchItems.value = []
+        searchPending = 2
+        fetchSearchCourses(keyword, mySeq)
+        fetchSearchItems(keyword, mySeq)
+    }
+    function openSearch() : void {
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        searchActive.value = true
+        resetSearchResults()
+    }
+    /** 退出搜索态：作废在途响应，恢复原货架（不重载） */
+    function cancelSearch() : void {
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        searchPending = 0
+        searchActive.value = false
+        resetSearchResults()
+    }
+    function onSearchInput(value : string) : void {
+        const keyword = value.trim()
+        if (keyword.length == 0) {
+            cancelSearch()
+            return
+        }
+        searchKeyword.value = value
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        const mySeq = searchSeq
+        searchTimer = setTimeout(() => {
+            searchTimer = 0
+            if (mySeq != searchSeq) return
+            runSearch(keyword, mySeq)
+        }, SEARCH_DEBOUNCE_MS)
+    }
+    function submitSearch() : void {
+        const keyword = searchKeyword.value.trim()
+        if (keyword.length == 0) {
+            cancelSearch()
+            return
+        }
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        runSearch(keyword, searchSeq)
+    }
+    function retrySearch() : void { submitSearch() }
+    function disposeMall() : void { cancelSearch() }
+    function refreshSearchIfActive() : void {
+        if (!searchActive.value) return
+        const keyword = searchKeyword.value.trim()
+        if (keyword.length == 0) return
+        cancelSearchTimer()
+        searchSeq = searchSeq + 1
+        runSearch(keyword, searchSeq)
+    }
 
     // ===== 纯映射（须先于调用它们的函数声明，守护规则 A）=====
 
@@ -373,6 +505,7 @@ export function useMall() : UseMallResult {
             uni.showToast({ title: '兑换成功', icon: 'success' })
             await loadItems()
             await loadBookItems()
+            refreshSearchIfActive()
             goEntitlementLanding(item.sku)
         } catch (e) {
             redeemingSku.value = ''
@@ -380,6 +513,7 @@ export function useMall() : UseMallResult {
             // 失败后按服务端事实重拉：已拥有 / 售罄 / 下架都在这一步被纠正
             await loadItems()
             await loadBookItems()
+            refreshSearchIfActive()
         }
     }
 
@@ -422,6 +556,18 @@ export function useMall() : UseMallResult {
         loadMoreCourses: () : void => loadMoreCourses(),
         setCategory: (idx : number) : void => setCategory(idx),
         startMall: (tab : string) : void => startMall(tab),
+        searchActive: searchActive,
+        searchKeyword: searchKeyword,
+        searchCourses: searchCourses,
+        searchItems: searchItems,
+        searchLoading: searchLoading,
+        searchError: searchError,
+        openSearch: () : void => { openSearch() },
+        cancelSearch: () : void => { cancelSearch() },
+        onSearchInput: (value : string) : void => { onSearchInput(value) },
+        submitSearch: () : void => { submitSearch() },
+        retrySearch: () : void => { retrySearch() },
+        disposeMall: () : void => { disposeMall() },
         hotItems: hotItems,
         redeemableCourses: redeemableCourses,
         pointsBalance: pointsBalance,
