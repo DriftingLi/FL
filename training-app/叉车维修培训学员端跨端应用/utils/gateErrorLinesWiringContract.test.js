@@ -82,7 +82,8 @@ function scanContract(sources) {
       must(callAt > -1, 'W2', rel + ' 没有把 $errorLines 交给 ' + fn + '（门可能仍在自判）');
       if (callAt > -1) {
         const resultAt = code.indexOf(COUNT_ANCHOR);
-        const gateAt = code.search(/if\s*\(\s*\$errorLines\.Count\s+-gt\s+0\s*\)/);
+        // 判红分支允许 `$errorLines.Count -gt 0 -or <退出码非零>`：计数判据仍必须是判红的第一个条件
+        const gateAt = code.search(/if\s*\(\s*\$errorLines\.Count\s+-gt\s+0\b/);
         must(resultAt > callAt, 'W2', rel + ' 的机检结论行数字不出自判据调用（结论行未排在调用之后）');
         must(gateAt > callAt, 'W2', rel + ' 的判红分支没用判据调用的结果（$errorLines.Count 不来自它）');
       }
@@ -90,7 +91,7 @@ function scanContract(sources) {
   );
   must(/Get-KotlincGateErrorMatches\b/.test(kotlin), 'W2', KOTLIN_REL + ' 未调用计数判据');
   must(/Select-KotlincGateErrorLines\b/.test(kotlin), 'W2', KOTLIN_REL + ' 未调用打印判据（失败日志的行应与计数同源）');
-  const kotlinGateAt = kotlin.search(/if\s*\(\s*\$errorLines\.Count\s+-gt\s+0\s*\)/);
+  const kotlinGateAt = kotlin.search(/if\s*\(\s*\$errorLines\.Count\s+-gt\s+0\b/);
   if (kotlinGateAt > -1) {
     must(kotlin.indexOf('Select-KotlincGateErrorLines') > kotlinGateAt,
       'W2', KOTLIN_REL + ' 的打印判据不在判红分支里（失败日志可能与计数不同源）');

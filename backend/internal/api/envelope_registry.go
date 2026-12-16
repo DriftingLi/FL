@@ -36,6 +36,7 @@ import (
 	"forklift-training/internal/note"
 	"forklift-training/internal/notification"
 	"forklift-training/internal/points"
+	"forklift-training/internal/portalproduct"
 	"forklift-training/internal/practicemode"
 	"forklift-training/internal/questionbank"
 	"forklift-training/internal/questioninteraction"
@@ -199,6 +200,12 @@ var envelopeRegistry = []EnvelopeSpec{
 	{Result: "feedback.FeedbackListResult", Endpoints: []string{"GET /feedback", "GET /admin/feedback"},
 		Keys: []string{"items", "page", "page_size", "total"}, Dialect: paging.DialectPageSize,
 		Sample: feedback.FeedbackListResult{}},
+	// 官网产品管理端列表：分页元数据与 categories / translations 同信封（一个响应带三样），
+	// 键序 = AdminList 的字段声明序，故 products 在前、total 不在最后一行。
+	{Result: "portalproduct.AdminList", Endpoints: []string{"GET /admin/portal-products"},
+		Keys:    []string{"products", "page", "page_size", "total", "categories", "translations", "translation_pending"},
+		Dialect: paging.DialectPageSize,
+		Sample:  portalproduct.AdminList{}},
 }
 
 // totalPayloadRegistry 含 total + 切片字段、但不是分页信封的结果类型（理由逐条登记）。

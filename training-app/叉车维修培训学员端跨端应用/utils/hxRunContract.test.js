@@ -17,7 +17,8 @@
  *      真正派发 cli（`Invoke-CliStep -Name`）必须在忙检测（`Wait-HxFree -CliExe`）之后
  *   C8 `-Device` 缺/多 ⇒ exit 2、日志默认 `.ci-verify/hx-run.log`、脚本**不做** adb 装基座
  *   C9 头注释写明与 `compile-check.ps1` 的分工（门 = 全量，本脚本 = 日常增量）与「绝不 kill 主程序」
- *   C10 文档落锁：移动端 `AGENTS.md`「开发内循环（移动端 UI 迭代）」三层节奏 + 反模式、
+ *   C10 文档落锁：移动端 `AGENTS.md`「开发内循环（移动端 UI 迭代）」保留标题并指向
+ *       `docs/agents/dev-loop.md`；两个入口、三层节奏与提交粒度在按需全文里（ADR-0087）；
  *       ADR-0008 非门辅助段的一行指针、`package.json` 注册 `hx:run`
  *   C11 **部署后置断言**（2026-09-12 假绿教训 v1 → 2026-09-13 v2 升级）：必须有 `Get-DeviceDeployFacts` /
  *       `Get-DeployVerdict`，主判据是**基线相对的设备侧事实**（资源目录 mtime 相对基线前进，`stat -c %Y`），
@@ -28,13 +29,13 @@
  *       `launch app-android` 的 `--compile` 官方语义是「**仅编译代码**」⇒ 本脚本的 launch 参数里**不得出现** `--compile`
  *       （它只属于全量编译门 `compile-check.ps1`）；必须显式传 `--deviceId`；launch 步必须走
  *       `Start-CliLaunchDetached`（真运行会话**不会自己收口**，走会等待的路径必然假超时）；
- *       且 `AGENTS.md` / ADR-0008 都必须写明「仅编译」这条坑位
+ *       且 `docs/agents/dev-loop.md` / ADR-0008 都必须写明「仅编译」这条坑位
  *   C13 **`-CompileOnly` 诊断模式 + 快速失败**（2026-09-13，#949：慢的不是编译，是返工/排队/卡死）：
  *       必须有 `-CompileOnly` 开关，其参数**只在这个分支里**传 `--compile true`（官方语义的「仅编译」）、
  *       **不传 `--deviceId`**、并跳过设备解析（⇒ 不接设备的机器上也能拿到编译期诊断）；
  *       必须有部署停滞判据（`Test-HxCompileFinished` + `-DeployStallSeconds`）；
- *       忙等待默认 120（忙就快速 exit 2，不无声等十分钟）、轮询上限默认 900；
- *       `package.json` 注册 `hx:compile-only`；`AGENTS.md` 写明分层内循环
+ *       忙等待默认 120（忙就快速 exit 2，不无声等十分钟）、轮询上限默认 1800；
+ *       `package.json` 注册 `hx:compile-only`；`docs/agents/dev-loop.md` 写明分层内循环
  *   C14 **最短部署观察窗**（2026-09-14，#974 假阴性）：部署判定必须有 `-DeployDeadlineSeconds`（默认 ≥60 秒）——
  *       设备侧事实一旦前进就立即 PASS；**未前进时必须等满这个窗**才允许因「会话退出 / 停滞 / 到顶」收手。
  *       依据：实测资源落盘比推送晚 **7–21 秒**，窗口比它短就会把「稍后落盘」误判成未部署
@@ -63,6 +64,7 @@ const ROOT = path.join(__dirname, '..');
 const SCRIPT_REL = 'scripts/hx-run.ps1';
 const DEPLOY_LIB_REL = 'scripts/lib/hx-deploy.ps1';
 const AGENTS_REL = 'AGENTS.md';
+const DEV_LOOP_REL = 'docs/agents/dev-loop.md';
 const ADR_REL = 'docs/adr/0008-移动端验收门与证据.md';
 const PKG_REL = 'package.json';
 
@@ -86,6 +88,7 @@ function scanContract(sources) {
   const raw = sources.script || '';
   const code = maskDocBlocks(raw);
   const agents = sources.agents || '';
+  const devLoop = sources.devLoop || '';
   const adr = sources.adr || '';
   const pkg = sources.pkg || '';
   const lib = sources.deployLib || '';
@@ -231,7 +234,7 @@ function scanContract(sources) {
     'launch 步仍在用会等待收口的 Invoke-CliStep（真运行会话不返回 ⇒ 必然假超时）'
   );
   must(/\[int\]\$StepTimeoutSeconds/.test(code), 'C12', '缺 -StepTimeoutSeconds（open / project-open 两小步的超时）');
-  must(agents.includes('仅编译'), 'C12', 'AGENTS.md 未写明「--compile 的语义是仅编译」（下个会话会再踩同一个坑）');
+  must(devLoop.includes('仅编译'), 'C12', 'docs/agents/dev-loop.md 未写明「--compile 的语义是仅编译」（下个会话会再踩同一个坑）');
   must(adr.includes('仅编译'), 'C12', 'ADR-0008 未写明「仅编译」坑位（ADR 才是冷启动会话的必读面）');
 
   // ---- C13 -CompileOnly 诊断模式 + 快速失败（2026-09-13，#949）----
@@ -260,22 +263,29 @@ function scanContract(sources) {
     `有 Get-HxErrorLines 调用点没包 @()（${ghcSafe}/${ghcCalls}）—— 空数组退化成 $null 会让 StrictMode 抛错`
   );
   must(/\[int\]\$DeployStallSeconds\s*=\s*300/.test(code), 'C13', '缺 -DeployStallSeconds（默认 300）');
-  must(/\[int\]\$TimeoutSeconds\s*=\s*900/.test(code), 'C13', '部署轮询上限默认不是 900（#949 要求由 1800 下调）');
+  must(/\[int\]\$TimeoutSeconds\s*=\s*1800/.test(code), 'C13', '部署轮询上限默认不是 1800（独立工作树冷编译 1200s 仍未完成，2026-12-15 上调）');
   must(/"hx:compile-only"\s*:\s*"[^"]*hx-run\.ps1\s+-CompileOnly"/.test(pkg), 'C13', 'package.json 未注册 hx:compile-only');
-  must(agents.includes('CompileOnly') || agents.includes('compile-only'), 'C13', 'AGENTS.md 未写分层内循环（诊断走 CompileOnly）');
+  must(devLoop.includes('CompileOnly') || devLoop.includes('compile-only'), 'C13', 'docs/agents/dev-loop.md 未写分层内循环（诊断走 CompileOnly）');
 
 
   // ---- C10 文档落锁 ----
   must(agents.includes('## 开发内循环（移动端 UI 迭代）'), 'C10', 'AGENTS.md 缺「开发内循环（移动端 UI 迭代）」小节');
+  must(agents.includes('docs/agents/dev-loop.md'), 'C10', 'AGENTS.md 的 UI 迭代小节未指向 docs/agents/dev-loop.md');
   ['内循环', '中循环', '外循环'].forEach((token) => {
-    must(agents.includes(token), 'C10', `AGENTS.md 三层节奏缺「${token}」`);
+    must(devLoop.includes(token), 'C10', `docs/agents/dev-loop.md 三层节奏缺「${token}」`);
   });
-  must(agents.includes('hx-run.ps1'), 'C10', 'AGENTS.md 未指向 scripts/hx-run.ps1');
-  must(agents.includes('npm run hx:run'), 'C10', 'AGENTS.md 未给出 npm run hx:run 入口');
-  must(agents.includes('反模式'), 'C10', 'AGENTS.md 缺「反模式」清单');
-  must(agents.includes('一个视觉主题一个 commit'), 'C10', 'AGENTS.md 未写「一个视觉主题一个 commit」的提交粒度');
-  must(agents.includes('56d0fe3'), 'C10', 'AGENTS.md 未给出混提交的反例（56d0fe3）');
-  must(agents.includes('不重装基座') || agents.includes('基座只装一次'), 'C10', 'AGENTS.md 未写「不重装基座」');
+  must(devLoop.includes('hx-run.ps1'), 'C10', 'docs/agents/dev-loop.md 未指向 scripts/hx-run.ps1');
+  must(devLoop.includes('npm run hx:run'), 'C10', 'docs/agents/dev-loop.md 未给出 npm run hx:run 入口');
+  must(devLoop.includes('反模式'), 'C10', 'docs/agents/dev-loop.md 缺「反模式」清单');
+  must(devLoop.includes('一个视觉主题一个 commit'), 'C10', 'docs/agents/dev-loop.md 未写「一个视觉主题一个 commit」的提交粒度');
+  must(devLoop.includes('56d0fe3'), 'C10', 'docs/agents/dev-loop.md 未给出混提交的反例（56d0fe3）');
+  must(devLoop.includes('不重装基座') || devLoop.includes('基座只装一次'), 'C10', 'docs/agents/dev-loop.md 未写「不重装基座」');
+  ['真机验本该编译期红的事', '拿仿真机当热刷新', 'B 档探针迭代期加 `-Close`', '凭交接文档跳过方法全文', '长任务轮询日志'].forEach((token) => {
+    must(devLoop.includes(token), 'C10', `docs/agents/dev-loop.md 反模式清单缺「${token}」`);
+  });
+  ['B 档开工前先读方法全文', 'ctx.screenshot', 'automator 0.13.0', 'job_output({wait:true})'].forEach((token) => {
+    must(devLoop.includes(token), 'C10', `docs/agents/dev-loop.md 页面观测按需全文缺「${token}」`);
+  });
   must(adr.includes('开发内循环'), 'C10', 'ADR-0008 非门辅助段缺一行指针（应指向该小节与本脚本）');
   must(adr.includes('hx-run.ps1'), 'C10', 'ADR-0008 指针未指向 scripts/hx-run.ps1');
   must(/"hx:run"\s*:\s*"[^"]*scripts\/hx-run\.ps1"/.test(pkg), 'C10', 'package.json 未注册 hx:run → scripts/hx-run.ps1');
@@ -324,6 +334,7 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
   const real = {
     script: readSource(SCRIPT_REL),
     agents: readSource(AGENTS_REL),
+    devLoop: readSource(DEV_LOOP_REL),
     adr: readSource(ADR_REL),
     pkg: readSource(PKG_REL),
     deployLib: readSource(DEPLOY_LIB_REL)
@@ -376,7 +387,14 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
         ...s,
         agents: s.agents.replace('## 开发内循环（移动端 UI 迭代）', '## 开发循环')
       })],
-      ['C10', 'AGENTS.md 反模式清单被删', (s) => ({ ...s, agents: s.agents.replace(/反模式/g, '注意事项') })],
+      ['C10', 'AGENTS.md 未指向 dev-loop 按需页', (s) => ({
+        ...s,
+        agents: s.agents.replaceAll('docs/agents/dev-loop.md', 'docs/agents/dev-other.md')
+      })],
+      ['C10', 'dev-loop.md 反模式清单被删', (s) => ({
+        ...s,
+        devLoop: s.devLoop.replace(/反模式/g, '注意事项')
+      })],
       ['C10', 'ADR 指针被删', (s) => ({ ...s, adr: s.adr.replace(/hx-run\.ps1/g, 'other.ps1') })],
       ['C10', 'package.json 未注册', (s) => ({ ...s, pkg: s.pkg.replace('"hx:run"', '"hxrun"') })],
       ['C11', '取数函数被删（退回只看 error 行）', (s) => ({
@@ -431,9 +449,9 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
         ...s,
         script: s.script.replace('[int]$StepTimeoutSeconds = 180,', '')
       })],
-      ['C12', 'AGENTS.md 不再写「仅编译」', (s) => ({
+      ['C12', 'dev-loop.md 不再写「仅编译」', (s) => ({
         ...s,
-        agents: s.agents.replace(/仅编译/g, '只编译')
+        devLoop: s.devLoop.replace(/仅编译/g, '只编译')
       })],
       ['C12', 'ADR 不再写「仅编译」', (s) => ({ ...s, adr: s.adr.replace(/仅编译/g, '只编译') })],
       ['C13', '-CompileOnly 开关被删', (s) => ({ ...s, script: s.script.replace('[switch]$CompileOnly,', '') })],
@@ -453,11 +471,11 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
         ...s,
         script: s.script.replace('[int]$DeployStallSeconds = 300', '[int]$DeployStallSeconds = 0')
       })],
-      ['C13', '轮询上限被调回 1800', (s) => ({ ...s, script: s.script.replace('[int]$TimeoutSeconds = 900', '[int]$TimeoutSeconds = 1800') })],
+      ['C13', '轮询上限被调回 1200', (s) => ({ ...s, script: s.script.replace('[int]$TimeoutSeconds = 1800', '[int]$TimeoutSeconds = 1200') })],
       ['C13', 'package.json 未注册 hx:compile-only', (s) => ({ ...s, pkg: s.pkg.replace('"hx:compile-only"', '"hxcompileonly"') })],
-      ['C13', 'AGENTS.md 不再写 CompileOnly 分层', (s) => ({
+      ['C13', 'dev-loop.md 不再写 CompileOnly 分层', (s) => ({
         ...s,
-        agents: s.agents.replace(/CompileOnly|compile-only/g, 'XXX')
+        devLoop: s.devLoop.replace(/CompileOnly|compile-only/g, 'XXX')
       })],
       ['C13', 'Get-HxErrorLines 调用点丢了 @()（空数组退化成 $null ⇒ StrictMode 抛错）', (s) => ({
         ...s,
@@ -578,7 +596,7 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
     expect(code).toContain("$target = @{ Serial = ''; Mode = 'compile-only' }");
     expect(code).toContain('Test-HxCompileFinished');
     expect(code).toMatch(/\[int\]\$DeployStallSeconds\s*=\s*300/);
-    expect(code).toMatch(/\[int\]\$TimeoutSeconds\s*=\s*900/);
+    expect(code).toMatch(/\[int\]\$TimeoutSeconds\s*=\s*1800/);
     expect(code).toMatch(/\[int\]\$WaitSeconds\s*=\s*120/);
     expect(real.pkg).toMatch(/"hx:compile-only"\s*:\s*"[^"]*hx-run\.ps1\s+-CompileOnly"/);
   });
@@ -598,9 +616,11 @@ describe('日常增量运行契约（scripts/hx-run.ps1，2026-09-12）', () => 
     expect(real.deployLib).toMatch(/\$windowElapsed\s*-and\s*\$Exited/);
   });
 
-  it('C10：AGENTS.md 的三层节奏与 ADR-0008 的一行指针都在', () => {
+  it('C10：AGENTS.md 留标题与按需页指针，dev-loop.md 承接三层节奏，ADR-0008 的指针在', () => {
     expect(real.agents).toContain('## 开发内循环（移动端 UI 迭代）');
-    expect(real.agents).toContain('npm run hx:run');
+    expect(real.agents).toContain('docs/agents/dev-loop.md');
+    expect(real.devLoop).toContain('## 三层节奏与两个入口');
+    expect(real.devLoop).toContain('npm run hx:run');
     expect(real.adr).toContain('开发内循环');
     expect(real.adr).toContain('scripts/hx-run.ps1');
   });

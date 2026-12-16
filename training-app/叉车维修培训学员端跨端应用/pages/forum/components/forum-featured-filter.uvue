@@ -54,4 +54,9 @@
         color: $primary-color;
         font-weight: bold;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .featured-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

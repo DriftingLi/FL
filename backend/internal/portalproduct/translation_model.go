@@ -63,11 +63,14 @@ func translationFields(draft *Fields) []translationField {
 		{"description_en", draft.Description, &draft.DescriptionEN, 2000},
 		{"description_ru", draft.Description, &draft.DescriptionRU, 2000},
 	}
-	if containsHan(draft.Model) {
-		fields = append(fields,
-			translationField{"model_en", draft.Model, &draft.ModelEN, 100},
-			translationField{"model_ru", draft.Model, &draft.ModelRU, 100})
+	model := draft.Model
+	if !containsHan(model) {
+		model = ""
 	}
+
+	fields = append(fields,
+		translationField{"model_en", model, &draft.ModelEN, 100},
+		translationField{"model_ru", model, &draft.ModelRU, 100})
 	return fields
 }
 
@@ -81,12 +84,16 @@ func translationInput(draft Fields) map[string]string {
 	return input
 }
 
-func mergeTranslations(draft *Fields, input, output map[string]string) bool {
+func (job *translationJob) mergeTranslations(draft *Fields, input, output map[string]string) bool {
 	changed := false
 	for _, field := range translationFields(draft) {
 		value := output[field.key]
-		if value != "" && strings.TrimSpace(*field.target) == "" && strings.TrimSpace(field.source) == input[field.key] {
+		if value != "" && input[field.key] != "" && strings.TrimSpace(*field.target) == "" && strings.TrimSpace(field.source) == input[field.key] {
 			*field.target = value
+			if job.Generated == nil {
+				job.Generated = make(map[string]bool)
+			}
+			job.Generated[field.key] = true
 			changed = true
 		}
 	}

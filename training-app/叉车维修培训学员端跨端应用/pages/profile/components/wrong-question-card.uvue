@@ -574,4 +574,21 @@
     .answer-empty {
         color: $text-color-placeholder;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3239 B2 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .record-type-tag { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .record-wrong-count { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .record-fav-tag { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .record-date { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .record-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .option-key-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .option-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .redo-result-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .redo-result-answer { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .redo-result-hint { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .redo-btn-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .card-action-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .answer-line, .answer-explain, .answer-empty { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -9,7 +9,7 @@
 | --- | --- |
 | 系统总览 / 技术栈 / 架构大图 / 运行部署 / 全量命令 | [`README.md`](README.md)（**第一次接触本仓先读它**） |
 | 领域词汇（全站 / Web / 后端 / 跨端契约） | 根 [`CONTEXT.md`](CONTEXT.md) |
-| 架构决策（编号 `ADR-0001`–`ADR-0115`；**篇数用时现测** —— `ls docs/adr/*.md \| wc -l`；`0022` / `0091` 两号各两篇） | 根 `docs/adr/` |
+| 架构决策（编号 `ADR-0001`–`ADR-0116`；**篇数用时现测** —— `ls docs/adr/*.md \| wc -l`；`0022` / `0091` 两号各两篇） | 根 `docs/adr/` |
 | docs 目录各子目录入库 / 不入库 | [`docs/README.md`](docs/README.md) |
 
 ## 工作约定（按块导航）
@@ -32,7 +32,7 @@
 
 ## 移动端（单独一套）
 
-移动端是 `training-app/叉车维修培训学员端跨端应用/` 的 uni-app x 工程，**自成一套**：独立 ADR 编号（`0001–0081`，与根 `ADR-0001+` 无关）、独立 `CONTEXT.md`、独立常驻执行单、独立 `docs/design/`。由 @zhengcookie 负责，其架构深化机会**不在根仓评审范围**。
+移动端是 `training-app/叉车维修培训学员端跨端应用/` 的 uni-app x 工程，**自成一套**：独立 ADR 编号（`0001–0087`，与根 `ADR-0001+` 无关）、独立 `CONTEXT.md`、独立常驻执行单、独立 `docs/design/`。由 @zhengcookie 负责，其架构深化机会**不在根仓评审范围**。
 
 - **动手先读** [`training-app/叉车维修培训学员端跨端应用/AGENTS.md`](training-app/叉车维修培训学员端跨端应用/AGENTS.md)——一个运行时面 PR 从开工到收尾的八步执行单（本文件不复述）。
 - 引用移动端 ADR **必须写全路径**：根仓另有同名 `ADR-0008`，裸写会解析到错的那份。
@@ -40,9 +40,9 @@
 
 ## 建树与并发
 
-**默认不建工作树**：常规任务在当前检出（主树）切分支干活即可，一条分支一件事、做完就删。**只有多会话并发、或需要隔离一份长期占用的检出时**才走闸门建树——`pwsh training-app/叉车维修培训学员端跨端应用/scripts/new-worktree.ps1 -Task <票号>`，**别裸用 `git worktree add`**（闸门在创建处校验参数并实测 `jest --listTests` 必须列出套件；目录名不合规会让 ③ 门**静默匹配 0 个套件**，血账 #1144）。拆树只走 `remove-worktree.ps1`，收尾一条命令 `pwsh scripts/dev-close.ps1 -Task <票号>`（`verdict=ok` 才算收完；主树无树时 `noop` 是**正常**）。
+**默认不建工作树**：常规任务在当前检出（主树）切分支干活即可，一条分支一件事、做完就删。**只有多会话并发、或需要隔离一份长期占用的检出时**才走闸门建树——`pwsh training-app/叉车维修培训学员端跨端应用/scripts/new-worktree.ps1 -Task <票号>`，**别裸用 `git worktree add`**（闸门在创建处校验参数并实测 `jest --listTests` 必须列出套件；目录名不合规会让 ③ 门**静默匹配 0 个套件**，血账 #1144）。拆树只走 `remove-worktree.ps1`，收尾一条命令 `pwsh scripts/dev-close.ps1 -Task <票号>`（有独立 worktree 时 `verdict=ok` 才算清理完；主树开发无树可清，记「不适用」即正常）。
 
-**认树看目录名 `wt-<票号>`，身份看 worktree 里登记的分支**——别按 `feat/<票号>` 猜（[`ADR-0092`](docs/adr/ADR-0092-树身份-目录为入口与登记分支为身份.md)）。**移动端交付不用 Qoder 托管树**；宿主「本地任务的 Worktree 配置」框只填 `wt-bootstrap.ps1` 一行调用，边界见移动端 `AGENTS.md`「Qoder 托管 worktree 的使用边界」。
+**认树看目录名 `wt-<票号>`，身份看 worktree 里登记的分支**——别按 `feat/<票号>` 猜（[`ADR-0092`](docs/adr/ADR-0092-树身份-目录为入口与登记分支为身份.md)）。**移动端交付不用 Qoder 托管树**；宿主「本地任务的 Worktree 配置」框只填 `wt-bootstrap.ps1` 一行调用，边界见移动端 [`docs/agents/dev-loop.md`](training-app/叉车维修培训学员端跨端应用/docs/agents/dev-loop.md)「Qoder 托管 worktree 的使用边界」。
 
 ## 三条硬纪律
 

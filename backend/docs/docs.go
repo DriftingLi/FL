@@ -6313,7 +6313,39 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "summary": "管理官网产品",
+                "summary": "管理官网产品（分页 + 筛选）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "页码（缺省 1）",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页数量（缺省 20，上限 100；超上限回退默认值）",
+                        "name": "page_size",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词：命中产品编号、中/英/俄名称与型号",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "分类编号（含其子分类）",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 draft|online|pending|offline（省略或 all = 全部）",
+                        "name": "status",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -6331,6 +6363,12 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "状态筛选值无效",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
                         }
                     }
                 }
@@ -6566,6 +6604,41 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/portalproduct.PublicationRequest"
                         }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/{code}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "永久删除产品（含译文任务）；不再被其它产品/未过期导入批次引用的图片由回收任务清理。",
+                "summary": "删除官网产品",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "列表里看到的版本号（乐观锁）",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -12999,6 +13072,12 @@ const docTemplate = `{
                         "description": "免费/付费筛选 true|false（true 付费：积分兑换价 \u003e 0；false 免费：为空或 0）；省略不过滤",
                         "name": "paid",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中课程名称或简介）；省略不过滤",
+                        "name": "keyword",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -14382,7 +14461,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "关键词",
+                        "description": "关键词（命中标题或正文，不含回复；% 与 _ 按字面匹配；省略不过滤）",
                         "name": "keyword",
                         "in": "query"
                     },
@@ -15296,6 +15375,12 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "所需证件 ID（命中任一即返回；不传不过滤，与「不限证件」的职位无关）",
                         "name": "credential_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中职位名称或描述）；省略不过滤",
+                        "name": "keyword",
                         "in": "query"
                     },
                     {
@@ -17016,6 +17101,12 @@ const docTemplate = `{
                         "description": "积分上限（闭区间；省略=不设上限）",
                         "name": "points_max",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中商品标题或描述；省略=不过滤）",
+                        "name": "keyword",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -17364,6 +17455,40 @@ const docTemplate = `{
                                             "items": {
                                                 "$ref": "#/definitions/portalproduct.PublicProduct"
                                             }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/products/{code}": {
+            "get": {
+                "summary": "读取已发布产品详情",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.PublicProduct"
                                         }
                                     }
                                 }
@@ -20727,6 +20852,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "用工性质",
                         "name": "job_nature",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（只命中姓名/期望岗位/自述/工作经历等公开字段；电话、微信、证件号不参与匹配）",
+                        "name": "keyword",
                         "in": "query"
                     }
                 ],
@@ -34927,17 +35058,58 @@ const docTemplate = `{
                         "$ref": "#/definitions/portalproduct.Category"
                     }
                 },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
                 "products": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/portalproduct.Product"
+                        "$ref": "#/definitions/portalproduct.AdminProduct"
                     }
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "translation_pending": {
+                    "type": "boolean"
                 },
                 "translations": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/portalproduct.TranslationStatus"
                     }
+                }
+            }
+        },
+        "portalproduct.AdminProduct": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "draft": {
+                    "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "live": {
+                    "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "published": {
+                    "type": "boolean"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
@@ -35015,6 +35187,24 @@ const docTemplate = `{
                     "type": "string",
                     "x-optional": true
                 },
+                "detail_images": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "x-optional": true
+                },
+                "image2": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "image3": {
+                    "type": "string",
+                    "x-optional": true
+                },
                 "model": {
                     "type": "string"
                 },
@@ -35059,6 +35249,13 @@ const docTemplate = `{
                 },
                 "count": {
                     "type": "integer"
+                },
+                "image_counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    },
+                    "x-optional": true
                 },
                 "issues": {
                     "type": "array",
@@ -35112,11 +35309,28 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "detail_images": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "x-optional": true
+                },
                 "id": {
                     "type": "string"
                 },
                 "image": {
                     "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-optional": true
                 },
                 "model": {
                     "type": "string"

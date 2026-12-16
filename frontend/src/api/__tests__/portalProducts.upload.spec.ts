@@ -61,4 +61,15 @@ describe('官网产品文件上传', () => {
     expect(request.url).toBe('/admin/portal-products/import/confirm')
     expect(JSON.parse(request.data)).toEqual({ token: 'preview-token', auto_translate: autoTranslate })
   })
+
+  it('删除产品带版本号查询参数并编码编号', async () => {
+    const adapter = captureRequest()
+
+    await portalProductsApi.remove('prd 001', 7)
+
+    const [request] = adapter.mock.calls[0]!
+    expect(request.method).toBe('delete')
+    expect(request.url).toBe('/admin/portal-products/prd%20001')
+    expect(request.params).toEqual({ version: 7 })
+  })
 })

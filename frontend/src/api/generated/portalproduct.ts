@@ -6,6 +6,7 @@
 //
 // 覆盖端点：
 //   GET  /portal/products
+//   GET  /portal/products/{code}
 //   GET  /portal/product-counts
 //   GET  /portal/product-images/{id}
 //   GET  /admin/portal-products
@@ -18,8 +19,9 @@
 //   POST /admin/portal-products/import/confirm
 //   POST /admin/portal-products/{code}/translation
 //   POST /admin/portal-products/{code}/translation/retry
+//   DELETE /admin/portal-products/{code}
 //
-// 覆盖的 Go 类型：AdminList / Category / Fields / ImageUpload / Preview / Product / PublicProduct / RowIssue / TranslationStatus
+// 覆盖的 Go 类型：AdminList / AdminProduct / Category / Fields / ImageUpload / Preview / Product / PublicProduct / RowIssue / TranslationStatus
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -33,8 +35,23 @@
 
 export interface AdminList {
   categories: Category[]
-  products: Product[]
+  page: number
+  page_size: number
+  products: AdminProduct[]
+  total: number
+  translation_pending: boolean
   translations: Record<string, TranslationStatus>
+}
+
+export interface AdminProduct {
+  code: string
+  created_at: string
+  draft: Fields
+  live: Fields
+  published: boolean
+  state: string
+  updated_at: string
+  version: number
 }
 
 export interface Category {
@@ -54,6 +71,9 @@ export interface Fields {
   description: string
   description_en?: string
   description_ru?: string
+  detail_images?: Record<string, string[]>
+  image2?: string
+  image3?: string
   model: string
   model_en?: string
   model_ru?: string
@@ -70,6 +90,7 @@ export interface ImageUpload {
 export interface Preview {
   codes: string[]
   count: number
+  image_counts?: Record<string, number>
   issues: RowIssue[]
   token: string
 }
@@ -88,8 +109,10 @@ export interface PublicProduct {
   category: string
   description: string
   description_i18n: Record<string, string>
+  detail_images?: Record<string, string[]>
   id: string
   image: string
+  images?: string[]
   model: string
   model_i18n: Record<string, string>
   name: Record<string, string>

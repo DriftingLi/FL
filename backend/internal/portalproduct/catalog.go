@@ -33,18 +33,21 @@ type Category struct {
 }
 
 type Fields struct {
-	Category      string `json:"category"`
-	NameZH        string `json:"name_zh"`
-	NameEN        string `json:"name_en"`
-	NameRU        string `json:"name_ru"`
-	Model         string `json:"model"`
-	Description   string `json:"description"`
-	ModelEN       string `json:"model_en,omitempty" extensions:"x-optional"`
-	ModelRU       string `json:"model_ru,omitempty" extensions:"x-optional"`
-	DescriptionEN string `json:"description_en,omitempty" extensions:"x-optional"`
-	DescriptionRU string `json:"description_ru,omitempty" extensions:"x-optional"`
-	Cover         string `json:"cover"`
-	Order         int    `json:"sort_order"`
+	Category      string              `json:"category"`
+	NameZH        string              `json:"name_zh"`
+	NameEN        string              `json:"name_en"`
+	NameRU        string              `json:"name_ru"`
+	Model         string              `json:"model"`
+	Description   string              `json:"description"`
+	ModelEN       string              `json:"model_en,omitempty" extensions:"x-optional"`
+	ModelRU       string              `json:"model_ru,omitempty" extensions:"x-optional"`
+	DescriptionEN string              `json:"description_en,omitempty" extensions:"x-optional"`
+	DescriptionRU string              `json:"description_ru,omitempty" extensions:"x-optional"`
+	Cover         string              `json:"cover"`
+	Image2        string              `json:"image2,omitempty" extensions:"x-optional"`
+	Image3        string              `json:"image3,omitempty" extensions:"x-optional"`
+	DetailImages  map[string][]string `json:"detail_images,omitempty" extensions:"x-optional"`
+	Order         int                 `json:"sort_order"`
 }
 
 type Product struct {
@@ -60,23 +63,26 @@ type Product struct {
 func (Product) TableName() string { return "portal_products" }
 
 type Media struct {
-	ID        string `gorm:"primaryKey"`
-	Type      string
-	Content   []byte
-	CreatedAt time.Time
+	ID         string `gorm:"primaryKey"`
+	Type       string
+	StorageURL string
+	ByteSize   int64
+	CreatedAt  time.Time
 }
 
 func (Media) TableName() string { return "portal_product_media" }
 
 type PublicProduct struct {
-	Code            string            `json:"id"`
-	Category        string            `json:"category"`
-	Name            map[string]string `json:"name"`
-	Model           string            `json:"model"`
-	Description     string            `json:"description"`
-	ModelI18n       map[string]string `json:"model_i18n"`
-	DescriptionI18n map[string]string `json:"description_i18n"`
-	Image           string            `json:"image"`
+	Code            string              `json:"id"`
+	Category        string              `json:"category"`
+	Name            map[string]string   `json:"name"`
+	Model           string              `json:"model"`
+	Description     string              `json:"description"`
+	ModelI18n       map[string]string   `json:"model_i18n"`
+	DescriptionI18n map[string]string   `json:"description_i18n"`
+	Image           string              `json:"image"`
+	DetailImages    map[string][]string `json:"detail_images,omitempty" extensions:"x-optional"`
+	Images          []string            `json:"images,omitempty" extensions:"x-optional"`
 }
 
 type Change struct {
@@ -84,9 +90,14 @@ type Change struct {
 	Version int    `json:"version"`
 }
 
-type Service struct{ db *gorm.DB }
+type Service struct {
+	db    *gorm.DB
+	files MediaFiles
+}
 
-func New(db *gorm.DB) *Service { return &Service{db: db} }
+// New 构造官网产品服务。files 是图片对象存储端口（生产由 *filestore.FileStore 实现）；
+// 为 nil 时上传直接报存储未配置，读取只能走遗留的 content 列。
+func New(db *gorm.DB, files MediaFiles) *Service { return &Service{db: db, files: files} }
 
 func fieldsJSON(fields Fields) string {
 	data, _ := json.Marshal(fields)
@@ -102,6 +113,9 @@ func normalize(code string, fields *Fields, allowAutomatic bool) (string, error)
 	}
 	if category := categoriesByKey[fields.Category]; category.Parent == "" {
 		return "", InputError("请选择有效的产品分类")
+	}
+	if err := validatePhotos(fields.Cover, fields.Image2, fields.Image3); err != nil {
+		return "", err
 	}
 	fields.NameZH = strings.TrimSpace(fields.NameZH)
 	fields.NameEN = strings.TrimSpace(fields.NameEN)
@@ -120,12 +134,6 @@ func normalize(code string, fields *Fields, allowAutomatic bool) (string, error)
 		return "", InputError("检查名称、型号、简介长度及排序值")
 	}
 	return code, nil
-}
-
-func (s *Service) List(ctx context.Context) ([]Product, error) {
-	products := []Product{}
-	err := s.db.WithContext(ctx).Order("updated_at DESC, code").Find(&products).Error
-	return products, err
 }
 
 func (s *Service) Save(ctx context.Context, code string, version int, fields Fields) (Product, error) {
@@ -148,34 +156,40 @@ func (s *Service) Save(ctx context.Context, code string, version int, fields Fie
 		if matching == 0 {
 			return Product{}, InputError("封面图片不存在")
 		}
-	} else if fields.Cover != "" {
-		var image Media
-		if err := db.Select("id").First(&image, "id = ?", fields.Cover).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return Product{}, InputError("封面图片不存在")
-			}
+	}
+	if err := validateDetails(db, fields.DetailImages); err != nil {
+		return Product{}, err
+	}
+	for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
+		if id == "" || (id == fields.Cover && strings.HasPrefix(id, "/")) {
+			continue
+		}
+		if err := ensureMediaExists(db, id); err != nil {
 			return Product{}, err
 		}
 	}
 	if version == 0 {
 		product := Product{Code: code, Draft: fields, Version: 1}
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			return createProduct(tx, &product, nil)
+			if err := lockMedia(tx, mediaIDsOf(fields)); err != nil {
+				return err
+			}
+			if err := createProduct(tx, &product, nil); err != nil {
+				return err
+			}
+			return enqueueTranslations(tx, []Product{product}, []string{product.Code}, time.Now())
 		}); err != nil {
 			return Product{}, err
 		}
 		return product, nil
 	}
-	update := db.Model(&Product{}).Where("code = ? AND version = ?", code, version).
-		Updates(map[string]any{"draft": fieldsJSON(fields), "version": gorm.Expr("version + 1")})
-	if update.Error != nil {
-		return Product{}, update.Error
-	}
-	if update.RowsAffected != 1 {
-		return Product{}, ErrConflict
-	}
 	var product Product
-	err = db.First(&product, "code = ?", code).Error
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := lockMedia(tx, mediaIDsOf(fields)); err != nil {
+			return err
+		}
+		return saveTranslatedDraft(tx, code, version, fields, &product)
+	})
 	return product, err
 }
 
@@ -238,19 +252,35 @@ func (s *Service) public(ctx context.Context, category string, descendants bool)
 	}
 	items := make([]PublicProduct, 0, len(products))
 	for _, product := range products {
-		fields := product.Live
-		image := fields.Cover
-		if !strings.HasPrefix(image, "/") {
-			image = "/api/portal/product-images/" + image
+		if item, ok := publicProduct(product); ok {
+			items = append(items, item)
 		}
-		items = append(items, PublicProduct{
-			Code: product.Code, Category: fields.Category,
-			Name:  productTranslations(fields.NameZH, fields.NameEN, fields.NameRU),
-			Model: fields.Model, Description: fields.Description,
-			ModelI18n:       productTranslations(fields.Model, fields.ModelEN, fields.ModelRU),
-			DescriptionI18n: productTranslations(fields.Description, fields.DescriptionEN, fields.DescriptionRU),
-			Image:           image,
-		})
 	}
 	return items, nil
+}
+
+func publicProduct(product Product) (PublicProduct, bool) {
+	fields := product.Live
+	var images []string
+	for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
+		if id == "" {
+			continue
+		}
+		if !strings.HasPrefix(id, "/") {
+			id = "/api/portal/product-images/" + id
+		}
+		images = append(images, id)
+	}
+	if len(images) == 0 {
+		return PublicProduct{}, false
+	}
+	return PublicProduct{
+		Code: product.Code, Category: fields.Category,
+		Name:  productTranslations(fields.NameZH, fields.NameEN, fields.NameRU),
+		Model: fields.Model, Description: fields.Description,
+		ModelI18n:       productTranslations(fields.Model, fields.ModelEN, fields.ModelRU),
+		DescriptionI18n: productTranslations(fields.Description, fields.DescriptionEN, fields.DescriptionRU),
+		Image:           images[0],
+		Images:          images,
+	}, true
 }

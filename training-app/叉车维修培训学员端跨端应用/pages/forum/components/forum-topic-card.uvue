@@ -329,4 +329,17 @@
         font-size: 24rpx;
         color: $text-color-placeholder;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .topic-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .experience-badge-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .featured-badge-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .status-badge-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .topic-content-preview { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .topic-image-more-text { font-size: calc(18px + 0.5 * (1rem - 16px)); }
+    .footer-author-name { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .footer-date { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .footer-stat-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

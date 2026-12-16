@@ -28,8 +28,19 @@
             <span class="nav-group-text">{{ item.label }}</span>
             <UiIcon name="chevron-down" class="nav-group-arrow" :class="{ expanded: isGroupExpandedLocal(item.key) }" />
           </button>
-          <!-- 高度过渡：grid 0fr → 1fr，不用 v-show 瞬时 display:none -->
-          <UiCollapse :open="effectiveCollapsed || isGroupExpandedLocal(item.key)" class="nav-group-collapse">
+          <!-- 高度过渡：grid 0fr → 1fr，不用 v-show 瞬时 display:none。
+               open **只由分组自身的展开态决定**，不得把 effectiveCollapsed OR 进来：
+               那等于「侧栏一收起，全部组同时展开」，一次收起要跑 N 组子项的
+               grid-template-rows + opacity 过渡（管理端 5 组 × 每行 transition:all），
+               宽度过渡期间整棵子树逐帧重排 —— 现场观感就是收起/展开卡顿（#2840 引入）。
+               收起态本就不需要子项可见：分组头此时 disabled + pointer-events:none，
+               退化成一条分隔线（见 .app-sidebar.collapsed .nav-group-label）。
+               transition="shell"：收起时子项立刻让位，只留外壳的宽度过渡。 -->
+          <UiCollapse
+            :open="isGroupExpandedLocal(item.key)"
+            :transition="effectiveCollapsed ? 'shell' : 'content'"
+            class="nav-group-collapse"
+          >
             <div class="nav-group-children">
               <template v-for="child in item.children" :key="child.key">
                 <!-- 二级嵌套：child 自身还有 children（如 题库练习 ┬ 真题练习） -->

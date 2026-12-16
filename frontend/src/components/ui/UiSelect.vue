@@ -29,6 +29,19 @@ export interface UiSelectGroup {
  */
 const value = defineModel<string | number | null | Array<string | number> | undefined>({ default: undefined })
 
+/**
+ * 事件透传（与 UiInput 同一处收口）：`el-select` 的 change / visible-change / clear
+ * 原先没有声明，调用方写 `@change` 会被静默吞掉（Vue 只打一条「emitted event ...」警告）。
+ *
+ * 用**运行时数组形态**而不是 `defineEmits<T>` 的函数签名形态：后者会把 `@change` 的处理器
+ * 参数从 `any` 收窄成联合类型，而仓内既有调用方普遍写成 `(v: number) => …`（30+ 处），
+ * 一收窄就整片类型不兼容。这里只登记事件名，参数类型维持改造前的宽松口径。
+ *
+ * **声明了就必须自己转发**：Vue 把已声明的事件从 fallthrough attrs 里排除，光声明不 emit
+ * 会让原先靠属性透传生效的 `@change` 静默失效（本波实测：CourseCatalog 的状态筛选不再触发）。
+ */
+const emit = defineEmits(['change', 'visible-change', 'clear'])
+
 withDefaults(
   defineProps<{
     options?: UiSelectOption[]
@@ -68,6 +81,9 @@ withDefaults(
     :filterable="filterable"
     :multiple="multiple"
     :collapse-tags="collapseTags"
+    @change="(value: unknown) => emit('change', value)"
+    @visible-change="(visible: boolean) => emit('visible-change', visible)"
+    @clear="emit('clear')"
   >
     <slot name="options">
       <el-option-group

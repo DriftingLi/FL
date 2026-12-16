@@ -181,4 +181,15 @@
         lines: 1;
         text-overflow: ellipsis;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3241 适老化 B3：只把斜率叠进 calc，原值不动；1rem=16px 时与原 rpx 逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。
+       字形图标按 #3225 §2.5 保持原尺寸，理由登记在 docs/design/20261212-字号px化豁免登记-3238.md。 */
+    .section-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .section-more { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .news-filter-tag-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .news-index { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .news-date { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .news-title { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

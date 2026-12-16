@@ -120,4 +120,10 @@
         font-size: 26rpx;
         color: $text-color;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3239 B2 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .filter-chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .filter-reset-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

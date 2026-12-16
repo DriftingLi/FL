@@ -1,0 +1,105 @@
+/**
+ * 全局搜索「培训分类」筛选（#3286）
+ *
+ * 两件事拆开，是为了让「切换分类后的重置与重搜/不重搜」能在 node 里真跑（.uvue 渲染层跑不了）：
+ *   1) `planCategorySwitch` —— 纯函数，回答「这次切换要不要重置类型 / 页码 / 要不要重搜」；
+ *   2) `useSearchCategoryFilter` —— 选项加载与当前选择，页面只消费结果。
+ *
+ * 口径与 Web 搜索页（`frontend/src/pages/student/SearchPage.vue` 的 `onCategoryChange`）一致：
+ * 切换分类 ⇒ 类型重置为「全部」、页码回 1、清空各分区总数；已搜索过立即重搜，未搜索只更新选择。
+ *
+ * 「全部分类」用 id=0 表示：搜索 API 只在 id>0 时下发 `category_id`，与服务端「缺省不过滤」同义。
+ */
+import { ref } from 'vue'
+import type { Ref } from 'vue'
+import { getTrainingCategoriesApi } from '../../../api/catalog'
+import type { TrainingCategory } from '../../../types/index'
+
+export const ALL_CATEGORY_LABEL : string = '全部分类'
+export const ALL_CATEGORY_ID : number = 0
+
+export type TrainingCategoryOption = {
+    label : string
+    value : number
+}
+
+export type CategorySwitchPlan = {
+    /** 选择真的变了（同项重复点击为 false，页面据此直接返回） */
+    changed : boolean
+    /** 切换后应落到的类型下标（0 = 全部） */
+    activeTypeIdx : number
+    /** 切换后应落到的页码 */
+    page : number
+    /** 是否应立即按新分类重搜（已搜索过才为 true） */
+    shouldSearchAgain : boolean
+}
+
+export type UseSearchCategoryFilterResult = {
+    /** 选择器选项：恒有「全部分类」在首位 */
+    categoryOptions : Ref<TrainingCategoryOption[]>
+    /** 当前分类 id；0 = 全部分类 */
+    selectedCategoryId : Ref<number>
+    /** 拉取公开字典；失败保留「全部分类」且不 reject（下次 onShow 可重试） */
+    loadCategories : () => Promise<void>
+    /** 更新选择并给出本次切换的重置计划；同项重复点击不改状态 */
+    selectCategory : (nextId : number, hasSearched : boolean) => CategorySwitchPlan
+}
+
+/** 字典 → 选择器选项：**恒**把「全部分类」放首位（字典取不到时它就是唯一项） */
+export function buildCategoryOptions(categories : TrainingCategory[]) : TrainingCategoryOption[] {
+    const options : TrainingCategoryOption[] = [
+        { label: ALL_CATEGORY_LABEL, value: ALL_CATEGORY_ID } as TrainingCategoryOption
+    ]
+    for (let i = 0; i < categories.length; i++) {
+        const category = categories[i]
+        options.push({ label: category.name, value: category.id } as TrainingCategoryOption)
+    }
+    return options
+}
+
+/**
+ * 切换计划（纯函数）：
+ *   - 同 id ⇒ changed=false，页面不发请求、不动状态；
+ *   - 异 id ⇒ 类型回「全部」、页码回 1；已搜索过才重搜（未搜索过只更新选择）。
+ */
+export function planCategorySwitch(currentId : number, nextId : number, hasSearched : boolean) : CategorySwitchPlan {
+    if (currentId == nextId) {
+        return { changed: false, activeTypeIdx: 0, page: 1, shouldSearchAgain: false } as CategorySwitchPlan
+    }
+    return { changed: true, activeTypeIdx: 0, page: 1, shouldSearchAgain: hasSearched } as CategorySwitchPlan
+}
+
+export function useSearchCategoryFilter() : UseSearchCategoryFilterResult {
+    const categoryOptions = ref<TrainingCategoryOption[]>(buildCategoryOptions([] as TrainingCategory[]))
+    const selectedCategoryId = ref<number>(ALL_CATEGORY_ID)
+    /** 成功加载过一次就不再重复拉：字典是静态表，切换页面回来不必再请求 */
+    let loaded = false
+
+    function loadCategories() : Promise<void> {
+        if (loaded) {
+            return Promise.resolve()
+        }
+        return getTrainingCategoriesApi().then((list : TrainingCategory[]) : void => {
+            categoryOptions.value = buildCategoryOptions(list)
+            loaded = true
+        }).catch((e) : void => {
+            // 取不到 ⇒ 保留「全部分类」兜底，不阻断搜索；loaded 不置位，下次进页重试
+            console.warn('[useSearchCategoryFilter] load categories failed:', e)
+        })
+    }
+
+    function selectCategory(nextId : number, hasSearched : boolean) : CategorySwitchPlan {
+        const plan = planCategorySwitch(selectedCategoryId.value, nextId, hasSearched)
+        if (plan.changed) {
+            selectedCategoryId.value = nextId
+        }
+        return plan
+    }
+
+    return {
+        categoryOptions: categoryOptions,
+        selectedCategoryId: selectedCategoryId,
+        loadCategories: () => loadCategories(),
+        selectCategory: (nextId : number, hasSearched : boolean) : CategorySwitchPlan => selectCategory(nextId, hasSearched)
+    } as UseSearchCategoryFilterResult
+}

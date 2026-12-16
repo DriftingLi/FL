@@ -53,6 +53,7 @@ func RegisterRoutes(rg *gin.RouterGroup, session *security.Session, svc *Service
 // @Param experience_years query int false "经验年限"
 // @Param available_in query string false "到岗时间"
 // @Param job_nature query string false "用工性质"
+// @Param keyword query string false "关键词（只命中姓名/期望岗位/自述/工作经历等公开字段；电话、微信、证件号不参与匹配）"
 // @Success 200 {object} response.R{data=recruit.RecruitListResult} "简历列表"
 // @Failure 401 {object} response.R "未认证"
 // @Router /recruit/resumes [get]
@@ -65,6 +66,7 @@ func (h *handler) ListResumes(c *gin.Context) {
 		Region:      c.Query("region"),
 		AvailableIn: c.Query("available_in"),
 		JobNature:   c.Query("job_nature"),
+		Keyword:     c.Query("keyword"),
 	}
 	if v := httpx.QueryIDPtr(c, "position_id"); v != nil {
 		params.PositionID = v

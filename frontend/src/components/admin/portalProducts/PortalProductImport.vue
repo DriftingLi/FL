@@ -5,7 +5,8 @@
     @confirm="confirm"
   >
     <div class="grid gap-3">
-      <p class="text-sm text-ink-3">下载模板，每行填写一款产品。产品编号可留空，确认导入时自动生成。把封面图片放在 ZIP 根目录，文件名与表格一致。</p>
+      <p class="text-sm text-ink-3">每行填写一款产品。点击 A 列单元格，从下拉列表选择完整分类路径。新版模板在确认导入时自动生成产品编号。每款填 1–3 张轮播图，C 列填封面，M、N 列依次选填附图。图片放在 ZIP 根目录，文件名含扩展名。每张 JPEG 或 PNG 不超过 8 MB，每批最多 100 款、2,000 个文件，Excel ≤ 4 MB，ZIP 压缩前后均 ≤ 100 MB。</p>
+      <p class="text-sm text-ink-3">O–R 列依次选填通用、中文、英文、俄文详情图，每组最多 20 张。用分号或换行按展示顺序分隔，如 d01.jpg;d02.jpg。专属组为空时使用通用组。</p>
       <p class="text-sm text-ink-3">已有译文可直接填入对应列。发布时仍为空的译文字段会显示中文。原模板也可以导入。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>
       <UiFormField label="产品 Excel">
@@ -16,7 +17,7 @@
           <UiButton :disabled="checking || importing">{{ excel?.name ?? '选择 .xlsx 文件' }}</UiButton>
         </UiUpload>
       </UiFormField>
-      <UiFormField label="封面图片 ZIP">
+      <UiFormField label="产品图片 ZIP">
         <UiUpload
           :show-file-list="false" :auto-upload="false" accept=".zip" :disabled="checking || importing"
           @change="choose($event, 'zip')"
@@ -33,6 +34,10 @@
         </ul>
         <div v-else role="status">
           <p>预检通过，确认后将创建 {{ result.count }} 款草稿。</p>
+          <p v-if="result.image_counts">
+            轮播图 {{ result.image_counts.gallery || 0 }} 张；详情图：通用 {{ result.image_counts.common || 0 }} 张，
+            中文 {{ result.image_counts.zh || 0 }} 张，英文 {{ result.image_counts.en || 0 }} 张，俄文 {{ result.image_counts.ru || 0 }} 张。
+          </p>
           <p v-if="result.codes.length" class="break-words">{{ result.codes.join('、') }}</p>
         </div>
       </div>

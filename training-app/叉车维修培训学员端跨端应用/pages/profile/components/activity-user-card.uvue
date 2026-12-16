@@ -91,4 +91,11 @@
     font-size: 24rpx;
     color: $text-color-placeholder;
   }
+
+  /* #ifdef MP-WEIXIN */
+  /* #3239 B2 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+  .user-name { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+  .level-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+  .user-ip { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+  /* #endif */
 </style>
