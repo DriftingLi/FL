@@ -102,7 +102,7 @@ describe('首屏：`loadTopics(true)` 换到第 1 页，查询语义不变', () 
     const { api, calls } = harness('square');
     api.loadTopics(true);
     expect(calls.length).toBe(1);
-    expect(calls[0].args).toEqual([1, 10, 'general', 'latest', 'desc', 'discussion', '', '', '']);
+    expect(calls[0].args).toEqual([1, 10, 'general', 'latest', 'desc', 'discussion', '', '', '', '']);
     calls[0].resolve(page1(['a']));
     await flush();
     expect(api.topics.value).toEqual(['a']);
@@ -112,7 +112,7 @@ describe('首屏：`loadTopics(true)` 换到第 1 页，查询语义不变', () 
   it('知识问答 tab：scope=all、category=question、sort 由 qaSort 决定（recommend/hot ⇒ hot）', async () => {
     const { api, calls } = harness('hot');
     api.loadTopics(true);
-    expect(calls[0].args).toEqual([1, 10, 'all', 'hot', 'desc', 'question', '', '', '']);
+    expect(calls[0].args).toEqual([1, 10, 'all', 'hot', 'desc', 'question', '', '', '', '']);
     calls[0].resolve(page1(['q']));
     await flush();
     // #1952（摘 mock）：默认「推荐」渲染的就是这次响应里的条目 —— 列表没有本地假数据源
@@ -126,12 +126,12 @@ describe('首屏：`loadTopics(true)` 换到第 1 页，查询语义不变', () 
     await flush();
     api.onQaSortChange('hot');                   // 推荐→最热：同排序源，仍是一次真实请求（并存不报错）
     expect(calls.length).toBe(2);
-    expect(calls[1].args).toEqual([1, 10, 'all', 'hot', 'desc', 'question', '', '', '']);
+    expect(calls[1].args).toEqual([1, 10, 'all', 'hot', 'desc', 'question', '', '', '', '']);
     calls[1].resolve(page1(['h1']));
     await flush();
     expect(api.topics.value).toEqual(['h1']);
     api.onQaSortChange('latest');                // 最新 ⇒ sort=latest（三档里唯一不同映射）
-    expect(calls[2].args).toEqual([1, 10, 'all', 'latest', 'desc', 'question', '', '', '']);
+    expect(calls[2].args).toEqual([1, 10, 'all', 'latest', 'desc', 'question', '', '', '', '']);
     calls[2].resolve(page1(['l1'], false));
     await flush();
     expect(api.topics.value).toEqual(['l1']);
@@ -141,7 +141,7 @@ describe('首屏：`loadTopics(true)` 换到第 1 页，查询语义不变', () 
   it('备考经验 tab：scope=all、category 清空、isExperience=true、默认排序 latest', async () => {
     const { api, calls } = harness('experience');
     api.loadTopics(true);
-    expect(calls[0].args).toEqual([1, 10, 'all', 'latest', 'desc', '', '', '', 'true']);
+    expect(calls[0].args).toEqual([1, 10, 'all', 'latest', 'desc', '', '', '', 'true', '']);
     calls[0].resolve(page1(['e']));
     await flush();
   });
@@ -150,7 +150,7 @@ describe('首屏：`loadTopics(true)` 换到第 1 页，查询语义不变', () 
     const { api, calls } = harness('hot');
     api.onFeaturedChange('true');
     api.onQaStatusChange('resolved');
-    expect(calls[calls.length - 1].args).toEqual([1, 10, 'all', 'hot', 'desc', 'question', 'resolved', 'true', '']);
+    expect(calls[calls.length - 1].args).toEqual([1, 10, 'all', 'hot', 'desc', 'question', 'resolved', 'true', '', '']);
     calls[calls.length - 1].resolve(page1(['q']));
     await flush();
   });

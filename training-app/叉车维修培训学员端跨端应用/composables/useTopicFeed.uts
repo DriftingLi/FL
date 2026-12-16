@@ -21,10 +21,27 @@ import { usePagedList } from './usePagedList'
 import type { PagedBatch } from './usePagedList'
 import type { ForumTopic } from '../types/index'
 
+/** 搜帖防抖窗口（#3284）：连续输入只发最后一发；300ms 与故障码体检的 250ms 同量级，输入停顿即出结果 */
+export const FORUM_SEARCH_DEBOUNCE_MS = 300
+
 export type UseTopicFeedResult = {
     topics : Ref<ForumTopic[]>
     loading : Ref<boolean>
     noMore : ComputedRef<boolean>
+    // #3284 搜帖：输入值与搜索态；搜索用自己的分页列表，和 tab 列表互不覆盖
+    keyword : Ref<string>
+    searchActive : ComputedRef<boolean>
+    searchTopics : Ref<ForumTopic[]>
+    searchLoading : ComputedRef<boolean>
+    searchFailed : Ref<boolean>
+    searchEmpty : ComputedRef<boolean>
+    searchNoMore : ComputedRef<boolean>
+    onKeywordInput : (text : string) => void
+    onSearchLoadMore : () => void
+    onSearchRetry : () => void
+    clearSearch : () => void
+    cancelSearch : () => void
+    dispose : () => void
     sortField : Ref<string>
     sortOrder : Ref<string>
     qaSort : Ref<string>
@@ -57,6 +74,15 @@ export function useTopicFeed(currentTab : Ref<string>) : UseTopicFeedResult {
     const expSort = ref<string>('default')
     // 精选筛选（#742 批次三，三 Tab 通用轴，对齐 Web）：''（全部帖）| 'true'（仅精选）；跨 Tab 不延续由壳层切 Tab 复位
     const featuredFilter = ref<string>('')
+    // 搜帖（#3284）：输入框原文保留（含空格），真正发请求的是 trim 后的 activeKeyword
+    const keyword = ref<string>('')
+    let activeKeyword : string = ''
+    let searchTimer : number = 0
+    let searchSeq : number = 0
+    // 防抖窗口内也算「搜索中」：结果区立刻切到搜索态，别让原 tab 列表闪一下
+    const searchPending = ref<boolean>(false)
+    /** 搜索态成立判据：输入框有非空白内容（清空即退出搜索，回原 tab 列表） */
+    const searchActive = computed<boolean>(() : boolean => keyword.value.trim().length > 0)
 
     /**
      * 取第 `page` 页（页码从 1 起，由 `usePagedList` 递进来；`pageSize` 留在本模块的闭包里 —— ADR-0027 ②）。
@@ -91,7 +117,8 @@ export function useTopicFeed(currentTab : Ref<string>) : UseTopicFeedResult {
         }
         const statusParam = currentTab.value === 'hot' ? qaStatus.value : ''
         try {
-            const result = await getForumTopicsApi(page, pageSize, scope, sort, order, category, statusParam, featuredFilter.value, experience)
+            // 第 10 参 keyword 固定空串：tab 列表永远不是搜索结果（搜索走 fetchSearchPage 的独立分页列表）
+            const result = await getForumTopicsApi(page, pageSize, scope, sort, order, category, statusParam, featuredFilter.value, experience, '')
             // 终止判据由 api 层的信封归一给出（ADR-0037 ①：page*pageSize < total），本模块不再自己算
             return {
                 items: result.items,
@@ -99,7 +126,8 @@ export function useTopicFeed(currentTab : Ref<string>) : UseTopicFeedResult {
             } as PagedBatch<ForumTopic>
         } catch (e) {
             console.error('[forum] load failed:', e)
-            if (mine == requestToken) {
+            // 搜索中输入框接管了结果区：此时 tab 装载失败不弹 toast，避免和搜索失败态互相遮盖
+            if (mine == requestToken && !searchActive.value) {
                 uni.showToast({ title: '加载帖子失败', icon: 'none' })
             }
             throw new Error('加载帖子失败')
@@ -115,11 +143,115 @@ export function useTopicFeed(currentTab : Ref<string>) : UseTopicFeedResult {
     const noMore = computed<boolean>(() : boolean => !paged.hasMore.value)
 
     /**
+     * 搜帖取数（#3284）：只带 keyword，**不带当前 tab 的任何过滤**（scope 取 all、category/status/featured/experience 全空），
+     * 因而问答 / 经验 / 资源 tab 下搜的是全站帖子。失败不 toast：错误在结果区可见并可重试。
+     */
+    async function fetchSearchPage(page : number) : Promise<PagedBatch<ForumTopic>> {
+        try {
+            const result = await getForumTopicsApi(page, pageSize, 'all', 'latest', 'desc', '', '', '', '', activeKeyword)
+            return {
+                items: result.items,
+                hasMore: result.hasMore,
+            } as PagedBatch<ForumTopic>
+        } catch (e) {
+            console.error('[forum] search failed:', e)
+            throw new Error('搜索帖子失败')
+        }
+    }
+
+    const searchPaged = usePagedList<ForumTopic>((page : number) : Promise<PagedBatch<ForumTopic>> => fetchSearchPage(page))
+    const searchTopics = searchPaged.items
+    const searchFailed = searchPaged.failed
+    const searchEmpty = searchPaged.isEmpty
+    const searchNoMore = computed<boolean>(() : boolean => !searchPaged.hasMore.value)
+    const searchLoading = computed<boolean>(() : boolean => searchPending.value || searchPaged.loading.value)
+
+    /** 取消尚未到点的搜索计时器（到点的计时器会把自己归零） */
+    function cancelSearchTimer() : void {
+        if (searchTimer != 0) {
+            clearTimeout(searchTimer)
+            searchTimer = 0
+        }
+    }
+
+    /** 输入换代 / 退出搜索：作废在飞搜索（reset 换代）并清结果，但**不动原 tab 的分页游标** */
+    function invalidateSearch() : void {
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        searchPending.value = false
+        searchPaged.reset()
+    }
+
+    /** 清空 / 取消同效：回原 tab 列表与触底游标（原列表在搜索期间根本没被替换） */
+    function clearSearch() : void {
+        keyword.value = ''
+        activeKeyword = ''
+        invalidateSearch()
+    }
+
+    function cancelSearch() : void {
+        clearSearch()
+    }
+
+    /** 输入框每次变化：空白直接退出搜索；否则重排一发防抖计时器（序号不等的到点事件作废） */
+    function onKeywordInput(text : string) : void {
+        keyword.value = text
+        const q = text.trim()
+        if (q.length == 0) {
+            activeKeyword = ''
+            invalidateSearch()
+            return
+        }
+        searchSeq = searchSeq + 1
+        const mySeq = searchSeq
+        cancelSearchTimer()
+        searchPaged.reset()
+        searchPending.value = true
+        searchTimer = setTimeout(() => {
+            searchTimer = 0
+            if (mySeq != searchSeq) return
+            const current = keyword.value.trim()
+            if (current.length == 0) {
+                searchPending.value = false
+                return
+            }
+            activeKeyword = current
+            searchPending.value = false
+            searchPaged.loadFirst()
+        }, FORUM_SEARCH_DEBOUNCE_MS)
+    }
+
+    function onSearchLoadMore() : void {
+        searchPaged.onLoadMore()
+    }
+
+    /** 失败重试：回到第 1 页重拉；先保留已有结果，成功后再整体替换（失败态不伪装空列表） */
+    function onSearchRetry() : void {
+        const q = keyword.value.trim()
+        if (q.length == 0) return
+        activeKeyword = q
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        searchPending.value = false
+        searchPaged.loadFirst()
+    }
+
+    /** 页面 onUnload 调：取消未到点的计时器、作废在飞搜索，避免卸载后还发请求 */
+    function dispose() : void {
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        searchPending.value = false
+        searchPaged.reset()
+    }
+
+    /**
      * 首屏 / 刷新 / 切筛选 / 切 Tab 走 `loadFirst`（**换代** ⇒ 在飞的旧 tab 响应整条作废）；
      * 触底追加走 `onLoadMore`（在飞或已到底由模块短路）。
      * 迁移前那版在这里先判 `loading` 再决定是否归 1 —— 那一判把「装载中切 tab」整个吞掉了。
      */
     function loadTopics(reset : boolean = false) : void {
+        // 搜索态下结果区由搜索接管：此时任何 tab 重载都只会白跑一趟并打乱清空后的分页游标
+        if (searchActive.value) return
         if (reset) {
             requestToken = requestToken + 1
             paged.loadFirst()
@@ -172,6 +304,19 @@ export function useTopicFeed(currentTab : Ref<string>) : UseTopicFeedResult {
         topics: topics,
         loading: loading,
         noMore: noMore,
+        keyword: keyword,
+        searchActive: searchActive,
+        searchTopics: searchTopics,
+        searchLoading: searchLoading,
+        searchFailed: searchFailed,
+        searchEmpty: searchEmpty,
+        searchNoMore: searchNoMore,
+        onKeywordInput: (text : string) => onKeywordInput(text),
+        onSearchLoadMore: () : void => onSearchLoadMore(),
+        onSearchRetry: () : void => onSearchRetry(),
+        clearSearch: () : void => clearSearch(),
+        cancelSearch: () : void => cancelSearch(),
+        dispose: () : void => dispose(),
         sortField: sortField,
         sortOrder: sortOrder,
         qaSort: qaSort,
