@@ -11,8 +11,55 @@
             </template>
         </AppNavBar>
 
-        <!-- 余额卡常驻页头下方，四态可见（#2618 验收 ⑤；#2621 T5 起它是 mall 自己的组件） -->
-        <MallBalanceCard :points="pointsBalance" @earn="onEarnPoints" />
+        <!-- 页内搜索态（#3285）：悬浮搜索按钮不再跳全局搜索页；输入即搜，空词 / 取消退出恢复原货架 -->
+        <view v-if="searchActive" class="search-mode">
+            <view class="search-bar">
+                <view class="search-input-wrap">
+                    <input class="search-input" type="text" :value="searchKeyword" placeholder="搜索课程或积分商品"
+                        confirm-type="search" @input="onKeywordInput" @confirm="onSearchSubmit" />
+                </view>
+                <view class="search-cancel-hit" @click="onCancelSearch">
+                    <text class="search-cancel-text">取消</text>
+                </view>
+            </view>
+            <scroll-view class="search-results" scroll-y="true">
+                <view v-if="searchKeyword.length == 0" class="empty-tip">
+                    <text class="empty-text">输入关键词搜索全部课程与在售积分商品</text>
+                </view>
+                <view v-else-if="searchError" class="empty-tip">
+                    <text class="empty-text">搜索失败，请检查网络后重试</text>
+                    <view class="retry-btn" @click="onSearchRetry">
+                        <text class="retry-btn-text">重试</text>
+                    </view>
+                </view>
+                <view v-else-if="searchLoading" class="empty-tip">
+                    <text class="empty-text">搜索中...</text>
+                </view>
+                <view v-else-if="searchCourses.length == 0 && searchItems.length == 0" class="empty-tip">
+                    <text class="empty-text">未找到相关商品</text>
+                </view>
+                <view v-else class="partition">
+                    <view v-if="searchCourses.length > 0" class="partition-head">
+                        <text class="partition-title">课程</text>
+                    </view>
+                    <MallCourseCard v-for="(item, si) in searchCourses" :key="item.course_id" :title="item.title"
+                        :cover-url="item.cover_url" :points-price="item.points_price"
+                        @product-click="onProductClick(item)" />
+                    <view v-if="searchItems.length > 0" class="partition-head">
+                        <text class="partition-title">积分商品</text>
+                    </view>
+                    <MallShopCard v-for="(it, sj) in searchItems" :key="it.sku" :title="it.title"
+                        :cover-url="shopCoverUrl(it)" :price="it.price" :stock-label="stockText(it)"
+                        :btn-label="btnText(it)" :btn-class="btnClass(it)" :btn-text-class="btnTextClass(it)"
+                        @redeem="onRedeem(it)" />
+                </view>
+            </scroll-view>
+        </view>
+
+        <!-- 货架本体：搜索态打开时整体让位，退出后原分区 / 积分档 / 货架列表原样回来（不重载） -->
+        <view v-else class="shelf-body">
+            <!-- 余额卡常驻页头下方，四态可见（#2618 验收 ⑤；#2621 T5 起它是 mall 自己的组件） -->
+            <MallBalanceCard :points="pointsBalance" @earn="onEarnPoints" />
 
         <!-- 筛选槽定高常驻（#2619 验收 ③）：控件只作用于积分商品，故只在图书系列 / 积分兑换
              两分区出现；槽位本身不随分区增减 ⇒ 切分区内容不跳（旧排序栏的不定高显隐会跳）。
@@ -120,14 +167,16 @@
                 </view>
             </scroll-view>
         </view>
+        </view>
 
-        <!-- 右下角单搜索按钮（旧三钮胶囊收敛，验收 ⑤；排序栏退役后搜索能力只在这里） -->
-        <MallFloatActions @search="onSearch" />
+        <!-- 右下角单搜索按钮（旧三钮胶囊收敛，验收 ⑤；排序栏退役后搜索能力只在这里）。
+             搜索态由页内输入条接管，悬浮钮隐藏，避免遮住结果 -->
+        <MallFloatActions v-if="!searchActive" @search="onOpenSearch" />
     </view>
 </template>
 
 <script setup lang="uts">
-    import { onLoad } from '@dcloudio/uni-app'
+    import { onLoad, onUnload } from '@dcloudio/uni-app'
     import { goBack } from '../../utils/navigation'
     import type { CourseItem } from '../../types/index'
     import MallRangeFilter from './components/mall-range-filter.uvue'
@@ -151,6 +200,8 @@
         pointsBalance, items, loading, loadCourses, loadMoreCourses, loadItems, loadBookItems, setCategory,
         startMall, shopCoverUrl, stockText, onEarnPoints, slotTitle, slotHint,
         rangeOptions, activeRangeIdx, onPickRange, onRedeem, btnText, btnClass, btnTextClass,
+        searchActive, searchKeyword, searchCourses, searchItems, searchLoading, searchError,
+        openSearch, cancelSearch, onSearchInput, submitSearch, retrySearch, disposeMall,
     } = useMall()
 
     /**
@@ -185,8 +236,26 @@
         uni.navigateTo({ url: '/pages/courses/course-detail?id=' + item.course_id })
     }
 
-    function onSearch() : void {
-        uni.navigateTo({ url: '/pages/search/search' })
+    /** #3285：悬浮搜索按钮只开页内搜索态，不跳全局搜索页（路径与交互都留在商城页） */
+    function onOpenSearch() : void {
+        openSearch()
+    }
+
+    function onCancelSearch() : void {
+        cancelSearch()
+    }
+
+    /** 输入框每次变化交给 composable：空词退出搜索态，非空重排 300ms 防抖 */
+    function onKeywordInput(e : InputEvent) : void {
+        onSearchInput(e.detail.value)
+    }
+
+    function onSearchSubmit() : void {
+        submitSearch()
+    }
+
+    function onSearchRetry() : void {
+        retrySearch()
     }
 
     function toback() : void {
@@ -199,6 +268,11 @@
     onLoad((options : OnLoadOptions) => {
         const rawTab = options['tab']
         startMall(rawTab != null ? rawTab.toString() : '')
+    })
+
+    // 搜索防抖计时器必须随页面卸载清掉，否则晚到的回调 / 响应会写已销毁页面的状态
+    onUnload(() => {
+        disposeMall()
     })
 </script>
 
@@ -223,6 +297,62 @@
         width: 64rpx;
         height: 64rpx;
         border-radius: 32rpx;
+    }
+
+    /* ===== 页内搜索（#3285）===== */
+    /* 货架本体：搜索态打开时整体让位，退出后原样回来 */
+    .shelf-body {
+        flex: 1;
+        flex-direction: column;
+    }
+
+    .search-mode {
+        flex: 1;
+        background-color: $bg-color;
+        flex-direction: column;
+    }
+
+    /* 与全局搜索页同款输入条：88rpx 触摸高、白底胶囊、取消位不缩 */
+    .search-bar {
+        flex-direction: row;
+        align-items: center;
+        padding: 16rpx 24rpx;
+        background-color: $card-bg;
+        border-bottom: 1rpx solid $bg-color;
+    }
+
+    .search-input-wrap {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        height: 88rpx;
+        background-color: $bg-color;
+        border-radius: $radius-pill;
+        padding: 0 8rpx 0 24rpx;
+    }
+
+    .search-input {
+        flex: 1;
+        font-size: 30rpx;
+        color: $text-color;
+    }
+
+    .search-cancel-hit {
+        height: 88rpx;
+        padding: 0 8rpx 0 24rpx;
+        margin-left: 8rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .search-cancel-text {
+        font-size: 30rpx;
+        color: $primary-color;
+    }
+
+    .search-results {
+        flex: 1;
+        background-color: $bg-color;
     }
 
     /* ===== 双栏主体 ===== */
