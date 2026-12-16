@@ -47,6 +47,15 @@
  *     超时被整轮丢弃，224s / 183s 白付）。逐调用计时 + 容错后同一套逻辑 53s 一次通过。
  *   · 交互类必须留**阳性对照**（同一 session 内「该发生的发生了」与「不该发生的不发生」各一条），
  *     只验一半就写 PASS = 假 PASS（dev-loop「页面观测三档」）。
+ *
+ * ── 第四条硬约束：读样式只能走 tag 选择器（2026-12-12，#3241/#3243 实测）──
+ *   · automator 0.13.0 的 Element **只认 tag**：page.$('view') / page.$('text') 有，page.$('.cls')
+ *     一律 NOT_FOUND、page.$$('.cls') 恒为 0（同一时刻 view/text 取得到 ⇒ 不是页面没渲染）。
+ *   · `wx.createSelectorQuery().fields({ computedStyle })` 经 mp.evaluate 必报
+ *     `Uncaught Error: An object could not be cloned`（返回值必须可结构化克隆，样式对象回不来）。
+ *   ⇒ 读字号/颜色一律 `readTextFonts()`（本文件已 require，实现在 mp-observe-readers.cjs）。
+ *   ⇒ 设备档位（320/375/768）自动化切不了：mp.CDP 报 `domain Emulation not supported`，
+ *     automator 无档位 API ⇒ 人工在工具栏切机型、每档跑一次，读数里带 readDeviceInfo()。
  */
 
 /**
@@ -74,6 +83,22 @@ async function guard(out, name, fn) {
     return undefined;
   }
 }
+
+// 公共读数器：tag 遍历读字号 + 设备档（坑位见 mp-observe-readers.cjs 文件头）。
+// 按候选路径找，复制到 .ci-verify/ 也不用改这一行：
+//   scripts/（原地调试） / .ci-verify 在工程根 / .ci-verify 在仓根
+const { readTextFonts, readDeviceInfo } = (function () {
+  const p = require('path');
+  const candidates = [
+    './mp-observe-readers.cjs',
+    p.join(__dirname, '..', 'scripts', 'mp-observe-readers.cjs'),
+    p.join(__dirname, '..', '..', 'scripts', 'mp-observe-readers.cjs')
+  ];
+  for (const c of candidates) {
+    try { return require(c); } catch (e) {}
+  }
+  throw new Error('找不到 mp-observe-readers.cjs（本文件在 ' + __dirname + ' 下）');
+})();
 
 /** 取当前页的 uni-app x 运行时实例（页面的 $vm）。 */
 async function getPageVm(mp) {
@@ -208,6 +233,13 @@ module.exports = async function probe(mp, ctx) {
 
   // ④ 读状态（换成你要的短名；先 dump 再挑）
   out.state = await guard(out, 'readScope', () => readScope(mp, idx, [])) || {};
+
+  // ④′ 读字号（UI 类改动的常用读数；class 选择器不可用，只能 tag 遍历）
+  //     out.device = 会话设备档（320/375/768 要人工切机型，每档跑一次）
+  //     out.fonts.hist = { '14px': 34, '16px': 8, ... }；跨档取同一页对比即可判「字号有没有漂」
+  //     传 mp 不传 page：readTextFonts 自己重取当前页（页面栈一动 page 句柄就失效）
+  out.device = await guard(out, 'deviceInfo', () => readDeviceInfo(mp));
+  out.fonts = await guard(out, 'readTextFonts', () => readTextFonts(mp, { max: 120 }));
 
   // ⑤ 量几何（需要时；一定要 .in($scope)，判 height > 0；**best-effort，不参与 ok**）
   // out.geometry = await guard(out, 'rectInComponent', () => rectInComponent(mp, idx, '.some-class'));

@@ -74,7 +74,9 @@ const LINE_BUDGET = 600;
  */
 // #3164（适老化批 1）：样式块末尾追加 MP-only calc 覆盖层（13 条 font-size / line-height 各一行，
 // 值一律不动，只叠 0.5 缩放斜率；App 端由上方原 rpx 兜底、编译期整段剥离）⇒ 逐字节锁前进。
-const STYLE_SHA256 = 'dd0ed9b568d342c5fc3694eaac6196dd4fcf96ddba32a6e99843b28c951d8b31';
+// #3226 B1（2026-12-11）：全仓覆盖层 calc(Nrpx)→calc(px) 机械迁移 ⇒ 样式块逐字节前进（读数见
+// docs/design/20261211-B1机械杠杆px化读数-3226.md）。
+const STYLE_SHA256 = '205a1b321c5258deb8cf6a1a38f3d59e43b537cfb6235fca9463c20999289b52';
 
 /** 页面块（template / script / style）。模板**有嵌套** `<template v-if>` ⇒ 闭合取最后一个 */
 function block(src, tag) {

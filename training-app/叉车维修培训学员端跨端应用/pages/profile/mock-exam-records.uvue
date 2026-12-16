@@ -471,19 +471,19 @@ import { goBack } from '../../utils/navigation'
     }
     /* #ifdef MP-WEIXIN */
     /* #3167 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .summary-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .summary-passed { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .stats-num { font-size: calc(36rpx + 0.5 * (1rem - 16px)); }
-    .stats-label { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .record-status-text { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
+    .summary-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .summary-passed { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .stats-num { font-size: calc(18px + 0.5 * (1rem - 16px)); }
+    .stats-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .record-status-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .record-score { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
-    .record-score-total { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .record-tag { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
-    .record-stat { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .record-time { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .record-date { font-size: calc(20rpx + 0.5 * (1rem - 16px)); }
-    .record-action-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .empty-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .loading-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .record-score-total { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .record-tag { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .record-stat { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .record-time { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .record-date { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .record-action-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .empty-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .loading-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

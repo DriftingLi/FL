@@ -30,9 +30,11 @@ type TranslationStatus struct {
 type translationJob struct {
 	Code string `gorm:"primaryKey"`
 	TranslationStatus
-	Attempts int
-	ReadyAt  time.Time
-	Lease    string
+	Attempts  int
+	ReadyAt   time.Time
+	Lease     string
+	Generated map[string]bool `gorm:"serializer:json;type:jsonb"`
+	Targets   map[string]bool `gorm:"serializer:json;type:jsonb"`
 }
 
 func (translationJob) TableName() string { return "portal_product_translations" }
@@ -64,30 +66,61 @@ func (s *Service) translationStatuses(ctx context.Context) (map[string]Translati
 	return statuses, nil
 }
 
-func (s *Service) queueTranslation(ctx context.Context, code string) error {
-	db := s.db.WithContext(ctx)
-	var product Product
-	err := db.Select("code", "draft").First(&product, "code = ?", code).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ErrNotFound
+// translationStatusesOf 当前页的译文状态 + 「是否还有任务在跑」。
+//
+// 为什么要按页收窄：列表页分页后一次只有一页的行，译文状态表却是全量的——不收窄的话
+// 每次翻页都要把整张任务表搬过来，分页省下的那一半流量又还回去了。
+// pending 单独回答「还有没有 queued/running」：轮询要靠它决定继不继续，
+// 而它不能由「这一页有没有 running」推出来（在跑的任务可能落在别的页上）。
+func (s *Service) translationStatusesOf(ctx context.Context, codes []string) (map[string]TranslationStatus, bool, error) {
+	statuses := make(map[string]TranslationStatus, len(codes))
+	if len(codes) > 0 {
+		var jobs []translationJob
+		err := s.db.WithContext(ctx).Select("code", "status", "reason").
+			Where("code IN ?", codes).Find(&jobs).Error
+		if err != nil {
+			return nil, false, err
+		}
+		for _, job := range jobs {
+			statuses[job.Code] = job.TranslationStatus
+		}
 	}
+	var running int64
+	err := s.db.WithContext(ctx).Model(&translationJob{}).
+		Where("status IN ?", []string{translationQueued, translationRunning}).
+		Count(&running).Error
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	if len(translationInput(product.Draft)) == 0 {
-		return InputError("没有需要补翻译的名称、型号或简介")
-	}
-	job := translationJob{
-		Code: product.Code, TranslationStatus: TranslationStatus{Status: translationQueued}, ReadyAt: time.Now(),
-	}
-	return db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "code"}},
-		DoUpdates: clause.AssignmentColumns([]string{"status", "reason", "attempts", "ready_at", "lease"}),
-		Where: clause.Where{Exprs: []clause.Expression{clause.IN{
-			Column: clause.Column{Table: clause.CurrentTable, Name: "status"},
-			Values: []any{translationDone, translationReview, translationFailed},
-		}}},
-	}).Create(&job).Error
+	return statuses, running > 0, nil
+}
+
+func (s *Service) queueTranslation(ctx context.Context, code string) error {
+	// 事务内先锁产品行再写译文行，与删除产品同锁序（删除会随产品一并清掉译文任务）。
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var product Product
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("code", "draft").First(&product, "code = ?", code).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if len(translationInput(product.Draft)) == 0 {
+			return InputError("没有需要补翻译的名称、型号或简介")
+		}
+		job := translationJob{
+			Code: product.Code, TranslationStatus: TranslationStatus{Status: translationQueued}, ReadyAt: time.Now(),
+		}
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "code"}},
+			DoUpdates: clause.AssignmentColumns([]string{"status", "reason", "attempts", "ready_at", "lease", "targets"}),
+			Where: clause.Where{Exprs: []clause.Expression{clause.IN{
+				Column: clause.Column{Table: clause.CurrentTable, Name: "status"},
+				Values: []any{translationDone, translationReview, translationFailed},
+			}}},
+		}).Create(&job).Error
+	})
 }
 
 func (s *Service) retryTranslation(ctx context.Context, code string) error {
@@ -153,7 +186,7 @@ func (s *Service) runTranslation(ctx context.Context, model translationModel) er
 	if err := s.db.WithContext(ctx).First(&product, "code = ?", job.Code).Error; err != nil {
 		return err
 	}
-	input := translationInput(product.Draft)
+	input := job.input(product.Draft)
 	var output map[string]string
 	var modelErr error
 	if len(input) > 0 {
@@ -164,8 +197,18 @@ func (s *Service) runTranslation(ctx context.Context, model translationModel) er
 
 func (s *Service) finishTranslation(ctx context.Context, job translationJob, input, output map[string]string, modelErr error) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 锁顺序固定为「产品行 → 译文行」：删除产品（DeleteProduct）也先锁产品行再删译文行，
+		// 两条路径不互等。产品已不存在（翻译途中被删）直接收工——译文任务已随产品删除。
+		var product Product
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "code = ?", job.Code).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 		var current translationJob
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Take(&current, "code = ? AND lease = ? AND status = ?", job.Code, job.Lease, translationRunning).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil
@@ -183,11 +226,7 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 			}
 			return tx.Save(&current).Error
 		}
-		var product Product
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "code = ?", job.Code).Error; err != nil {
-			return err
-		}
-		if mergeTranslations(&product.Draft, input, output) {
+		if current.mergeTranslations(&product.Draft, input, output) {
 			if err := tx.Model(&product).Updates(map[string]any{
 				"draft": fieldsJSON(product.Draft), "version": gorm.Expr("version + 1"),
 			}).Error; err != nil {
@@ -195,7 +234,7 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 			}
 		}
 		current.Status = translationDone
-		if len(translationInput(product.Draft)) > 0 {
+		if len(current.input(product.Draft)) > 0 {
 			current.Status = translationReview
 		}
 		return tx.Save(&current).Error

@@ -1,12 +1,29 @@
 import { unwrappedRequest } from './request'
 import type { AdminList, Fields, ImageUpload, Preview, Product } from './generated/portalproduct'
 
-export type { Category, Fields, Preview, Product, TranslationStatus } from './generated/portalproduct'
+export type {
+  AdminProduct,
+  Category,
+  Fields,
+  Preview,
+  Product,
+  TranslationStatus
+} from './generated/portalproduct'
 
 type Change = Pick<Product, 'code' | 'version'>
 
+/** 管理端列表的查询参数：分页 + 三条筛选轴（服务端执行）。 */
+export interface PortalProductListQuery {
+  page: number
+  page_size: number
+  keyword?: string
+  category?: string
+  status?: string
+}
+
 export const portalProductsApi = {
-  list: () => unwrappedRequest.get<AdminList>('/admin/portal-products'),
+  list: (params: PortalProductListQuery) =>
+    unwrappedRequest.get<AdminList>('/admin/portal-products', { params }),
   save: (data: Change & { draft: Fields }) => unwrappedRequest.post<Product>('/admin/portal-products', data),
   publication: (products: Change[], publish: boolean) =>
     unwrappedRequest.put('/admin/portal-products/publication', { products, publish }),
@@ -32,5 +49,7 @@ export const portalProductsApi = {
   confirm: (token: string, autoTranslate: boolean) =>
     unwrappedRequest.post<string[]>('/admin/portal-products/import/confirm', { token, auto_translate: autoTranslate }),
   queueTranslation: (code: string) =>
-    unwrappedRequest.post(`/admin/portal-products/${encodeURIComponent(code)}/translation`)
+    unwrappedRequest.post(`/admin/portal-products/${encodeURIComponent(code)}/translation`),
+  remove: (code: string, version: number) =>
+    unwrappedRequest.delete(`/admin/portal-products/${encodeURIComponent(code)}`, { params: { version } }),
 }

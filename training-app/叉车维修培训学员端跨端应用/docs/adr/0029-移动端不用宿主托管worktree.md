@@ -30,7 +30,7 @@
 1. `scripts/lib/wt-bootstrap.ps1` —— 纯函数真源（主树反推 / 子工程枚举 / 点段判定 / 初始化计划），**无副作用**，可被 ③ 在 ubuntu CI 上 dot-source 断言。
 2. `utils/wtBootstrapBehavior.test.js` —— 行为守护 W1–W8，token `wtBootstrap` 接进 `Get-ContractTestPattern`（自指，否则是"永不执行的守护"）。
 3. `scripts/wt-bootstrap.ps1` —— 入口：落 junction / 打红字 / 退出码分工（`0` 正常与告知、`2` 取不到树或注入的 `-Root`/`-WtRoot` 不存在、`3` 仅当 `-ExpectEligible`、`4` 落 junction 时 `New-Item` 抛错）；`new-worktree.ps1` 建完树即带 `-ExpectEligible` 调它。
-4. 规范落文：本侧 `AGENTS.md`「Qoder 托管 worktree 的使用边界」+ 根 `docs/agents/multi-agent-git.md`（收编原 `mklink /J` 手工配方，并登记术语）。
+4. 规范落文：本侧 `docs/agents/dev-loop.md`「Qoder 托管 worktree 的使用边界」+ 根 `docs/agents/multi-agent-git.md`（收编原 `mklink /J` 手工配方，并登记术语）。
 
 ## ⑤ 约束与代价
 

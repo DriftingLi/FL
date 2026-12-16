@@ -466,24 +466,24 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .header-action { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .chip-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .state-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .state-btn-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .note-clock { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .note-tag-text-standalone { font-size: calc(22rpx + 0.5 * (1rem - 16px)); }
-    .note-tag-text { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .note-time { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .note-title { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .note-excerpt { font-size: calc(26rpx + 0.5 * (1rem - 16px)); line-height: calc(40rpx + 0.5 * (1rem - 16px)); }
-    .note-action-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .note-action-text-danger { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .group-name { font-size: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .group-count { font-size: calc(26rpx + 0.5 * (1rem - 16px)); }
-    .foot-text { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
-    .editor-title { font-size: calc(32rpx + 0.5 * (1rem - 16px)); }
-    .editor-save-text { font-size: calc(28rpx + 0.5 * (1rem - 16px)); }
-    .editor-textarea { font-size: calc(28rpx + 0.5 * (1rem - 16px)); line-height: calc(44rpx + 0.5 * (1rem - 16px)); }
-    .editor-hint { font-size: calc(24rpx + 0.5 * (1rem - 16px)); }
+    .header-action { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .state-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .state-btn-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .note-clock { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .note-tag-text-standalone { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .note-tag-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .note-time { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .note-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .note-excerpt { font-size: calc(13px + 0.5 * (1rem - 16px)); line-height: calc(40rpx + 0.5 * (1rem - 16px)); }
+    .note-action-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .note-action-text-danger { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .group-name { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .group-count { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .foot-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .editor-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .editor-save-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .editor-textarea { font-size: calc(14px + 0.5 * (1rem - 16px)); line-height: calc(44rpx + 0.5 * (1rem - 16px)); }
+    .editor-hint { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

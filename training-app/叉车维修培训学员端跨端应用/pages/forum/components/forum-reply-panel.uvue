@@ -597,4 +597,17 @@
         font-size: 28rpx;
         color: $text-color-inverse;
     }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .reply-panel-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .reply-panel-close-text { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
+    .reply-quote-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
+    .reply-quote-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .reply-quote-link-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .reply-quote-compact-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .reply-quote-compact-sep { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .reply-add-image-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .reply-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

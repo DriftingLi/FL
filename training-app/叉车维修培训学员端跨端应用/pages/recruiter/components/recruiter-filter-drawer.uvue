@@ -379,4 +379,15 @@
     }
 
     .ml-16 { margin-left: 16rpx; }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
+    .drawer-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
+    .drawer-close { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .field-label { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .field-input { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .btn-reset-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .btn-apply-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    /* #endif */
 </style>

@@ -43,6 +43,13 @@
     **子进程不得释放父进程的锁**：`Release-HxLock` 只在 `$script:HxLockOwned` 为真时动作，而该标志
     只在**本进程**真正 `Acquire` 成功时才置真 ⇒ 交接场景下 `Release-HxLock` 天然 no-op（无需特判）。
 
+    **H12（2026-12-15 加，P0 复核）**：交接还要求 `$env:HX_LOCK_OWNER` 指向的进程**确实活着**
+    （`Test-HxProcessAlive -eq $true`）—— 父进程若已死，它握着的命名互斥体已被系统释放，新会话的
+    `WaitOne(0)` 已经能成功；兄弟子进程再凭残留 env 认「继承」就会并发驱动同一个 HBuilderX。
+    继承的子进程在 `Wait-HxFree` 的 inherited 分支把 `$PID` 登记到 `$env:TEMP\hx-agent.holders\<pid>.holder`；
+    `Acquire-HxLock` 拿到互斥体后检查这份登记，有活着的继承者 ⇒ `ReleaseMutex` 并返回 `$false`（继续等）。
+    `Release-HxLock` 会删掉自己的登记（不碰父进程的互斥体）。
+
     **现场快照（2026-11-26 加，用户 M2 ①）**：`Get-HxBusyStatus` + `Format-HxBusyStatusLine` 给出一行只读机读行
     `HX_STATUS lock=<held|free> holder=<pid|none> age=<秒>s|none alive=<true|false|unknown|none> stale=<…> cli=<路径|none> hx=<running|absent>`
     —— **不取锁、不调 cli、不写文件**，因此可随时跑（`npm run hx:run -- -Status`）。`Wait-HxFree` 也在**进入等待的第 0 秒**
@@ -67,6 +74,12 @@ $script:HxLockPath = Join-Path $script:HxLockDir 'hx-agent.lock'
 $script:HxLockStaleMinutes = 30
 $script:HxLockOwned = $false
 $script:HxBusyWaitSeconds = 0
+$script:HxHolderDir = Join-Path $script:HxLockDir 'hx-agent.holders'
+$script:HxInheritedHolder = $false
+# 2026-12-15：hx-run.ps1 在 dot-source 本文件之前就 `Set-StrictMode -Version Latest`。
+# 不先声明，`if (-not $script:HxMutex)` 会抛「无法检索变量」→ Enter-HxMutex 的 catch 吞掉返 $null
+# → Acquire-HxLock 静默落到文件判据（命名互斥体形同虚设）。先声明再赋值是 StrictMode 的硬要求。
+$script:HxMutex = $null
 
 function Get-HxLockInfo {
     if (-not (Test-Path -LiteralPath $script:HxLockPath)) { return $null }
@@ -103,6 +116,28 @@ function Test-HxProcessAlive {
     }
 }
 
+function Test-HxProcessStartedBeforeRecord {
+    <#
+      PID 复用核验（三态，给「活着的 pid」加身份约束）：
+        $true  = 该 pid 的进程启动时间不晚于记录时间（记录确实是它写的，或为同一秒）
+        $false = 启动时间晚于记录 ⇒ 原持有者早已退出、pid 被后起的无关进程复用
+        $null  = 记录时间不可解析 / 读不到启动时间（拿不准 ⇒ 调用方维持原判据，fail-safe）
+      记录时间是该持有者自己写下的一刻：真持有者的进程必然不晚于它启动。
+    #>
+    param([string]$PidText, [string]$RecordTime)
+    if ("$RecordTime" -notmatch '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$') { return $null }
+    $t = "$PidText".Trim()
+    if ($t -notmatch '^\d+$') { return $null }
+    try { $record = [datetime]::ParseExact("$RecordTime", 'yyyy-MM-dd HH:mm:ss', $null) } catch { return $null }
+    try {
+        $p = [System.Diagnostics.Process]::GetProcessById([int]$t)
+        $start = $p.StartTime
+    } catch { return $null }
+    # 记录只有秒精度：同一秒内启动的进程仍算同一持有者；至少晚 1 秒才算复用。
+    if ($start -ge $record.AddSeconds(1)) { return $false }
+    return $true
+}
+
 function Test-HxLockStale {
     <#
       陈旧判定（#974 起两条，优先级见文件头）：
@@ -113,6 +148,8 @@ function Test-HxLockStale {
     param($Info)
     if (-not $Info) { return $true }
     if ((Test-HxProcessAlive -PidText $Info.Pid) -eq $false) { return $true }
+    # PID 会被系统复用：「进程活着」不等于「还是写记录的那个进程」。进程启动时间晚于记录时间 ⇒ 是后来者。
+    if ((Test-HxProcessStartedBeforeRecord -PidText $Info.Pid -RecordTime $Info.Started) -eq $false) { return $true }
     try { return ((Get-Date) - $Info.MTime).TotalMinutes -gt $script:HxLockStaleMinutes } catch { return $true }
 }
 
@@ -214,24 +251,68 @@ function Write-HxBusyChooseHint {
     Write-Host ">>> [hx-busy] 现在可以选：① 等（-WaitSeconds <秒>，本次上限 $TimeoutSeconds 秒）② 立刻退（-NoWait，exit 2 环境不可用）③ 先做不需要 HBuilderX 的事（npm run test:unit / ④c -SkipPublish / npm run audit:*）" -ForegroundColor Yellow
 }
 
+function Get-HxMutexName {
+    # 互斥体名按锁路径哈希：生产路径固定 → 同一把锁；测试临时目录 → 互不干扰。
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    $h = [BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($script:HxLockPath))) -replace '-', ''
+    return 'Local\hx-agent-' + $h.Substring(0, 24)
+}
+
+function Enter-HxMutex {
+    # $true = 拿到（含持有者已死、系统标记 abandoned）；$false = 活持有者占着；$null = 平台不支持命名互斥体。
+    try {
+        if (-not $script:HxMutex) { $script:HxMutex = New-Object System.Threading.Mutex($false, (Get-HxMutexName)) }
+        try { return [bool]$script:HxMutex.WaitOne(0) }
+        catch [System.Threading.AbandonedMutexException] { return $true }
+    } catch { return $null }
+}
+
 function Acquire-HxLock {
-    # 返回 $true 表示拿到锁（含抢占陈旧锁）；$false 表示锁被别人持有且未陈旧
+    # 返回 $true 拿到锁；$false 被活持有者占着。互斥判据是内核命名互斥体（原子，进程死亡自动释放）；
+    # 锁文件只做诊断与 HX_LOCK_OWNER 交接的 PID 来源。同进程不可重入（与原语义一致）。
+    if ($script:HxLockOwned) { return $false }
+    $m = Enter-HxMutex
+    if ($m -eq $false) { return $false }
+    if ($null -eq $m) { return (Acquire-HxLockFileOnly) }
+    $holders = @(Get-HxLiveInheritedHolders)
+    if ($holders.Count -gt 0) {
+        # 互斥体空闲 ≠ 没人在用：持锁的父进程死了（互斥体被系统释放），继承锁的子进程还在驱动主程序。
+        # 拿到的这一刻先看继承登记；有活着的继承者 ⇒ 立刻放手，调用方照常等（或超时 exit 2）。
+        Write-Host ">>> [hx-busy] 互斥体空闲，但锁交接的子进程仍在运行（pid=$($holders -join ',')）⇒ 仍视为被占用，继续等" -ForegroundColor Yellow
+        try { $script:HxMutex.ReleaseMutex() } catch { }
+        return $false
+    }
+    $info = Get-HxLockInfo
+    if ($info) {
+        $why = if ((Test-HxProcessAlive -PidText $info.Pid) -eq $false) { "持有进程 pid=$($info.Pid) 已不存在（互斥体已由系统释放）" } else { '残留锁文件（互斥体空闲）' }
+        Write-Host ">>> [hx-busy] 覆盖残留锁文件（pid=$($info.Pid)，起始 $($info.Started)：$why）" -ForegroundColor Yellow
+    }
+    try {
+        Set-Content -LiteralPath $script:HxLockPath -Encoding utf8 -Value @("$PID", (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')) -ErrorAction Stop
+        $script:HxLockOwned = $true
+        return $true
+    } catch {
+        try { $script:HxMutex.ReleaseMutex() } catch { }
+        return $false
+    }
+}
+
+function Acquire-HxLockFileOnly {
+    # 无命名互斥体的平台（仅非 Windows 宿主）：旧文件判据，不作为生产互斥保证。
     for ($i = 0; $i -lt 2; $i++) {
         $info = Get-HxLockInfo
         if ($info -and -not (Test-HxLockStale -Info $info)) { return $false }
-        if ($info) {
-            # 把**为什么**判陈旧写进日志：#974 的两条判据对应两种完全不同的处置，日志里分不清就没法复盘
-            $why = if ((Test-HxProcessAlive -PidText $info.Pid) -eq $false) {
-                "持有进程 pid=$($info.Pid) 已不存在（#974：不必再等满 $script:HxLockStaleMinutes 分钟）"
-            } else {
-                "已超 $script:HxLockStaleMinutes 分钟"
-            }
-            Write-Host ">>> [hx-busy] 抢占陈旧锁（pid=$($info.Pid)，起始 $($info.Started)：$why）" -ForegroundColor Yellow
-            Remove-Item -LiteralPath $script:HxLockPath -Force -ErrorAction SilentlyContinue
-        }
+        if ($info) { Remove-Item -LiteralPath $script:HxLockPath -Force -ErrorAction SilentlyContinue }
         try {
             Set-Content -LiteralPath $script:HxLockPath -Encoding utf8 -Value @("$PID", (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')) -ErrorAction Stop
             $script:HxLockOwned = $true
+            if (@(Get-HxLiveInheritedHolders).Count -gt 0) {
+                # 继承者还活着（同 Acquire-HxLock 的判据）：把刚写下的锁文件收回，继续等
+                $script:HxLockOwned = $false
+                $cur = Get-HxLockInfo
+                if ($cur -and "$($cur.Pid)" -eq "$PID") { Remove-Item -LiteralPath $script:HxLockPath -Force -ErrorAction SilentlyContinue }
+                return $false
+            }
             return $true
         } catch { return $false }
     }
@@ -239,25 +320,95 @@ function Acquire-HxLock {
 }
 
 function Release-HxLock {
+    Remove-HxInheritedHolder
     if (-not $script:HxLockOwned) { return }
     $script:HxLockOwned = $false
     try {
         $info = Get-HxLockInfo
-        # 只删自己持有的锁，避免误删别人刚抢到的
         if ($info -and "$($info.Pid)" -eq "$PID") { Remove-Item -LiteralPath $script:HxLockPath -Force -ErrorAction SilentlyContinue }
     } catch { }
+    if ($script:HxMutex) { try { $script:HxMutex.ReleaseMutex() } catch { } }
 }
-
 function Test-HxLockInherited {
     <#
       锁交接（H10）：本会话的**父进程**已持锁时返回 $true（详见文件头「锁交接」段）。
       **fail-safe（H11）**：只有 $env:HX_LOCK_OWNER 与锁文件里的 PID **一致**才算成立 ——
       父进程崩溃 / 锁已被抢占 / env 被子进程继承到无关场景时 PID 对不上 ⇒ 返回 $false，调用方照常加锁。
+      **H12（2026-12-15）**：PID 对上之后还要求该进程**确实活着**。父进程死后锁文件还在（PID 照样对得上），
+      但它握着的互斥体已经被系统释放 —— 此时认「继承」= 绕过互斥。只有 Test-HxProcessAlive -eq $true 才认。
     #>
     if (-not $env:HX_LOCK_OWNER) { return $false }
     $info = Get-HxLockInfo
     if (-not $info) { return $false }
-    return ("$($info.Pid)" -eq "$($env:HX_LOCK_OWNER)")
+    if ("$($info.Pid)" -eq "$($env:HX_LOCK_OWNER)") {
+        if ((Test-HxProcessAlive -PidText $env:HX_LOCK_OWNER) -ne $true) { return $false }
+        # PID 复用：活着的这个 pid 若晚于锁记录才启动，就不是原持有者，不能凭残留 env 认「继承」。
+        if ((Test-HxProcessStartedBeforeRecord -PidText $env:HX_LOCK_OWNER -RecordTime $info.Started) -eq $false) { return $false }
+        return $true
+    }
+    return $false
+}
+
+function Add-HxInheritedHolder {
+    <#
+      锁交接的子进程登记自己（$env:TEMP\hx-agent.holders\<pid>.holder）。
+      父进程若中途死亡，它握着的命名互斥体已被系统释放，新会话 Acquire-HxLock 的 WaitOne(0) 会成功；
+      但继承子进程还在驱动 HBuilderX ⇒ Acquire-HxLock 拿到互斥体后再看这里，有活着的登记就放手。
+    #>
+    if ($script:HxInheritedHolder) { return }
+    try {
+        New-Item -ItemType Directory -Force -Path $script:HxHolderDir -ErrorAction Stop | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:HxHolderDir "$PID.holder") -Encoding utf8 -ErrorAction Stop -Value (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+        $script:HxInheritedHolder = $true
+    } catch { }
+}
+
+function Remove-HxInheritedHolder {
+    if (-not $script:HxInheritedHolder) { return }
+    $script:HxInheritedHolder = $false
+    try { Remove-Item -LiteralPath (Join-Path $script:HxHolderDir "$PID.holder") -Force -ErrorAction SilentlyContinue } catch { }
+}
+
+function Add-HxChildHolder {
+    <#
+      本任务明确启动的 cli 子进程登记（与继承 holder 同一目录、同一判据；不另造一套锁）。
+      hx-run 的 Invoke-CliStep 启动子进程后立刻调用：超时或本进程异常退出时，finally 会释放互斥体，
+      但子进程还在驱动 HBuilderX ⇒ 下一个任务的 Acquire-HxLock 会看到这条活登记而拒绝进入。
+      holder 文件内容就是登记时刻（与继承 holder 同格式），供 Get-HxLiveInheritedHolders 做 PID 复用校验。
+    #>
+    param([int]$ProcessId)
+    if ($ProcessId -le 0 -or $ProcessId -eq $PID) { return $false }
+    try {
+        New-Item -ItemType Directory -Force -Path $script:HxHolderDir -ErrorAction Stop | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:HxHolderDir "$ProcessId.holder") -Encoding utf8 -ErrorAction Stop -Value (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+        return $true
+    } catch { return $false }
+}
+
+function Remove-HxChildHolder {
+    # 只删**本任务明确启动的**那个 pid 的登记（调用方传回 Start-Process 的 $proc.Id），不碰别的进程。
+    param([int]$ProcessId)
+    if ($ProcessId -le 0 -or $ProcessId -eq $PID) { return }
+    try { Remove-Item -LiteralPath (Join-Path $script:HxHolderDir "$ProcessId.holder") -Force -ErrorAction SilentlyContinue } catch { }
+}
+
+function Get-HxLiveInheritedHolders {
+    # 仍活着的继承子进程 pid 文本（不含本进程）。死进程留下的登记忽略（其 pid 已不属于任何继承者）。
+    $live = @()
+    try {
+        if (-not (Test-Path -LiteralPath $script:HxHolderDir)) { return $live }
+        foreach ($f in @(Get-ChildItem -LiteralPath $script:HxHolderDir -Filter '*.holder' -File -ErrorAction SilentlyContinue)) {
+            $t = "$($f.BaseName)".Trim()
+            if ($t -eq "$PID") { continue }
+            if ((Test-HxProcessAlive -PidText $t) -ne $true) { continue }
+            # PID 复用：holder 文件内容就是登记时刻；进程比它晚启动 ⇒ 不是那个继承子进程，不算占用。
+            $record = ''
+            try { $record = "$(Get-Content -LiteralPath $f.FullName -TotalCount 1 -ErrorAction Stop)".Trim() } catch { $record = '' }
+            if ((Test-HxProcessStartedBeforeRecord -PidText $t -RecordTime $record) -eq $false) { continue }
+            $live += $t
+        }
+    } catch { }
+    return $live
 }
 
 function Set-HxLockOwnerEnv {
@@ -435,6 +586,7 @@ function Wait-HxFree {
 
     # 锁交接（H10/H11）：父会话已持锁 ⇒ 直接复用，**不重复加锁、不等待**（否则父自己等自己的锁 ⇒ 自死锁）
     if (Test-HxLockInherited) {
+        Add-HxInheritedHolder
         $script:HxBusyWaitSeconds = 0
         $line = 'HX_BUSY wait=0 result=inherited'
         Write-Host $line
@@ -503,4 +655,3 @@ function Write-HxBusyHint {
     if ($LogPath) { Add-Content -LiteralPath $LogPath -Encoding utf8 -Value "HX_BUSY wait=$Waited result=timeout" -ErrorAction SilentlyContinue }
     Write-Host "HX_BUSY wait=$Waited result=timeout"
 }
-

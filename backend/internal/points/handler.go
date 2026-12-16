@@ -250,6 +250,7 @@ func (h *handler) RecordMallBrowse(c *gin.Context) {
 // @Param category query string false "商品分类 book|material|course|other（省略=不分类）"
 // @Param points_min query int false "积分下限（闭区间；省略=不设下限）"
 // @Param points_max query int false "积分上限（闭区间；省略=不设上限）"
+// @Param keyword query string false "关键词（命中商品标题或描述；省略=不过滤）"
 // @Success 200 {object} response.R{data=points.ShopItemsResult} "在售列表"
 // @Failure 400 {object} response.R "分类取值非法"
 // @Failure 401 {object} response.R "未认证"
@@ -261,6 +262,7 @@ func (h *handler) ListShopItems(c *gin.Context) {
 				Category:  c.Query("category"),
 				PointsMin: httpx.QueryIntPtr(c, "points_min"),
 				PointsMax: httpx.QueryIntPtr(c, "points_max"),
+				Keyword:   c.Query("keyword"),
 			})
 		},
 		ErrStatus: shopItemsErrStatus,

@@ -1,0 +1,287 @@
+/**
+ * 诊断回答的结构化解析（#3277 / 视觉稿 `.scratch/ai-visual-3states/`）。
+ *
+ * 为什么单独成文件：诊断卡要把「故障判断 / 重点提示 / 排查步骤 / 关键标准值 / 知识来源」
+ * 五段分别排（浅底结论、暖色警示条、序号圆点、标准值表），而这五段只是模型正文里的
+ * markdown 标题 —— 切段是**文本解析**，不是模板分支。留在 `.uvue` 里它就不可测
+ * （jest 既 import 不了 `.uts` 也 import 不了 `.uvue`，守护只能退化成断言源码文本，
+ * 那正是本仓反复踩过的假绿形态，见 `docs/agents/guards.md`）。抽到 `utils/` 后
+ * `utils/aiDiagnosisAnswer.test.js` 经 `utils/utsHarness.js#loadUts` **真执行本文件**。
+ *
+ * 层次：本模块必须保持**零运行期依赖**（连 `markdown.uts` 都不 import）—— 只做「把源串切成段」
+ * 与「把段内文本切成行/表格」，行内记号一律留给 `components/markdown/markdown-blocks.uvue`。
+ * 一旦引入真依赖，单测就得注入夹具，切段的判据也就不再是纯函数。
+ *
+ * 真实形态（后端 `feature_registry.go#diagnosisSystemPrompt` 的提示词口径）：
+ * 「可能原因 → 排查步骤 → 处理方法 → 安全警示」。模型还会自由加「故障判断 / 根因分析 /
+ * 关键标准值 / 知识来源 / 注意事项」等标题，故识别按**关键词**做，且**只认这几类**：
+ * 未识别的标题不切段（留在上一段正文里由 MarkdownBlocks 正常渲染），这样普通问答
+ * 不会被误判成结构化诊断卡。
+ *
+ * 不用正则：全仓 `.uts` 无 RegExp 字面量先例（Kotlin 目标下不可靠），按 `indexOf` /
+ * `substring` 走，与 `utils/aiSourcesDisplay.uts` 同风格。
+ *
+ * @note 不依赖 DOM，跨端通用（App / 小程序 / H5）
+ */
+
+/** 诊断卡的一段：`kind` 决定排版，`title` 保留模型原标题，`body` 是段内 markdown 原文 */
+export type DiagnosisSection = {
+	kind : string
+	title : string
+	body : string
+}
+
+/** 段落类别：与视觉稿五段对齐；`fix` / `other` 是模型自由发挥时的兜底（内容不丢） */
+export const KIND_VERDICT = 'verdict'
+export const KIND_NOTICE = 'notice'
+export const KIND_STEPS = 'steps'
+export const KIND_VALUES = 'values'
+export const KIND_SOURCES = 'sources'
+export const KIND_FIX = 'fix'
+
+/** 标题关键词表（顺序无关：每个类别各自扫一遍，命中即归类） */
+const VERDICT_WORDS : string[] = ['可能原因', '故障判断', '故障原因', '根因', '原因分析', '诊断结论', '判断结论', '初步判断']
+const NOTICE_WORDS : string[] = ['安全警示', '安全提示', '安全提醒', '安全注意事项', '注意事项', '重点提示', '安全准备', '前置安全', '安全要求', '操作前必须']
+const STEPS_WORDS : string[] = ['排查步骤', '排查流程', '诊断步骤', '检查步骤', '排查方法', '诊断流程', '检修步骤']
+const VALUES_WORDS : string[] = ['关键标准值', '标准值', '技术参数', '关键参数', '参数标准', '标准参数', '技术标准', '规格参数']
+const SOURCES_WORDS : string[] = ['知识来源', '资料来源', '参考资料', '参考来源', '来源清单', '手册来源']
+const FIX_WORDS : string[] = ['处理方法', '维修方案', '维修建议', '处理方案', '解决步骤', '修复方案', '排除方法', '维修步骤']
+
+/** 中文/阿拉伯数字序号（标题前缀 `一、` / `1.` 的剥离判据） */
+const NUMERAL_CHARS = '一二三四五六七八九十0123456789'
+
+/**
+ * 行内记号剥离（只给**标签 / 步骤 / 表格单元格**用；正文成段内容仍走 MarkdownBlocks）。
+ * 不下手粗体以外的记号：`_` 单下划线会伤到 `E01_code` 这类标识符，故只剥成对的 `**` / `__`。
+ */
+export function plainInlineText(s : string) : string {
+	let t = s
+	t = t.split('**').join('')
+	t = t.split('__').join('')
+	t = t.split('~~').join('')
+	t = t.split('`').join('')
+	t = t.split('*').join('')
+	return t.trim()
+}
+
+/** 标题归一：去尾部冒号、去序号前缀（`一、` / `1.`），再交关键词表 */
+function cleanTitle(raw : string) : string {
+	let t = plainInlineText(raw)
+	while (t.length > 0 && (t.endsWith('：') || t.endsWith(':') || t.endsWith('。'))) {
+		t = t.substring(0, t.length - 1).trim()
+	}
+	const sep = t.indexOf('、')
+	if (sep > 0 && sep <= 3) {
+		let numeric = true
+		for (let i = 0; i < sep; i++) {
+			if (NUMERAL_CHARS.indexOf(t.charAt(i)) < 0) {
+				numeric = false
+				break
+			}
+		}
+		if (numeric) t = t.substring(sep + 1).trim()
+	}
+	return t
+}
+
+/** 整行是否是一个「段标题」：markdown 标题 / 整行粗体 / `【…】` 独行，三种写法都认 */
+function headingOfLine(line : string) : string {
+	const t = line.trim()
+	if (t.length == 0) return ''
+	// ① markdown 标题 `#` ~ `######`
+	let hashes = 0
+	while (hashes < t.length && t.charAt(hashes) == '#') {
+		hashes++
+	}
+	if (hashes > 0 && hashes <= 6) {
+		const rest = t.substring(hashes).trim()
+		if (rest.length > 0) return cleanTitle(rest)
+		return ''
+	}
+	// ② 整行粗体 `**标题**`（不含内部粗体，避免把一段强调句当成标题）
+	if (t.length > 4 && t.startsWith('**') && t.endsWith('**')) {
+		const inner = t.substring(2, t.length - 2).trim()
+		if (inner.length > 0 && inner.indexOf('**') < 0) return cleanTitle(inner)
+	}
+	// ③ `**标题**：`（粗体后跟一个孤零零的冒号）
+	if (t.startsWith('**')) {
+		const close = t.indexOf('**', 2)
+		if (close > 2) {
+			const tail = t.substring(close + 2).trim()
+			if (tail.length == 0 || tail == '：' || tail == ':') return cleanTitle(t.substring(2, close))
+		}
+	}
+	// ④ `【标题】` 独行
+	if (t.startsWith('【')) {
+		const close = t.indexOf('】')
+		if (close > 1) {
+			const tail = t.substring(close + 1).trim()
+			if (tail.length == 0 || tail == '：' || tail == ':') return cleanTitle(t.substring(1, close))
+		}
+	}
+	return ''
+}
+
+function containsAny(text : string, words : string[]) : boolean {
+	for (let i = 0; i < words.length; i++) {
+		if (text.indexOf(words[i]) >= 0) return true
+	}
+	return false
+}
+
+/** 标题 → 段落类别；未识别的标题返回空串（**不切段**，由上一段正文照常渲染） */
+export function diagnosisSectionKindOf(title : string) : string {
+	if (title.length == 0) return ''
+	if (containsAny(title, SOURCES_WORDS)) return KIND_SOURCES
+	if (containsAny(title, STEPS_WORDS)) return KIND_STEPS
+	if (containsAny(title, VALUES_WORDS)) return KIND_VALUES
+	if (containsAny(title, NOTICE_WORDS)) return KIND_NOTICE
+	if (containsAny(title, VERDICT_WORDS)) return KIND_VERDICT
+	if (containsAny(title, FIX_WORDS)) return KIND_FIX
+	return ''
+}
+
+function pushSection(out : DiagnosisSection[], kind : string, title : string, buf : string[]) : void {
+	const body = buf.join('\n').trim()
+	if (body.length == 0) return
+	out.push({ kind: kind, title: title, body: body } as DiagnosisSection)
+}
+
+/**
+ * 把回答正文切成结构化段落（按出现顺序）。
+ *
+ * 第一个识别标题**之前**的内容整段丢弃（导游句 / 一句寒暄），不参与卡面；
+ * 空段（只有标题没有正文）不产出，故 `length` 就是「真正有内容的段数」。
+ */
+export function diagnosisSectionsOf(raw : string) : DiagnosisSection[] {
+	const out : DiagnosisSection[] = []
+	if (raw.length == 0) return out
+	const lines = raw.split('\n')
+	let kind = ''
+	let title = ''
+	let buf : string[] = []
+	for (let i = 0; i < lines.length; i++) {
+		const head = headingOfLine(lines[i])
+		const k = head.length > 0 ? diagnosisSectionKindOf(head) : ''
+		if (k.length > 0) {
+			if (kind.length > 0) pushSection(out, kind, title, buf)
+			kind = k
+			title = head
+			buf = []
+		} else if (kind.length > 0) {
+			buf.push(lines[i])
+		}
+	}
+	if (kind.length > 0) pushSection(out, kind, title, buf)
+	return out
+}
+
+/**
+ * 是否命中结构化诊断形态（≥2 段）。1 段不算：那多半是普通回答里恰好用了一个标题，
+ * 换整张卡反而把正文吞进卡壳（`"## 结论"` 这种单标题回答仍走 MarkdownBlocks）。
+ */
+export function isStructuredDiagnosis(raw : string) : boolean {
+	return diagnosisSectionsOf(raw).length >= 2
+}
+
+/** 取某类别的**第一个**非空段（卡面固定段位用）；没有则返回 null */
+export function diagnosisSectionOf(raw : string, kind : string) : DiagnosisSection | null {
+	const sections = diagnosisSectionsOf(raw)
+	for (let i = 0; i < sections.length; i++) {
+		if (sections[i].kind == kind) return sections[i]
+	}
+	return null
+}
+
+/** 去掉行首列表记号（`- ` / `• ` / `1. ` / `1、` / `（1）` / `①`），保留正文 */
+function stripListMarker(line : string) : string {
+	let t = line.trim()
+	if (t.length == 0) return ''
+	const bulletChars = '-*•·+＋—–'
+	if (bulletChars.indexOf(t.charAt(0)) >= 0) {
+		if (t.length > 1 && t.charAt(1) == ' ') return t.substring(2).trim()
+		if (t.length > 1 && bulletChars.indexOf(t.charAt(1)) < 0) return t.substring(1).trim()
+	}
+	// 有序：数字串 + `.` / `、` / `)` / `）`
+	let digits = 0
+	while (digits < t.length && digits < 3 && '0123456789'.indexOf(t.charAt(digits)) >= 0) {
+		digits++
+	}
+	if (digits > 0 && digits < t.length) {
+		const mark = t.charAt(digits)
+		if (mark == '.' || mark == '、' || mark == ')' || mark == '）') return t.substring(digits + 1).trim()
+	}
+	// 圈码 `①`~`⑳`（不写成正则：逐码点比区间）
+	const circled = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
+	if (circled.indexOf(t.charAt(0)) >= 0) {
+		const rest = t.substring(1).trim()
+		if (rest.startsWith('、') || rest.startsWith('.') || rest.startsWith('）') || rest.startsWith(')')) return rest.substring(1).trim()
+		return rest
+	}
+	return t
+}
+
+/** 段内正文 → 步骤条目（视觉稿的「序号圆点 + 动作/判据」一行一条） */
+export function diagnosisStepsOf(body : string) : string[] {
+	const out : string[] = []
+	if (body.length == 0) return out
+	const lines = body.split('\n')
+	for (let i = 0; i < lines.length; i++) {
+		const item = stripListMarker(lines[i])
+		if (item.length > 0) out.push(plainInlineText(item))
+	}
+	return out
+}
+
+/** 表格分隔行（`|---|---|`）判据：每格只由 `-` / `:` / 空格组成且非空 */
+function isSeparatorRow(cells : string[]) : boolean {
+	if (cells.length == 0) return false
+	for (let i = 0; i < cells.length; i++) {
+		const cell = cells[i]
+		if (cell.length == 0) return false
+		for (let j = 0; j < cell.length; j++) {
+			const ch = cell.charAt(j)
+			if (ch != '-' && ch != ':' && ch != ' ') return false
+		}
+	}
+	return true
+}
+
+/** 段内正文 → 表格行（首行即表头；分隔行剔除；非表格行忽略） */
+export function diagnosisRowsOf(body : string) : string[][] {
+	const out : string[][] = []
+	if (body.length == 0) return out
+	const lines = body.split('\n')
+	for (let i = 0; i < lines.length; i++) {
+		let t = lines[i].trim()
+		if (t.indexOf('|') < 0) continue
+		if (t.startsWith('|')) t = t.substring(1)
+		if (t.endsWith('|')) t = t.substring(0, t.length - 1)
+		const parts = t.split('|')
+		if (isSeparatorRow(parts)) continue
+		const cells : string[] = []
+		for (let j = 0; j < parts.length; j++) {
+			cells.push(plainInlineText(parts[j]))
+		}
+		out.push(cells)
+	}
+	return out
+}
+
+/**
+ * 标准值单元格的语义色阶（视觉稿 `$success` / `$danger` 的取值面）：
+ * 先判**否定词**再判肯定词 —— `不合格` 里含 `合格`，顺序反了会把红的说成绿的。
+ */
+export function judgementToneOf(cell : string) : string {
+	const t = plainInlineText(cell)
+	if (t.length == 0) return ''
+	const badWords : string[] = ['异常', '超限', '不合格', '不符合', '偏低', '偏高', '失效', '过大', '过小', '磨损', '超标', '禁止', '严重', '泄漏', '损坏']
+	const okWords : string[] = ['正常', '合格', '符合', '良好', '达标', '允许', '在规定']
+	for (let i = 0; i < badWords.length; i++) {
+		if (t.indexOf(badWords[i]) >= 0) return 'bad'
+	}
+	for (let i = 0; i < okWords.length; i++) {
+		if (t.indexOf(okWords[i]) >= 0) return 'ok'
+	}
+	return ''
+}

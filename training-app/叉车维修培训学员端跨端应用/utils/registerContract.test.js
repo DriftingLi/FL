@@ -75,7 +75,9 @@ const LINE_BUDGET = 600;
  * 段外基座规则**一字未动**（原有 39 条），App 端像素面零变化；MP 端 1rem=16px 时亦逐像素相等，
  * 跟随只在系统字号 ≠16px 时显现。规则数 39 → 55 是覆盖层新增行的计数，不是样式改写。
  */
-const STYLE_SHA256 = '0442cdbf14b6db5e2cf7f763d10db1bb5671b4235c06a2de29c5fd4255ae2da0';
+// #3226 B1（2026-12-11）：全仓覆盖层 calc(Nrpx)→calc(px) 机械迁移 ⇒ 样式块逐字节前进（读数见
+// docs/design/20261211-B1机械杠杆px化读数-3226.md）。
+const STYLE_SHA256 = 'd46b2d361120ed5503ac6a447af882c0604d6b63cdd6d865dcc1b29f0369c02c';
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 /** 块内 class 规则数 —— 与 sha256 互为冗余判据：数规则的锁漏属性值改动，sha 锁不漏 */
 const ruleCount = (s) => (s.match(/^\s*\.[a-zA-Z][\w-]*\s*\{/gm) || []).length;

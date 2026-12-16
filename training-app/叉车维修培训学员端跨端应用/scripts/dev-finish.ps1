@@ -154,6 +154,25 @@ $ProjectDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $started = Get-Date
 
 # ============================================================
+# 同一工作树单跑闸（P0：同一工作树并发日志覆盖）
+#   日志路径固定（.ci-verify/test-unit.log 等）⇒ 同树两个 dev-finish 同时跑，
+#   后写者会覆盖先写者的日志与失败摘要，读数行引用的原文就变成别人的。
+#   每工作树一把命名互斥体（名字按 $ProjectDir 哈希），不等待：被另一个活跑占着直接 exit 2。
+#   进程结束/被杀 ⇒ 由系统释放（abandoned 可接），不会留死锁；不同工作树名字不同，互不影响。
+# ============================================================
+$runLockSha = [System.Security.Cryptography.SHA1]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes($ProjectDir.ToLowerInvariant()))
+$runLockName = 'Local\hx-devfinish-' + (([BitConverter]::ToString($runLockSha) -replace '-', '').Substring(0, 24))
+$script:RunLock = New-Object System.Threading.Mutex($false, $runLockName)
+$runLockOwned = $false
+try { $runLockOwned = $script:RunLock.WaitOne(0) }
+catch [System.Threading.AbandonedMutexException] { $runLockOwned = $true }
+if (-not $runLockOwned) {
+    Write-Host '[error] 同一工作树已有另一个 dev-finish 正在运行：日志路径固定（.ci-verify/*.log），并发会互相覆盖 ⇒ 本跑不启动（exit 2）。' -ForegroundColor Red
+    Write-Host '        等它结束再跑；要在两个任务间并发，用工作树隔离。' -ForegroundColor Red
+    exit 2
+}
+
+# ============================================================
 # 辅助
 # ============================================================
 function Write-Step {
@@ -166,6 +185,25 @@ function Write-Result {
     param([bool]$Ok, [string]$Msg)
     if ($Ok) { Write-Host "  ✅ $Msg" -ForegroundColor Green }
     else { Write-Host "  ❌ $Msg" -ForegroundColor Red }
+}
+
+function Test-HeadDriftedSince {
+    <# P0：验收开始和结束 SHA 不一致 ⇒ 读数行绑定的不是结束时的树，不能当完成证据。
+       返回 $true = HEAD 已变 / 无法确认未变（调用方判未过）。
+       2026-12-15：开始或结束任一侧取不到 SHA ⇒ 无法证明读数绑定到同一棵树 ⇒ 判红（原先是不判红，空 SHA 会让 P0 静默失效）。 #>
+    param([string]$ProjectDir, [string]$HeadSha)
+    $now = Get-HeadSha -ProjectDir $ProjectDir
+    if (-not $now -or -not $HeadSha) {
+        Write-Host ''
+        Write-Host "  ❌ 取不到 HEAD（开始 '$HeadSha' → 现在 '$now'）：无法证明读数行绑定到同一棵树，按未过处理。" -ForegroundColor Red
+        return $true
+    }
+    if ($now -ne $HeadSha) {
+        Write-Host ''
+        Write-Host "  ❌ HEAD 在验收期间变了（开始 $($HeadSha.Substring(0, 7)) → 现在 $($now.Substring(0, 7))）：这次读数行不能绑定到结束时的树。" -ForegroundColor Red
+        return $true
+    }
+    return $false
 }
 
 <#
@@ -1449,6 +1487,7 @@ if ($Changed) {
     $changedExit = 0
     if ($artUnitChanged.ExitCode -ne 0) { $changedExit = $artUnitChanged.ExitCode }
     if ($artBehaviorChanged.ExitCode -ne 0 -and $changedExit -eq 0) { $changedExit = $artBehaviorChanged.ExitCode }
+    if ($changedExit -eq 0 -and (Test-HeadDriftedSince -ProjectDir $ProjectDir -HeadSha $headSha)) { $changedExit = 1 }
     if ($changedExit -eq 0) { Write-Result $true '本地收口（改动子集）两腿都过：接线腿全量 + 行为腿受影响子集（子集现测，含四条兜底边）' }
     else { Write-Result $false "本地收口（改动子集）未过（exit $changedExit：接线腿 exit=$($artUnitChanged.ExitCode) / 行为腿 exit=$($artBehaviorChanged.ExitCode)）" }
     exit $changedExit
@@ -1532,6 +1571,7 @@ if ($UnitLocal) {
     $localGateExit = 0
     if ($art.ExitCode -ne 0) { $localGateExit = $art.ExitCode }
     if ($artBehaviorLocal.ExitCode -ne 0 -and $localGateExit -eq 0) { $localGateExit = $artBehaviorLocal.ExitCode }
+    if ($localGateExit -eq 0 -and (Test-HeadDriftedSince -ProjectDir $ProjectDir -HeadSha $headSha)) { $localGateExit = 1 }
     if ($localGateExit -eq 0) { Write-Result $true '本地快路径两腿通过（并行语义的日常环，不是 ③ 门全量；结论由退出码给出）' }
     # ⚠️ 属性引用必须走 `$($localGateExit)` 子表达式（同 -UnitGate 分支那行注释记过的坑）。
     else { Write-Result $false "本地快路径未过（先红者 exit $($localGateExit)）；③ 门全量（-UnitGate，-i 串行）另行判定" }
@@ -1647,6 +1687,7 @@ if ($UnitGate) {
     $gateExit = 0
     if ($art.ExitCode -ne 0) { $gateExit = $art.ExitCode }
     if ($artBehavior.ExitCode -ne 0 -and $gateExit -eq 0) { $gateExit = $artBehavior.ExitCode }
+    if ($gateExit -eq 0 -and (Test-HeadDriftedSince -ProjectDir $ProjectDir -HeadSha $headSha)) { $gateExit = 1 }
     if ($gateExit -eq 0) { Write-Result $true '③ 门两腿都过（接线 test:unit + 行为 test:behavior；结论由两条机检行的 exit= 给出，摘要只在红跑产出）' }
     # ⚠️ 属性引用必须走 `$($art.ExitCode)` 子表达式：双引号里的 `$art.ExitCode` **不展开属性** ——
     #    PowerShell 把 `$art` 整个 ToString 再接一串字面量 `.ExitCode`（2026-10-05 真链路实测：终端打出
