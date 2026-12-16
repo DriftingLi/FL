@@ -15,6 +15,7 @@ import (
 	"forklift-training/internal/clock"
 	"forklift-training/internal/model"
 	"forklift-training/internal/scope"
+	"forklift-training/internal/textx"
 	"forklift-training/pkg/paging"
 )
 
@@ -428,6 +429,8 @@ type JobListParams struct {
 	SalaryMin  *int
 	SalaryMax  *int
 	Experience string
+	// Keyword（#3289）空串不过滤；非空时命中职位名称或描述（公开面，职位域没有敏感列）。
+	Keyword string
 	// CredentialID 按所需证件收窄（#2066）：nil = 不过滤；命中任一要求即返回，
 	// 无要求的职位不命中（空集表意「不限」，不等于「都符合」）。只做筛选，不做证件分区。
 	CredentialID *int
@@ -480,6 +483,12 @@ func (s *Service) List(recruiterID int, p JobListParams) (*JobListResult, error)
 			}
 			if p.Experience != "" {
 				q = q.Where("experience_req LIKE ?", "%"+p.Experience+"%")
+			}
+			if keyword := strings.TrimSpace(p.Keyword); keyword != "" {
+				// 与全局搜索同一口径（#3289）：LIKE 元字符按字面匹配，两侧 LOWER + 显式 ESCAPE
+				// （SQLite 没有 ILIKE）。匹配面只有 title / description。
+				pattern := textx.LikePattern(keyword)
+				q = q.Where("(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\')", pattern, pattern)
 			}
 			// 证件谓词走 internal/scope 的具名片段（ADR-0056 §2：调用点不手写 credential_id 比较，
 			// 静态扫描锁住）：nil 语义为「不分区、看全部」，与本筛选的「不传不过滤」同义。

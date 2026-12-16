@@ -14381,6 +14381,10 @@ paths:
         in: query
         name: paid
         type: string
+      - description: 关键词（命中课程名称或简介）；省略不过滤
+        in: query
+        name: keyword
+        type: string
       produces:
       - application/json
       responses:
@@ -15216,7 +15220,7 @@ paths:
         in: query
         name: page_size
         type: integer
-      - description: 关键词
+      - description: 关键词（命中标题或正文，不含回复；% 与 _ 按字面匹配；省略不过滤）
         in: query
         name: keyword
         type: string
@@ -15782,6 +15786,10 @@ paths:
         in: query
         name: credential_id
         type: integer
+      - description: 关键词（命中职位名称或描述）；省略不过滤
+        in: query
+        name: keyword
+        type: string
       - description: 页码
         in: query
         name: page
@@ -16891,6 +16899,10 @@ paths:
         in: query
         name: points_max
         type: integer
+      - description: 关键词（命中商品标题或描述；省略=不过滤）
+        in: query
+        name: keyword
+        type: string
       produces:
       - application/json
       responses:
@@ -19044,6 +19056,10 @@ paths:
       - description: 用工性质
         in: query
         name: job_nature
+        type: string
+      - description: 关键词（只命中姓名/期望岗位/自述/工作经历等公开字段；电话、微信、证件号不参与匹配）
+        in: query
+        name: keyword
         type: string
       produces:
       - application/json

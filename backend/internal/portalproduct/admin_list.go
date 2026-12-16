@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"forklift-training/internal/textx"
 	"forklift-training/pkg/paging"
 )
 
@@ -79,15 +80,6 @@ func normalizeAdminStatus(status string) (string, error) {
 	}
 }
 
-// escapeLikePattern 转义 LIKE 的通配符：关键词里的 % 与 _ 必须按字面匹配。
-//
-// 不转义的话运营输入一个 `%` 就把整表刷出来（它是搜索框，不是 SQL 控制台）。
-// 同形实现见 internal/course/public_school.go 的 escapeLikePattern —— 那边在 course 包内未导出，
-// 为一个 5 行工具跨包导出会动别人的包边界，故本域自带一份。
-func escapeLikePattern(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
-}
-
 // ListPaged 管理端列表：分页 + 四条筛选轴，一次查询取回「这一页 + 总数」。
 //
 // 走 pkg/paging.QueryWithMax（与 feedback / audit 同一条样板）：参数钳制、count 与 find 同作用域、
@@ -102,7 +94,7 @@ func (s *Service) ListPaged(ctx context.Context, query AdminListQuery) (AdminLis
 
 	build := func(q *gorm.DB) *gorm.DB {
 		if keyword != "" {
-			pattern := "%" + escapeLikePattern(strings.ToLower(keyword)) + "%"
+			pattern := textx.LikePattern(keyword)
 			q = q.Where(adminKeywordHit, pattern, pattern, pattern, pattern, pattern, pattern, pattern)
 		}
 		if category != "" {
