@@ -33,6 +33,7 @@ import (
 
 	"forklift-training/internal/model"
 	"forklift-training/internal/publicscope"
+	"forklift-training/internal/textx"
 	"forklift-training/pkg/paging"
 	"forklift-training/pkg/response"
 )
@@ -102,12 +103,6 @@ func publicSchoolCourseScope(db *gorm.DB) *gorm.DB {
 	return db.Table(publicscope.CourseView + " AS course").Where("course.eligible")
 }
 
-// escapeLikePattern 转义 LIKE 的通配符：关键词里的 % 与 _ 必须按字面匹配。
-// 不转义的话访客输入一个 `%` 就能把整库刷出来（它是搜索框，不是 SQL 控制台）。
-func escapeLikePattern(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
-}
-
 // publicSchoolKeywordHit 关键词匹配的 SQL 片段：公开名称 ∪ 公开简介，**不分大小写**、
 // LIKE 元字符按字面处理。
 //
@@ -174,7 +169,7 @@ func (s *Service) ListPublicSchoolCourses(ctx context.Context, req publicSchoolL
 			if keyword := strings.TrimSpace(req.keyword); keyword != "" {
 				// 关键词只匹配**公开**字段（名称与简介）：匹配章节正文会泄漏未公开内容，
 				// 也会让「搜得到但读不到」成为常态。
-				pattern := "%" + escapeLikePattern(strings.ToLower(keyword)) + "%"
+				pattern := textx.LikePattern(keyword)
 				query = query.Where(publicSchoolKeywordHit, pattern, pattern)
 			}
 			return query

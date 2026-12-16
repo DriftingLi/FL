@@ -13065,6 +13065,12 @@
                         "description": "免费/付费筛选 true|false（true 付费：积分兑换价 \u003e 0；false 免费：为空或 0）；省略不过滤",
                         "name": "paid",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中课程名称或简介）；省略不过滤",
+                        "name": "keyword",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -14448,7 +14454,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "关键词",
+                        "description": "关键词（命中标题或正文，不含回复；% 与 _ 按字面匹配；省略不过滤）",
                         "name": "keyword",
                         "in": "query"
                     },
@@ -15362,6 +15368,12 @@
                         "type": "integer",
                         "description": "所需证件 ID（命中任一即返回；不传不过滤，与「不限证件」的职位无关）",
                         "name": "credential_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中职位名称或描述）；省略不过滤",
+                        "name": "keyword",
                         "in": "query"
                     },
                     {
@@ -17081,6 +17093,12 @@
                         "type": "integer",
                         "description": "积分上限（闭区间；省略=不设上限）",
                         "name": "points_max",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中商品标题或描述；省略=不过滤）",
+                        "name": "keyword",
                         "in": "query"
                     }
                 ],
@@ -20827,6 +20845,12 @@
                         "type": "string",
                         "description": "用工性质",
                         "name": "job_nature",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（只命中姓名/期望岗位/自述/工作经历等公开字段；电话、微信、证件号不参与匹配）",
+                        "name": "keyword",
                         "in": "query"
                     }
                 ],

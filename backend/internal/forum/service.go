@@ -29,6 +29,7 @@ import (
 	"forklift-training/internal/model"
 	"forklift-training/internal/notification"
 	"forklift-training/internal/points"
+	"forklift-training/internal/textx"
 	"forklift-training/internal/timefmt"
 	"forklift-training/pkg/paging"
 	"forklift-training/pkg/response"
@@ -577,8 +578,11 @@ func (s *Service) ListTopics(in TopicListInput) (*ForumTopicPageResult, error) {
 				q = q.Where("t.is_experience = FALSE")
 			}
 			if keyword = strings.TrimSpace(keyword); keyword != "" {
-				like := "%" + keyword + "%"
-				q = q.Where("(t.title ILIKE ? OR t.content ILIKE ?)", like, like)
+				// 与全局搜索同一口径（#3289 / ADR-0049）：LIKE 元字符按字面匹配，两侧 LOWER +
+				// 显式 ESCAPE。不能写 ILIKE——测试库是内存 SQLite，它没有 ILIKE（实测直接 500）。
+				// 匹配范围仍是标题 + 正文，不含回复：回复命中归全局搜索的帖子分区。
+				pattern := textx.LikePattern(keyword)
+				q = q.Where("(LOWER(t.title) LIKE ? ESCAPE '\\' OR LOWER(t.content) LIKE ? ESCAPE '\\')", pattern, pattern)
 			}
 			return q
 		})

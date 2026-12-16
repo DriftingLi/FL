@@ -184,7 +184,7 @@ func (h *handler) UploadImage(c *gin.Context) {
 // @Param chapter_id query int false "章节ID"
 // @Param page query int false "页码" default(1)
 // @Param page_size query int false "每页条数" default(10)
-// @Param keyword query string false "关键词"
+// @Param keyword query string false "关键词（命中标题或正文，不含回复；% 与 _ 按字面匹配；省略不过滤）"
 // @Param sort query string false "排序 latest|hot|created（created=发帖时间，#722）"
 // @Param order query string false "排序方向 asc|desc"
 // @Success 200 {object} response.R{data=forum.ForumTopicPageResult} "success"
