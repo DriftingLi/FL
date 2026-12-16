@@ -17,31 +17,72 @@
             </template>
         </app-nav-bar>
         <ForumTabBar :current-tab="currentTab" :avatar-url="avatarUrl" @switch-tab="onSwitchTab" @personal-activity="onPersonalActivity" />
-        <!-- 搜索栏（点击即进发布）：#1846 发帖 pill 自页头右槽下沉至本栏右端，与栏本体同走 onCreate；
-             经验 Tab 是只读策展流（ADR-0040），学员不能自称考经，故两者随同一 v-if 隐藏 -->
-        <view v-if="currentTab !== 'experience'" class="res-search-bar">
-            <view class="res-search-input-wrap" @click="onCreate">
-                <text class="res-search-placeholder">写下你此刻的想法</text>
+        <!-- 搜索栏（#3284：原地关键词搜索，跨全部 Tab —— 经验 Tab 也有搜索入口）：
+             #1846 发帖 pill 自页头右槽下沉至本栏右端；经验 Tab 是只读策展流（ADR-0040），
+             学员不能自称考经 ⇒ 只有发帖 pill 按 currentTab 隐藏，搜索框对所有 Tab 保留 -->
+        <view class="res-search-bar">
+            <view class="res-search-input-wrap">
                 <image class="res-search-icon" src="/static/icons/forum/search.png" mode="aspectFit"></image>
+                <input class="res-search-input" type="text" :value="keyword" placeholder="搜索帖子标题或正文"
+                    placeholder-class="res-search-placeholder" confirm-type="search" @input="onSearchInput" />
+                <view v-if="keyword.length > 0" class="res-search-clear-hit" @click="onClearSearch">
+                    <text class="res-search-clear-text">✕</text>
+                </view>
             </view>
-            <view class="create-pill-hit" @click="onCreate">
+            <view v-if="searchActive" class="res-search-cancel-hit" @click="onCancelSearch">
+                <text class="res-search-cancel-text">取消</text>
+            </view>
+            <view v-if="currentTab !== 'experience'" class="create-pill-hit" @click="onCreate">
                 <view class="create-pill">
                     <text class="create-pill-text">发帖</text>
                 </view>
             </view>
         </view>
         <!-- 精选筛选（#742 批次三）：广场/问答两 Tab 独立成行；备考经验并入下方筛选行（票 2765 P14） -->
-        <ForumFeaturedFilter v-if="currentTab === 'square' || currentTab === 'hot'" :featured="featuredFilter" @featured-change="onFeaturedChange" />
-        <!-- 排序栏（广场 Tab 显示） -->
-        <ForumSquareSortBar v-if="currentTab === 'square'" :sort-field="sortField" :sort-order="sortOrder"
-            @field-change="onSortFieldChange" @order-change="onSortOrderChange" />
-        <!-- 知识问答：发一个问题 + 筛选（问答 Tab 显示） -->
-        <ForumQaHeader v-if="currentTab === 'hot'" :qa-sort="qaSort" :qa-status="qaStatus" @ask="onCreate" @sort-change="onQaSortChange" @status-change="onQaStatusChange" />
-        <!-- 备考经验：左「全部帖/★精选」+ 右「默认/最多赞/最新」一行（#706，票 2765 P14 合并） -->
-        <ForumExperienceSortBar v-if="currentTab === 'experience'" :featured="featuredFilter" :exp-sort="expSort" @featured-change="onFeaturedChange" @sort-change="onExpSortChange" />
+        <!-- 搜索态下筛选/排序条整体让位（原行条件与契约锚点不动，只由外层收起） -->
+        <view v-if="!searchActive">
+            <ForumFeaturedFilter v-if="currentTab === 'square' || currentTab === 'hot'" :featured="featuredFilter" @featured-change="onFeaturedChange" />
+            <!-- 排序栏（广场 Tab 显示） -->
+            <ForumSquareSortBar v-if="currentTab === 'square'" :sort-field="sortField" :sort-order="sortOrder"
+                @field-change="onSortFieldChange" @order-change="onSortOrderChange" />
+            <!-- 知识问答：发一个问题 + 筛选（问答 Tab 显示） -->
+            <ForumQaHeader v-if="currentTab === 'hot'" :qa-sort="qaSort" :qa-status="qaStatus" @ask="onCreate" @sort-change="onQaSortChange" @status-change="onQaStatusChange" />
+            <!-- 备考经验：左「全部帖/★精选」+ 右「默认/最多赞/最新」一行（#706，票 2765 P14 合并） -->
+            <ForumExperienceSortBar v-if="currentTab === 'experience'" :featured="featuredFilter" :exp-sort="expSort" @featured-change="onFeaturedChange" @sort-change="onExpSortChange" />
+        </view>
+
+        <!-- 搜索结果（#3284）：原地替换 tab 列表，不跳页；失败态可见并可重试，不伪装成空列表 -->
+        <scroll-view v-if="searchActive" class="content-scroll" scroll-y="true" @scrolltolower="onSearchLoadMore">
+            <view v-if="searchFailed" class="search-error">
+                <text class="search-error-text">搜索帖子失败</text>
+                <view class="search-retry-hit" @click="onSearchRetry">
+                    <text class="search-retry-text">重试</text>
+                </view>
+            </view>
+            <view class="topic-list">
+                <ForumTopicCard v-for="(item, idx) in searchTopics" :key="idx"
+                    :topic-id="item.id" :title="item.title" :content="item.content" :images="item.images"
+                    :author-id="item.author_id" :author-name="item.author_name" :author-avatar="item.author_avatar"
+                    :created-at="item.created_at" :views-count="item.views_count" :replies-count="item.replies_count"
+                    :likes-count="item.likes_count" variant="square"
+                    :status="item.status" :is-featured="item.is_featured"
+                    :is-experience="item.is_experience" :content-format="item.content_format"
+                    @click="onTopicClick" @reply="onReply" />
+            </view>
+            <view v-if="searchLoading" class="loading-more">
+                <text class="loading-text">搜索中...</text>
+            </view>
+            <view v-if="searchEmpty" class="empty-tip">
+                <text class="empty-icon">🔍</text>
+                <text class="empty-text">没有找到相关帖子</text>
+            </view>
+            <view v-if="searchNoMore && searchTopics.length > 0 && !searchLoading" class="loading-more">
+                <text class="loading-text">没有更多了</text>
+            </view>
+        </scroll-view>
 
         <!-- 广场/知识问答/备考经验 Tab 内容 -->
-        <scroll-view v-if="currentTab == 'square' || currentTab == 'hot' || currentTab == 'experience'" class="content-scroll" scroll-y="true" @scrolltolower="onLoadMore">
+        <scroll-view v-if="(currentTab == 'square' || currentTab == 'hot' || currentTab == 'experience') && !searchActive" class="content-scroll" scroll-y="true" @scrolltolower="onLoadMore">
             <ForumCheckinCard v-if="currentTab === 'square'" :players="checkinPlayers" :now-ms="checkinNowMs" @click="onCheckInClick" />
             <view v-if="topics.length == 0 && !loading" class="empty-tip">
                 <text class="empty-icon">💬</text>
@@ -69,18 +110,20 @@
         </scroll-view>
 
         <!-- 资源 Tab 内容 -->
-        <ForumResourcePanel v-if="currentTab === 'resource'" />
+        <ForumResourcePanel v-if="currentTab === 'resource' && !searchActive" />
 
         <!-- 悬浮发帖按钮（非资源Tab时显示） -->
-        <view v-if="currentTab === 'square'" class="fab-btn" @click="onCreate">
-            <text class="fab-icon">+</text>
+        <view v-if="!searchActive">
+            <view v-if="currentTab === 'square'" class="fab-btn" @click="onCreate">
+                <text class="fab-icon">+</text>
+            </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
     import { ref, computed } from 'vue'
-    import { onShow } from '@dcloudio/uni-app'
+    import { onShow, onUnload } from '@dcloudio/uni-app'
     import ForumTabBar from './components/forum-tab-bar.uvue'
     import ForumSquareSortBar from './components/forum-square-sort-bar.uvue'
     import ForumQaHeader from './components/forum-qa-header.uvue'
@@ -106,6 +149,8 @@
     const {
         topics, loading, noMore, sortField, sortOrder, qaSort, qaStatus, expSort, featuredFilter,
         loadTopics, onLoadMore, onSortFieldChange, onSortOrderChange, onQaSortChange, onQaStatusChange, onExpSortChange, onFeaturedChange,
+        keyword, searchActive, searchTopics, searchLoading, searchFailed, searchEmpty, searchNoMore,
+        onKeywordInput, onSearchLoadMore, onSearchRetry, clearSearch, cancelSearch, dispose,
     } = useTopicFeed(currentTab)
 
     const unreadCount = ref<number>(0)
@@ -145,8 +190,23 @@
     // 空态文案（ADR-0040）：备考经验 tab 是管理端认定的只读策展流，不引导发布（对齐 Web）
     const emptyText = computed<string>(() : string => currentTab.value === 'experience' ? '还没有备考经验帖' : '还没有帖子，来发第一帖吧')
 
+    // ---- 搜帖（#3284）：输入面留壳层，防抖 / 竞态 / 分页都在 useTopicFeed ----
+    function onSearchInput(e : InputEvent) : void {
+        onKeywordInput(e.detail.value)
+    }
+
+    function onClearSearch() : void {
+        clearSearch()
+    }
+
+    function onCancelSearch() : void {
+        cancelSearch()
+    }
+
     function onSwitchTab(tab : string) : void {
         if (currentTab.value === tab) return
+        // 切 Tab 即退出搜索：搜索词与结果不带到另一个 Tab（原 tab 列表分页在搜索期间未被替换）
+        clearSearch()
         currentTab.value = tab
         // 精选筛选跨 Tab 不延续（#742 批次三，对齐 Web）：切 Tab 回到全部帖
         featuredFilter.value = ''
@@ -209,6 +269,11 @@
             loadTopics(true)
         }
     })
+
+    // 搜索防抖计时器挂在页面生命周期上（裸 setTimeout 不管生命周期是本仓反模式）
+    onUnload(() : void => {
+        dispose()
+    })
 </script>
 
 <style lang="scss">
@@ -270,22 +335,57 @@
         flex: 1;
         flex-direction: row;
         align-items: center;
-        justify-content: space-between;
+        justify-content: flex-start;
         background-color: $text-color-inverse;
         border-radius: 36rpx;
-        padding: 16rpx 24rpx;
-        margin-right: 20rpx;
+        padding: 16rpx 16rpx 16rpx 24rpx;
+        margin-right: 12rpx;
     }
 
     .res-search-icon {
         width: 32rpx;
         height: 32rpx;
+        margin-right: 12rpx;
+    }
+
+    /* #3284：搜索框本体是真输入框（原「点击进发布」的假输入框退役） */
+    .res-search-input {
+        flex: 1;
+        min-height: 44rpx;
+        font-size: 28rpx;
+        color: $text-color;
     }
 
     .res-search-placeholder {
         font-size: 28rpx;
         color: $text-color-placeholder;
-        flex: 1;
+    }
+
+    /* 清空 / 取消：清空留在输入框内，取消在搜索态出现（两者都回原 tab 列表） */
+    .res-search-clear-hit {
+        width: 72rpx;
+        min-height: 72rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .res-search-clear-text {
+        font-size: 26rpx;
+        color: $text-color-placeholder;
+    }
+
+    .res-search-cancel-hit {
+        min-height: 88rpx;
+        padding-left: 12rpx;
+        padding-right: 12rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12rpx;
+    }
+
+    .res-search-cancel-text {
+        font-size: 28rpx;
+        color: $primary-color;
     }
 
     /* 发帖 pill 的触摸盒：视觉胶囊 72rpx（票 2730 第 3 项与搜索框对齐），命中区撑到 88rpx（44px 下限）。
@@ -317,6 +417,36 @@
     .content-scroll {
         flex: 1;
         height: 0;
+    }
+
+    /* 搜索失败：错误与重试都留在结果区顶部（不伪装成空列表） */
+    .search-error {
+        flex-direction: row;
+        align-items: center;
+        margin: 24rpx 24rpx 0;
+        padding: 8rpx 24rpx;
+        border-radius: 16rpx;
+        background-color: rgba(255, 77, 79, 0.08);
+    }
+
+    .search-error-text {
+        flex: 1;
+        font-size: 26rpx;
+        color: $danger-color;
+    }
+
+    .search-retry-hit {
+        min-height: 88rpx;
+        padding-left: 16rpx;
+        padding-right: 16rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .search-retry-text {
+        font-size: 28rpx;
+        color: $primary-color;
+        font-weight: bold;
     }
 
     /* 帖子列表 */
@@ -389,6 +519,11 @@
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .msg-badge-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
     .res-search-placeholder { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .res-search-input { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .res-search-clear-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .res-search-cancel-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .search-error-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .search-retry-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .create-pill-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .empty-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .empty-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }

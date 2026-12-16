@@ -203,6 +203,21 @@ export function getShopItemsFilteredApi(category : string, pointsMin : number, p
 }
 
 /**
+ * 商城关键词搜索（#3285）：`keyword` 命中标题 / 描述，后端在同一路由上过滤。
+ *
+ * 搜索是「全部在售商品」的入口，**不带** category / points_min / points_max ——
+ * 货架当前的积分档与图书分类不能缩小搜索面（票面判据）。空串不下发 keyword
+ * （与上面 filter / paid 的「缺省即全量」同口径），但搜索态本身不会用空词发请求。
+ */
+export function getShopItemsByKeywordApi(keyword : string) : Promise<ShopItemsResult> {
+	const query : UTSJSONObject = {} as UTSJSONObject
+	if (keyword.length > 0) {
+		query['keyword'] = keyword
+	}
+	return getMapped<ShopItemsResult>('/points/shop/items', query, (data : UTSJSONObject) : ShopItemsResult => buildShopItemsResult(data))
+}
+
+/**
  * 商城兑换（POST /points/shop/{sku}/redeem）——后端兑换单管线唯一入口（#920 复用，不新造机制）。
  *
  * 管线的守卫全在服务端：锁 + 已拥有校验（重复兑换 → 400「已兑换」）+ 余额预检

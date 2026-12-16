@@ -486,9 +486,13 @@ const MODULES = {
     extraDirs: [],
     files: [
       'api/job.uts',
+      // #3288：岗位列表关键词搜索条 + 页级列表装载（防抖/竞态/分页），归 jobs 模块私有件
+      'pages/jobs/components/job-search-bar.uvue',
       'pages/jobs/components/notice-panel.uvue',
       // #3059：职位详情页的页级动作域（收藏往返 + 「···」收纳盒的菜单项推导）从 600 行预算的
       // 详情页拆出（ADR-0023 ③「拆而不覆盖」），只被 job-detail 消费 ⇒ 归 jobs 模块私有件。
+      // #3288：岗位列表改为持有该装载器（内部 usePagedList），不再手写分页。
+      'pages/jobs/composables/useJobListLoader.uts',
       'pages/jobs/composables/useJobDetailActions.uts',
       'pages/jobs/job-detail.uvue',
       'pages/jobs/job-list.uvue',
@@ -672,6 +676,7 @@ const MODULES = {
     extraDirs: [],
     files: [
       'api/recruit.uts',
+      'composables/useRecruiterResumes.uts',
       'pages/recruiter/applications.uvue',
       'pages/recruiter/components/recruiter-filter-drawer.uvue',
       'pages/recruiter/components/recruiter-tab-bar.uvue',
