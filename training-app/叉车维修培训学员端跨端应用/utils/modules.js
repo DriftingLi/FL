@@ -672,6 +672,7 @@ const MODULES = {
     extraDirs: [],
     files: [
       'api/recruit.uts',
+      'composables/useRecruiterResumes.uts',
       'pages/recruiter/applications.uvue',
       'pages/recruiter/components/recruiter-filter-drawer.uvue',
       'pages/recruiter/components/recruiter-tab-bar.uvue',

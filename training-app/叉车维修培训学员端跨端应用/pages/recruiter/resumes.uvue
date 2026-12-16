@@ -7,7 +7,20 @@
              壳（分段件 + 徽标 + 会话守卫）属 P2（#1195）：一级面**只有这一页**，
              P3 原建的 `pages/recruiter/resume-library.uvue` 已并入本页并删除（两页承担同一个面）。
              筛选入口从页头移入列表顶部工具行（#1604：页头件右槽只收 icon，文字动作放不下 = 移出页头）。 -->
+        <!-- #3287：简历库顶部关键词搜索。输入即搜（350ms 防抖 + 请求序号防竞态），
+             与 8 维抽屉筛选取交集；清空 / 取消都回到不带 keyword 的首页请求。 -->
         <view class="filter-toolbar">
+            <view class="search-box">
+                <text class="search-icon">🔍</text>
+                <input class="search-input" type="text" :value="keyword" placeholder="搜索姓名 / 岗位 / 地区"
+                    confirm-type="search" @input="onKeywordInput" />
+                <view v-if="keyword.length > 0" class="search-clear" @click="onClearKeyword">
+                    <text class="search-clear-text">✕</text>
+                </view>
+            </view>
+            <view v-if="keyword.length > 0" class="search-cancel-hit" @click="onCancelSearch">
+                <text class="search-cancel">取消</text>
+            </view>
             <view class="filter-entry" @click="onOpenFilter">
                 <text class="filter-entry-text">筛选</text>
                 <view v-if="activeFilterCount > 0" class="filter-badge">
@@ -18,7 +31,7 @@
 
         <scroll-view class="content-scroll" scroll-y="true" :refresher-enabled="true" :refresher-triggered="refreshing" @refresherrefresh="onRefresh" @scrolltolower="onLoadMore">
             <view v-if="!loading && items.length == 0" class="empty-tip">
-                <text class="empty-text">{{ activeFilterCount > 0 ? '没有符合条件的简历' : '暂无可浏览的简历' }}</text>
+                <text class="empty-text">{{ activeFilterCount > 0 || keyword.length > 0 ? '没有符合条件的简历' : '暂无可浏览的简历' }}</text>
             </view>
 
             <view class="list">
@@ -92,12 +105,12 @@
      *   `GET /recruit/resumes` **不回显** page / page_size（后端 `RecruitListResult` 只有
      *   items / total）⇒ 页码由本页自记，到底只看「本批不足一页」或「已够 total」。
      */
-    import { ref, computed } from 'vue'
-    import { onLoad, onShow } from '@dcloudio/uni-app'
-    import { getRecruitContactRequestsApi, getRecruitResumesApi, emptyRecruitFilters, jobNatureLabel, RECRUIT_PAGE_SIZE } from '../../api/recruit'
-    import { unexpiredPendingCount, companyDisabledNotice } from '../../utils/recruitDisplay'
+    import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+    import { jobNatureLabel } from '../../api/recruit'
+    import { companyDisabledNotice } from '../../utils/recruitDisplay'
     import { ensureRecruiterSession } from '../../utils/recruitGuard'
     import { isRecruiterActive } from '../../utils/authRole'
+    import { useRecruiterResumes } from '../../composables/useRecruiterResumes'
     import RecruiterTabBar from './components/recruiter-tab-bar.uvue'
     import RecruiterFilterDrawer from './components/recruiter-filter-drawer.uvue'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
@@ -107,30 +120,18 @@
 
     const activeKey : string = 'resumes'
 
-    const pendingCount = ref<number>(0)
-
-    const items = ref<RecruitResumeCard[]>([])
-    const loading = ref<boolean>(false)
-    const noMore = ref<boolean>(false)
-    const refreshing = ref<boolean>(false)
-    const page = ref<number>(1)
-    const filters = ref<RecruitResumeFilters>(emptyRecruitFilters())
-    const filterVisible = ref<boolean>(false)
-
-    /** 生效的筛选维数（0 = 未筛选），用于导航栏徽标与空态文案 */
-    const activeFilterCount = computed<number>(() : number => {
-        const f = filters.value
-        let n = 0
-        if (f.region.trim().length > 0) n += 1
-        if (f.position_id != null) n += 1
-        if (f.credential_id != null) n += 1
-        if (f.salary_min != null) n += 1
-        if (f.salary_max != null) n += 1
-        if (f.experience_min != null) n += 1
-        if (f.job_nature.length > 0) n += 1
-        if (f.available_in.length > 0) n += 1
-        return n
-    })
+    // #3287：列表 / 筛选 / 关键词状态整体下沉到 composable（页面壳层零自持状态）。
+    // 本页只留模板、生命周期、薄包装 handler 与展示口径。
+    const resumes = useRecruiterResumes()
+    const items = resumes.items
+    const loading = resumes.loading
+    const noMore = resumes.noMore
+    const refreshing = resumes.refreshing
+    const filters = resumes.filters
+    const filterVisible = resumes.filterVisible
+    const pendingCount = resumes.pendingCount
+    const activeFilterCount = resumes.activeFilterCount
+    const keyword = resumes.keyword
 
     // ⚠️ 函数定义顺序是**契约**（`utils/utsAndroidCompile.test.js` 的 A 守护）：UTS 编译到 Kotlin
     // 后没有函数提升 ⇒ 顶层调用点不得早于被调函数的定义，故 `onLoad(...)` 放在**最后**。
@@ -153,91 +154,50 @@
 
     /** 徽标：与职位段 / 交换段同源的「只计未过期 pending」 */
     function loadContactSignals() : void {
-        getRecruitContactRequestsApi().then((result) : void => {
-            pendingCount.value = unexpiredPendingCount(result.items, Date.now())
-        }).catch((e) : void => {
-            console.error('[recruiter-resumes] load contact signals failed:', e)
-        })
+        resumes.loadContactSignals()
     }
 
+    /** 首屏 / 换筛选 / 换关键词都走这里；重置与页码由 composable 收口 */
     function loadResumes(reset : boolean = false) : void {
-        if (loading.value) return
-        if (noMore.value) return
-        if (reset) {
-            page.value = 1
-            noMore.value = false
-            items.value = []
-        }
-        loading.value = true
-        getRecruitResumesApi(filters.value, page.value).then((result) : void => {
-            if (reset) {
-                items.value = result.items
-            } else {
-                items.value = items.value.concat(result.items)
-            }
-            // 响应**不回显** page / page_size，故只能按「本批不足一页」或「已够 total」判到底
-            if (result.items.length < RECRUIT_PAGE_SIZE || items.value.length >= result.total) {
-                noMore.value = true
-            }
-            page.value = page.value + 1
-            loading.value = false
-        }).catch((e) : void => {
-            console.error('[recruiter-resumes] load failed:', e)
-            loading.value = false
-            uni.showToast({ title: '加载失败，请稍后重试', icon: 'none' })
-        })
+        resumes.loadResumes(reset)
     }
 
     function onLoadMore() : void {
-        loadResumes(false)
+        resumes.onLoadMore()
     }
 
-    /**
-     * 重新显示 / 下拉时刷新第一页：取数前**不清空** items（成功后整体替换），
-     * 失败保留上一次结果并提示——避免「清空→再填充」闪烁与把列表变空。
-     * 以 loading 收口：首屏紧随 onLoad 的 onShow 会因 loading 已置真而跳过，天然不双取。
-     */
+    /** 重新显示 / 下拉刷新：不清空、loading 收口等细节都在 composable（#1340 / #3287） */
     function refreshResumes() : void {
-        if (loading.value) {
-            refreshing.value = false
-            return
-        }
-        loading.value = true
-        page.value = 1
-        noMore.value = false
-        getRecruitResumesApi(filters.value, 1).then((result) : void => {
-            items.value = result.items
-            if (result.items.length < RECRUIT_PAGE_SIZE || items.value.length >= result.total) {
-                noMore.value = true
-            }
-            page.value = 2
-            loading.value = false
-            refreshing.value = false
-        }).catch((e) : void => {
-            console.error('[recruiter-resumes] refresh failed:', e)
-            loading.value = false
-            refreshing.value = false
-            uni.showToast({ title: '刷新失败，显示的是上次结果', icon: 'none' })
-        })
+        resumes.refreshResumes()
     }
 
     function onRefresh() : void {
-        refreshing.value = true
-        refreshResumes()
+        resumes.onRefresh()
     }
 
     function onOpenFilter() : void {
-        filterVisible.value = true
+        resumes.onOpenFilter()
     }
 
     function onCloseFilter() : void {
-        filterVisible.value = false
+        resumes.onCloseFilter()
     }
 
     function onApplyFilter(next : RecruitResumeFilters) : void {
-        filters.value = next
-        filterVisible.value = false
-        loadResumes(true)
+        resumes.onApplyFilter(next)
+    }
+
+    /** 输入即搜：防抖与请求序号防竞态都在 composable，这里只拆事件载荷 */
+    function onKeywordInput(e : InputEvent) : void {
+        resumes.onKeywordInput(e.detail.value)
+    }
+
+    function onClearKeyword() : void {
+        resumes.onClearKeyword()
+    }
+
+    function onCancelSearch() : void {
+        resumes.onCancelSearch()
     }
 
     function onOpenDetail(userId : number) : void {
@@ -329,6 +289,11 @@
     onShow(() : void => {
         refreshResumes()
     })
+
+    // 卸载时取消待发防抖，避免离开页面后仍用旧关键词打请求
+    onUnload(() : void => {
+        resumes.dispose()
+    })
 </script>
 
 <style lang="scss">
@@ -338,15 +303,64 @@
 
     .filter-toolbar {
         flex-direction: row;
-        justify-content: flex-end;
         align-items: center;
         padding: 16rpx 24rpx 0 24rpx;
+    }
+
+    /* #3287：搜索框占满剩余宽度，筛选入口仍在右端（与 8 维抽屉共存） */
+    .search-box {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        min-height: 88rpx;
+        background-color: $card-bg;
+        border-radius: $radius-pill;
+        padding: 0 8rpx 0 24rpx;
+    }
+
+    .search-icon {
+        font-size: 26rpx;
+        color: $text-color-placeholder;
+        margin-right: 8rpx;
+    }
+
+    .search-input {
+        flex: 1;
+        min-height: 88rpx;
+        font-size: 28rpx;
+        color: $text-color;
+    }
+
+    /* 触摸目标 ≥88rpx（ui-spec §5.11） */
+    .search-clear {
+        width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .search-clear-text {
+        font-size: 26rpx;
+        color: $text-color-placeholder;
+    }
+
+    .search-cancel-hit {
+        min-height: 88rpx;
+        padding: 0 0 0 24rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .search-cancel {
+        font-size: 28rpx;
+        color: $text-color-secondary;
     }
 
     .filter-entry {
         flex-direction: row;
         align-items: center;
         padding: 12rpx 0;
+        margin-left: 16rpx;
     }
 
     .filter-entry-text {
@@ -486,6 +500,10 @@
     /* #3165 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .filter-entry-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .filter-badge-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .search-icon { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .search-input { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .search-clear-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .search-cancel { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .resume-name { font-size: calc(17px + 0.5 * (1rem - 16px)); }
     .resume-updated { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .resume-position { font-size: calc(14px + 0.5 * (1rem - 16px)); }

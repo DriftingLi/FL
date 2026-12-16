@@ -62,6 +62,9 @@ const transportSrc = readText(TRANSPORT_UTS);
 const librarySrc = readText(LIBRARY_UVUE);
 const detailSrc = readText(DETAIL_UVUE);
 const drawerSrc = readText(DRAWER_UVUE);
+/** #3287：列表状态与取数移到 composable，纯判据在 utils；D4 的判据随真源换文件，不删锁 */
+const composableSrc = readText(path.join(ROOT, 'composables', 'useRecruiterResumes.uts'));
+const searchSrc = readText(path.join(ROOT, 'utils', 'recruiterResumeSearch.uts'));
 
 /**
  * 真源：从 `desensitize()` 的 `return RecruitResumeCard{…}` 块里取 Go 字段名。
@@ -336,12 +339,13 @@ describe('D. 筛选抽屉 = 后端 8 维（不多不少）+ 列表加载更多 p
     expect(recruitSrc).toMatch(/export const RECRUIT_PAGE_SIZE : number = 20/);
     expect(recruitSrc).toMatch(/params\['page_size'\] = RECRUIT_PAGE_SIZE\.toString\(\)/);
     // 列表页累积并自增 page（响应不回显 page）
-    expect(librarySrc).toContain('page.value = page.value + 1');
-    expect(librarySrc).toContain('getRecruitResumesApi(filters.value, page.value)');
+    expect(composableSrc).toContain('getRecruitResumesApi(filters.value, page, keyword.value)');
+    expect(composableSrc).toContain('hasMoreRecruitResumes(page, result.items.length, result.total, RECRUIT_PAGE_SIZE)');
+    // 到底判据只看「本批不足一页」或「已够 total」（判据本体在纯模块）
+    expect(searchSrc).toContain('const loaded = (page - 1) * pageSize + batchCount');
+    expect(searchSrc).toContain('return loaded < total');
     expect(librarySrc).toContain('@scrolltolower="onLoadMore"');
-    // 到底判据只看「本批不足一页」或「已够 total」
-    expect(librarySrc).toContain('result.items.length < RECRUIT_PAGE_SIZE || items.value.length >= result.total');
-  });
+});
 
   test('D5：列表与详情都有招聘者身份守卫（学员态 reLaunch 到招聘者登录页，先于取数）', () => {
     [librarySrc, detailSrc].forEach((src) => {
