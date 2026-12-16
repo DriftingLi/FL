@@ -59,7 +59,8 @@ const SELF = path.join(__dirname, 'agentsLayeringContract.test.js');
  * L1 预算：上限与计数口径统一在 `utils/agentsResidentBudget.js`（#2992 起——本地提交闸
  * `scripts/check-resident-budget.cjs` 与本守护用同一份定义，别再就地写字面量）。
  * 来历（只降不升）：2026-10-03 实测 30,795（#1509 砍到 ≤16,000）；#2082 收指针后 14,892；
- * #2116 一页化（ADR-0048）后 ≈5,000 ⇒ 降到 8,000，且**这一对必须同 PR**。
+ * #2116 一页化（ADR-0048）后 ≈5,000 ⇒ 降到 8,000，且**这一对必须同 PR**；
+ * 2026-12-16 二轮下放（ADR-0087）后实测 4,914 ⇒ 随正文再降到 5,000。
  */
 const { RESIDENT_MAX, residentChars } = require('./agentsResidentBudget');
 
@@ -99,9 +100,13 @@ const DUP_ALLOWED = [
  * 标题会被追加日期后缀，片段不会因此失配。
  */
 const MOVED_ANCHORS = [
-  ['docs/agents/uvue-css.md', ['lang="scss"', '选择器限制（严格）', '`gap` 替换模式', 'UTS 类型系统限制', 'Kotlin 编译期常见错误', '编译验证']],
-  ['docs/agents/concurrency.md', ['HX_LOCK_OWNER', 'HX_BUSY wait=', '先写代码、后集中上机', '1800 秒']],
-  ['docs/agents/dev-loop.md', ['时间账与三样慢', '三条原因的实测原文', '成本账反模式（2026-10-03 立）', '语义坑位（血账 #917']],
+  ['docs/agents/uvue-css.md', ['四条红线（改 `.uvue` / `<style>` 前先看）', '文字类样式只落', '原生端不支持', 'WARNING 不阻断但可能不生效', 'lang="scss"', '选择器限制（严格）', '`gap` 替换模式', 'UTS 类型系统限制', 'Kotlin 编译期常见错误', '编译验证']],
+  ['docs/agents/concurrency.md', ['并发六条（多会话并行时逐条照做）', '一票一分支', '只改工作区', '先查现场再排队', '主树开发（默认）无树可清', '被 gitignore 的文件会跟着树一起消失', 'HX_LOCK_OWNER', 'HX_BUSY wait=', '先写代码、后集中上机', '1800 秒']],
+  ['docs/agents/dev-loop.md', ['三层节奏与两个入口', '两个入口', '仅编译', 'npm run hx:run', '一个视觉主题一个 commit', '56d0fe3', '时间账与三样慢', '三条原因的实测原文', '成本账反模式（2026-10-03 立）', '反模式（逐条禁）', '真机验本该编译期红的事', 'B 档开工前先读方法全文', '整轮看门狗', '等后台任务别轮询', '语义坑位（血账 #917']],
+  // ADR-0087：原常驻层的代码规范 / 注意事项、图片硬口径、按改动类型选检查分别落在这些按需页。
+  ['docs/agents/code-standards.md', ['kebab-case', '导入顺序', '避免用 `index`', '页面壳层零自持状态', 'sanitizeForLog', '定时器挂 uni-app 生命周期', '改导出符号', '一件票一个会话']],
+  ['docs/agents/image-assets.md', ['动图前必读', '包内**禁 webp**', '逐张取优的调色板 PNG', 'ALL_PACKAGES bytes=', '三条机检红线（#3132）', 'PLACEHOLDER', 'UNIMPLEMENTED', 'UNUSED']],
+  ['docs/agents/check-routing.md', ['不是新门禁', '目标运行端看真实页面', '不能替代目标端页面观测', 'planned=0', 'ALL_PACKAGES bytes=', '固定人工场景清单', 'ci-summary', '不会因为「只改了 md」而跳过']],
   ['docs/adr/0008-移动端验收门与证据.md', ['islogin', '唯一名']],
   // #2082：「验收门」段里被收成指针的那几条复述，判据落在这两份 ADR 里。
   // 锚点取**判据片段**不取标题词：`证据管家` / `窗口机制` 在标题与修订行里也出现，

@@ -227,7 +227,5 @@ CI 的 `migration-check`（`ci.yml` Stage 6）在服务容器 `postgres:19.0-tri
 ## 提交前：文件大小闸与钩子
 
 - 提交被 `.githooks/pre-commit` 拒了（**新增文件 > 20000 字节 ≈ 5000 token / 改动文件 > 100000 字节**），照报错**按功能拆文件**再提交；新克隆先跑 `pwsh scripts/install-hooks.ps1` 装钩子。
-- 同一钩子在**移动端 `AGENTS.md` 被暂存时**额外跑 `node scripts/check-resident-budget.cjs`：常驻层预算 `RESIDENT_MAX = 8000` 字符，**只降不升**（ADR-0048 ⑤）；超了先压缩措辞，别抬上限。当前读数拿 `node ../../scripts/check-resident-budget.cjs --print`。
+- 同一钩子在**移动端 `AGENTS.md` 被暂存时**额外跑 `node scripts/check-resident-budget.cjs`：常驻层预算 `RESIDENT_MAX = 5000` 字符，**只降不升**（[`ADR-0087`](../../training-app/叉车维修培训学员端跨端应用/docs/adr/0087-移动端常驻层二轮下放-按需全文归位与预算再降.md)）；超了先压缩措辞，别抬上限。当前读数拿 `node ../../scripts/check-resident-budget.cjs --print`。
 - 写新函数、新规则前先 `git grep` 搜项目里有没有现成的，别再造一份。
-
-

@@ -54,8 +54,8 @@ afterAll(() => {
 });
 
 describe('常驻预算：定义与口径', () => {
-  test('上限钉在 8000（只降不升）', () => {
-    expect(RESIDENT_MAX).toBe(8000);
+  test('上限钉在 5000（ADR-0087 二轮下放后只降不升）', () => {
+    expect(RESIDENT_MAX).toBe(5000);
   });
 
   test('计数先归一 CRLF 再算长度，与 shared reader 同口径', () => {
@@ -64,32 +64,32 @@ describe('常驻预算：定义与口径', () => {
     expect(residentChars(text)).toBe(normalizeEol(text).length);
   });
 
-  test('边界：恰好 8000 不超，8001 超 1', () => {
-    expect(checkResident('x'.repeat(8000))).toEqual({ chars: 8000, max: 8000, over: 0 });
-    expect(checkResident('x'.repeat(8001)).over).toBe(1);
+  test('边界：恰好 5000 不超，5001 超 1', () => {
+    expect(checkResident('x'.repeat(5000))).toEqual({ chars: 5000, max: 5000, over: 0 });
+    expect(checkResident('x'.repeat(5001)).over).toBe(1);
   });
 });
 
 describe('常驻预算：判定与读数', () => {
   test('恰好等于上限 ⇒ 退出码 0', () => {
-    const r = runCli(['--file', writeTmp('x'.repeat(8000)), '--print']);
+    const r = runCli(['--file', writeTmp('x'.repeat(5000)), '--print']);
     expect(r.code).toBe(0);
-    expect(r.out).toContain('常驻 8000 字符 / 上限 8000');
+    expect(r.out).toContain('常驻 5000 字符 / 上限 5000');
   });
 
   test('超 1 字符 ⇒ 退出码 1，消息含实际值 / 上限 / 超出量', () => {
-    const r = runCli(['--file', writeTmp('x'.repeat(8001))]);
+    const r = runCli(['--file', writeTmp('x'.repeat(5001))]);
     expect(r.code).toBe(1);
-    expect(r.err).toContain('8001');
-    expect(r.err).toContain('上限 8000');
+    expect(r.err).toContain('5001');
+    expect(r.err).toContain('上限 5000');
     expect(r.err).toContain('超出 1');
   });
 
-  test('CRLF 不虚增：8000 字符 + CRLF 换行仍放行', () => {
-    const lines = `${'x'.repeat(99)}\r\n`.repeat(80); // 80 × 100 = 8000 字符（归一后）
+  test('CRLF 不虚增：5000 字符 + CRLF 换行仍放行', () => {
+    const lines = `${'x'.repeat(99)}\r\n`.repeat(50); // 50 × 100 = 5000 字符（归一后）
     const r = runCli(['--file', writeTmp(lines), '--print']);
     expect(r.code).toBe(0);
-    expect(r.out).toContain('常驻 8000 字符');
+    expect(r.out).toContain('常驻 5000 字符');
   });
 
   test('读不到文件 ⇒ 退出码 2（不吞错误）', () => {
@@ -98,7 +98,7 @@ describe('常驻预算：判定与读数', () => {
   });
 
   test('judge() 是纯函数：同一输入两次结果一致', () => {
-    const t = 'x'.repeat(8002);
+    const t = 'x'.repeat(5002);
     expect(judge(t)).toEqual(judge(t));
     expect(judge(t).code).toBe(1);
   });
@@ -106,7 +106,7 @@ describe('常驻预算：判定与读数', () => {
   test('真实 AGENTS.md 当前在预算内', () => {
     const r = runCli(['--print']);
     expect(r.code).toBe(0);
-    expect(r.out).toMatch(/常驻 \d+ 字符 \/ 上限 8000/);
+    expect(r.out).toMatch(/常驻 \d+ 字符 \/ 上限 5000/);
   });
 });
 
