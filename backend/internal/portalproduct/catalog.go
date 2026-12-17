@@ -33,6 +33,9 @@ type Category struct {
 }
 
 type Fields struct {
+	Rich          *RichDocument       `json:"description_rich,omitempty" extensions:"x-optional"`
+	RichEN        *RichDocument       `json:"description_rich_en,omitempty" extensions:"x-optional"`
+	RichRU        *RichDocument       `json:"description_rich_ru,omitempty" extensions:"x-optional"`
 	Category      string              `json:"category"`
 	NameZH        string              `json:"name_zh"`
 	NameEN        string              `json:"name_en"`
@@ -73,16 +76,18 @@ type Media struct {
 func (Media) TableName() string { return "portal_product_media" }
 
 type PublicProduct struct {
-	Code            string              `json:"id"`
-	Category        string              `json:"category"`
-	Name            map[string]string   `json:"name"`
-	Model           string              `json:"model"`
-	Description     string              `json:"description"`
-	ModelI18n       map[string]string   `json:"model_i18n"`
-	DescriptionI18n map[string]string   `json:"description_i18n"`
-	Image           string              `json:"image"`
-	DetailImages    map[string][]string `json:"detail_images,omitempty" extensions:"x-optional"`
-	Images          []string            `json:"images,omitempty" extensions:"x-optional"`
+	Rich            *RichDocument            `json:"description_rich,omitempty" extensions:"x-optional"`
+	RichI18n        map[string]*RichDocument `json:"description_rich_i18n,omitempty" extensions:"x-optional"`
+	Code            string                   `json:"id"`
+	Category        string                   `json:"category"`
+	Name            map[string]string        `json:"name"`
+	Model           string                   `json:"model"`
+	Description     string                   `json:"description"`
+	ModelI18n       map[string]string        `json:"model_i18n"`
+	DescriptionI18n map[string]string        `json:"description_i18n"`
+	Image           string                   `json:"image"`
+	DetailImages    map[string][]string      `json:"detail_images,omitempty" extensions:"x-optional"`
+	Images          []string                 `json:"images,omitempty" extensions:"x-optional"`
 }
 
 type Change struct {
@@ -121,6 +126,9 @@ func normalize(code string, fields *Fields, allowAutomatic bool) (string, error)
 	fields.NameEN = strings.TrimSpace(fields.NameEN)
 	fields.NameRU = strings.TrimSpace(fields.NameRU)
 	fields.Model = strings.TrimSpace(fields.Model)
+	if err := fields.normalizeRich(); err != nil {
+		return "", err
+	}
 	fields.Description = strings.TrimSpace(fields.Description)
 	fields.ModelEN = strings.TrimSpace(fields.ModelEN)
 	fields.ModelRU = strings.TrimSpace(fields.ModelRU)
@@ -213,6 +221,9 @@ func (s *Service) SetPublished(ctx context.Context, changes []Change, publish bo
 			if publish {
 				if product.Draft.NameZH == "" || product.Draft.Cover == "" {
 					return InputError(fmt.Sprintf("%s 缺少中文名称或封面", product.Code))
+				}
+				if err := product.Draft.normalizeRich(); err != nil {
+					return err
 				}
 				values["live"] = fieldsJSON(product.Draft)
 			}

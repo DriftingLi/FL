@@ -1,6 +1,8 @@
 package portalproduct
 
 import (
+	"reflect"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -33,6 +35,7 @@ func saveTranslatedDraft(tx *gorm.DB, code string, version int, draft Fields, pr
 	if err := tx.Clauses(lock).Where("code = ?", code).Limit(1).Find(&job).Error; err != nil {
 		return err
 	}
+	draft.retainRich(product.Draft)
 	changed := job.prepareEdit(product.Draft, &draft)
 	update := tx.Model(product).Where("version = ?", version).Updates(map[string]any{"draft": fieldsJSON(draft), "version": gorm.Expr("version + 1")})
 	if update.Error != nil {
@@ -56,6 +59,54 @@ func (job *translationJob) prepareEdit(previous Fields, draft *Fields) bool {
 	changed := false
 	for i, field := range translationFields(draft) {
 		old := before[i]
+		if strings.HasPrefix(field.key, "description_") {
+			if job.Generated == nil {
+				job.Generated = map[string]bool{}
+			}
+			oldDoc := *previous.rich(field.key)
+			nextDoc := *draft.rich(field.key)
+			manual := *old.target != *field.target || !reflect.DeepEqual(oldDoc, nextDoc) && (oldDoc != nil || !reflect.DeepEqual(nextDoc, paragraphs(*old.target)))
+			sourceEdit := old.source != field.source || !reflect.DeepEqual(previous.Rich, draft.Rich) && (previous.Rich != nil || !reflect.DeepEqual(draft.Rich, paragraphs(old.source)))
+			if job.Targets[replacementKey(field.key)] && (manual || sourceEdit) {
+				delete(job.Targets, replacementKey(field.key))
+				changed = true
+			}
+			if manual {
+				delete(job.Generated, field.key)
+				delete(job.Generated, "stale:"+field.key)
+				delete(job.Generated, "review:"+field.key)
+				delete(job.Targets, replacementKey(field.key))
+				changed = true
+			}
+			if sourceEdit && *field.target != "" {
+				if !job.Generated[field.key] {
+					job.Generated["review:"+field.key] = true
+					changed = true
+					continue
+				}
+				if field.source != "" {
+					beforeDoc := previous.Rich
+					if beforeDoc == nil {
+						beforeDoc = paragraphs(old.source)
+					}
+					if nextDoc == nil {
+						nextDoc = paragraphs(*field.target)
+					}
+					if sync := reformat(beforeDoc, draft.Rich, nextDoc); sync != nil {
+						*draft.rich(field.key) = sync
+						continue
+					}
+					if previous.Rich != nil || draft.Rich != nil {
+						job.Generated["stale:"+field.key] = true
+						targets[field.key] = true
+						changed = true
+						continue
+					}
+				} else {
+					*draft.rich(field.key) = nil
+				}
+			}
+		}
 		if job.Targets[replacementKey(field.key)] && (*old.target != *field.target || old.source != field.source) {
 			job.Targets[replacementKey(field.key)] = false
 			changed = true
