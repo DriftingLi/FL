@@ -16,7 +16,7 @@ type fakeStorageFiles struct {
 	deleted []string
 }
 
-func (f *fakeStorageFiles) SaveImage([]byte, string, string) (filestore.SavedFile, error) {
+func (f *fakeStorageFiles) SaveImageWithContext(context.Context, []byte, string, string) (filestore.SavedFile, error) {
 	return filestore.SavedFile{}, nil
 }
 func (f *fakeStorageFiles) Read(string) ([]byte, string, error) { return nil, "", nil }

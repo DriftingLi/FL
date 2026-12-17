@@ -1,11 +1,13 @@
 package portalproduct
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -60,6 +62,8 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.GET("/import/template", h.template)
 	admin.POST("/import/preview", h.preview)
 	admin.POST("/import/confirm", h.confirm)
+	admin.GET("/translation-audit", h.translationAudit)
+	admin.POST("/translation-repairs", h.repairTranslations)
 	admin.POST("/:code/translation", h.queueTranslation)
 	admin.POST("/:code/translation/retry", h.retryTranslation)
 	admin.DELETE("/:code", h.remove)
@@ -68,6 +72,8 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 func (h handler) fail(c *gin.Context, err error) {
 	var invalid InputError
 	switch {
+	case errors.Is(err, context.Canceled) && c.Request.Context().Err() != nil:
+		return
 	case errors.As(err, &invalid):
 		response.BadRequest(c, invalid.Error())
 	case errors.Is(err, ErrNotFound):
@@ -134,7 +140,7 @@ func (h handler) counts(c *gin.Context) {
 // @Router /admin/portal-products [get]
 func (h handler) list(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	page, err := h.service.ListPaged(c.Request.Context(), AdminListQuery{
+	page, err := h.service.adminSnapshot(c.Request.Context(), AdminListQuery{
 		Page:     httpx.QueryIntDefault(c, "page", 1),
 		PageSize: httpx.QueryIntDefault(c, "page_size", adminListDefaultPageSize),
 		Keyword:  c.Query("keyword"),
@@ -145,22 +151,7 @@ func (h handler) list(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	// 先读状态再读列表会多一次往返；这里列表已拿到当前页，状态按**这一页的编号**收窄。
-	// 顺序上仍先取状态：轮询时先看状态再取产品，才不会出现「状态已完成、产品还是回填前版本」。
-	translations, pending, err := h.service.translationStatusesOf(c.Request.Context(), codesOf(page.Products))
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	response.Success(c, AdminList{
-		Products:           page.Products,
-		Page:               page.Page,
-		PageSize:           page.PageSize,
-		Total:              page.Total,
-		Categories:         Categories,
-		Translations:       translations,
-		TranslationPending: pending,
-	})
+	response.Success(c, page)
 }
 
 // codesOf 取这一页的产品编号（译文状态按它收窄）。
@@ -245,6 +236,8 @@ func openPart(c *gin.Context, name string, limit int64) (multipart.File, int64, 
 // @Success 200 {object} response.R{data=portalproduct.ImageUpload}
 // @Router /admin/portal-products/images [post]
 func (h handler) upload(c *gin.Context) {
+	cancel := uploadDeadline(c, 5*time.Minute)
+	defer cancel()
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxImageBytes+(64<<10))
 	file, _, err := openPart(c, "file", MaxImageBytes)
 	if err != nil {
@@ -325,6 +318,8 @@ func (h handler) template(c *gin.Context) {
 // @Success 200 {object} response.R{data=portalproduct.Preview}
 // @Router /admin/portal-products/import/preview [post]
 func (h handler) preview(c *gin.Context) {
+	cancel := uploadDeadline(c, 15*time.Minute)
+	defer cancel()
 	select {
 	case h.previews <- struct{}{}:
 		defer func() { <-h.previews }()
@@ -361,6 +356,16 @@ func (h handler) preview(c *gin.Context) {
 		return
 	}
 	response.Success(c, preview)
+}
+
+func uploadDeadline(c *gin.Context, limit time.Duration) context.CancelFunc {
+	deadline := time.Now().Add(limit)
+	controller := http.NewResponseController(c.Writer)
+	_ = controller.SetReadDeadline(deadline)
+	_ = controller.SetWriteDeadline(deadline.Add(35 * time.Second))
+	ctx, cancel := context.WithDeadline(c.Request.Context(), deadline)
+	c.Request = c.Request.WithContext(ctx)
+	return cancel
 }
 
 type ConfirmRequest struct {

@@ -72,16 +72,28 @@ func (s *Service) translationStatuses(ctx context.Context) (map[string]Translati
 // 每次翻页都要把整张任务表搬过来，分页省下的那一半流量又还回去了。
 // pending 单独回答「还有没有 queued/running」：轮询要靠它决定继不继续，
 // 而它不能由「这一页有没有 running」推出来（在跑的任务可能落在别的页上）。
-func (s *Service) translationStatusesOf(ctx context.Context, codes []string) (map[string]TranslationStatus, bool, error) {
+func (s *Service) translationStatusesOf(ctx context.Context, products []AdminProduct) (map[string]TranslationStatus, bool, error) {
+	codes := codesOf(products)
 	statuses := make(map[string]TranslationStatus, len(codes))
 	if len(codes) > 0 {
 		var jobs []translationJob
-		err := s.db.WithContext(ctx).Select("code", "status", "reason").
+		err := s.db.WithContext(ctx).Select("code", "status", "reason", "generated").
 			Where("code IN ?", codes).Find(&jobs).Error
 		if err != nil {
 			return nil, false, err
 		}
+		drafts := make(map[string]Fields, len(products))
+		for _, p := range products {
+			drafts[p.Code] = p.Draft
+		}
 		for _, job := range jobs {
+			if job.Status != translationQueued && job.Status != translationRunning {
+				if len(job.missing(drafts[job.Code])) == 0 {
+					job.TranslationStatus = TranslationStatus{Status: translationDone}
+				} else if job.Status == translationDone {
+					job.TranslationStatus = TranslationStatus{Status: translationReview}
+				}
+			}
 			statuses[job.Code] = job.TranslationStatus
 		}
 	}
@@ -106,7 +118,11 @@ func (s *Service) queueTranslation(ctx context.Context, code string) error {
 		if err != nil {
 			return err
 		}
-		if len(translationInput(product.Draft)) == 0 {
+		var previous translationJob
+		if err := tx.Where("code = ?", code).Limit(1).Find(&previous).Error; err != nil {
+			return err
+		}
+		if len(previous.missing(product.Draft)) == 0 {
 			return InputError("没有需要补翻译的名称、型号或简介")
 		}
 		job := translationJob{
@@ -126,7 +142,7 @@ func (s *Service) queueTranslation(ctx context.Context, code string) error {
 func (s *Service) retryTranslation(ctx context.Context, code string) error {
 	db := s.db.WithContext(ctx)
 	update := db.Model(&translationJob{}).Where("code = ? AND status = ?", code, translationFailed).
-		Updates(map[string]any{"status": translationQueued, "reason": "", "attempts": 0, "ready_at": time.Now(), "lease": ""})
+		Updates(map[string]any{"status": translationQueued, "reason": "", "attempts": 0, "ready_at": time.Now(), "lease": "", "targets": nil})
 	if update.Error != nil || update.RowsAffected == 1 {
 		return update.Error
 	}
@@ -217,15 +233,6 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 			return err
 		}
 		current.Lease = ""
-		if modelErr != nil {
-			current.Status = translationFailed
-			current.Reason = translationFailure(modelErr)
-			if current.Reason == "retryable" && current.Attempts < translationAttempts {
-				current.Status = translationQueued
-				current.ReadyAt = time.Now().Add(time.Duration(current.Attempts) * 5 * time.Second)
-			}
-			return tx.Save(&current).Error
-		}
 		if current.mergeTranslations(&product.Draft, input, output) {
 			if err := tx.Model(&product).Updates(map[string]any{
 				"draft": fieldsJSON(product.Draft), "version": gorm.Expr("version + 1"),
@@ -233,8 +240,18 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 				return err
 			}
 		}
-		current.Status = translationDone
-		if len(current.input(product.Draft)) > 0 {
+		// 剩余待处理输入必须在状态重置前算：missing 只在 queued/running 时承认 replace 授权，
+		// 先改成 done 会把未修好的历史人工译文当成已收尾，既不重试也不报失败。
+		pending := current.input(product.Draft)
+		current.TranslationStatus = TranslationStatus{Status: translationDone}
+		if modelErr != nil && len(pending) > 0 {
+			current.Status = translationFailed
+			current.Reason = translationFailure(modelErr)
+			if (current.Reason == "retryable" || current.Reason == "invalid_output") && current.Attempts < translationAttempts {
+				current.Status = translationQueued
+				current.ReadyAt = time.Now().Add(time.Duration(current.Attempts) * 5 * time.Second)
+			}
+		} else if len(current.missing(product.Draft)) > 0 {
 			current.Status = translationReview
 		}
 		return tx.Save(&current).Error

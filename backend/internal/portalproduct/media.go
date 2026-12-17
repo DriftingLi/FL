@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/semaphore"
 	"gorm.io/gorm"
 
 	"forklift-training/internal/filestore"
@@ -22,7 +23,7 @@ const MaxImageBytes = 8 << 20
 // MediaFiles 官网产品图片的对象存储端口：保存（经 sidecar 转 WebP）、读回、删除、按前缀列举。
 // 生产由 *filestore.FileStore 实现；测试可用内存替身。
 type MediaFiles interface {
-	SaveImage(content []byte, filename, subfolder string) (filestore.SavedFile, error)
+	SaveImageWithContext(ctx context.Context, content []byte, filename, subfolder string) (filestore.SavedFile, error)
 	Read(fileURL string) ([]byte, string, error)
 	DeleteWithContext(ctx context.Context, fileURL string) error
 	ListWithInfoWithContext(ctx context.Context, prefix string) ([]storage.FileInfo, error)
@@ -38,8 +39,10 @@ type pendingMedia struct {
 	content []byte
 }
 
+var decodePixels = semaphore.NewWeighted(40_000_000)
+
 // newMedia 校验源图片（大小、JPEG/PNG、尺寸与像素上限），返回尚未落对象的待存图片。
-func newMedia(content []byte) (pendingMedia, error) {
+func newMedia(ctx context.Context, content []byte) (pendingMedia, error) {
 	if len(content) == 0 || len(content) > MaxImageBytes {
 		return pendingMedia{}, InputError("图片须为 8 MB 以内")
 	}
@@ -50,6 +53,14 @@ func newMedia(content []byte) (pendingMedia, error) {
 	dim, _, err := image.DecodeConfig(bytes.NewReader(content))
 	if err != nil || dim.Width < 1 || dim.Height < 1 || dim.Width > 10000 || dim.Height > 10000 || int64(dim.Width)*int64(dim.Height) > 40_000_000 {
 		return pendingMedia{}, InputError("图片损坏或尺寸过大")
+	}
+	pixels := int64(dim.Width) * int64(dim.Height)
+	if err := decodePixels.Acquire(ctx, pixels); err != nil {
+		return pendingMedia{}, err
+	}
+	defer decodePixels.Release(pixels)
+	if _, _, err := image.Decode(bytes.NewReader(content)); err != nil {
+		return pendingMedia{}, InputError("图片数据损坏或不完整")
 	}
 	return pendingMedia{Media: Media{ID: uuid.NewString(), Type: kind}, content: content}, nil
 }
@@ -64,11 +75,14 @@ func mediaFilename(id, kind string) string {
 
 // storeMedia 把内存中的源图写到对象存储（FileStore.SaveImage 会经 sidecar 转 WebP，失败或变大则保留原格式），
 // 并把 Media 改成落库形态：Type/StorageURL/ByteSize 就位，源图字节不再留在结构里。
-func (s *Service) storeMedia(media *pendingMedia) error {
+func (s *Service) storeMedia(ctx context.Context, media *pendingMedia) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if s.files == nil {
 		return ErrMediaStorageUnconfigured
 	}
-	saved, err := s.files.SaveImage(media.content, mediaFilename(media.ID, media.Type), filestore.PortalProductImageDirPrefix)
+	saved, err := s.files.SaveImageWithContext(ctx, media.content, mediaFilename(media.ID, media.Type), filestore.PortalProductImageDirPrefix)
 	if err != nil {
 		return err
 	}
@@ -82,17 +96,15 @@ func (s *Service) storeMedia(media *pendingMedia) error {
 // Upload 保存一张产品图片：校验 → 转 WebP 写对象存储 → 插媒体行。
 // 落库失败时尽力删掉刚写的对象；删不掉留给前缀差集回收任务。
 func (s *Service) Upload(ctx context.Context, content []byte) (string, error) {
-	image, err := newMedia(content)
+	image, err := newMedia(ctx, content)
 	if err != nil {
 		return "", err
 	}
-	if err := s.storeMedia(&image); err != nil {
+	if err := s.storeMedia(ctx, &image); err != nil {
 		return "", err
 	}
 	if err := s.db.WithContext(ctx).Create(&image.Media).Error; err != nil {
-		if s.files != nil && image.StorageURL != "" {
-			_ = s.files.DeleteWithContext(ctx, image.StorageURL)
-		}
+		s.rollbackMedia(ctx, []Media{image.Media})
 		return "", err
 	}
 	return image.ID, nil

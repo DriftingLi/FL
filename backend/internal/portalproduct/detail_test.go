@@ -15,13 +15,13 @@ import (
 func TestDetailImport(t *testing.T) {
 	images := map[string]pendingMedia{"a.jpg": {Media: Media{ID: "1"}}, "b.jpg": {Media: Media{ID: "2"}}, "c.jpg": {Media: Media{ID: "3"}}}
 	var fields Fields
-	err := importDetails(&fields, []string{"b.jpg； a.jpg\nc.jpg", "", "a.jpg;b.jpg", ""}, nil, images)
+	err := importDetails(t.Context(), &fields, []string{"b.jpg； a.jpg\nc.jpg", "", "a.jpg;b.jpg", ""}, nil, images)
 	want := map[string][]string{"common": {"2", "1", "3"}, "en": {"1", "2"}}
 	if err != nil || !reflect.DeepEqual(fields.DetailImages, want) {
 		t.Fatalf("details: %v, %v", fields.DetailImages, err)
 	}
 	for _, value := range []string{"missing.jpg", "a.jpg;a.jpg"} {
-		err = importDetails(&fields, []string{"", "", "", value}, nil, images)
+		err = importDetails(t.Context(), &fields, []string{"", "", "", value}, nil, images)
 		if err == nil || !strings.Contains(err.Error(), "俄文详情图") {
 			t.Fatalf("missing issue for %s: %v", value, err)
 		}
