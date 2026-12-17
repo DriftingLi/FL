@@ -3,6 +3,7 @@
     <UiPageHeader title="官网产品">
       <template #actions>
         <UiButton :icon="'rotate-cw'" circle aria-label="刷新" @click="reload" />
+        <UiButton @click="auditOpen = true">检测译文异常</UiButton>
         <UiButton @click="importOpen = true">批量导入</UiButton>
         <UiButton variant="primary" @click="edit()">新增产品</UiButton>
       </template>
@@ -99,6 +100,7 @@
       @saved="reload"
     />
     <PortalProductImport v-if="importOpen" v-model="importOpen" @imported="reload" />
+    <PortalTranslationAudit v-if="auditOpen" v-model="auditOpen" @changed="reload" @review="reviewRepairs" />
     <UiDialog
       v-model="reviewOpen" :title="publishing ? '核对待发布产品' : '确认下架产品'" width="620px" center
       :confirm-text="publishing ? '确认发布' : '确认下架'" :confirm-loading="working"
@@ -112,8 +114,12 @@
             <PortalProductCover v-if="publishing" :cover="product.draft.cover" />
             <div class="min-w-0">
               <p class="font-medium text-ink">{{ (publishing ? product.draft.name_zh : product.live.name_zh) || product.code }}</p>
+              <UiAlert v-if="publishing && needsTranslation(product)" type="warning" :closable="false" show-icon
+                :title="publicationWarning(product.code)" />
               <p class="text-xs text-ink-3">{{ product.code }} · {{ categoryName(publishing ? product.draft.category : product.live.category) }}</p>
               <p v-if="publishing && product.draft.model" class="text-sm">{{ product.draft.model }}</p>
+              <p v-if="publishing && product.draft.model_en" lang="en" class="text-sm">{{ product.draft.model_en }}</p>
+              <p v-if="publishing && product.draft.model_ru" lang="ru" class="text-sm">{{ product.draft.model_ru }}</p>
               <p v-if="publishing && product.draft.name_en" lang="en" class="text-sm">{{ product.draft.name_en }}</p>
               <p v-if="publishing && product.draft.name_ru" lang="ru" class="text-sm">{{ product.draft.name_ru }}</p>
               <p v-if="publishing && product.draft.description" class="whitespace-pre-line text-sm">{{ product.draft.description }}</p>
@@ -131,6 +137,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { isAxiosError } from 'axios'
 import {
   portalProductsApi,
   type AdminProduct,
@@ -156,6 +163,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import PortalProductCover from '@/components/admin/portalProducts/PortalProductCover.vue'
 import PortalProductEditor from '@/components/admin/portalProducts/PortalProductEditor.vue'
 import PortalProductImport from '@/components/admin/portalProducts/PortalProductImport.vue'
+import PortalTranslationAudit from '@/components/admin/portalProducts/PortalTranslationAudit.vue'
 import { portalCategoryPath } from '@/utils/portalProductCategories'
 
 type ProductState = 'draft' | 'online' | 'pending' | 'offline'
@@ -168,7 +176,7 @@ const STATE: Record<ProductState, { label: string; tone: UiTagTone }> = {
   pending: { label: '待发布修改', tone: 'warning' },
   offline: { label: '已下架', tone: 'info' },
 }
-const HAN = /[\u4e00-\u9fff]/
+const HAN = /\p{Script=Han}/u
 const translationLabels: Record<string, string> = {
   queued: '翻译排队中',
   running: '翻译中',
@@ -194,6 +202,7 @@ const selectedRows = ref<AdminProduct[]>([])
 const editorOpen = ref(false)
 const editing = ref<AdminProduct>()
 const importOpen = ref(false)
+const auditOpen = ref(false)
 const reviewOpen = ref(false)
 const publishing = ref(false)
 const targets = ref<AdminProduct[]>([])
@@ -270,17 +279,29 @@ function onSearchInput() {
 }
 
 function translationText(status: TranslationStatus) {
+  if (status.status === 'queued') return status.reason ? '翻译等待重试' : translationLabels.queued
   return translationFailures[status.reason] || translationLabels[status.status]
 }
 
-function canTranslate({ code, draft }: AdminProduct) {
+function publicationWarning(code: string) {
+  const status = translations.value[code]
+  const message = status && status.status !== 'done' ? translationText(status) : '译文不完整'
+  return `${message}。现在发布将使用当前草稿，补译后需再次发布。`
+}
+
+function needsTranslation({ code, draft }: AdminProduct) {
   const status = translations.value[code]?.status
   const needsModel = HAN.test(draft.model) && (!draft.model_en?.trim() || !draft.model_ru?.trim())
-  return status !== 'queued' && status !== 'running' && (
+  return (!!status && status !== 'done') || (
     (!!draft.name_zh.trim() && (!draft.name_en.trim() || !draft.name_ru.trim())) ||
     (!!draft.description.trim() && (!draft.description_en?.trim() || !draft.description_ru?.trim())) ||
     needsModel
   )
+}
+
+function canTranslate(product: AdminProduct) {
+  const status = translations.value[product.code]?.status
+  return status !== 'queued' && status !== 'running' && needsTranslation(product)
 }
 
 function rowActions(product: AdminProduct): UiMoreMenuItem[] {
@@ -399,6 +420,11 @@ function edit(product?: AdminProduct) {
   editorOpen.value = true
 }
 
+function reviewRepairs(products: AdminProduct[]) {
+  auditOpen.value = false
+  review(products, true)
+}
+
 function review(products: AdminProduct[], publish: boolean) {
   publishing.value = publish
   targets.value = products.filter(product => publish ? product.state !== 'online' : product.published)
@@ -416,8 +442,13 @@ async function commitPublication() {
     notice.value = `已${publishing.value ? '发布' : '下架'} ${targets.value.length} 款产品`
     reviewOpen.value = false
     await reload()
-  } catch {
-    actionError.value = '操作未完成。请检查名称和封面是否齐全，或刷新列表后重试。'
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 409) {
+      actionError.value = '产品已更新，可能刚完成翻译。请关闭窗口，重新核对最新版本。'
+      await reload()
+    } else {
+      actionError.value = '操作未完成。请检查名称和封面是否齐全，或刷新列表后重试。'
+    }
   } finally {
     working.value = false
   }

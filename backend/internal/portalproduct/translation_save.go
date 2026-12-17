@@ -8,10 +8,10 @@ import (
 )
 
 func (job translationJob) input(draft Fields) map[string]string {
-	input := translationInput(draft)
+	input := job.missing(draft)
 	if len(job.Targets) > 0 {
 		for key := range input {
-			if !job.Targets[key] {
+			if !job.Targets[key] && !job.Targets[replacementKey(key)] {
 				delete(input, key)
 			}
 		}
@@ -56,11 +56,18 @@ func (job *translationJob) prepareEdit(previous Fields, draft *Fields) bool {
 	changed := false
 	for i, field := range translationFields(draft) {
 		old := before[i]
+		if job.Targets[replacementKey(field.key)] && (*old.target != *field.target || old.source != field.source) {
+			job.Targets[replacementKey(field.key)] = false
+			changed = true
+		}
 		if *old.target != *field.target && job.Generated[field.key] {
 			delete(job.Generated, field.key)
 			changed = true
 		}
 		if old.source == field.source {
+			if field.source != "" && *old.target != "" && *field.target == "" {
+				targets[field.key] = true
+			}
 			continue
 		}
 		if job.Generated[field.key] {
@@ -72,12 +79,26 @@ func (job *translationJob) prepareEdit(previous Fields, draft *Fields) bool {
 			targets[field.key] = true
 		}
 	}
+	missing := job.missing(*draft)
+	if len(missing) == 0 && job.Status != "" {
+		job.TranslationStatus = TranslationStatus{Status: translationDone}
+		job.Lease, job.Targets = "", nil
+		return true
+	}
 	if len(targets) == 0 {
+		if job.Status == translationDone {
+			job.TranslationStatus = TranslationStatus{Status: translationReview}
+			return true
+		}
 		return changed
 	}
-	if job.Status == translationQueued || job.Status == translationRunning {
-		for key := range job.input(*draft) {
-			targets[key] = true
+	if job.Status != "" {
+		for key := range missing {
+			if job.Targets[replacementKey(key)] && (job.Status == translationQueued || job.Status == translationRunning) {
+				targets[replacementKey(key)] = true
+			} else {
+				targets[key] = true
+			}
 		}
 	}
 	job.Targets = targets

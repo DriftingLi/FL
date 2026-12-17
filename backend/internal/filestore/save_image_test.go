@@ -1,15 +1,55 @@
 package filestore
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 )
+
+func TestSaveImageCancellationStopsConversion(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	st := &fileStoreMemStorage{}
+	store := NewFileStore(server.URL, st, zap.NewNop())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := store.SaveImageWithContext(ctx, []byte("image"), "upload.png", PortalProductImageDirPrefix)
+		result <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sidecar did not start")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) || len(st.savedKeys) > 0 {
+			t.Fatal(err, st.savedKeys)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sidecar request ignored cancellation")
+	}
+}
 
 // TestSaveImageConvertsToWebP sidecar 返回 WEBP 时：URL 后缀改 .webp，ContentType/WebP/Size 如实回报。
 func TestSaveImageConvertsToWebP(t *testing.T) {

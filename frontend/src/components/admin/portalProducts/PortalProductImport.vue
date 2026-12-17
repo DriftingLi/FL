@@ -26,7 +26,11 @@
         </UiUpload>
       </UiFormField>
       <UiButton class="justify-self-start" :loading="checking" :disabled="!excel || !archive || importing" @click="precheck">预检文件</UiButton>
-      <UiCheckbox v-model="autoTranslate" :disabled="importing" label="导入后自动补齐英文、俄文名称和简介" />
+      <div v-if="checking" class="flex items-center gap-2">
+        <span role="status">{{ percent < 100 ? `正在上传文件 ${percent}%` : '正在校验并存储图片，请稍候…' }}</span>
+        <UiButton variant="text" @click="request?.abort()">取消预检</UiButton>
+      </div>
+      <UiCheckbox v-model="autoTranslate" :disabled="importing" label="导入后自动补齐名称、含中文的型号和简介的英文、俄文译文" />
       <UiAlert v-if="error" type="error" :closable="false" show-icon :title="error" />
       <div v-if="result">
         <ul v-if="result.issues.length" class="list-disc space-y-1 pl-5" role="alert">
@@ -46,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import type { UploadFile } from 'element-plus'
 import { portalProductsApi, type Preview } from '@/api/portalProducts'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -62,6 +66,9 @@ const excel = ref<File>()
 const archive = ref<File>()
 const result = ref<Preview>()
 const checking = ref(false)
+const percent = ref(0)
+let request: AbortController | undefined
+onBeforeUnmount(() => request?.abort())
 const importing = ref(false)
 const autoTranslate = ref(true)
 const error = ref('')
@@ -90,13 +97,17 @@ async function download() {
 async function precheck() {
   if (!excel.value || !archive.value || checking.value) return
   checking.value = true
+  percent.value = 0
+  request = new AbortController()
   result.value = undefined
   error.value = ''
   try {
-    result.value = await portalProductsApi.preview(excel.value, archive.value)
+    const preview = await portalProductsApi.preview(excel.value, archive.value, request.signal, value => { percent.value = value })
+    if (!request.signal.aborted) result.value = preview
   } catch {
-    error.value = '预检失败，请按错误提示检查文件和模板。'
+    if (!request.signal.aborted) error.value = '预检失败，请按错误提示检查文件和模板。'
   } finally {
+    request = undefined
     checking.value = false
   }
 }

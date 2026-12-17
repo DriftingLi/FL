@@ -3700,6 +3700,13 @@ definitions:
     required:
     - publish
     type: object
+  portalproduct.RepairRequest:
+    properties:
+      products:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationRepair'
+        type: array
+    type: object
   portalproduct.RowIssue:
     properties:
       message:
@@ -3713,6 +3720,66 @@ definitions:
         type: string
       draft:
         $ref: '#/definitions/portalproduct.Fields'
+      version:
+        type: integer
+    type: object
+  portalproduct.TranslationAudit:
+    properties:
+      rows:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationAuditRow'
+        type: array
+      scanned:
+        type: integer
+    type: object
+  portalproduct.TranslationAuditRow:
+    properties:
+      code:
+        type: string
+      issues:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationIssue'
+        type: array
+      live_issues:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationIssue'
+        type: array
+      name:
+        type: string
+      product:
+        allOf:
+        - $ref: '#/definitions/portalproduct.AdminProduct'
+        x-optional: true
+      status:
+        $ref: '#/definitions/portalproduct.TranslationStatus'
+      version:
+        type: integer
+    type: object
+  portalproduct.TranslationIssue:
+    properties:
+      key:
+        type: string
+      manual:
+        type: boolean
+      reason:
+        type: string
+      source:
+        type: string
+      value:
+        type: string
+    type: object
+  portalproduct.TranslationRepair:
+    properties:
+      code:
+        type: string
+      fields:
+        items:
+          type: string
+        type: array
+      replace:
+        items:
+          type: string
+        type: array
       version:
         type: integer
     type: object
@@ -10532,6 +10599,43 @@ paths:
       security:
       - BearerAuth: []
       summary: 上架产品、发布修改或下架
+  /admin/portal-products/translation-audit:
+    get:
+      parameters:
+      - description: 逗号分隔的产品编号，指定时返回对应产品快照
+        in: query
+        name: codes
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.TranslationAudit'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 检测官网产品译文或查询所选产品的修复进度
+  /admin/portal-products/translation-repairs:
+    post:
+      parameters:
+      - description: 修复字段及明确授权替换的字段
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/portalproduct.RepairRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 批量修复所选官网产品草稿译文
   /admin/position:
     post:
       consumes:
