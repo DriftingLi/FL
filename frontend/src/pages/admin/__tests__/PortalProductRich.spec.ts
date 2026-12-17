@@ -44,6 +44,8 @@ it('编辑器载入历史文字并切换到新的产品草稿', async () => {
   const editor = mount(RichEditor, { props: { draft, lang: 'zh' } })
   await flushPromises()
   expect(editor.get('.tiptap').text()).toContain('CPCD30')
+  expect(editor.get('button[aria-label="加粗"]').attributes('aria-pressed')).toBe('false')
+  expect(editor.get('button[aria-label="撤销"]').attributes('disabled')).toBeDefined()
   await editor.setProps({ draft: { ...draft, description: '新车型' } })
   expect(editor.get('.tiptap').text()).toBe('新车型')
   editor.unmount()

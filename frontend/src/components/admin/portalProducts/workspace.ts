@@ -2,8 +2,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { portalProductsApi as api, type Fields, type Product } from '@/api/portalProducts'
 import type { ProductWorkspace } from '@/api/generated/portalproduct'
+import { useConfirm } from '@/composables/useConfirm'
 import { emptyDraft, keys, fromText } from './rich'
 import { href } from '@/config/pages'
+
 export const fieldLabel: Record<string, string> = {
   name_en: '英文名称',
   name_ru: '俄文名称',
@@ -46,18 +48,25 @@ export function problemText(problems?: Record<string, string>) {
     .map(([field, reason]) => (fieldLabel[field] ?? field) + ' · ' + (reasons[reason] ?? '校验失败'))
     .join('，')
 }
+export type WorkspaceMessageKind = '' | 'validation' | 'error' | 'conflict' | 'load'
+
 export function workspace(code: () => string) {
   const data = ref<ProductWorkspace>()
   const draft = ref<Fields>(emptyDraft())
   const busy = ref(false)
   const uploading = ref(false)
   const message = ref('')
+  const messageKind = ref<WorkspaceMessageKind>('')
   const baseline = ref(JSON.stringify(draft.value))
   const dirty = computed(() => baseline.value !== JSON.stringify(draft.value))
   const pending = computed(() => ['queued', 'running'].includes(data.value?.status.status || ''))
   const conflict = ref(false)
   const backup = ref<Fields>()
   let serial = 0
+  function report(text: string, kind: WorkspaceMessageKind) {
+    message.value = text
+    messageKind.value = kind
+  }
   async function load(id = code(), poll = false) {
     const n = ++serial
     if (!id) {
@@ -77,23 +86,23 @@ export function workspace(code: () => string) {
       draft.value = JSON.parse(JSON.stringify(row.product.draft))
       baseline.value = JSON.stringify(draft.value)
       conflict.value = false
-      message.value = ''
+      report('', '')
     } catch {
-      if (n === serial) message.value = '读取产品失败，请重试。'
+      if (n === serial) report('读取产品失败，请重试。', 'load')
     }
   }
   async function save(): Promise<Product | undefined> {
     if (busy.value || uploading.value || conflict.value) return
     if (!draft.value.category) {
-      message.value = '请选择分类。'
+      report('请选择分类。', 'validation')
       return
     }
     if (Object.values(keys).some(([k]) => Array.from(draft.value[k] || '').length > 2000)) {
-      message.value = '简介不能超过 2000 字符。'
+      report('简介不能超过 2000 字符。', 'validation')
       return
     }
     busy.value = true
-    message.value = ''
+    report('', '')
     serial++
     try {
       const content = { ...draft.value, sort_order: Number(draft.value.sort_order) }
@@ -106,26 +115,32 @@ export function workspace(code: () => string) {
       return saved
     } catch (err: any) {
       conflict.value = err.response?.status === 409
-      message.value = conflict.value
-        ? '产品已更新，请保留本地内容并核对最新版本。'
-        : '保存失败，请检查分类、名称及图片后重试。'
+      report(
+        conflict.value ? '产品已更新，请保留本地内容并核对最新版本。' : '保存失败，请检查分类、名称及图片后重试。',
+        conflict.value ? 'conflict' : 'error',
+      )
     } finally {
       busy.value = false
     }
   }
   async function decide(field: string, translate: boolean) {
     if (busy.value || !data.value || dirty.value || uploading.value || pending.value) return
-    if (
-      translate &&
-      !window.confirm('重新翻译 ' + fieldLabel[field] + '？成功后将替换该字段现有译文，包括人工修改。')
-    )
-      return
+    if (translate) {
+      try {
+        await useConfirm().confirm(
+          '重新翻译 ' + fieldLabel[field] + '？成功后将替换该字段现有译文，包括人工修改。',
+          '重新翻译',
+        )
+      } catch {
+        return
+      }
+    }
     busy.value = true
     try {
       await api.decide(code(), data.value.product.version, field, translate)
       await load()
     } catch {
-      message.value = '操作失败，请检查原文或重新加载最新版本。'
+      report('操作失败，请检查原文或重新加载最新版本。', 'error')
     } finally {
       busy.value = false
     }
@@ -134,8 +149,16 @@ export function workspace(code: () => string) {
     if (dirty.value) backup.value = draft.value
     return load()
   }
-  const leave = () =>
-    !busy.value && !uploading.value && (!dirty.value || window.confirm('存在未保存的修改，确定放弃？'))
+  async function leave() {
+    if (busy.value || uploading.value) return false
+    if (!dirty.value) return true
+    try {
+      await useConfirm().confirm('存在未保存的修改，确定放弃？', '未保存的修改')
+      return true
+    } catch {
+      return false
+    }
+  }
   onBeforeRouteLeave(leave)
   onBeforeRouteUpdate(leave)
   function before(e: BeforeUnloadEvent) {
@@ -148,7 +171,7 @@ export function workspace(code: () => string) {
   onMounted(() => {
     window.addEventListener('beforeunload', before)
     timer = setInterval(() => {
-      if (pending.value && !dirty.value && !busy.value && !uploading.value) void load(code(), true)
+      if (!document.hidden && pending.value && !dirty.value && !busy.value && !uploading.value) void load(code(), true)
     }, 4000)
   })
   onBeforeUnmount(() => {
@@ -165,5 +188,5 @@ export function workspace(code: () => string) {
     },
     { immediate: true },
   )
-  return { data, draft, busy, uploading, message, dirty, pending, conflict, backup, save, load, decide, reload }
+  return { data, draft, busy, uploading, message, messageKind, dirty, pending, conflict, backup, save, load, decide, reload }
 }

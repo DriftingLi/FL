@@ -1,113 +1,138 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { Fields } from '@/api/portalProducts'
-import { languages, keys } from './rich'
+import type { Category, Fields } from '@/api/generated/portalproduct'
+import { buildProductDiff, type DetailImageItem, type ProductImageFieldDiff, type ProductTextFieldDiff, type RichDiffRow, type RichDiffSide } from './diff'
 import PortalProductCover from './PortalProductCover.vue'
-import RichDescription from './RichDescription.vue'
+import UiCheckbox from '@/components/ui/UiCheckbox.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
-const props = defineProps<{ before: Fields; after: Fields }>()
-const changes = ref(true),
-  zoom = ref('')
-const show = computed({
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
+import UiTag, { type UiTagTone } from '@/components/ui/UiTag.vue'
+
+const props = withDefaults(defineProps<{ before: Fields; after: Fields; categories?: Category[]; published?: boolean }>(), {
+  categories: () => [],
+  published: true,
+})
+const showChanged = ref(true)
+const zoom = ref('')
+const showZoom = computed({
   get: () => !!zoom.value,
-  set: () => {
-    zoom.value = ''
-  },
+  set: (visible: boolean) => { if (!visible) zoom.value = '' },
 })
-const labels: Partial<Record<keyof Fields, string>> = {
-  category: '分类',
-  sort_order: '排序',
-  cover: '封面',
-  image2: '附图 1',
-  image3: '附图 2',
+const model = computed(() => buildProductDiff(props.before, props.after, props.categories))
+const visibleFields = computed(() => model.value.fields.filter((field) => !showChanged.value || field.changed))
+const textFields = computed(() => visibleFields.value.filter((field): field is ProductTextFieldDiff => field.kind !== 'image'))
+const imageFields = computed(() => visibleFields.value.filter((field): field is ProductImageFieldDiff => field.kind === 'image'))
+const visibleGroups = computed(() => model.value.groups.filter((group) => !showChanged.value || group.changed))
+const noChanges = computed(() => showChanged.value && model.value.changedCount === 0)
+
+function runClass(kind: RichDiffSide['runs'][number]['kind']) {
+  if (kind === 'add') return 'rounded-sm bg-ok-soft px-0.5 text-ok-strong underline decoration-2 underline-offset-2'
+  if (kind === 'remove') return 'rounded-sm bg-bad-soft px-0.5 text-bad-strong line-through decoration-2'
+  return ''
 }
-for (const lang of Object.keys(keys) as (keyof typeof keys)[]) {
-  keys[lang].forEach((key, i) => {
-    labels[key] = languages[lang] + ['简介', '简介排版', '名称', '型号'][i]
-  })
+function blockClass(side: RichDiffSide) {
+  if (side.kind === 'h3') return 'text-xl font-bold leading-snug text-ink'
+  if (side.kind === 'ul' || side.kind === 'ol') return 'flex items-start gap-1.5 leading-relaxed text-ink'
+  return 'leading-relaxed text-ink'
 }
-const rows = computed(() => {
-  const result = Object.entries(labels).map(([k, label]) => {
-    const key = k as keyof Fields
-    return { key, label, changed: JSON.stringify(props.before[key]) !== JSON.stringify(props.after[key]) }
-  })
-  return result.filter((r) => !changes.value || r.changed)
-})
-const groups = computed(() =>
-  Object.entries({ common: '通用', ...languages })
-    .map(([key, label]) => ({
-      key,
-      label,
-      changed:
-        JSON.stringify(props.before.detail_images?.[key] || []) !==
-        JSON.stringify(props.after.detail_images?.[key] || []),
-    }))
-    .filter((r) => !changes.value || r.changed),
-)
-function diff(key: keyof Fields, side: number) {
-  const a = Array.from(String(props.before[key] ?? '')),
-    b = Array.from(String(props.after[key] ?? ''))
-  let left = 0,
-    right = 0
-  const end = Math.min(a.length, b.length)
-  while (left < end && a[left] === b[left]) left++
-  while (right < end - left && a[a.length - 1 - right] === b[b.length - 1 - right]) right++
-  const chars = side ? b : a
-  return [
-    chars.slice(0, left).join(''),
-    chars.slice(left, chars.length - right).join(''),
-    chars.slice(chars.length - right).join(''),
-  ]
+function cellClass(row: RichDiffRow, side: RichDiffSide | null, column: number) {
+  if (!row.changed) return 'bg-canvas'
+  if (!side) return 'bg-canvas text-ink-3'
+  return column === 0 ? 'bg-bad-soft/35' : 'bg-ok-soft/45'
+}
+const imageTags: Record<ProductImageFieldDiff['status'], { label: string; tone: UiTagTone }> = {
+  same: { label: '未修改', tone: 'neutral' },
+  added: { label: '新增图片', tone: 'success' },
+  removed: { label: '删除图片', tone: 'danger' },
+  replaced: { label: '替换图片', tone: 'warning' },
+}
+const detailTags: Record<DetailImageItem['status'], { label: string; tone: UiTagTone }> = {
+  same: { label: '', tone: 'neutral' },
+  added: { label: '新增', tone: 'success' },
+  removed: { label: '移除', tone: 'danger' },
+  moved: { label: '顺序调整', tone: 'warning' },
 }
 </script>
 <template>
-  <label><input v-model="changes" type="checkbox" /> 只看有变化的内容</label>
-  <div class="grid grid-cols-2 gap-3 py-3"><strong>当前官网版本</strong><strong>待发布草稿</strong></div>
-  <p v-if="!rows.length && !groups.length">没有差异</p>
-  <div v-for="r in rows" :key="r.key" class="border-t border-line py-3">
-    <p class="mb-2 text-sm text-ink-3">{{ r.label }} {{ r.changed ? '· 已修改' : '' }}</p>
-    <div class="grid grid-cols-2 gap-3">
-      <div
-        v-for="(d, i) in [before, after]"
-        :key="i"
-        class="min-w-0 whitespace-pre-wrap break-all rounded-lg p-2"
-        :class="r.changed ? (i ? 'bg-primary-50' : 'bg-canvas') : ''"
-      >
-        <button
-          aria-label="放大图片"
-          v-if="['cover', 'image2', 'image3'].includes(r.key) && d[r.key]"
-          @click="zoom = String(d[r.key])"
-        >
-          <PortalProductCover :cover="String(d[r.key])" />
-        </button>
-        <RichDescription
-          v-else-if="r.key.startsWith('description_rich') && d[r.key]"
-          :doc="d[r.key] as NonNullable<Fields['description_rich']>"
-        />
-        <template v-else-if="r.changed && d[r.key] != null"
-          ><span
-            v-for="(part, j) in diff(r.key, i)"
-            :key="j"
-            :class="j === 1 ? (i ? 'underline font-semibold' : 'line-through') : ''"
-            >{{ part }}</span
-          ></template
-        >
-        <template v-else>{{ d[r.key] ?? '—' }}</template>
+  <div class="grid gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-1">
+      <div class="flex flex-wrap items-center gap-3">
+        <UiCheckbox v-model="showChanged" label="只看有变化" />
+        <span class="text-sm text-ink-3">共 {{ model.changedCount }} 项差异</span>
       </div>
+      <span v-if="!published" class="text-xs text-ink-3">该产品尚未发布，左侧暂无官网版本</span>
     </div>
-  </div>
-  <div v-for="g in groups" :key="g.key">
-    <strong>{{ g.label }}详情图 {{ g.changed ? '· 已修改' : '' }}</strong>
-    <div class="grid grid-cols-2 gap-3">
-      <div v-for="(d, i) in [before, after]" :key="i">
-        <button v-for="(id, j) in d.detail_images?.[g.key]" :key="id" @click="zoom = id">
-          <PortalProductCover :cover="id" />{{ j + 1 }}
-          {{ [after, before][i]?.detail_images?.[g.key]?.includes(id) ? '' : i ? '新增' : '删除' }}
-        </button>
-      </div>
+    <div class="sticky top-[var(--topbar-height)] z-[1] grid grid-cols-2 gap-3 border-y border-line bg-panel py-3 text-ink">
+      <strong class="flex items-center gap-2 text-sm">当前官网版本<UiTag v-if="!published" tone="neutral" size="small">尚未发布</UiTag></strong>
+      <strong class="text-sm">待发布草稿</strong>
     </div>
+    <UiEmptyState v-if="noChanges" description="官网版本与待发布草稿一致，没有需要核对的修改。" size="sm" />
+    <template v-else>
+      <section v-for="field in textFields" :key="field.key" class="border-t border-line py-4 first-of-type:border-t-0">
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <h4 class="text-sm font-semibold text-ink-2">{{ field.label }}</h4>
+          <UiTag v-if="field.changed" tone="warning" size="small">已修改</UiTag>
+        </div>
+        <div v-for="(row, rowIndex) in field.rows" :key="rowIndex" class="grid grid-cols-2 gap-3">
+          <template v-for="(side, column) in [row.old, row.new]" :key="column">
+            <div class="min-w-0 rounded-ctl px-3 py-2 text-sm transition-colors" :class="cellClass(row, side, column)">
+              <div v-if="side" :class="blockClass(side)">
+                <span v-if="side.marker" class="inline-block w-5 shrink-0 text-right text-ink-3" aria-hidden="true">{{ side.marker }}</span>
+                <div class="min-w-0 flex-1 whitespace-pre-wrap break-words">
+                  <template v-for="(run, runIndex) in side.runs" :key="runIndex">
+                    <strong v-if="run.bold" :class="runClass(run.kind)">{{ run.text }}</strong>
+                    <span v-else :class="runClass(run.kind)">{{ run.text }}</span>
+                  </template>
+                  <span v-if="!side.runs.length" aria-hidden="true">&nbsp;</span>
+                </div>
+              </div>
+              <span v-else aria-label="此版本没有这一行">—</span>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <section v-for="field in imageFields" :key="field.key" class="border-t border-line py-4">
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <h4 class="text-sm font-semibold text-ink-2">{{ field.label }}</h4>
+          <UiTag v-if="field.changed" :tone="imageTags[field.status].tone" size="small">{{ imageTags[field.status].label }}</UiTag>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div v-for="(id, column) in [field.before, field.after]" :key="column" class="flex min-h-28 items-center justify-center rounded-ctl border border-line bg-canvas p-2" :class="{ 'border-dashed': !id }">
+            <button v-if="id" type="button" class="block cursor-zoom-in rounded-ctl" aria-label="放大产品图片" @click="zoom = id">
+              <PortalProductCover :cover="id" />
+            </button>
+            <span v-else class="text-xs text-ink-3">未设置</span>
+          </div>
+        </div>
+      </section>
+
+      <section v-for="group in visibleGroups" :key="group.key" class="border-t border-line py-4">
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <h4 class="text-sm font-semibold text-ink-2">{{ group.label }}详情图</h4>
+          <UiTag v-if="group.changed" tone="warning" size="small">已修改</UiTag>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <template v-for="(items, column) in [group.before, group.after]" :key="column">
+            <div class="min-w-0 rounded-ctl border border-line bg-canvas p-3">
+              <p v-if="!items.length" class="text-xs text-ink-3">未设置详情图</p>
+              <ul v-else class="grid gap-2">
+                <li v-for="(item, itemIndex) in items" :key="item.id + '-' + itemIndex" class="flex min-w-0 flex-wrap items-center gap-2 rounded-ctl border border-line bg-panel p-2"
+                  :class="{ 'border-bad-strong/40': item.status === 'removed', 'border-ok-strong/40': item.status === 'added', 'border-warn-strong/50': item.status === 'moved' }">
+                  <span class="grid h-6 min-w-6 place-items-center rounded-pill bg-canvas px-2 text-xs text-ink-2">{{ itemIndex + 1 }}</span>
+                  <button type="button" class="cursor-zoom-in rounded-ctl" :aria-label="'放大第 ' + (itemIndex + 1) + ' 张详情图'" @click="zoom = item.id">
+                    <PortalProductCover :cover="item.id" />
+                  </button>
+                  <UiTag v-if="item.status !== 'same'" :tone="detailTags[item.status].tone" size="small">{{ detailTags[item.status].label }}</UiTag>
+                </li>
+              </ul>
+            </div>
+          </template>
+        </div>
+      </section>
+    </template>
+    <UiDialog v-model="showZoom" title="图片预览" width="820px" @confirm="zoom = ''">
+      <PortalProductCover v-if="zoom" :cover="zoom" full />
+    </UiDialog>
   </div>
-  <UiDialog v-model="show" title="图片预览" width="820px" @confirm="zoom = ''"
-    ><PortalProductCover v-if="zoom" :cover="zoom" full
-  /></UiDialog>
 </template>
