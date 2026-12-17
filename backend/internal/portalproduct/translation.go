@@ -23,8 +23,9 @@ const (
 )
 
 type TranslationStatus struct {
-	Status string `json:"status"`
-	Reason string `json:"reason"`
+	Status   string            `json:"status"`
+	Reason   string            `json:"reason"`
+	Problems map[string]string `json:"problems,omitempty" gorm:"-" extensions:"x-optional"`
 }
 
 type translationJob struct {
@@ -61,7 +62,7 @@ func (s *Service) translationStatuses(ctx context.Context) (map[string]Translati
 	}
 	statuses := make(map[string]TranslationStatus, len(jobs))
 	for _, job := range jobs {
-		statuses[job.Code] = job.TranslationStatus
+		statuses[job.Code] = job.publicStatus()
 	}
 	return statuses, nil
 }
@@ -77,24 +78,32 @@ func (s *Service) translationStatusesOf(ctx context.Context, products []AdminPro
 	statuses := make(map[string]TranslationStatus, len(codes))
 	if len(codes) > 0 {
 		var jobs []translationJob
-		err := s.db.WithContext(ctx).Select("code", "status", "reason", "generated").
+		err := s.db.WithContext(ctx).Select("code", "status", "reason", "generated", "targets").
 			Where("code IN ?", codes).Find(&jobs).Error
 		if err != nil {
 			return nil, false, err
 		}
 		drafts := make(map[string]Fields, len(products))
-		for _, p := range products {
+		index := map[string]int{}
+		for i, p := range products {
+			index[p.Code] = i
+			products[i].Issues = translationIssues(p.Draft, nil)
 			drafts[p.Code] = p.Draft
 		}
 		for _, job := range jobs {
+			p := &products[index[job.Code]]
+			p.Generated = job.Generated
+			p.Issues = translationIssues(p.Draft, job.Generated)
 			if job.Status != translationQueued && job.Status != translationRunning {
-				if len(job.missing(drafts[job.Code])) == 0 {
+				if len(p.Issues) > 0 && job.Status == translationDone {
+					job.Status = translationReview
+				} else if len(job.missing(drafts[job.Code])) == 0 && len(p.Issues) == 0 {
 					job.TranslationStatus = TranslationStatus{Status: translationDone}
 				} else if job.Status == translationDone {
 					job.TranslationStatus = TranslationStatus{Status: translationReview}
 				}
 			}
-			statuses[job.Code] = job.TranslationStatus
+			statuses[job.Code] = job.publicStatus()
 		}
 	}
 	var running int64
@@ -174,7 +183,7 @@ func (s *Service) claimTranslation(ctx context.Context, now time.Time) (translat
 		} else {
 			job.Status, job.Reason, job.Lease = translationRunning, "", uuid.NewString()
 			job.Attempts++
-			job.ReadyAt = now.Add(2 * translationTimeout)
+			job.ReadyAt = now.Add(3 * translationTimeout)
 		}
 		return tx.Save(&job).Error
 	})
@@ -206,7 +215,9 @@ func (s *Service) runTranslation(ctx context.Context, model translationModel) er
 	var output map[string]string
 	var modelErr error
 	if len(input) > 0 {
-		output, modelErr = translateProduct(ctx, model, input)
+		problems := map[string]string{}
+		output, modelErr = translateFields(ctx, model, input, product.Draft, job.publicStatus().Problems, problems)
+		job.Problems = problems
 	}
 	return s.finishTranslation(ctx, job, input, output, modelErr)
 }
@@ -233,6 +244,12 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 			return err
 		}
 		current.Lease = ""
+		// 删除已兑现的替换授权时保留字段范围，避免将其他缺译字段卷入本批。
+		for key := range input {
+			if current.Targets[replacementKey(key)] {
+				current.Targets[key] = true
+			}
+		}
 		if current.mergeTranslations(&product.Draft, input, output) {
 			if err := tx.Model(&product).Updates(map[string]any{
 				"draft": fieldsJSON(product.Draft), "version": gorm.Expr("version + 1"),
@@ -243,6 +260,10 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 		// 剩余待处理输入必须在状态重置前算：missing 只在 queued/running 时承认 replace 授权，
 		// 先改成 done 会把未修好的历史人工译文当成已收尾，既不重试也不报失败。
 		pending := current.input(product.Draft)
+		current.rememberProblems(pending, job.Problems)
+		if len(pending) > 0 && modelErr == nil {
+			modelErr = errInvalidTranslation
+		}
 		current.TranslationStatus = TranslationStatus{Status: translationDone}
 		if modelErr != nil && len(pending) > 0 {
 			current.Status = translationFailed

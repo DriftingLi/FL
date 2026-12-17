@@ -1074,13 +1074,16 @@ var Domains = []Domain{
 		// Product 必须单独作为根：AdminList 的行是 AdminProduct（嵌入 Product），swag 会把嵌入字段
 		// 内联展开、不再产生对 Product 的 $ref，于是 Product 走不到就静默从生成物里消失——
 		// 而 POST /admin/portal-products 的响应仍是 portalproduct.Product。
-		Roots: []string{"portalproduct.AdminList", "portalproduct.ImageUpload", "portalproduct.Preview", "portalproduct.Product", "portalproduct.PublicProduct", "portalproduct.TranslationAudit"},
+		Roots: []string{"portalproduct.ProductWorkspace", "portalproduct.ProductStats", "portalproduct.AdminList", "portalproduct.ImageUpload", "portalproduct.Preview", "portalproduct.Product", "portalproduct.PublicProduct", "portalproduct.TranslationAudit"},
 		Endpoints: []Endpoint{
 			{Method: "GET", Path: "/portal/products"},
 			{Method: "GET", Path: "/portal/products/{code}"},
 			{Method: "GET", Path: "/portal/product-counts"},
 			{Method: "GET", Path: "/portal/product-images/{id}", NoData: true},
 			{Method: "GET", Path: "/admin/portal-products"},
+			{Method: "GET", Path: "/admin/portal-products/{code}"},
+			{Method: "GET", Path: "/admin/portal-products/stats"},
+			{Method: "POST", Path: "/admin/portal-products/{code}/translation/review", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products"},
 			{Method: "PUT", Path: "/admin/portal-products/publication", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products/images"},

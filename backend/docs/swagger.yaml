@@ -3519,6 +3519,16 @@ definitions:
         type: string
       draft:
         $ref: '#/definitions/portalproduct.Fields'
+      generated:
+        additionalProperties:
+          type: boolean
+        type: object
+        x-optional: true
+      issues:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationIssue'
+        type: array
+        x-optional: true
       live:
         $ref: '#/definitions/portalproduct.Fields'
       published:
@@ -3576,6 +3586,18 @@ definitions:
         type: string
       description_en:
         type: string
+        x-optional: true
+      description_rich:
+        allOf:
+        - $ref: '#/definitions/portalproduct.RichDocument'
+        x-optional: true
+      description_rich_en:
+        allOf:
+        - $ref: '#/definitions/portalproduct.RichDocument'
+        x-optional: true
+      description_rich_ru:
+        allOf:
+        - $ref: '#/definitions/portalproduct.RichDocument'
         x-optional: true
       description_ru:
         type: string
@@ -3652,6 +3674,28 @@ definitions:
       version:
         type: integer
     type: object
+  portalproduct.ProductStats:
+    properties:
+      counts:
+        additionalProperties:
+          type: integer
+        type: object
+    type: object
+  portalproduct.ProductWorkspace:
+    properties:
+      generated:
+        additionalProperties:
+          type: boolean
+        type: object
+      issues:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationIssue'
+        type: array
+      product:
+        $ref: '#/definitions/portalproduct.AdminProduct'
+      status:
+        $ref: '#/definitions/portalproduct.TranslationStatus'
+    type: object
   portalproduct.PublicProduct:
     properties:
       category:
@@ -3662,6 +3706,15 @@ definitions:
         additionalProperties:
           type: string
         type: object
+      description_rich:
+        allOf:
+        - $ref: '#/definitions/portalproduct.RichDocument'
+        x-optional: true
+      description_rich_i18n:
+        additionalProperties:
+          $ref: '#/definitions/portalproduct.RichDocument'
+        type: object
+        x-optional: true
       detail_images:
         additionalProperties:
           items:
@@ -3706,6 +3759,43 @@ definitions:
         items:
           $ref: '#/definitions/portalproduct.TranslationRepair'
         type: array
+    type: object
+  portalproduct.RichDocument:
+    properties:
+      content:
+        items:
+          $ref: '#/definitions/portalproduct.RichNode'
+        type: array
+      type:
+        type: string
+    type: object
+  portalproduct.RichMark:
+    properties:
+      type:
+        type: string
+    type: object
+  portalproduct.RichNode:
+    properties:
+      attrs:
+        additionalProperties:
+          type: integer
+        type: object
+        x-optional: true
+      content:
+        items:
+          $ref: '#/definitions/portalproduct.RichNode'
+        type: array
+        x-optional: true
+      marks:
+        items:
+          $ref: '#/definitions/portalproduct.RichMark'
+        type: array
+        x-optional: true
+      text:
+        type: string
+        x-optional: true
+      type:
+        type: string
     type: object
   portalproduct.RowIssue:
     properties:
@@ -3755,6 +3845,15 @@ definitions:
       version:
         type: integer
     type: object
+  portalproduct.TranslationDecision:
+    properties:
+      field:
+        type: string
+      translate:
+        type: boolean
+      version:
+        type: integer
+    type: object
   portalproduct.TranslationIssue:
     properties:
       key:
@@ -3785,6 +3884,11 @@ definitions:
     type: object
   portalproduct.TranslationStatus:
     properties:
+      problems:
+        additionalProperties:
+          type: string
+        type: object
+        x-optional: true
       reason:
         type: string
       status:
@@ -10393,6 +10497,18 @@ paths:
         in: query
         name: status
         type: string
+      - description: 翻译状态
+        in: query
+        name: translation
+        type: string
+      - description: 指定审核产品编号，逗号分隔
+        in: query
+        name: codes
+        type: string
+      - description: 待审核队列
+        in: query
+        name: queue
+        type: string
       responses:
         "200":
           description: OK
@@ -10453,6 +10569,26 @@ paths:
       security:
       - BearerAuth: []
       summary: 删除官网产品
+    get:
+      parameters:
+      - description: 产品编号
+        in: path
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.ProductWorkspace'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 获取编辑或审核中的产品
   /admin/portal-products/{code}/translation:
     post:
       parameters:
@@ -10485,6 +10621,28 @@ paths:
       security:
       - BearerAuth: []
       summary: 重试官网产品翻译
+  /admin/portal-products/{code}/translation/review:
+    post:
+      parameters:
+      - description: 产品编号
+        in: path
+        name: code
+        required: true
+        type: string
+      - description: 核对决定
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/portalproduct.TranslationDecision'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 核对或重译指定字段
   /admin/portal-products/images:
     post:
       parameters:
@@ -10599,6 +10757,21 @@ paths:
       security:
       - BearerAuth: []
       summary: 上架产品、发布修改或下架
+  /admin/portal-products/stats:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalproduct.ProductStats'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 统计产品状态
   /admin/portal-products/translation-audit:
     get:
       parameters:

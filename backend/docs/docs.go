@@ -6344,6 +6344,24 @@ const docTemplate = `{
                         "description": "状态 draft|online|pending|offline（省略或 all = 全部）",
                         "name": "status",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "翻译状态",
+                        "name": "translation",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "指定审核产品编号，逗号分隔",
+                        "name": "codes",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "待审核队列",
+                        "name": "queue",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6616,6 +6634,36 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-products/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "统计产品状态",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.ProductStats"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/translation-audit": {
             "get": {
                 "security": [
@@ -6684,6 +6732,43 @@ const docTemplate = `{
             }
         },
         "/admin/portal-products/{code}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "获取编辑或审核中的产品",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.ProductWorkspace"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
@@ -6760,6 +6845,42 @@ const docTemplate = `{
                         "name": "code",
                         "in": "path",
                         "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/{code}/translation/review": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "核对或重译指定字段",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "核对决定",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.TranslationDecision"
+                        }
                     }
                 ],
                 "responses": {
@@ -35163,6 +35284,20 @@ const docTemplate = `{
                 "draft": {
                     "$ref": "#/definitions/portalproduct.Fields"
                 },
+                "generated": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    },
+                    "x-optional": true
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    },
+                    "x-optional": true
+                },
                 "live": {
                     "$ref": "#/definitions/portalproduct.Fields"
                 },
@@ -35248,6 +35383,30 @@ const docTemplate = `{
                 },
                 "description_en": {
                     "type": "string",
+                    "x-optional": true
+                },
+                "description_rich": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_en": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_ru": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
                     "x-optional": true
                 },
                 "description_ru": {
@@ -35361,6 +35520,40 @@ const docTemplate = `{
                 }
             }
         },
+        "portalproduct.ProductStats": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "portalproduct.ProductWorkspace": {
+            "type": "object",
+            "properties": {
+                "generated": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "product": {
+                    "$ref": "#/definitions/portalproduct.AdminProduct"
+                },
+                "status": {
+                    "$ref": "#/definitions/portalproduct.TranslationStatus"
+                }
+            }
+        },
         "portalproduct.PublicProduct": {
             "type": "object",
             "properties": {
@@ -35375,6 +35568,21 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "description_rich": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_i18n": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalproduct.RichDocument"
+                    },
+                    "x-optional": true
                 },
                 "detail_images": {
                     "type": "object",
@@ -35441,6 +35649,61 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/portalproduct.TranslationRepair"
                     }
+                }
+            }
+        },
+        "portalproduct.RichDocument": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichNode"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.RichMark": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.RichNode": {
+            "type": "object",
+            "properties": {
+                "attrs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    },
+                    "x-optional": true
+                },
+                "content": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichNode"
+                    },
+                    "x-optional": true
+                },
+                "marks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichMark"
+                    },
+                    "x-optional": true
+                },
+                "text": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },
@@ -35520,6 +35783,20 @@ const docTemplate = `{
                 }
             }
         },
+        "portalproduct.TranslationDecision": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "translate": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "portalproduct.TranslationIssue": {
             "type": "object",
             "properties": {
@@ -35566,6 +35843,13 @@ const docTemplate = `{
         "portalproduct.TranslationStatus": {
             "type": "object",
             "properties": {
+                "problems": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "x-optional": true
+                },
                 "reason": {
                     "type": "string"
                 },

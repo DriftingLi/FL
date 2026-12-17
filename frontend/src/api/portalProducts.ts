@@ -1,5 +1,5 @@
 import { unwrappedRequest } from './request'
-import type { AdminList, Fields, ImageUpload, Preview, Product, TranslationAudit } from './generated/portalproduct'
+import type { ProductStats, ProductWorkspace, AdminList, Fields, ImageUpload, Preview, Product, TranslationAudit } from './generated/portalproduct'
 
 export type {
   AdminProduct,
@@ -21,10 +21,17 @@ export interface PortalProductListQuery {
   page_size: number
   keyword?: string
   category?: string
+  translation?: string
+  codes?: string
+  queue?: number
   status?: string
 }
 
 export const portalProductsApi = {
+  workspace: (code: string) => unwrappedRequest.get<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code)),
+  stats: () => unwrappedRequest.get<ProductStats>('/admin/portal-products/stats'),
+  decide: (code: string, version: number, field: string, translate: boolean) =>
+    unwrappedRequest.post('/admin/portal-products/' + encodeURIComponent(code) + '/translation/review', { version, field, translate }),
   list: (params: PortalProductListQuery) =>
     unwrappedRequest.get<AdminList>('/admin/portal-products', { params }),
   save: (data: Change & { draft: Fields }) => unwrappedRequest.post<Product>('/admin/portal-products', data),

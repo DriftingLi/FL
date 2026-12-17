@@ -78,4 +78,4 @@ func TestRouteRegistryCoverage(t *testing.T) {
 // 2026-12-01 #2980 内容精选按 id 重转 1 条（POST /api/admin/featured-content/reconvert）→ 401。
 // 2026-12-15 官网产品删除端点 1 条（DELETE /api/admin/portal-products/{code}）→ 417。
 // 2026-12-17 官网产品译文检测与批量修复 2 条 → 419。
-const expectedRouteCount = 419
+const expectedRouteCount = 422

@@ -3,12 +3,19 @@
     <UiPageHeader title="官网产品">
       <template #actions>
         <UiButton :icon="'rotate-cw'" circle aria-label="刷新" @click="reload" />
-        <UiButton @click="auditOpen = true">检测译文异常</UiButton>
+        <UiButton @click="navigate(reviewPath(),{audit:'ru'})">俄文检测与修复</UiButton>
+        <UiButton @click="navigate(reviewPath(),{audit:'1'})">检测译文异常</UiButton>
         <UiButton @click="importOpen = true">批量导入</UiButton>
         <UiButton variant="primary" @click="edit()">新增产品</UiButton>
       </template>
     </UiPageHeader>
 
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <button v-for="(label,k) in counters" :key="k" class="rounded-xl bg-panel p-4 text-left" @click="filterCount(k)">
+        <span class="text-sm text-ink-3">{{ label }}</span>
+        <strong class="mt-1 block text-xl">{{ stats[k] || 0 }}</strong>
+      </button>
+    </div>
     <UiCard>
       <UiFilterBar>
         <template #filters>
@@ -23,8 +30,10 @@
             @change="reloadFromFirstPage"
           />
           <UiSelect v-model="status" class="w-36" aria-label="产品状态" :options="statusOptions" @change="reloadFromFirstPage" />
+          <UiSelect v-model="translation" aria-label="翻译状态" class="w-36" :options="translationOptions" @change="reloadFromFirstPage"/>
         </template>
         <template #actions>
+          <UiButton @click="navigate(reviewPath(),{codes:selected.map(p=>p.code).join(',')})">进入审核</UiButton>
           <UiButton variant="primary" :disabled="!selected.length" @click="review(selected, true)">
             批量上架或发布修改（{{ selected.length }}）
           </UiButton>
@@ -52,6 +61,9 @@
           @selection-change="onSelectionChange"
         >
           <el-table-column type="selection" width="46" reserve-selection />
+          <el-table-column label="封面" width="106">
+            <template #default="{row}"><button aria-label="放大产品封面" v-if="row.draft.cover" @click="photo=row.draft.cover;showPhoto=true"><PortalProductCover :cover="row.draft.cover"/></button></template>
+          </el-table-column>
           <el-table-column label="产品" min-width="240">
             <template #default="{ row }">
               <p class="truncate font-medium text-ink">{{ row.draft.name_zh || '未命名产品' }}</p>
@@ -69,12 +81,15 @@
             <template #default="{ row }">
               <UiTag :tone="stateTag(row).tone" size="small">{{ stateTag(row).label }}</UiTag>
               <p v-if="translations[row.code]" class="mt-1 text-xs text-ink-3">
-                {{ translationText(translations[row.code]) }}
+                {{ translationText(translations[row.code]) }} {{ problemText(translations[row.code].problems) }}
               </p>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="90" fixed="right" align="center">
+          <el-table-column label="最近修改" width="168"><template #default="{row}">{{ new Date(row.updated_at).toLocaleString() }}</template></el-table-column>
+          <el-table-column label="操作" width="184" fixed="right" align="center">
             <template #default="{ row }">
+              <UiButton variant="text" @click="edit(row)">编辑</UiButton>
+              <UiButton v-if="row.state!=='online'" variant="text" @click="navigate(reviewPath(row.code))">审核</UiButton>
               <UiMoreMenu :items="rowActions(row)" trigger="text" @select="(key) => onRowAction(key, row)" />
             </template>
           </el-table-column>
@@ -95,12 +110,10 @@
       </div>
     </UiCard>
 
-    <PortalProductEditor
-      v-if="editorOpen" v-model="editorOpen" :product="editing" :categories="categories"
-      @saved="reload"
-    />
+    <UiDialog v-model="showPhoto" title="产品图片" width="840px" @confirm="showPhoto=false">
+      <PortalProductCover v-if="photo" :cover="photo" full/>
+    </UiDialog>
     <PortalProductImport v-if="importOpen" v-model="importOpen" @imported="reload" />
-    <PortalTranslationAudit v-if="auditOpen" v-model="auditOpen" @changed="reload" @review="reviewRepairs" />
     <UiDialog
       v-model="reviewOpen" :title="publishing ? '核对待发布产品' : '确认下架产品'" width="620px" center
       :confirm-text="publishing ? '确认发布' : '确认下架'" :confirm-loading="working"
@@ -161,9 +174,9 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTag, { type UiTagTone } from '@/components/ui/UiTag.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import PortalProductCover from '@/components/admin/portalProducts/PortalProductCover.vue'
-import PortalProductEditor from '@/components/admin/portalProducts/PortalProductEditor.vue'
+import {useRouter} from 'vue-router'
 import PortalProductImport from '@/components/admin/portalProducts/PortalProductImport.vue'
-import PortalTranslationAudit from '@/components/admin/portalProducts/PortalTranslationAudit.vue'
+import {editPath,reviewPath,problemText} from '@/components/admin/portalProducts/workspace'
 import { portalCategoryPath } from '@/utils/portalProductCategories'
 
 type ProductState = 'draft' | 'online' | 'pending' | 'offline'
@@ -199,10 +212,19 @@ const search = ref('')
 const category = ref('')
 const status = ref('')
 const selectedRows = ref<AdminProduct[]>([])
-const editorOpen = ref(false)
-const editing = ref<AdminProduct>()
+const router=useRouter()
+const stats=ref<Record<string,number>>({})
+const photo=ref(''),showPhoto=ref(false)
+const translation=ref('')
+const counters={all:'全部产品',online:'已上架',pending:'待发布修改',draft:'未上架草稿',issues:'翻译异常'}
+const translationOptions=Object.entries({'':'全部翻译状态',queued:'排队中',running:'翻译中',done:'翻译完成',failed:'翻译失败',review:'待核对',issues:'全部异常'}).map(([value,label])=>({value,label}))
+function filterCount(k:string){
+  status.value=['all','issues'].includes(k)?'':k
+  translation.value=k==='issues'?'issues':''
+  reloadFromFirstPage()
+}
 const importOpen = ref(false)
-const auditOpen = ref(false)
+const scrollKey = "portal-product-return"
 const reviewOpen = ref(false)
 const publishing = ref(false)
 const targets = ref<AdminProduct[]>([])
@@ -225,8 +247,9 @@ const {
       page_size: paging.pageSize,
       keyword: String(search.value ?? '').trim() || undefined,
       category: category.value || undefined,
-      status: status.value || undefined
+      status: status.value || undefined,translation:translation.value||undefined
     })
+    void portalProductsApi.stats?.().then(r=>{stats.value=r.counts}).catch(()=>{})
     categories.value = result.categories
     translations.value = result.translations ?? {}
     translationPending.value = result.translation_pending
@@ -289,7 +312,8 @@ function publicationWarning(code: string) {
   return `${message}。现在发布将使用当前草稿，补译后需再次发布。`
 }
 
-function needsTranslation({ code, draft }: AdminProduct) {
+function needsTranslation({ code, draft,issues }: AdminProduct) {
+  if (issues?.length) return true
   const status = translations.value[code]?.status
   const needsModel = HAN.test(draft.model) && (!draft.model_en?.trim() || !draft.model_ru?.trim())
   return (!!status && status !== 'done') || (
@@ -362,7 +386,7 @@ async function pollTranslations() {
       page_size: pageSize.value,
       keyword: String(search.value ?? '').trim() || undefined,
       category: category.value || undefined,
-      status: status.value || undefined
+      status: status.value || undefined,translation:translation.value||undefined
     })
     if (request !== requestNumber) return
     categories.value = result.categories
@@ -415,15 +439,11 @@ async function removeProduct(product: AdminProduct) {
   }
 }
 
-function edit(product?: AdminProduct) {
-  editing.value = product
-  editorOpen.value = true
+function navigate(path:ReturnType<typeof editPath>,query:Record<string,string>={}){
+ sessionStorage.setItem(scrollKey,JSON.stringify({q:search.value,c:category.value,s:status.value,t:translation.value,page:currentPage.value,y:window.scrollY}))
+ void router.push({...path,query})
 }
-
-function reviewRepairs(products: AdminProduct[]) {
-  auditOpen.value = false
-  review(products, true)
-}
+function edit(product?:AdminProduct){navigate(editPath(product?.code))}
 
 function review(products: AdminProduct[], publish: boolean) {
   publishing.value = publish
@@ -435,6 +455,8 @@ function review(products: AdminProduct[], publish: boolean) {
 
 async function commitPublication() {
   if (working.value || !targets.value.length || targets.value.length > 100) return
+  const risky=targets.value.filter(needsTranslation)
+  if(publishing.value&&risky.length&&!window.confirm('有 '+risky.length+' 款产品翻译未完成或待核对：'+risky.map(p=>p.code).join('、')+'。继续发布当前草稿？'))return
   working.value = true
   actionError.value = ''
   try {
@@ -455,7 +477,13 @@ async function commitPublication() {
 }
 
 onMounted(() => {
-  void reload()
+  const raw=sessionStorage.getItem(scrollKey)
+  if(raw){
+    sessionStorage.removeItem(scrollKey)
+    const v=JSON.parse(raw)
+    search.value=v.q;category.value=v.c;status.value=v.s;translation.value=v.t;currentPage.value=v.page
+    void reload().then(()=>window.scrollTo(0,v.y))
+  }else void reload()
   refreshTimer = setInterval(pollTranslations, 4000)
 })
 onUnmounted(() => clearInterval(refreshTimer))

@@ -1,10 +1,12 @@
 // 管理端「官网产品」列表（组件层 seam：mock @/api/portalProducts，不依赖真实后端）。
-// 覆盖：渲染 / 筛选 / 勾选批量发布 / 空态 / 错误态重试 / 行内菜单打开编辑弹窗。
+// 覆盖：渲染 / 筛选 / 勾选批量发布 / 空态 / 错误态重试 / 行内菜单进入独立编辑页。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { epLite } from '@/test/element-lite'
 
+const push=vi.hoisted(()=>vi.fn())
+vi.mock('vue-router',()=>({useRouter:()=>({push})}))
 const ElMessage = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
 const confirmDanger = vi.hoisted(() => vi.fn())
 vi.mock('element-plus', () => ({ ElMessage }))
@@ -221,7 +223,7 @@ describe('PortalProducts 官网产品列表', () => {
     w.unmount()
   })
 
-  it('行内菜单选「编辑」打开编辑弹窗', async () => {
+  it('行内菜单选「编辑」进入独立编辑页', async () => {
     mockList([productOf('P-1')])
     const w = mountPage()
     await flushPromises()
@@ -229,7 +231,7 @@ describe('PortalProducts 官网产品列表', () => {
     w.findComponent(UiMoreMenu).vm.$emit('select', 'edit')
     await flushPromises()
 
-    expect(w.findComponent(PortalProductEditor).exists()).toBe(true)
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({name:'AdminPortalProductEdit',params:{code:'P-1'}}))
     w.unmount()
     document.body.innerHTML = ''
   })
@@ -289,23 +291,20 @@ afterEach(() => {
 it('移除封面后附图依次补位并保存', async () => {
   const product = productOf('P-1', { draft: fields({ cover: 'one', image2: 'two', image3: 'three' }) })
   const w = mount(PortalProductEditor, {
-    props: { modelValue: true, product, categories: CATEGORIES },
+    props: { draft: reactive(JSON.parse(JSON.stringify(product.draft))), locked:false, product, categories: CATEGORIES },
     global: { plugins: [epLite()] },
   })
   await flushPromises()
-  await w.findAll('button').find(button => button.text() === '移除封面')!.trigger('click')
-  await w.findAll('.el-dialog__footer button')[1]!.trigger('click')
+  await w.findAll('button').find(button => button.text() === '删除')!.trigger('click')
   await flushPromises()
-  expect(portalProductsApi.save).toHaveBeenCalledWith({
-    code: 'P-1', version: 3, draft: fields({ cover: 'two', image2: 'three' }),
-  })
+  expect(w.props('draft')).toEqual(fields({cover:'two',image2:'three'}))
   w.unmount()
 })
 
 it('批量上传详情图按选择顺序保存，支持排序且不修改原草稿', async () => {
   const product = productOf('P-1', { draft: fields({ detail_images: { common: ['first'], en: ['english'] } }) })
   const editor = mount(PortalProductEditor, {
-    props: { modelValue: true, product, categories: CATEGORIES },
+    props: { draft: reactive(JSON.parse(JSON.stringify(product.draft))), locked:false, product, categories: CATEGORIES },
     global: { plugins: [epLite()] }
   })
   await flushPromises()
@@ -315,9 +314,8 @@ it('批量上传详情图按选择顺序保存，支持排序且不修改原草�
   await Promise.all(['2.png', '3.png'].map(name => request({ file: new File([], name) })))
   await flushPromises()
   await editor.findAll('button').find(button => button.text() === '下移')!.trigger('click')
-  await editor.findAll('.el-dialog__footer button')[1]!.trigger('click')
   await flushPromises()
-  expect(vi.mocked(portalProductsApi.save).mock.calls.at(-1)?.[0].draft.detail_images)
+  expect(editor.props('draft').detail_images)
     .toEqual({ common: ['second', 'first', 'third'], en: ['english'] })
   expect(product.draft.detail_images?.common).toEqual(['first'])
   editor.unmount()
