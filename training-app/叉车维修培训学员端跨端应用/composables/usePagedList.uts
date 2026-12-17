@@ -40,7 +40,7 @@ export type PagedBatch<T> = {
     hasMore : boolean
 }
 
-/** 模块对外的全部面：5 个状态 + 2 个动作 */
+/** 模块对外的全部面：5 个状态 + 3 个动作 */
 export type UsePagedListResult<T> = {
     items : Ref<T[]>
     loading : Ref<boolean>
@@ -49,6 +49,7 @@ export type UsePagedListResult<T> = {
     hasMore : Ref<boolean>
     loadFirst : () => void
     onLoadMore : () => void
+    reset : () => void
 }
 
 /**
@@ -121,6 +122,20 @@ export function usePagedList<T>(fetchPage : (page : number) => Promise<PagedBatc
         return items.value.length == 0 && !loading.value && !failed.value
     })
 
+    /**
+     * 丢弃当前列表与在飞请求，回到「尚未装载」的初始态（#3284：搜索清空 / 输入换代时用）。
+     * 与 loadFirst 的差别是**不发请求**：清空搜索不该顺手把原 tab 的列表重拉一遍。
+     */
+    function reset() : void {
+        generation = generation + 1
+        page.value = 1
+        hasMore.value = false
+        failed.value = false
+        loading.value = false
+        const emptyItems : T[] = []
+        items.value = emptyItems
+    }
+
     return {
         items: items,
         loading: loading,
@@ -129,5 +144,6 @@ export function usePagedList<T>(fetchPage : (page : number) => Promise<PagedBatc
         hasMore: hasMore,
         loadFirst: () : void => loadFirst(),
         onLoadMore: () : void => onLoadMore(),
+        reset: () : void => reset(),
     } as UsePagedListResult<T>
 }

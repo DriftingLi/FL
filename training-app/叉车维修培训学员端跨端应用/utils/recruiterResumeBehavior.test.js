@@ -534,3 +534,31 @@ describe('E. 简历卡面的可用性那一格（#1267 后半）', () => {
     expect(explicitFalse.buildRecruitResumeCard({ company_disabled: false }).company_disabled).toBe(false);
   });
 });
+
+// #3287：招聘端简历库关键词搜索。key=keyword 只在**归一后非空**时出现，且与 8 维筛选共存；
+// 空/纯空白必须回到「不带该键」的请求形状（否则后端会把空串当条件，列表被筛成 0 条）。
+describe('F. 简历库关键词（#3287）', () => {
+  test('F1：keyword 与筛选、页码共存，且两端空白被裁掉', async () => {
+    const { mod, calls } = loadRecruit({ data: { items: [], total: 0 } });
+    await mod.getRecruitResumesApi(
+      { ...emptyFilters(), region: ' 江苏 ', job_nature: '全职' },
+      2,
+      ' 叉车 ',
+    );
+    expect(calls.length).toBe(1);
+    expect(calls[0].url).toBe('/recruit/resumes');
+    expect(calls[0].params.page).toBe('2');
+    expect(calls[0].params.page_size).toBe('20');
+    expect(calls[0].params.region).toBe('江苏');
+    expect(calls[0].params.job_nature).toBe('全职');
+    expect(calls[0].params.keyword).toBe('叉车');
+  });
+
+  test('F2：keyword 为空 / 纯空白 ⇒ 请求里没有 keyword 键（与 A1 同形）', async () => {
+    for (const kw of ['', '   ']) {
+      const { mod, calls } = loadRecruit({ data: { items: [], total: 0 } });
+      await mod.getRecruitResumesApi(emptyFilters(), 1, kw);
+      expect(Object.keys(calls[0].params).sort()).toEqual(['page', 'page_size']);
+    }
+  });
+});

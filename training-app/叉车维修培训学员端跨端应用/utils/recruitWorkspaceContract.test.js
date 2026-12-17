@@ -815,15 +815,20 @@ describe('H. 会话守卫与骨架边界', () => {
     // 且没有第二个页面承担简历库这一级。
     const resumesRaw = read(PAGE_RESUMES);
     const resumes = stripComments(resumesRaw);
+    // #3287：列表取数、关键词、分页与防抖整体下沉 composable；页面壳只留薄包装 handler。
     // 正文在：简历域列表端点 + 列表渲染 + 「加载更多」
-    expect(resumes).toContain('getRecruitResumesApi');
+    const resumesLogicRaw = read('composables/useRecruiterResumes.uts');
+    const resumesLogic = stripComments(resumesLogicRaw);
+    expect(resumesLogic).toContain('getRecruitResumesApi');
+    expect(resumesLogic).toContain('getRecruitResumesApi(filters.value, page, keyword.value)');
     expect(templateOf(resumesRaw)).toContain('v-for');
     expect(templateOf(resumesRaw)).toContain('@scrolltolower="onLoadMore"');
     // 壳仍在：分段件 + 徽标（ADR-0022 ② 徽标常驻、三段可见）
     expect(templateOf(resumesRaw)).toContain('<RecruiterTabBar');
-    expect(apiCallsIn(resumesRaw)).toEqual(['getRecruitContactRequestsApi', 'getRecruitResumesApi']);
-    // 徽标与紧迫行共用同一份 ⇒ 本页 `contact-requests` 只拉一次
-    expect((resumesRaw.match(/getRecruitContactRequestsApi\s*\(/g) || []).length).toBe(1);
+    expect(apiCallsIn(resumesRaw)).toEqual([]);
+    expect(apiCallsIn(resumesLogicRaw)).toEqual(['getRecruitContactRequestsApi', 'getRecruitResumesApi']);
+    // 徽标与紧迫行共用同一份 ⇒ 本模块 `contact-requests` 只拉一次
+    expect((resumesLogicRaw.match(/getRecruitContactRequestsApi\s*\(/g) || []).length).toBe(1);
     // 「面子面唯一」：全仓不再有第二个页面承担简历库这一级
     const libraryFaces = h.filesUnder('pages/recruiter', /\.uvue$/)
       .filter((rel) => !rel.includes('/components/'))

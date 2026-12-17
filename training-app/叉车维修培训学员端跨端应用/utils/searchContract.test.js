@@ -67,9 +67,11 @@ describe('M2 入口：dashboard 顶部栏有搜索', () => {
     expect(menu).not.toContain("path: '/pages/search/search'");
   });
 
-  it('入口不止一处：题库页与商城页的既有入口未被破坏', () => {
+  it('题库页入口保留、商城页已是页内搜索（#3285）', () => {
     expect(read('pages/practice/practice.uvue')).toContain("'/pages/search/search'");
-    expect(read('pages/mall/mall.uvue')).toContain("'/pages/search/search'");
+    const mall = read('pages/mall/mall.uvue');
+    expect(mall).toContain('@search="onOpenSearch"');
+    expect(mall).not.toContain("'/pages/search/search'");
   });
 });
 
