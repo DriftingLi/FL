@@ -4,16 +4,33 @@ import type { Fields } from '@/api/portalProducts'
 import { keys, languages, type Lang } from './rich'
 import RichDescription from './RichDescription.vue'
 import PortalProductCover from './PortalProductCover.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+
 const props = defineProps<{ draft: Fields }>()
 const lang = ref<Lang>('zh')
-const mobile = ref(false)
-const card = ref(false)
+const layout = ref<'detail' | 'card'>('detail')
+const device = ref<'desktop' | 'mobile'>('desktop')
+const card = computed(() => layout.value === 'card')
+const mobile = computed(() => device.value === 'mobile')
 const full = ref(false)
 const zoom = ref('')
 const active = ref(0)
 const view = ref<HTMLElement>()
 const width = ref(0)
+const layoutOptions = [
+  { value: 'detail', label: '详情页' },
+  { value: 'card', label: '产品卡片' },
+]
+const deviceOptions = [
+  { value: 'desktop', label: '电脑端' },
+  { value: 'mobile', label: '手机端' },
+]
+const languageOptions = Object.entries(languages).map(([value, label]) => ({ value, label }))
+function setLayout(value: unknown) { layout.value = value === 'card' ? 'card' : 'detail' }
+function setDevice(value: unknown) { device.value = value === 'mobile' ? 'mobile' : 'desktop' }
+function setLang(value: unknown) { lang.value = value === 'en' || value === 'ru' ? value : 'zh' }
 const observer = new ResizeObserver((entries) => {
   width.value = entries[0]?.contentRect.width || 0
 })
@@ -53,25 +70,17 @@ watch(
 </script>
 <template>
   <section class="preview" :class="{ expanded: full }" @keydown.esc="full = false">
-    <div class="flex flex-wrap items-center gap-2 p-3 text-sm">
-      <strong>实时预览</strong>
-      <select v-model="card" aria-label="展示内容">
-        <option :value="false">详情页</option>
-        <option :value="true">产品卡片</option>
-      </select>
-      <select v-model="mobile" aria-label="预览设备">
-        <option :value="false">电脑端</option>
-        <option :value="true">手机端</option>
-      </select>
-      <select v-model="lang" aria-label="预览语言">
-        <option v-for="(label, k) in languages" :key="k" :value="k">{{ label }}</option>
-      </select>
-      <button @click="full = !full">{{ full ? '退出全屏' : '全屏预览' }}</button>
+    <div class="preview-toolbar">
+      <strong class="mr-auto text-sm text-ink">预览</strong>
+      <UiSelect :model-value="layout" size="small" class="w-24" aria-label="展示内容" :options="layoutOptions" @update:model-value="setLayout" />
+      <UiSelect :model-value="device" size="small" class="w-20" aria-label="预览设备" :options="deviceOptions" @update:model-value="setDevice" />
+      <UiSelect :model-value="lang" size="small" class="w-20" aria-label="预览语言" :options="languageOptions" @update:model-value="setLang" />
+      <UiButton size="small" :icon="full ? 'zoom-out' : 'maximize'" @click="full = !full">{{ full ? '退出全屏' : '全屏预览' }}</UiButton>
     </div>
-    <p v-if="lang !== 'zh' && (!draft[field[2]] || (draft.description && !draft[field[0]]))" class="p-2 text-sm">
+    <p v-if="lang !== 'zh' && (!draft[field[2]] || (draft.description && !draft[field[0]]))" class="border-b border-line bg-warn-soft px-3 py-2 text-sm text-warn-strong">
       部分译文缺失，已显示中文原文
     </p>
-    <div ref="view" class="overflow-auto">
+    <div ref="view" class="preview-scroll">
       <div
         class="canvas"
         :class="{ mobile, card }"
@@ -81,9 +90,10 @@ watch(
           <div class="gallery">
             <div v-if="photos.length > 1 && !card" class="thumbs">
               <button
-                :aria-label="'查看第 ' + (i + 1) + ' 张图片'"
                 v-for="(id, i) in photos"
                 :key="id"
+                type="button"
+                :aria-label="'查看第 ' + (i + 1) + ' 张图片'"
                 :aria-pressed="active === i"
                 @click="active = i"
               >
@@ -91,14 +101,15 @@ watch(
               </button>
             </div>
             <button
-              aria-label="放大主图"
               v-if="photos.length"
+              type="button"
+              aria-label="放大主图"
               class="main"
               @click="zoom = photos[card ? 0 : active] || draft.cover"
             >
               <PortalProductCover :cover="photos[card ? 0 : active] || draft.cover" full />
             </button>
-            <span v-else>请添加产品图片</span>
+            <span v-else class="portal-empty">请添加产品图片</span>
           </div>
           <div class="summary">
             <h1>{{ model || name }}</h1>
@@ -108,53 +119,68 @@ watch(
               <p v-else class="whitespace-pre-line">{{ draft[field[0]] || draft.description }}</p>
             </template>
             <div v-if="!card || !mobile" class="flex gap-2">
-              <span v-if="card">{{ more[lang] }}</span
-              ><span>{{ contact[lang] }}</span>
+              <span v-if="card">{{ more[lang] }}</span><span>{{ contact[lang] }}</span>
             </div>
           </div>
         </div>
         <template v-if="!card">
-          <button aria-label="放大详情图" v-for="id in details" :key="id" class="block w-full" @click="zoom = id">
+          <button v-for="id in details" :key="id" type="button" aria-label="放大详情图" class="block w-full" @click="zoom = id">
             <PortalProductCover :cover="id" full />
           </button>
         </template>
       </div>
     </div>
-    <UiDialog v-model="show" title="图片预览" width="850px" append-to-body @confirm="zoom = ''"
-      ><PortalProductCover v-if="zoom" :cover="zoom" full
-    /></UiDialog>
+    <UiDialog v-model="show" title="图片预览" width="850px" append-to-body @confirm="zoom = ''">
+      <PortalProductCover v-if="zoom" :cover="zoom" full />
+    </UiDialog>
   </section>
 </template>
 <style scoped>
 .preview {
   min-width: 0;
-  background: var(--color-bg-card);
   display: flex;
   flex-direction: column;
   max-height: 78vh;
+  overflow: hidden;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-card);
 }
 .expanded {
   position: fixed;
   inset: 0;
   z-index: 1900;
   max-height: 100vh;
-  background: white;
+  border: none;
+  border-radius: 0;
+  background: var(--color-bg-card);
 }
-select,
-.preview > div > button {
-  padding: 6px;
-  border: 1px solid var(--color-border-seam);
-  border-radius: var(--radius-md);
+.preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--color-border-light);
+  background: var(--color-bg-card);
+}
+.preview-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 12px;
+  background: var(--color-bg-page);
 }
 .canvas {
   /* 官网预览保持官网浅色配色，独立于后台主题。 */
   --portal-ink: #243339;
-  --portal-border: #eee;
+  --portal-border: #eeeeee;
   --portal-panel: #f5f5f5;
-  --color-primary-600: #007a49;
-  --color-primary-700: #005f39;
+  --portal-white: #ffffff;
+  --portal-brand: #007a49;
+  --portal-brand-strong: #005f39;
   margin: auto;
-  background: white;
+  background: var(--portal-white);
   color: var(--portal-ink);
   overflow-wrap: anywhere;
 }
@@ -168,6 +194,11 @@ select,
   gap: 12px;
   justify-content: center;
 }
+.portal-empty {
+  padding: 48px 16px;
+  color: var(--portal-ink);
+  opacity: 0.65;
+}
 .thumbs {
   width: 17%;
   display: flex;
@@ -176,13 +207,17 @@ select,
 }
 .thumbs button {
   border: 2px solid var(--portal-border);
+  background: transparent;
+  cursor: pointer;
 }
 .thumbs button[aria-pressed='true'] {
-  border-color: var(--color-primary-600);
+  border-color: var(--portal-brand);
 }
 .main {
   min-width: 0;
   flex: 1;
+  background: transparent;
+  cursor: zoom-in;
 }
 .gallery :deep(img) {
   aspect-ratio: 4/3;
@@ -204,18 +239,18 @@ select,
   line-height: 1.1;
 }
 .summary strong {
-  color: var(--color-primary-700);
+  color: var(--portal-brand-strong);
   font-size: var(--text-2xl);
 }
 .summary span {
-  border: 1px solid var(--color-primary-600);
+  border: 1px solid var(--portal-brand);
   padding: 8px 12px;
-  color: var(--color-primary-700);
+  color: var(--portal-brand-strong);
   border-radius: var(--radius-md);
 }
 .summary span:last-child {
-  background: var(--color-primary-600);
-  color: white;
+  background: var(--portal-brand);
+  color: var(--portal-white);
 }
 .mobile .hero,
 .card .hero {
@@ -236,7 +271,7 @@ select,
 }
 .card .summary {
   padding: 12px;
-  background: white;
+  background: var(--portal-white);
   gap: 8px;
 }
 .card h1,

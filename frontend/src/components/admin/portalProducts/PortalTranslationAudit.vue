@@ -3,18 +3,12 @@
     <div class="grid gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="mr-auto text-lg font-semibold">历史译文检测与修复</h2>
-        <UiButton
+        <UiSegmentTabs
+          :model-value="russian ? 'ru' : 'all'"
+          :options="scopeOptions"
           :disabled="busy || !!batch.length"
-          :variant="russian ? 'primary' : 'secondary'"
-          @click="setScope(true)"
-          >仅俄文</UiButton
-        >
-        <UiButton
-          :disabled="busy || !!batch.length"
-          :variant="!russian ? 'primary' : 'secondary'"
-          @click="setScope(false)"
-          >全部语言</UiButton
-        >
+          @update:model-value="setScope($event === 'ru')"
+        />
       </div>
       <p v-if="russian" class="text-sm text-ink-2">
         仅修复俄文名称、型号和简介。检测拼音、英文混排、缺译、参数及排版异常。审核发布前请同时核对其他语言。
@@ -75,7 +69,7 @@
         </li>
       </ul>
     </div>
-    <footer>
+    <footer class="mt-4 border-t border-line pt-3">
       <div class="flex flex-wrap items-center justify-end gap-2">
         <UiButton :disabled="saving" @click="open = false">关闭</UiButton>
         <UiButton :disabled="busy || !publish.size || publish.size > 100" @click="review">
@@ -111,6 +105,7 @@ import {
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCheckbox from '@/components/ui/UiCheckbox.vue'
+import UiSegmentTabs from '@/components/ui/UiSegmentTabs.vue'
 import { fieldLabel as labels, reasons, problemText } from './workspace'
 import { useConfirm } from '@/composables/useConfirm'
 
@@ -119,6 +114,10 @@ const emit = defineEmits<{ changed: []; review: [products: AdminProduct[]] }>()
 
 const props = defineProps<{ russian?: boolean }>()
 const russian = ref(!!props.russian)
+const scopeOptions = [
+  { value: 'ru', label: '仅俄文' },
+  { value: 'all', label: '全部语言' },
+]
 const sourceRows = ref<Row[]>([])
 function scoped(row: Row): Row {
   if (!russian.value) return row
