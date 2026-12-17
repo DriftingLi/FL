@@ -147,11 +147,15 @@ select,
   border-radius: var(--radius-md);
 }
 .canvas {
+  /* 官网预览保持官网浅色配色，独立于后台主题。 */
+  --portal-ink: #243339;
+  --portal-border: #eee;
+  --portal-panel: #f5f5f5;
   --color-primary-600: #007a49;
   --color-primary-700: #005f39;
   margin: auto;
   background: white;
-  color: #243339;
+  color: var(--portal-ink);
   overflow-wrap: anywhere;
 }
 .hero {
@@ -171,7 +175,7 @@ select,
   gap: 10px;
 }
 .thumbs button {
-  border: 2px solid #eee;
+  border: 2px solid var(--portal-border);
 }
 .thumbs button[aria-pressed='true'] {
   border-color: var(--color-primary-600);
@@ -185,7 +189,7 @@ select,
   object-fit: contain;
 }
 .summary {
-  background: #f5f5f5;
+  background: var(--portal-panel);
   padding: 48px;
   display: grid;
   align-content: center;
