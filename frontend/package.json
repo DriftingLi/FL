@@ -12,9 +12,9 @@
     "audit": "better-npm-audit audit --level high --require-notes --require-expiry"
   },
   "dependencies": {
-    "@fontsource/dm-sans": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/noto-sans-sc": "^5.3.1",
+    "@fontsource/dm-sans": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/noto-sans-sc": "^5.3.2",
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-list": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
@@ -29,25 +29,25 @@
     "element-plus": "^2.14.9",
     "highlight.js": "^11.11.1",
     "katex": "^0.18.10",
-    "lucide": "1.87.0",
-    "marked": "^18.4.0",
+    "lucide": "1.91.0",
+    "marked": "^18.4.1",
     "marked-highlight": "^2.2.4",
     "marked-katex-extension": "^5.1.13",
-    "markstream-vue": "^2.0.33",
+    "markstream-vue": "^2.0.37",
     "mermaid": "^12.4.1",
     "morphicons": "2.0.2",
     "pinia": "^4.1.0",
-    "stream-diffs": "^0.0.6",
+    "stream-diffs": "^0.0.7",
     "stream-markdown-parser": "^1.2.11",
     "tailwind-merge": "^3.7.3",
     "vditor": "^4.0.1",
     "vue": "^3.5.47",
-    "vue-router": "^5.6.1",
+    "vue-router": "^5.7.1",
     "vuedraggable": "^4.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/coverage-istanbul": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
@@ -55,9 +55,9 @@
     "happy-dom": "^21.0.3",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.7.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.0.5",
-    "vue-tsc": "^3.4.0"
+    "vue-tsc": "^3.4.1"
   },
   "overrides": {
     "minimatch": "^11.0.7"
