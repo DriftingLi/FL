@@ -58,7 +58,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 <template>
   <div class="grid gap-4 pb-28 md:pb-0">
     <header
-      class="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 rounded-card border border-line bg-panel p-3 shadow-card md:sticky md:inset-auto md:top-[var(--topbar-height)] md:z-10"
+      class="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 rounded-card border border-line bg-panel p-3 shadow-card md:sticky md:inset-auto md:top-[var(--topbar-height)] md:z-30"
     >
       <UiButton @click="router.push({ ...back, query: route.query })">← 返回</UiButton>
       <div class="min-w-0">

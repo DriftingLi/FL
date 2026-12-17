@@ -71,10 +71,10 @@ watch(
 <template>
   <section class="preview" :class="{ expanded: full }" @keydown.esc="full = false">
     <div class="preview-toolbar">
-      <strong class="mr-auto text-sm text-ink">实时预览</strong>
+      <strong class="mr-auto text-sm text-ink">预览</strong>
       <UiSelect :model-value="layout" size="small" class="w-24" aria-label="展示内容" :options="layoutOptions" @update:model-value="setLayout" />
-      <UiSelect :model-value="device" size="small" class="w-24" aria-label="预览设备" :options="deviceOptions" @update:model-value="setDevice" />
-      <UiSelect :model-value="lang" size="small" class="w-24" aria-label="预览语言" :options="languageOptions" @update:model-value="setLang" />
+      <UiSelect :model-value="device" size="small" class="w-20" aria-label="预览设备" :options="deviceOptions" @update:model-value="setDevice" />
+      <UiSelect :model-value="lang" size="small" class="w-20" aria-label="预览语言" :options="languageOptions" @update:model-value="setLang" />
       <UiButton size="small" :icon="full ? 'zoom-out' : 'maximize'" @click="full = !full">{{ full ? '退出全屏' : '全屏预览' }}</UiButton>
     </div>
     <p v-if="lang !== 'zh' && (!draft[field[2]] || (draft.description && !draft[field[0]]))" class="border-b border-line bg-warn-soft px-3 py-2 text-sm text-warn-strong">
