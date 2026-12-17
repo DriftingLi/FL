@@ -18,6 +18,7 @@ const read = h.read;
 
 const SEARCH_PAGE = read('pages/search/search.uvue');
 const SEARCH_API = read('api/search.uts');
+const CATALOG_API = read('api/catalog.uts');
 const SEARCH_TYPES = read('types/search.uts');
 const SEARCH_DISPLAY = read('utils/searchDisplay.uts');
 const DASHBOARD = read('pages/dashboard/dashboard.uvue');
@@ -66,9 +67,11 @@ describe('M2 入口：dashboard 顶部栏有搜索', () => {
     expect(menu).not.toContain("path: '/pages/search/search'");
   });
 
-  it('入口不止一处：题库页与商城页的既有入口未被破坏', () => {
+  it('题库页入口保留、商城页已是页内搜索（#3285）', () => {
     expect(read('pages/practice/practice.uvue')).toContain("'/pages/search/search'");
-    expect(read('pages/mall/mall.uvue')).toContain("'/pages/search/search'");
+    const mall = read('pages/mall/mall.uvue');
+    expect(mall).toContain('@search="onOpenSearch"');
+    expect(mall).not.toContain("'/pages/search/search'");
   });
 });
 
@@ -256,9 +259,11 @@ describe('M6 证件分区：公开路由必须显式传 credential_id', () => {
   });
 
   it('两个出口都接受并透传证件', () => {
-    expect(SEARCH_API).toMatch(/export function searchAllApi\(keyword : string, credentialId : number = 0\)/);
     expect(SEARCH_API).toMatch(
-      /export function searchByTypeApi\(keyword : string, type : string, page : number = 1, pageSize : number = 20, credentialId : number = 0\)/,
+      /export function searchAllApi\(keyword : string, credentialId : number = 0, categoryId : number = 0\)/,
+    );
+    expect(SEARCH_API).toMatch(
+      /export function searchByTypeApi\(keyword : string, type : string, page : number = 1, pageSize : number = 20, credentialId : number = 0, categoryId : number = 0\)/,
     );
   });
 
@@ -267,13 +272,44 @@ describe('M6 证件分区：公开路由必须显式传 credential_id', () => {
     expect(SEARCH_PAGE).toContain('function ensureCredential() : Promise<void>');
     expect(SEARCH_PAGE).toContain('await ensureCredential()');
     // 页面级传参点用自解释名 browseCredentialId（#1107 对齐根仓 #1106 的意图拆名）
-    expect(SEARCH_PAGE).toContain('searchAllApi(kw, browseCredentialId.value)');
-    expect(SEARCH_PAGE).toContain('searchByTypeApi(kw, tab.value, requestPage, pageSize.value, browseCredentialId.value)');
+    expect(SEARCH_PAGE).toContain('searchAllApi(kw, browseCredentialId.value, selectedCategoryId.value)');
+    expect(SEARCH_PAGE).toContain(
+      'searchByTypeApi(kw, tab.value, requestPage, pageSize.value, browseCredentialId.value, selectedCategoryId.value)',
+    );
   });
 
   it('onShow 重新解析证件（跟随证件切换，不吃上一个证件的分区结果）', () => {
     expect(SEARCH_PAGE).toContain('credentialRefresh = loadCredential()');
     expect(SEARCH_PAGE).toMatch(/onShow\(\(\) : void => \{/);
+  });
+});
+
+/* #3286 培训分类：字典来自公开接口，筛选条常驻，未选分类 = 全部分类，只有明确分类才下发 category_id */
+describe('培训分类筛选（#3286）', () => {
+  it('搜索出口只在明确分类时下发 category_id', () => {
+    expect(SEARCH_API).toContain("params['category_id'] = categoryId.toString()");
+    expect(SEARCH_API).toContain('if (categoryId > 0)');
+  });
+
+  it('分类字典走公开接口 /catalog/categories', () => {
+    expect(CATALOG_API).toContain("getMapped<TrainingCategory[]>('/catalog/categories'");
+  });
+
+  it('页面常驻「培训分类」筛选条，占位符改为搜索您要查找的内容', () => {
+    expect(SEARCH_PAGE).toContain('培训分类');
+    expect(SEARCH_PAGE).toContain('categoryOptions');
+    expect(SEARCH_PAGE).toContain('onCategoryFilterChange');
+    expect(SEARCH_PAGE).toContain('placeholder="搜索您要查找的内容"');
+  });
+
+  it('切换分类回「全部」类型与第 1 页，并清空分区总数', () => {
+    expect(SEARCH_PAGE).toContain('activeTypeIdx.value = plan.activeTypeIdx');
+    expect(SEARCH_PAGE).toContain('allResult.value = emptySearchResult()');
+  });
+
+  it('已搜索过才重搜（未搜索只更新选择）', () => {
+    expect(SEARCH_PAGE).toContain('categoryFilter.selectCategory(nextId, hasSearched.value)');
+    expect(SEARCH_PAGE).toContain('if (plan.shouldSearchAgain)');
   });
 });
 

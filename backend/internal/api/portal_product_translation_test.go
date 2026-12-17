@@ -20,6 +20,7 @@ import (
 	"forklift-training/internal/config"
 	"forklift-training/internal/model"
 	"forklift-training/internal/portalproduct"
+	"forklift-training/internal/storage"
 	"forklift-training/internal/testutil"
 
 	"github.com/xuri/excelize/v2"
@@ -27,9 +28,9 @@ import (
 
 func TestPortalProductTranslationImportHTTP(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
-	deps := newContractDeps(t, db, &config.Config{JWTSecretKey: "portal-product-translation-test"})
+	deps := newContractDepsWithStorage(t, db, &config.Config{JWTSecretKey: "portal-product-translation-test"}, storage.NewLocalStorage(t.TempDir()))
 	key := os.Getenv("PORTAL_TRANSLATION_TEST_DEEPSEEK_KEY")
-	baseURL, modelName := "https://api.deepseek.com", "deepseek-flash"
+	baseURL, modelName := "https://api.deepseek.com", "deepseek-v4-flash"
 	if key == "" {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -41,11 +42,18 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 				return
 			}
 			var fields map[string]string
-			if err := json.Unmarshal([]byte(req.Messages[1].Content), &fields); err != nil {
+			content := req.Messages[1].Content
+			if _, payload, ok := strings.Cut(content, "\n"); ok {
+				content = payload
+			}
+			if err := json.Unmarshal([]byte(content), &fields); err != nil {
 				http.Error(w, "invalid translation fields", http.StatusBadRequest)
 				return
 			}
 			result := `{"name_en":"Electric forklift","name_ru":"Электропогрузчик","description_en":"Rated load 2.5 t, lift height 3 m.","description_ru":"Номинальная грузоподъёмность 2,5 т, высота подъёма 3 м."}`
+			if strings.HasPrefix(fields["description_en"], "⟦p0⟧") || strings.HasPrefix(fields["description_ru"], "⟦p0⟧") {
+				result = `{"name_en":"Electric forklift","name_ru":"Электропогрузчик","description_en":"⟦p0⟧Rated load ⟦T1⟧ t, lift height ⟦T2⟧ m.","description_ru":"⟦p0⟧Номинальная грузоподъёмность ⟦T1⟧ т, высота подъёма ⟦T2⟧ м."}`
+			}
 			if len(fields) == 1 && fields["name_ru"] != "" {
 				result = `{"name_ru":"Электропогрузчик"}`
 			}
@@ -151,7 +159,7 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 	}
 	products := make(map[string]portalproduct.Product)
 	for _, product := range data.Products {
-		products[product.Code] = product
+		products[product.Code] = product.Product
 	}
 	forklift, manual := products[forkliftCode], products[manualCode]
 	if forklift.Draft.NameEN == "" || forklift.Draft.NameRU == "" || forklift.Draft.Model != "CPD25" ||

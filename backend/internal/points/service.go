@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -21,6 +22,7 @@ import (
 	"forklift-training/internal/entitlement"
 	"forklift-training/internal/model"
 	"forklift-training/internal/notification"
+	"forklift-training/internal/textx"
 	"forklift-training/pkg/paging"
 	"forklift-training/pkg/response"
 )
@@ -86,12 +88,14 @@ type ShopItemDTO struct {
 	Description *string `json:"description" extensions:"x-nullable"`
 }
 
-// ShopItemFilter 商城在售列表的筛选轴（#2548）。三个字段都是「不给 = 不筛这一维」：
+// ShopItemFilter 商城在售列表的筛选轴（#2548，Keyword 于 #3289 加入）。四个字段都是「不给 = 不筛这一维」：
 // Category 空串不分类；PointsMin/PointsMax 为 nil 表示该侧不设界（端点按闭区间比较）。
+// Keyword（#3289）空串不过滤，非空时命中商品标题或描述（公开运营字段，不含任何学员数据）。
 type ShopItemFilter struct {
 	Category  string
 	PointsMin *int
 	PointsMax *int
+	Keyword   string
 }
 
 // ShopItemsResult 商城在售列表。
@@ -972,6 +976,12 @@ func (s *Service) ListShopItems(ctx context.Context, userID int, filter ShopItem
 	q := s.db.WithContext(ctx).Where("enabled = ?", true)
 	if filter.Category != "" {
 		q = q.Where("category = ?", filter.Category)
+	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		// 与全局搜索同一口径（#3289）：LIKE 元字符按字面匹配，两侧 LOWER + 显式 ESCAPE。
+		// 匹配面只有运营可写的 title / description —— 不捎带 sku、价格、库存。
+		pattern := textx.LikePattern(keyword)
+		q = q.Where("(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\')", pattern, pattern)
 	}
 	if filter.PointsMin != nil {
 		q = q.Where("price >= ?", *filter.PointsMin)

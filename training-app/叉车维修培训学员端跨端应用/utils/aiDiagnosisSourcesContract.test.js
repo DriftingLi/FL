@@ -273,7 +273,8 @@ describe('#988 诊断来源资料消费契约', () => {
       expect(BUBBLE).toContain("import AiChatSources from './ai-chat-sources.uvue'");
       // #2328：`sources` 是 nullable（历史映射与助手占位消息都填 null），模板只能读归一后的
       // `messageSources` —— 直接 `sources.length` 就是那次「发消息不回复」的崩溃本位。
-      expect(BUBBLE).toMatch(/v-if="role == 'assistant' && messageSources\.length > 0"/);
+      // #3277 裁定 3：结构化诊断卡自带「知识来源」段 ⇒ 卡外折叠件让位（同一批来源不重复出现）。
+      expect(BUBBLE).toMatch(/v-if="role == 'assistant' && !assistantStructured && messageSources\.length > 0"/);
       expect(BUBBLE).toContain(':sources="messageSources"');
       expect(BUBBLE).not.toMatch(/\bsources\.length\b/);
       expect(BUBBLE).toContain('<AiChatSources');

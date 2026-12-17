@@ -108,7 +108,13 @@ const to = computed(() => ({ name: props.item.routeName, params: props.item.rout
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
   text-decoration: none;
-  transition: all var(--duration-fast) var(--ease-default);
+  /* 只过渡真正会变的属性。原先的 `all` 让侧栏宽度过渡期间每一行的宽度也进过渡计算
+     （每帧重新求值 + 重排），而宽度本身由 .app-sidebar 统一过渡，行不该再跟一遍。 */
+  transition:
+    color var(--duration-fast) var(--ease-default),
+    background-color var(--duration-fast) var(--ease-default),
+    padding var(--duration-fast) var(--ease-default),
+    gap var(--duration-fast) var(--ease-default);
   white-space: nowrap;
   position: relative;
   cursor: pointer;

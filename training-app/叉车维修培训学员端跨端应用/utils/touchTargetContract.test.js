@@ -40,7 +40,9 @@ function forumPillViolations(src) {
   } else if (!(rpxOf(hit, 'height') >= MIN_RPX)) {
     out.push(`.create-pill-hit 高度 ${rpxOf(hit, 'height')}rpx < ${MIN_RPX}rpx`);
   }
-  if (!/<view class="create-pill-hit"[^>]*@click=/.test(src)) {
+  // #3283 评审 M1：命中盒多了一个 v-if（经验 tab 只藏 pill），class 不再紧跟 <view ⇒
+  // 同一开标签内查找（前瞻锁 class、后顾锁 @click），判据仍是「@click 挂在命中区这个元素上」
+  if (!/<view(?=[^>]*\sclass="create-pill-hit")(?=[^>]*@click=)[^>]*>/.test(src)) {
     out.push('@click 没挂在 .create-pill-hit 上');
   }
   if (/<view class="create-pill"[^>]*@click=/.test(src)) {

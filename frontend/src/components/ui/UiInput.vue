@@ -23,6 +23,19 @@ const value = defineModel<string | number | null>({ default: '' })
  */
 const inputRef = ref<{ focus?: () => void; textarea?: unknown } | null>(null)
 
+/**
+ * 事件透传（#3294 期间发现）：`el-input` 的 input / change / blur / focus / clear
+ * 原先没有任何声明，落在 attrs 上却匹配不到 `onInput` —— 调用方写 `@input` 会被静默吞掉
+ * （Vue 只会打一条「emitted event "input" but it is neither declared in emits nor as onInput」）。
+ *
+ * 用**运行时数组形态**：`defineEmits<T>` 的函数签名形态会把处理器参数从 `any` 收窄，
+ * 而既有调用方写法各异（有的不收参数）。这里只登记事件名，参数类型维持改造前的宽松口径。
+ *
+ * **声明了就必须自己转发**：Vue 把已声明的事件从 fallthrough attrs 里排除，光声明不 emit
+ * 会让原先靠属性透传生效的 `@input` 静默失效（本波实测：搜索框的去抖再也不触发）。
+ */
+const emit = defineEmits(['input', 'change', 'focus', 'blur', 'clear'])
+
 withDefaults(
   defineProps<{
     placeholder?: string
@@ -90,6 +103,11 @@ defineExpose({
     :maxlength="maxlength"
     :show-word-limit="showWordLimit"
     :autosize="autosize"
+    @input="(value: string) => emit('input', value)"
+    @change="(value: string) => emit('change', value)"
+    @focus="(event: FocusEvent) => emit('focus', event)"
+    @blur="(event: FocusEvent) => emit('blur', event)"
+    @clear="emit('clear')"
   >
     <!-- 四个槽按需透传：不传就不渲染，el-input 侧看到的是「没有这个插槽」而不是空壳 -->
     <template v-if="$slots.prepend" #prepend><slot name="prepend" /></template>

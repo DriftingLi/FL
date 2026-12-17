@@ -3,13 +3,13 @@
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <app-nav-bar title="精选内容" variant="inverse" @left-click="onBack" />
 
-        <!-- 分类筛选 -->
+        <!-- 分类筛选（#3300）：筛选项走共享件 app-chip（§5.5）；88rpx 命中区由外层 hit 盒承担（§5.11） -->
         <view class="filter-bar">
             <scroll-view class="filter-scroll" scroll-x="true">
-                <view v-for="(cat, idx) in categories" :key="idx"
-                    :class="['filter-chip', { active: currentCategory == cat.value }]"
+                <view v-for="(cat, idx) in categories" :key="idx" class="filter-chip-hit"
                     @click="onCategoryClick(cat.value)">
-                    <text class="filter-chip-text" :class="{ 'filter-chip-text--active': currentCategory == cat.value }">{{ cat.label }}</text>
+                    <AppChip :text="cat.label" :active="currentCategory == cat.value"
+                        @click="onCategoryClick(cat.value)" />
                 </view>
             </scroll-view>
         </view>
@@ -50,6 +50,7 @@
     import { ref } from 'vue'
     import { onShow } from '@dcloudio/uni-app'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
+    import AppChip from '../../components/app-chip/app-chip.uvue'
 import { goBack } from '../../utils/navigation'
     import { getFeaturedContentsApi } from '../../api/featured'
     import type { FeaturedContentItem } from '../../types/index'
@@ -111,6 +112,8 @@ import { goBack } from '../../utils/navigation'
         }
     }
 
+    /* #3300：@click 同时挂在 hit 盒与 AppChip 上——点视觉胶囊由共享件的 emit 接住，点 hit 盒留白由外层接住；
+       两端若都触发，同值重入由首行 `currentCategory.value == val` 守卫吞掉 */
     function onCategoryClick(val : string) : void {
         if (currentCategory.value == val) return
         currentCategory.value = val
@@ -154,31 +157,20 @@ import { goBack } from '../../utils/navigation'
         border-radius: 12rpx;
         flex-direction: row;
         align-items: center;
-        padding: 16rpx;
+        /* 横向 24rpx＝§5.5 行容器横向档（卡片壳保留，亦合 §5.2 卡片内距）；纵向 8rpx 与 88rpx hit 盒
+         * 留白叠加后胶囊距卡片边 ≈19rpx（改前 16rpx），保持卡片内上下视觉平衡（不是裸行的 8/0 口径） */
+        padding: 8rpx 24rpx;
     }
 
-    .filter-chip {
-        padding: 10rpx 24rpx;
-        border-radius: 32rpx;
-        background-color: $bg-color;
-        margin-right: 12rpx;
+    /* #3300 按 docs/ui-spec.md §5.5 / §5.11 转绿：视觉胶囊由 components/app-chip 给（16rpx 32rpx 内距、
+     * $radius-pill、浅底 + 选中深色加粗字）；命中区由外层 hit 盒承担（min-height 88rpx + 垂直居中），
+     * 不拉大 chip 内距凑命中区。chip 间距 16rpx 落 hit 盒自身（间距不进行容器 padding）。 */
+    .filter-chip-hit {
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 16rpx;
         flex-shrink: 0;
-    }
-
-    .filter-chip.active {
-        background-color: $primary-color;
-    }
-
-    .filter-chip-text {
-        font-size: 24rpx;
-        color: $text-color-secondary;
-    }
-
-    /* 关系选择器（父类 + 空格 + 子类）在 UCSS 里需运行时动态计算、有额外性能损耗，
-       HarmonyOS Vapor 不支持；祖先为复合类（两个类名连写）再跟后代时，编译产物是
-       含空格的死键、永远匹配不上 ⇒ 一律落成挂在元素自身的平类 */
-    .filter-chip-text--active {
-        color: $text-color-inverse;
     }
 
     .content-scroll {
@@ -293,7 +285,6 @@ import { goBack } from '../../utils/navigation'
 
     /* #ifdef MP-WEIXIN */
     /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .filter-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .article-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     .article-summary { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .article-category { font-size: calc(10px + 0.5 * (1rem - 16px)); }

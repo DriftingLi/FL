@@ -30,6 +30,8 @@ type OrphanSweepConfig struct {
 	KeyOf func(url string) string
 	// DeleteFile 按 URL 删除（ctx 取消语义贯穿）。
 	DeleteFile func(ctx context.Context, url string) error
+	// DryRun 只清点待删对象，不真的调 DeleteFile（运维干跑用；缺省 false = 真删）。
+	DryRun bool
 	// Logger 尽力而为日志（可为 nil）。
 	Logger *zap.Logger
 }
@@ -83,6 +85,10 @@ func RunOrphanSweep(ctx context.Context, cfg OrphanSweepConfig) int {
 		}
 		// 元数据缺失（LastModified 零值）无法判定 TTL，保守保留
 		if f.LastModified.IsZero() || !f.LastModified.Before(cutoff) {
+			continue
+		}
+		if cfg.DryRun {
+			cleaned++
 			continue
 		}
 		if err := cfg.DeleteFile(ctx, f.URL); err == nil {

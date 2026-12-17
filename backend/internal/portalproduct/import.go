@@ -31,7 +31,8 @@ var columnsWithCode = [...]string{
 	"英文型号", "俄文型号", "英文简介", "俄文简介", "附图1文件名", "附图2文件名",
 }
 
-var templateColumns = slices.Concat(columnsWithCode[:1], columnsWithCode[2:])
+var detailColumns = []string{"通用详情图", "中文详情图", "英文详情图", "俄文详情图"}
+var templateColumns = slices.Concat(columnsWithCode[:1], columnsWithCode[2:], detailColumns)
 
 type RowIssue struct {
 	Row     int    `json:"row"`
@@ -39,10 +40,11 @@ type RowIssue struct {
 }
 
 type Preview struct {
-	Token  string     `json:"token"`
-	Codes  []string   `json:"codes"`
-	Count  int        `json:"count"`
-	Issues []RowIssue `json:"issues"`
+	ImageCounts map[string]int `json:"image_counts,omitempty" extensions:"x-optional"`
+	Token       string         `json:"token"`
+	Codes       []string       `json:"codes"`
+	Count       int            `json:"count"`
+	Issues      []RowIssue     `json:"issues"`
 }
 
 type importBatch struct {
@@ -81,11 +83,12 @@ func readRows(sheet []byte) ([][]string, error) {
 		return nil, InputError("请使用模板并填写至少一款产品")
 	}
 	columnCount := len(rows[0])
-	headers := templateColumns
+	var headers []string
 	switch columnCount {
 	case legacyColumnCount, 13, len(columnsWithCode):
 		headers = columnsWithCode[:columnCount]
-	case len(templateColumns):
+	case len(columnsWithCode) - 1, len(templateColumns):
+		headers = templateColumns[:columnCount]
 	default:
 		return nil, InputError("Excel 列名或顺序与模板不符")
 	}
@@ -96,7 +99,7 @@ func readRows(sheet []byte) ([][]string, error) {
 	}
 	for i, row := range rows[1:] {
 		row = row[:min(len(row), columnCount)]
-		if columnCount == len(templateColumns) && len(row) > 0 {
+		if (columnCount == len(templateColumns) || columnCount == len(columnsWithCode)-1) && len(row) > 0 {
 			row = slices.Insert(row, 1, "")
 		}
 		rows[i+1] = row
@@ -104,13 +107,13 @@ func readRows(sheet []byte) ([][]string, error) {
 	return rows[1:], nil
 }
 
-func indexArchive(reader io.ReaderAt, size int64) (map[string]*zip.File, error) {
+func indexArchive(reader io.ReaderAt, size int64, rows [][]string) (map[string]*zip.File, error) {
 	archive, err := zip.NewReader(reader, size)
 	if err != nil {
 		return nil, InputError("无法读取图片 ZIP")
 	}
-	if len(archive.File) > 3*maxImportProducts {
-		return nil, InputError("ZIP 最多包含 300 个图片文件")
+	if len(archive.File) > 2000 {
+		return nil, InputError("ZIP 最多包含 2000 个图片文件")
 	}
 	files := make(map[string]*zip.File, len(archive.File))
 	var total uint64
@@ -127,15 +130,15 @@ func indexArchive(reader io.ReaderAt, size int64) (map[string]*zip.File, error) 
 			return nil, InputError("请将普通图片文件平铺在 ZIP 根目录")
 		}
 		if _, exists := files[name]; exists {
-			return nil, InputError("ZIP 中有同名文件：" + name)
+			return nil, archiveIssue(rows, name, "ZIP 中有同名文件")
 		}
 		switch strings.ToLower(path.Ext(name)) {
 		case ".jpg", ".jpeg", ".png":
 		default:
-			return nil, InputError("ZIP 中含有不支持的图片文件：" + name)
+			return nil, archiveIssue(rows, name, "ZIP 中含有不支持的图片文件")
 		}
 		if file.UncompressedSize64 > MaxImageBytes {
-			return nil, InputError("图片超过 8 MB：" + name)
+			return nil, archiveIssue(rows, name, "图片超过 8 MB")
 		}
 		total += file.UncompressedSize64
 		if total > MaxArchiveBytes {
@@ -146,17 +149,17 @@ func indexArchive(reader io.ReaderAt, size int64) (map[string]*zip.File, error) 
 	return files, nil
 }
 
-func archiveMedia(file *zip.File) (Media, error) {
+func archiveMedia(ctx context.Context, file *zip.File) (pendingMedia, error) {
 	reader, err := file.Open()
 	if err != nil {
-		return Media{}, InputError("无法解压封面图片")
+		return pendingMedia{}, InputError("无法解压图片")
 	}
 	defer func() { _ = reader.Close() }()
 	content, err := io.ReadAll(io.LimitReader(reader, MaxImageBytes+1))
 	if err != nil {
-		return Media{}, InputError("封面图片损坏")
+		return pendingMedia{}, InputError("图片损坏")
 	}
-	return newMedia(content)
+	return newMedia(ctx, content)
 }
 
 func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive io.ReaderAt, size int64) (Preview, error) {
@@ -164,8 +167,12 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	if err != nil {
 		return Preview{}, err
 	}
-	files, err := indexArchive(archive, size)
+	files, err := indexArchive(archive, size, rows)
 	if err != nil {
+		var issue *archiveRowError
+		if errors.As(err, &issue) {
+			return Preview{Codes: []string{}, Issues: []RowIssue{issue.RowIssue}}, nil
+		}
 		return Preview{}, err
 	}
 	db := s.db.WithContext(ctx)
@@ -177,11 +184,14 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 	for _, code := range taken {
 		seen[code] = true
 	}
-	preview := Preview{Codes: []string{}, Issues: []RowIssue{}}
+	preview := Preview{ImageCounts: map[string]int{}, Codes: []string{}, Issues: []RowIssue{}}
 	products := make([]Product, 0, len(rows))
-	images := make(map[string]Media)
+	images := make(map[string]pendingMedia)
 	for index, row := range rows {
-		var cells [len(columnsWithCode)]string
+		if err := ctx.Err(); err != nil {
+			return Preview{}, err
+		}
+		var cells [len(columnsWithCode) + len(detailKeys)]string
 		for i, cell := range row {
 			if i < len(cells) {
 				cells[i] = strings.TrimSpace(cell)
@@ -202,6 +212,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 			Category: category, NameZH: cells[2], NameEN: cells[4], NameRU: cells[5],
 			Model: cells[6], Description: cells[7], ModelEN: cells[9], ModelRU: cells[10],
 			DescriptionEN: cells[11], DescriptionRU: cells[12],
+			Rich: paragraphs(cells[7]), RichEN: paragraphs(cells[11]), RichRU: paragraphs(cells[12]),
 		}
 		if cells[8] != "" {
 			fields.Order, err = strconv.Atoi(cells[8])
@@ -226,14 +237,29 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 			issue("请填写中文名")
 			continue
 		}
-		if err := importPhotos(&fields, [3]string{cells[3], cells[13], cells[14]}, files, images); err != nil {
+		if err := importPhotos(ctx, &fields, [3]string{cells[3], cells[13], cells[14]}, files, images); err != nil {
 			issue(err.Error())
 			continue
+		}
+		if err := importDetails(ctx, &fields, cells[len(columnsWithCode):], files, images); err != nil {
+			issue(err.Error())
+			continue
+		}
+		for _, id := range []string{fields.Cover, fields.Image2, fields.Image3} {
+			if id != "" {
+				preview.ImageCounts["gallery"]++
+			}
+		}
+		for key, ids := range fields.DetailImages {
+			preview.ImageCounts[key] += len(ids)
 		}
 		products = append(products, Product{Code: code, Draft: fields, Version: 1})
 		if code != "" {
 			preview.Codes = append(preview.Codes, code)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Preview{}, err
 	}
 	preview.Count = len(products)
 	if len(preview.Issues) > 0 {
@@ -243,16 +269,11 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 		return Preview{}, InputError("Excel 没有产品数据")
 	}
 	preview.Token = uuid.NewString()
-	batch := importBatch{ID: preview.Token, Actor: actor, Draft: products, ExpiresAt: time.Now().Add(30 * time.Minute)}
-	err = db.Transaction(func(tx *gorm.DB) error {
-		for _, image := range images {
-			if err := tx.Create(&image).Error; err != nil {
-				return err
-			}
-		}
-		return tx.Create(&batch).Error
-	})
-	return preview, err
+	batch := importBatch{ID: preview.Token, Actor: actor, Draft: products}
+	if err := s.persistPreview(ctx, images, &batch); err != nil {
+		return Preview{}, err
+	}
+	return preview, nil
 }
 
 func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTranslate bool) ([]string, error) {
@@ -275,6 +296,15 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTran
 		}
 		if time.Now().After(batch.ExpiresAt) {
 			return InputError("预检已过期，请重新上传")
+		}
+		// 与媒体回收互斥：本批次引用的图片在事务内先加共享锁并确认都还在（预览到确认之间
+		// 可能隔了 30 分钟，期间回收任务可能已把未过期批次不含的旧图清走——本批次受保护）。
+		allIDs := make([]string, 0, len(batch.Draft))
+		for _, product := range batch.Draft {
+			allIDs = append(allIDs, mediaIDsOf(product.Draft)...)
+		}
+		if err := lockMedia(tx, allIDs); err != nil {
+			return err
 		}
 		explicitCodes := make(map[string]bool, len(batch.Draft))
 		for _, product := range batch.Draft {
@@ -309,7 +339,7 @@ func (s *Service) Confirm(ctx context.Context, actor int, token string, autoTran
 	return codes, err
 }
 
-func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, images map[string]Media) error {
+func importPhotos(ctx context.Context, fields *Fields, names [3]string, files map[string]*zip.File, images map[string]pendingMedia) error {
 	if names[0] == "" {
 		return InputError("请填写封面文件名")
 	}
@@ -321,20 +351,20 @@ func importPhotos(fields *Fields, names [3]string, files map[string]*zip.File, i
 		if name == "" {
 			break
 		}
-		file := files[name]
-		if file == nil {
-			return InputError("ZIP 中找不到" + [3]string{"封面", "附图1", "附图2"}[i] + "：" + name)
+		id, err := resolvePhoto(ctx, name, [3]string{"封面", "附图1", "附图2"}[i], files, images)
+		if err != nil {
+			return err
 		}
-		image, ok := images[name]
-		if !ok {
-			var err error
-			image, err = archiveMedia(file)
-			if err != nil {
-				return InputError(name + "：" + err.Error())
-			}
-			images[name] = image
-		}
-		*slots[i] = image.ID
+		*slots[i] = id
 	}
 	return nil
+}
+
+func sortedImageNames(images map[string]pendingMedia) []string {
+	names := make([]string, 0, len(images))
+	for name := range images {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }

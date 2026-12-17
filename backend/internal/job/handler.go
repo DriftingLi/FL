@@ -216,6 +216,7 @@ func (h *handler) GetMine(c *gin.Context) {
 // @Param salary_max query int false "最高薪资"
 // @Param experience query string false "经验要求"
 // @Param credential_id query int false "所需证件 ID（命中任一即返回；不传不过滤，与「不限证件」的职位无关）"
+// @Param keyword query string false "关键词（命中职位名称或描述）；省略不过滤"
 // @Param page query int false "页码"
 // @Param page_size query int false "每页数量"
 // @Success 200 {object} response.R{data=job.JobListResult} "列表"
@@ -248,6 +249,7 @@ func (h *handler) ListPublic(c *gin.Context) {
 			}
 			params.Region = c.Query("region")
 			params.Experience = c.Query("experience")
+			params.Keyword = c.Query("keyword")
 			// #488：学员视角回填投递状态（applied/not_hired）
 			params.StudentUserID = middleware.CurrentUserID(c)
 			return h.svc.List(0, params)

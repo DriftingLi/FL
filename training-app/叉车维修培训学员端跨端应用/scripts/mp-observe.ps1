@@ -5,12 +5,14 @@
 
 .DESCRIPTION
     把 dev-loop「页面观测三档」B 档的六步收进**一个进程**（#3043 收尾 retro 的 P2）：
-      0) 确保依赖：固定仓外目录 + pin 版本，只在缺失/版本不符时装一次（P1 的脚本化）
-      1) cli.bat auto --project <dist> --auto-port <port>
-      2) 等就绪：真实监听端口（--auto-port 未必生效）+ AppService ~30s 预热
-      3) 还原被 auto 最小化的项目窗口（ShowWindow SW_RESTORE，不抢前台）
-      4) connect -> 同进程跑 probe ->（可选）截图
-      5) disconnect ->（可选）cli close
+      0) 单实例预检：同一项目已有 ≥2 个 devtools 窗口 ⇒ 停（reason=multiple-devtools-windows）；
+         1 个 ⇒ devtools=reuse；0 个 ⇒ 由 cli auto 打开。绝不 kill 用户窗口。
+      1) 确保依赖：固定仓外目录 + pin 版本，只在缺失/版本不符时装一次（P1 的脚本化）
+      2) cli.bat auto --project <dist> --auto-port <port>
+      3) 等就绪：真实监听端口（--auto-port 未必生效）+ AppService ~30s 预热
+      4) 还原被 auto 最小化的项目窗口（ShowWindow SW_RESTORE，不抢前台）
+      5) connect -> 同进程跑 probe ->（可选）截图
+      6) disconnect ->（可选）cli close
 
     为什么必须同一进程（陷阱 7，#2771 实测）：disconnect 之后该自动化端口即失效，二次 connect
     报 check if target project window is opened with automation enabled。「先跑 ping 探活、再跑
@@ -145,7 +147,7 @@ $script:PortReused = $false
 # ---------- 结果行（唯一口径） ----------
 $script:Fields = [ordered]@{
     ok = '0'; errors = '-'; reason = '-'; page = '-'; port = '-'; automator = '-'
-    install = '-'; probe = '-'; shot = '-'; secs = '0'
+    install = '-'; probe = '-'; shot = '-'; devtools = '-'; secs = '0'
 }
 function Acquire-MpObserveMutex {
     try { $m = [System.Threading.Mutex]::new($false, $script:MpObserveMutexName) } catch {
@@ -302,6 +304,18 @@ function Get-DevtoolsPids {
     }
     return @($pids | Sort-Object -Unique)
 }
+function Get-DevtoolsProjectWindows {
+    $projectName = Split-Path -Leaf $Project
+    $all = @()
+    foreach ($n in $DevtoolsNames) {
+        $all += @(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object {
+            $_.MainWindowTitle -and $_.MainWindowTitle -ne '项目列表'
+        } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Title = $_.MainWindowTitle } })
+    }
+    $all = @($all | Sort-Object Id -Unique)
+    $same = @($all | Where-Object { $_.Title -like "*$projectName*" })
+    return [pscustomobject]@{ ProjectName = $projectName; All = $all; Same = $same }
+}
 function Test-PortOpen([int]$P, [int]$TimeoutMs = 1200) {
     $client = $null
     try {
@@ -448,6 +462,20 @@ Write-Host "proj  = $Project"
 Write-Host "cli   = $devtoolsCli"
 Write-Host "auto  = $AutomatorDir"
 Write-Host "lock  = $script:MpObserveMutexName"
+
+$win = Get-DevtoolsProjectWindows
+if ($win.Same.Count -ge 2) {
+    $list = (@($win.Same | ForEach-Object { "$($_.Id):$($_.Title)" }) -join ', ')
+    Stop-Env 'multiple-devtools-windows' "同一项目（$($win.ProjectName)）已开 $($win.Same.Count) 个微信开发者工具窗口（$list）；只留一个再跑，脚本不 kill 用户窗口"
+}
+$script:Fields['devtools'] = if ($win.Same.Count -eq 1) { 'reuse' } else { 'launch' }
+if ($win.Same.Count -eq 1) {
+    Write-Host ">>> devtools：复用同一项目窗口（$($win.Same[0].Id):$($win.Same[0].Title)），cli auto 只开自动化"
+} elseif ($win.All.Count -gt 0) {
+    Write-Host ">>> devtools：现有 $($win.All.Count) 个其它项目窗口，未命中 $($win.ProjectName)；由 cli auto 打开本项目"
+} else {
+    Write-Host ">>> devtools：无项目窗口，由 cli auto 打开本项目"
+}
 
 if (-not (Acquire-MpObserveMutex)) {
     Stop-Env 'automation-busy' "微信开发者工具自动化会话忙（mutex=$script:MpObserveMutexName）；另一个 mp-observe 正在占用 9420/自动化端口，请等待其结束后重试"

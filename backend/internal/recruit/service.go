@@ -21,6 +21,7 @@ import (
 	"forklift-training/internal/model"
 	"forklift-training/internal/region"
 	"forklift-training/internal/resume"
+	"forklift-training/internal/textx"
 	"forklift-training/pkg/paging"
 )
 
@@ -49,6 +50,10 @@ type RecruitListParams struct {
 	AvailableIn     string
 	// JobNature 用工性质（#492：fulltime/parttime/contract 精确匹配）
 	JobNature string
+	// Keyword（#3289）空串不过滤；非空时只匹配**公开**字段：姓名、期望岗位（字典名与自由补充）、
+	// 自述、工作经历（公司/岗位/描述）。**刻意不匹配** contact_phone / wechat / resume_file_url /
+	// 证件号——关键词命中敏感明文等于给简历库开一个不用授权就能验号的旁路。
+	Keyword string
 	// RecruiterID 当前招聘者（#489：>0 时批量回填 contact_state）
 	RecruiterID int
 }
@@ -146,8 +151,29 @@ func (s *Service) applyFilters(q *gorm.DB, p RecruitListParams) *gorm.DB {
 		// #492：用工性质精确匹配（fulltime/parttime/contract）
 		q = q.Where("job_nature = ?", v)
 	}
+	if v := strings.TrimSpace(p.Keyword); v != "" {
+		pattern := textx.LikePattern(v)
+		q = q.Where(recruitKeywordHit, pattern, pattern, pattern, pattern, pattern)
+	}
 	return q
 }
+
+// recruitKeywordHit 简历库关键词的 SQL 片段（#3289）：五槽公开面，**五占位符与调用点的五个
+// pattern 一一对应**。
+//
+// 只覆盖投影里本来就露出来的那些格：姓名、期望岗位（字典名 ∪ 自由补充）、自述、工作经历。
+// 刻意**不碰** contact_phone / wechat / resume_file_url / resume_certifications：把敏感明文
+// 放进 LIKE 面等于给简历库开一条不用授权就能验号的旁路（票面 AC 用电话/微信/证件号做零命中断言）。
+//
+// 为什么 CAST(resume_experiences AS TEXT)：它是 JSONB，Postgres 与 SQLite 上都要先转文本才能 LIKE
+// ——与地区筛选 applyRegionCityFilter 同一写法。为什么要 LOWER + ESCAPE：测试库是内存 SQLite、
+// 生产是 PostgreSQL，SQLite 没有 ILIKE（实测直接 500）。
+const recruitKeywordHit = "(LOWER(real_name) LIKE ? ESCAPE '\\'" +
+	" OR LOWER(expected_position_extra) LIKE ? ESCAPE '\\'" +
+	" OR LOWER(self_intro) LIKE ? ESCAPE '\\'" +
+	" OR LOWER(CAST(resume_experiences AS TEXT)) LIKE ? ESCAPE '\\'" +
+	" OR EXISTS (SELECT 1 FROM positions pos WHERE pos.position_id = job_cards.expected_position_id" +
+	" AND LOWER(pos.name) LIKE ? ESCAPE '\\'))"
 
 // applyRegionCityFilter 构造地区市级精确匹配的 WHERE 子句（#486）。
 // 数据契约：expected_regions 数组元素为两段「省/市」中文串（直辖市一段）。

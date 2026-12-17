@@ -51,6 +51,8 @@ export type JobListParams = {
     experience ?: string
     /** 所需证件筛选（#2066）：不传 = 不限证件 */
     credential_id ?: number
+    /** 关键词（#3288）：匹配职位名称/描述；空串/空白 = 不筛选（api 层 trim 后不下发） */
+    keyword ?: string
 }
 
 /** 职位列表查询结果 */

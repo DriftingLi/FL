@@ -52,6 +52,7 @@ func TestPortalProductPermission(t *testing.T) {
 		{http.MethodPost, path + "/import/confirm"},
 		{http.MethodPost, path + "/permission-test/translation"},
 		{http.MethodPost, path + "/permission-test/translation/retry"},
+		{http.MethodDelete, path + "/permission-test?version=1"},
 	} {
 		rec := doWithToken(t, router, plainToken, operation.method, operation.path, nil)
 		if rec.Code != http.StatusForbidden {

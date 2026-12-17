@@ -1,0 +1,97 @@
+<template>
+    <!-- 岗位关键词搜索条（#3288）：只负责展示与抛出输入事件，防抖/竞态/分页归 loader -->
+    <view class="job-search-row">
+        <view class="job-search-box">
+            <input class="job-search-input" type="text" :value="keyword" @input="onInput"
+                placeholder="搜索职位名称或描述" confirm-type="search" @confirm="onConfirm" />
+            <view v-if="keyword.length > 0" class="job-search-clear" @click="onClear">
+                <text class="job-search-clear-text">✕</text>
+            </view>
+        </view>
+        <view v-if="keyword.length > 0" class="job-search-cancel" @click="onCancel">
+            <text class="job-search-cancel-text">取消</text>
+        </view>
+    </view>
+</template>
+
+<script setup lang="uts">
+    const props = defineProps<{
+        keyword : string
+    }>()
+    const emit = defineEmits(['keyword-change', 'clear', 'cancel', 'search'])
+
+    function onInput(e : InputEvent) : void {
+        emit('keyword-change', e.detail.value)
+    }
+
+    function onClear() : void {
+        emit('clear')
+    }
+
+    function onCancel() : void {
+        emit('cancel')
+    }
+
+    function onConfirm() : void {
+        emit('search')
+    }
+</script>
+
+<style lang="scss">
+    /* 关键词搜索：白卡内一行，输入框浅灰胶囊；清空与取消命中区用 min-height 补到 88rpx */
+    .job-search-row {
+        flex-direction: row;
+        align-items: center;
+        padding: $spacing-sm $spacing-md;
+        background-color: $bg-header;
+    }
+
+    .job-search-box {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        min-height: 88rpx;
+        background-color: $bg-color;
+        border-radius: $radius-pill;
+        padding: 0 8rpx 0 24rpx;
+    }
+
+    .job-search-input {
+        flex: 1;
+        min-height: 88rpx;
+        font-size: 28rpx;
+        color: $text-color;
+    }
+
+    .job-search-clear {
+        width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .job-search-clear-text {
+        font-size: 28rpx;
+        color: $text-color-placeholder;
+    }
+
+    .job-search-cancel {
+        min-height: 88rpx;
+        padding-left: 20rpx;
+        padding-right: 8rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .job-search-cancel-text {
+        font-size: 28rpx;
+        color: $primary-color;
+    }
+
+    /* #ifdef MP-WEIXIN */
+    /* #3166 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。 */
+    .job-search-input { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .job-search-clear-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .job-search-cancel-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    /* #endif */
+</style>

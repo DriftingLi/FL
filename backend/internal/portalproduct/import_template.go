@@ -61,7 +61,7 @@ func formatImportTemplate(book *excelize.File, lastCategory int) error {
 		width              float64
 	}{
 		{"产品", "A", "A", 58}, {"产品", "B", "G", 26}, {"产品", "H", "H", 10},
-		{"产品", "I", "J", 18}, {"产品", "K", "N", 26}, {"分类", "A", "A", 58}, {"分类", "B", "B", 30},
+		{"产品", "I", "J", 18}, {"产品", "K", "N", 26}, {"产品", "O", "R", 40}, {"分类", "A", "A", 58}, {"分类", "B", "B", 30},
 	} {
 		if err := book.SetColWidth(col.sheet, col.first, col.last, col.width); err != nil {
 			return err
@@ -75,7 +75,7 @@ func formatImportTemplate(book *excelize.File, lastCategory int) error {
 	if err != nil {
 		return err
 	}
-	for sheet, last := range map[string]string{"产品": "N1", "分类": "B1"} {
+	for sheet, last := range map[string]string{"产品": "R1", "分类": "B1"} {
 		if err := book.SetCellStyle(sheet, "A1", last, style); err != nil {
 			return err
 		}

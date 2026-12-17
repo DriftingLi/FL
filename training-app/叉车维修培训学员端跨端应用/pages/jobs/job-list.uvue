@@ -19,6 +19,10 @@
                 </view>
             </view>
 
+            <!-- 关键词搜索（#3288）：输入即搜由 useJobListLoader 防抖；清空/取消回到原列表 -->
+            <job-search-bar v-if="recruitTab === 'job'" :keyword="keyword" @keyword-change="onKeywordInput"
+                @clear="clearKeyword" @cancel="cancelSearch" @search="loadFirst" />
+
             <!-- 筛选标签（职位 tab）：口径见 G2 G-05——「综合排序」下拉与「匹配度」徽标已删，保留现网筛选能力 -->
             <view class="filter-row" v-if="recruitTab === 'job'">
                 <view v-for="(tag, idx) in filterTags" :key="idx"
@@ -39,12 +43,17 @@
 
         <!-- 职位/公告 Tab 内容：公告 tab 由本模块私有组件承载（票 1941 抽出，见 utils/modules.js 的 jobs.files） -->
         <scroll-view v-if="recruitTab === 'job'" class="content-scroll" scroll-y="true" @scrolltolower="onLoadMore">
-            <view v-if="recruitTab === 'job' && jobs.length == 0 && !loading" class="empty-tip">
+            <view v-if="isEmpty" class="empty-tip">
                 <text class="empty-icon">💼</text>
-                <text class="empty-text">暂无职位信息</text>
+                <text class="empty-text">{{ searchActive ? '没有匹配的职位' : '暂无职位信息' }}</text>
+            </view>
+            <!-- 失败态：复用空态布局，可见错误 + 重试，绝不伪装成「没有匹配的职位」 -->
+            <view v-if="!loading && failed" class="empty-tip">
+                <text class="empty-text">职位加载失败</text>
+                <view class="load-retry-btn" @click="loadFirst"><text class="load-retry-text">重试</text></view>
             </view>
             <view v-if="recruitTab === 'job'" class="job-list">
-                <view v-for="job in jobs" :key="job.id" class="job-card" @click="onJobDetail(job.id)">
+                <view v-for="job in items" :key="job.id" class="job-card" @click="onJobDetail(job.id)">
                     <text class="job-title">{{ job.title }}</text>
                     <view class="job-meta-row">
                         <text v-if="job.status == 'open'" class="job-status">正在报名</text>
@@ -79,7 +88,7 @@
             <view v-if="recruitTab === 'job' && loading" class="loading-more">
                 <text class="loading-text">加载中...</text>
             </view>
-            <view v-if="recruitTab === 'job' && noMore && jobs.length > 0" class="loading-more">
+            <view v-if="recruitTab === 'job' && !loading && !failed && !hasMore && items.length > 0" class="loading-more">
                 <text class="loading-text">没有更多了</text>
             </view>
         </scroll-view>
@@ -89,14 +98,17 @@
 
 <script setup lang="uts">
     import { ref, computed } from 'vue'
-    import { onLoad } from '@dcloudio/uni-app'
+    import { onLoad, onUnload } from '@dcloudio/uni-app'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
     import { getJobListApi } from '../../api/job'
     import { getCatalogTreeSpecialties } from '../../api/course'
     import { useAuthStore } from '../../stores/auth'
     import { jobCredentialNotice, collectRequiredCredentials, buildCredentialFilterOptions, credentialFilterParam, JOB_CREDENTIAL_ALL_ID } from '../../utils/jobCredentialDisplay'
-    import type { JobPosting, JobRequiredCredential } from '../../types/index'
+    import type { JobPosting, JobListParams, JobRequiredCredential } from '../../types/index'
+    import type { Page } from '../../api/envelope'
+    import { useJobListLoader } from './composables/useJobListLoader'
     import NoticePanel from './components/notice-panel.uvue'
+    import JobSearchBar from './components/job-search-bar.uvue'
 
     const windowHeight = uni.getSystemInfoSync().windowHeight
 
@@ -168,12 +180,37 @@
         rebuildCredentialFilters()
     }
 
-    // ---- 职位数据 ----
-    const jobs = ref<JobPosting[]>([])
-    const loading = ref<boolean>(false)
-    const noMore = ref<boolean>(false)
-    const page = ref<number>(1)
+    // ---- 职位数据（#3288）：关键词、防抖、请求序号、分页都收进 useJobListLoader ----
+    // 页面只保留「当前筛选 → 查询参数」映射；keyword 为空给 null，api 层 trim 后不下发。
     const PAGE_SIZE = 20
+
+    function buildJobParams(keyword : string, page : number) : JobListParams {
+        const activeTag = filterTags.value[activeFilter.value]
+        const specialtyId = activeTag != null ? activeTag.id : 0
+        const credentialId = activeCredentialId()
+        return {
+            page: page,
+            page_size: PAGE_SIZE,
+            specialty_id: specialtyId > 0 ? specialtyId : null,
+            credential_id: credentialFilterParam(credentialId),
+            keyword: keyword.length > 0 ? keyword : null,
+        } as JobListParams
+    }
+
+    const list = useJobListLoader(buildJobParams, absorbRequiredCredentials, (p : JobListParams) : Promise<Page<JobPosting>> => getJobListApi(p))
+    const items = list.items
+    const loading = list.loading
+    const failed = list.failed
+    const isEmpty = list.isEmpty
+    const hasMore = list.hasMore
+    const keyword = list.keyword
+    const searchActive = list.searchActive
+    const onKeywordInput = list.onKeywordInput
+    const clearKeyword = list.clearKeyword
+    const cancelSearch = list.cancelSearch
+    const loadFirst = list.loadFirst
+    const onLoadMore = list.onLoadMore
+    const dispose = list.dispose
 
     // ---- 筛选标签加载 ----
     async function loadFilters() : Promise<void> {
@@ -202,62 +239,29 @@
         return parts.length > 0 ? parts.join(' · ') : '未填写'
     }
 
-    // ---- 职位列表加载 ----
-    async function loadJobs(reset : boolean = false) : Promise<void> {
-        if (loading.value) return
-        if (reset) {
-            page.value = 1
-            noMore.value = false
-            jobs.value = []
-        }
-        if (noMore.value) return
-        loading.value = true
-        try {
-            const activeTag = filterTags.value[activeFilter.value]
-            const specialtyId = activeTag != null ? activeTag.id : 0
-            const credentialId = activeCredentialId()
-            const result = await getJobListApi({
-                page: page.value,
-                page_size: PAGE_SIZE,
-                specialty_id: specialtyId > 0 ? specialtyId : null,
-                credential_id: credentialFilterParam(credentialId),
-            })
-            if (reset) {
-                jobs.value = result.items
-            } else {
-                jobs.value = jobs.value.concat(result.items)
-            }
-            // 筛选项跟着职位数据长：字典里没人要的证件不再占位（#2422）
-            absorbRequiredCredentials(result.items)
-            if (result.items.length < PAGE_SIZE || jobs.value.length >= result.total) {
-                noMore.value = true
-            }
-            page.value++
-        } catch (e) {
-            uni.showToast({ title: '加载失败', icon: 'none' })
-        } finally {
-            loading.value = false
-        }
-    }
-
-    // 证件筛选切换：定义在 loadJobs 之后（script setup 顶层函数不允许前向引用，
+    // 证件筛选切换：定义在 loader 之后（script setup 顶层函数不允许前向引用，
     // 机检见 utils/utsAndroidCompile.test.js「A：无 script setup 顶层函数前向引用」）
     function onCredentialFilterChange(idx : number) : void {
         if (activeCredentialFilter.value == idx) return
         activeCredentialFilter.value = idx
-        loadJobs(true)
+        loadFirst()
     }
 
     // ---- 生命周期 ----
     // onLoad 必须带 options 形参：Kotlin Function1<OnLoadOptions, Unit>，零参即 error17
     onLoad((options : OnLoadOptions) => {
         loadFilters()
-        loadJobs(true)
+        loadFirst()
+    })
+
+    // 离开页面取消未到点的搜索防抖（裸 setTimeout 不管生命周期是本仓反模式）
+    onUnload(() : void => {
+        dispose()
     })
 
     function onFilterChange(idx : number) : void {
         activeFilter.value = idx
-        loadJobs(true)
+        loadFirst()
     }
 
     // ---- 薪资格式化 ----
@@ -308,9 +312,6 @@
         uni.navigateTo({ url: '/pages/resume/resume' })
     }
 
-    function onLoadMore() : void {
-        loadJobs(false)
-    }
 </script>
 
 <style lang="scss">
@@ -545,6 +546,19 @@
         color: $text-color-placeholder;
     }
 
+    /* 失败态重试按钮（布局复用空态；ADR-0007 口径：可见错误 + 重试，不吞成空列表） */
+    .load-retry-btn {
+        margin-top: $spacing-sm;
+        padding: 16rpx 40rpx;
+        border-radius: $radius-md;
+        background-color: $primary-color;
+    }
+
+    .load-retry-text {
+        font-size: $font-size-sm;
+        color: $text-color-inverse;
+    }
+
     /* 加载更多 */
     .loading-more {
         align-items: center;
@@ -570,6 +584,7 @@
     .job-line { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .job-action-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .empty-text { font-size: calc(#{$font-size-md} + 0.5 * (1rem - 16px)); }
+    .load-retry-text { font-size: calc(#{$font-size-sm} + 0.5 * (1rem - 16px)); }
     .loading-text { font-size: calc(#{$font-size-xs} + 0.5 * (1rem - 16px)); }
     /* #endif */
 </style>

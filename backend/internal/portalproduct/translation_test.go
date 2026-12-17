@@ -3,6 +3,7 @@ package portalproduct
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func TestPortalProductTranslation(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &importBatch{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	service := New(db)
+	service := newTestService(t, db)
 	fields := Fields{
 		NameZH: "电动叉车", NameEN: "Manual name", Description: "额定载荷 2.5 吨",
 		Category: "large-forklifts", Cover: "/existing.png", Model: "CPD25",
@@ -93,14 +94,14 @@ func TestPortalProductTranslation(t *testing.T) {
 	if err := db.First(&product, "code = ?", "translation-test").Error; err != nil {
 		t.Fatal(err)
 	}
-	if product.Version != 3 || product.Draft != fields || product.Live.Description != "额定载荷 2.5 吨" || product.Live.NameRU != "" {
+	if product.Version != 3 || !reflect.DeepEqual(product.Draft, fields) || product.Live.Description != "额定载荷 2.5 吨" || product.Live.NameRU != "" {
 		t.Fatalf("overwrote human changes or published snapshot: %+v", product)
 	}
 }
 
 func TestPortalProductTranslationLeasePostgres(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
-	service := New(db)
+	service := newTestService(t, db)
 	product := Product{Code: "lease-test", Version: 1, Draft: Fields{NameZH: "侧移器"}}
 	if err := db.Create(&product).Error; err != nil {
 		t.Fatal(err)
@@ -116,7 +117,7 @@ func TestPortalProductTranslationLeasePostgres(t *testing.T) {
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
-			job, err := New(db).claimTranslation(t.Context(), now.Add(time.Second))
+			job, err := newTestService(t, db).claimTranslation(t.Context(), now.Add(time.Second))
 			results <- result{job, err}
 		}()
 	}
@@ -141,7 +142,7 @@ func TestPortalProductTranslationLeasePostgres(t *testing.T) {
 	if job := getTranslationJob(t, db, product.Code); job.Lease != claimed.Lease || job.Attempts != 1 {
 		t.Fatalf("manual request reset active job: %+v", job)
 	}
-	reclaimed, err := New(db).claimTranslation(t.Context(), claimed.ReadyAt.Add(time.Second))
+	reclaimed, err := newTestService(t, db).claimTranslation(t.Context(), claimed.ReadyAt.Add(time.Second))
 	if err != nil || reclaimed.Lease == "" || reclaimed.Lease == claimed.Lease || reclaimed.Attempts != 2 {
 		t.Fatalf("lease recovery: %+v, %v", reclaimed, err)
 	}
@@ -203,7 +204,7 @@ func TestPortalProductModelTranslation(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	service := New(db)
+	service := newTestService(t, db)
 	product := Product{Code: "model-translation", Version: 1, Draft: Fields{
 		Category: "large-forklifts", Cover: "/existing.png",
 		NameZH: "叉车", NameEN: "Forklift", NameRU: "Погрузчик",
@@ -241,7 +242,7 @@ func TestPortalProductCodeModelSkipsTranslation(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	service := New(db)
+	service := newTestService(t, db)
 	fields := Fields{
 		Category: "large-forklifts", Cover: "/existing.png",
 		NameZH: "叉车", NameEN: "Forklift", NameRU: "Погрузчик", Model: "CPD25",

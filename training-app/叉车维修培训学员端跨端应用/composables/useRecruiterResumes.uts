@@ -1,0 +1,202 @@
+/**
+ * 招聘者简历库状态（#3287：关键词搜索 + 页面零自持状态）。
+ *
+ * 搬迁口径与 `useTopicFeed.uts` 一致：装载协议（页码游标、重入守卫、终止判定、失败标记与
+ * **代际守卫**）全部交给 `composables/usePagedList.uts`；本模块只留招聘域自己的账 ——
+ * 8 维筛选、关键词防抖、刷新指示与待处理角标。
+ *
+ * ## 关键词搜索的防抖 + 竞态
+ * 输入每变一次：`searchSeq++`、取消上一发计时器、350ms 后序号仍相等才 `loadFirst()`。
+ * 已发出请求的乱序返回由 `usePagedList` 的**代际守卫**整包丢弃（每次 `loadFirst` 换代）——
+ * 这两层各管一段：计时器管「还没发」，代际管「已经发了」。
+ *
+ * ## 计时器挂在生命周期上
+ * `dispose()` 取消尚未到点的计时器，由页面 `onUnload` 调用（本仓反模式：裸 `setTimeout` 不管生命周期）。
+ */
+import { ref, computed } from 'vue'
+import type { Ref, ComputedRef } from 'vue'
+import { getRecruitContactRequestsApi, getRecruitResumesApi, emptyRecruitFilters, RECRUIT_PAGE_SIZE } from '../api/recruit'
+import { unexpiredPendingCount } from '../utils/recruitDisplay'
+import { normalizeRecruitKeyword, countActiveRecruitFilters, hasMoreRecruitResumes, RECRUIT_SEARCH_DEBOUNCE_MS } from '../utils/recruiterResumeSearch'
+import { usePagedList } from './usePagedList'
+import type { PagedBatch } from './usePagedList'
+import type { RecruitResumeCard, RecruitResumeFilters, RecruitResumeListResult } from '../types/index'
+
+/** 返回面（显式类型：UTS 对返回对象的函数字段推断不可靠，Kotlin error18） */
+export type UseRecruiterResumesResult = {
+    items : Ref<RecruitResumeCard[]>
+    loading : Ref<boolean>
+    noMore : ComputedRef<boolean>
+    refreshing : Ref<boolean>
+    filters : Ref<RecruitResumeFilters>
+    filterVisible : Ref<boolean>
+    pendingCount : Ref<number>
+    activeFilterCount : ComputedRef<number>
+    keyword : Ref<string>
+    loadResumes : (reset : boolean) => void
+    onLoadMore : () => void
+    refreshResumes : () => void
+    onRefresh : () => void
+    onOpenFilter : () => void
+    onCloseFilter : () => void
+    onApplyFilter : (next : RecruitResumeFilters) => void
+    onKeywordInput : (raw : string) => void
+    onClearKeyword : () => void
+    onCancelSearch : () => void
+    loadContactSignals : () => void
+    dispose : () => void
+}
+
+export function useRecruiterResumes() : UseRecruiterResumesResult {
+    const filters = ref<RecruitResumeFilters>(emptyRecruitFilters())
+    const filterVisible = ref<boolean>(false)
+    const pendingCount = ref<number>(0)
+    // 输入框里保留用户原样（含两端空白）；真正发请求时再归一（空/纯空白不发 keyword 键）
+    const keyword = ref<string>('')
+    const refreshing = ref<boolean>(false)
+    let searchSeq : number = 0
+    let searchTimer : number = 0
+
+    /** 取第 page 页：失败 toast 后 rethrow，`failed` 由 `usePagedList` 翻 */
+    function fetchBatch(page : number) : Promise<PagedBatch<RecruitResumeCard>> {
+        const wasRefresh = refreshing.value
+        return getRecruitResumesApi(filters.value, page, keyword.value).then((result : RecruitResumeListResult) : PagedBatch<RecruitResumeCard> => {
+            refreshing.value = false
+            return {
+                items: result.items,
+                hasMore: hasMoreRecruitResumes(page, result.items.length, result.total, RECRUIT_PAGE_SIZE),
+            } as PagedBatch<RecruitResumeCard>
+        }).catch((e : any | null) : PagedBatch<RecruitResumeCard> => {
+            refreshing.value = false
+            console.error('[recruiter-resumes] load failed:', e)
+            uni.showToast({ title: wasRefresh ? '刷新失败，显示的是上次结果' : '加载失败，请稍后重试', icon: 'none' })
+            throw new Error('加载简历失败')
+        })
+    }
+
+    // 传箭头包一层而非裸具名引用（UTS 会把 fetchBatch 读成调用，先例 useTopicFeed）
+    const paged = usePagedList<RecruitResumeCard>((page : number) : Promise<PagedBatch<RecruitResumeCard>> => fetchBatch(page))
+    const noMore = computed<boolean>(() : boolean => !paged.hasMore.value)
+    const activeFilterCount = computed<number>(() : number => countActiveRecruitFilters(filters.value))
+
+    function cancelSearchTimer() : void {
+        if (searchTimer != 0) {
+            clearTimeout(searchTimer)
+            searchTimer = 0
+        }
+    }
+
+    /** 首屏 / 切筛选 / 关键词 / 清空走 `loadFirst`（换代 ⇒ 在飞旧响应整包作废）；触底追加走 `onLoadMore` */
+    function loadResumes(reset : boolean = false) : void {
+        if (reset) {
+            // 与迁移前一致：换代请求发出时清空列表，避免旧结果在新条件下短暂冒充
+            paged.items.value = []
+            paged.loadFirst()
+            return
+        }
+        paged.onLoadMore()
+    }
+
+    function onLoadMore() : void {
+        loadResumes(false)
+    }
+
+    /** 下拉刷新：不动列表（失败时保留上次结果），成功由 `loadFirst` 整包替换 */
+    function refreshResumes() : void {
+        if (paged.loading.value) {
+            refreshing.value = false
+            return
+        }
+        paged.loadFirst()
+    }
+
+    function onRefresh() : void {
+        refreshing.value = true
+        refreshResumes()
+    }
+
+    function onOpenFilter() : void {
+        filterVisible.value = true
+    }
+
+    function onCloseFilter() : void {
+        filterVisible.value = false
+    }
+
+    function onApplyFilter(next : RecruitResumeFilters) : void {
+        filters.value = next
+        filterVisible.value = false
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        loadResumes(true)
+    }
+
+    /** 输入框每次变化：空白立即回到全量；否则重排一发防抖 */
+    function onKeywordInput(raw : string) : void {
+        keyword.value = raw
+        searchSeq = searchSeq + 1
+        const mySeq = searchSeq
+        cancelSearchTimer()
+        if (normalizeRecruitKeyword(raw).length == 0) {
+            loadResumes(true)
+            return
+        }
+        searchTimer = setTimeout(() => {
+            searchTimer = 0
+            if (mySeq != searchSeq) return
+            loadResumes(true)
+        }, RECRUIT_SEARCH_DEBOUNCE_MS)
+    }
+
+    function clearKeywordAndReload() : void {
+        keyword.value = ''
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+        loadResumes(true)
+    }
+
+    function onClearKeyword() : void {
+        clearKeywordAndReload()
+    }
+
+    function onCancelSearch() : void {
+        clearKeywordAndReload()
+    }
+
+    function loadContactSignals() : void {
+        getRecruitContactRequestsApi().then((result) : void => {
+            pendingCount.value = unexpiredPendingCount(result.items, Date.now())
+        }).catch((e : any | null) : void => {
+            console.error('[recruiter-resumes] load contact signals failed:', e)
+        })
+    }
+
+    function dispose() : void {
+        searchSeq = searchSeq + 1
+        cancelSearchTimer()
+    }
+
+    return {
+        items: paged.items,
+        loading: paged.loading,
+        noMore: noMore,
+        refreshing: refreshing,
+        filters: filters,
+        filterVisible: filterVisible,
+        pendingCount: pendingCount,
+        activeFilterCount: activeFilterCount,
+        keyword: keyword,
+        loadResumes: (reset : boolean) => loadResumes(reset),
+        onLoadMore: () => onLoadMore(),
+        refreshResumes: () => refreshResumes(),
+        onRefresh: () => onRefresh(),
+        onOpenFilter: () => onOpenFilter(),
+        onCloseFilter: () => onCloseFilter(),
+        onApplyFilter: (next : RecruitResumeFilters) => onApplyFilter(next),
+        onKeywordInput: (raw : string) => onKeywordInput(raw),
+        onClearKeyword: () => onClearKeyword(),
+        onCancelSearch: () => onCancelSearch(),
+        loadContactSignals: () => loadContactSignals(),
+        dispose: () => dispose(),
+    } as UseRecruiterResumesResult
+}

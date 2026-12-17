@@ -161,6 +161,7 @@ const MODULES = {
       'api/aiAssistant.uts',
       'components/ai-chat/ai-chat-badges.uvue',
       'components/ai-chat/ai-chat-bubble.uvue',
+      'components/ai-chat/ai-chat-diagnosis-answer.uvue',
       'components/ai-chat/ai-chat-diagnosis-guide.uvue',
       'components/ai-chat/ai-chat-custom-form.uvue',
       'components/ai-chat/ai-chat-drawer-left.uvue',
@@ -485,9 +486,13 @@ const MODULES = {
     extraDirs: [],
     files: [
       'api/job.uts',
+      // #3288：岗位列表关键词搜索条 + 页级列表装载（防抖/竞态/分页），归 jobs 模块私有件
+      'pages/jobs/components/job-search-bar.uvue',
       'pages/jobs/components/notice-panel.uvue',
       // #3059：职位详情页的页级动作域（收藏往返 + 「···」收纳盒的菜单项推导）从 600 行预算的
       // 详情页拆出（ADR-0023 ③「拆而不覆盖」），只被 job-detail 消费 ⇒ 归 jobs 模块私有件。
+      // #3288：岗位列表改为持有该装载器（内部 usePagedList），不再手写分页。
+      'pages/jobs/composables/useJobListLoader.uts',
       'pages/jobs/composables/useJobDetailActions.uts',
       'pages/jobs/job-detail.uvue',
       'pages/jobs/job-list.uvue',
@@ -671,6 +676,7 @@ const MODULES = {
     extraDirs: [],
     files: [
       'api/recruit.uts',
+      'composables/useRecruiterResumes.uts',
       'pages/recruiter/applications.uvue',
       'pages/recruiter/components/recruiter-filter-drawer.uvue',
       'pages/recruiter/components/recruiter-tab-bar.uvue',
@@ -741,7 +747,14 @@ const MODULES = {
 
   search: {
     extraDirs: [],
-    files: ['api/search.uts', 'pages/search/search.uvue'],
+    // #3286：培训分类筛选——分类字典 api 由本模块私有 composable 唯一消费（无第二个消费方，
+    // 按归属规则②归 search），筛选状态/重置协议落在本模块 composable。
+    files: [
+      'api/catalog.uts',
+      'api/search.uts',
+      'pages/search/composables/useSearchCategoryFilter.uts',
+      'pages/search/search.uvue',
+    ],
     extractDirs: [],
     /** 消费 `dashboard` 的 `api/credential.uts`（登记在 dashboard 的消费者面） */
     crossModuleConsumers: [],

@@ -31,7 +31,7 @@ func TestPortalProductLifecycle(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	assertProductLifecycle(t, New(db))
+	assertProductLifecycle(t, newTestService(t, db))
 }
 
 func TestPortalProductCategoryScope(t *testing.T) {
@@ -39,7 +39,7 @@ func TestPortalProductCategoryScope(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &Media{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	service := New(db)
+	service := newTestService(t, db)
 	ctx := t.Context()
 	cover, err := service.Upload(ctx, productTestImage(t))
 	if err != nil {
@@ -136,7 +136,7 @@ func TestPortalProductTaxonomyShapes(t *testing.T) {
 
 func TestPortalProductPostgresMigration(t *testing.T) {
 	db := testutil.NewPostgresDB(t)
-	service := New(db)
+	service := newTestService(t, db)
 	items, err := service.Public(t.Context(), "")
 	if err != nil || len(items) != 57 {
 		t.Fatalf("initial catalog has %d products, err=%v", len(items), err)
@@ -184,8 +184,13 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 		t.Fatalf("private preview unavailable: %v", err)
 	}
 
+	detailID, err := service.Upload(ctx, productTestImage(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	product, err := service.Save(ctx, "test-product", 0, Fields{
-		Category: "large-forklifts", NameZH: "测试叉车", Cover: cover,
+		DetailImages: map[string][]string{"en": {detailID}},
+		Category:     "large-forklifts", NameZH: "测试叉车", Cover: cover,
 		Model: "中文型号", Description: "中文简介",
 	})
 	if err != nil {
@@ -197,7 +202,12 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		detail, detailErr := service.Detail(ctx, product.Code)
+		_, imageErr := service.Image(ctx, detailID, true)
 		if want == "" {
+			if !errors.Is(detailErr, ErrNotFound) || !errors.Is(imageErr, ErrNotFound) {
+				t.Fatalf("hidden detail exposed: %v %v", detailErr, imageErr)
+			}
 			if len(items) != 0 {
 				t.Fatalf("expected hidden product, got %+v", items)
 			}
@@ -207,6 +217,10 @@ func assertProductLifecycle(t *testing.T, service *Service) {
 			t.Fatalf("want public name %q and translation fallback, got %+v", want, items)
 		}
 		item := items[0]
+		if detailErr != nil || imageErr != nil || item.DetailImages != nil || len(detail.DetailImages["en"]) != 1 ||
+			detail.DetailImages["en"][0] != "/api/portal/product-images/"+detailID {
+			t.Fatalf("unexpected public detail: %+v %v %v", detail, detailErr, imageErr)
+		}
 		if item.Model != "中文型号" || item.ModelI18n["zh"] != "中文型号" || item.ModelI18n["ru"] != "中文型号" ||
 			item.ModelI18n["en"] != enModel || item.Description != "中文简介" || item.DescriptionI18n["zh"] != "中文简介" ||
 			item.DescriptionI18n["en"] != "中文简介" || item.DescriptionI18n["ru"] != ruDescription {
@@ -257,7 +271,7 @@ func TestPortalProductImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	assertProductImport(t, New(db))
+	assertProductImport(t, newTestService(t, db))
 }
 
 func migrateProductCounter(t *testing.T, db *gorm.DB) {
@@ -277,7 +291,7 @@ func TestPortalProductAutomaticNumbering(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateProductCounter(t, db)
-	service := New(db)
+	service := newTestService(t, db)
 	ctx := t.Context()
 	fields := Fields{Category: "large-forklifts", NameZH: "测试叉车"}
 	if _, err := service.Save(ctx, "prd-000001", 0, fields); err != nil {
@@ -387,6 +401,11 @@ func assertProductImport(t *testing.T, service *Service) {
 		t.Fatal(err)
 	}
 	defer func() { _ = book.Close() }()
+	for range detailColumns {
+		if err := book.RemoveCol("产品", "O"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	oldColumns := columnsWithCode[:]
 	if err := book.SetSheetRow("产品", "A1", &oldColumns); err != nil {
 		t.Fatal(err)

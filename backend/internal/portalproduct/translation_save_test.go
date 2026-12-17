@@ -10,7 +10,7 @@ func TestAutoTranslateSavedDraft(t *testing.T) {
 	if err := db.AutoMigrate(&Product{}, &translationJob{}); err != nil {
 		t.Fatal(err)
 	}
-	svc := New(db)
+	svc := newTestService(t, db)
 	ctx := t.Context()
 	p := Product{Code: "saved", Draft: Fields{Category: "large-forklifts", NameZH: "叉车", Model: "电动型", Description: "中文简介", DescriptionEN: "User summary"}}
 	save := func() {

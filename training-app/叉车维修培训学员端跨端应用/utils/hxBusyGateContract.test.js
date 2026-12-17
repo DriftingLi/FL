@@ -213,6 +213,44 @@ function scanContract(sources) {
     '注册表条目未用 Get-HxRegValue 读 DisplayName（过滤条件可能在缺属性时直接抛错）'
   );
 
+  // H16 锁交接的第二道前提（2026-12-15 P0 复核）：PID 对上还不够，父进程必须还活着。
+  // 父被强杀后锁文件还在（PID 照样对得上），但它握的互斥体已被系统释放 ⇒ 只比 PID 会把兄弟子进程认成 inherited。
+  must(
+    helper.includes('Test-HxProcessAlive -PidText $env:HX_LOCK_OWNER'),
+    'H16',
+    'Test-HxLockInherited 只比 PID 没查父进程存活（父死后兄弟子进程仍被当成 inherited，互斥体早已释放）'
+  );
+
+  // H17 继承子进程必须登记自己（2026-12-15 P0 复核）：父活着时子进程走 inherited、不持互斥体；
+  // 父一死系统就释放互斥体，新会话 WaitOne 成功 —— 只有还活着的继承者登记能挡住它，退出时摘掉才放行。
+  must(helper.includes('function Add-HxInheritedHolder'), 'H17', '缺继承子进程登记 Add-HxInheritedHolder（父死后新会话会绕过互斥）');
+  must(helper.includes('function Get-HxLiveInheritedHolders'), 'H17', '缺活继承者枚举 Get-HxLiveInheritedHolders');
+  const acquireBody = helper.slice(helper.indexOf('function Acquire-HxLock {'), helper.indexOf('function Acquire-HxLockFileOnly'));
+  must(
+    acquireBody.includes('Get-HxLiveInheritedHolders'),
+    'H17',
+    'Acquire-HxLock 拿到互斥体后没查活继承者（父死后新会话照样判绿）'
+  );
+  const waitBody = helper.slice(helper.indexOf('function Wait-HxFree {'), helper.indexOf('function Write-HxBusyHint'));
+  must(
+    waitBody.slice(waitBody.indexOf('if (Test-HxLockInherited)')).includes('Add-HxInheritedHolder'),
+    'H17',
+    'Wait-HxFree 的 inherited 分支没登记继承者（父死后系统不知子进程还活着）'
+  );
+  must(
+    /function Release-HxLock \{\s*Remove-HxInheritedHolder/.test(helper),
+    'H17',
+    'Release-HxLock 没摘继承者登记（子进程退出后新会话仍被死登记挡住）'
+  );
+
+  // H18 StrictMode 下先声明再读（2026-12-15 实测）：hx-run.ps1 顶层 Set-StrictMode 之后才 dot-source 本文件，
+  // 未声明的 $script:HxMutex 在 Enter-HxMutex 里抛「无法检索变量」→ 被 catch 吞成 $null → 静默落到文件判据。
+  must(
+    helper.includes('$script:HxMutex = $null'),
+    'H18',
+    'hx-busy 未先声明 $script:HxMutex（StrictMode 下 Enter-HxMutex 抛错被吞 ⇒ 命名互斥体形同虚设）'
+  );
+
   return violations;
 }
 
@@ -291,7 +329,12 @@ describe('HBuilderX 忙检测契约（单实例串行资源，2026-09-12）', ()
           /Get-HxRegValue -Item \$it -Name 'DisplayName'/g,
           '$it.DisplayName'
         )
-      }]
+      }],
+      // H16–H18：2026-12-15 P0 复核（继承存活前提 / 继承者登记 / StrictMode 互斥体声明）
+      ['H16', { ...real, helper: real.helper.replace('Test-HxProcessAlive -PidText $env:HX_LOCK_OWNER', '$true') }],
+      ['H17', { ...real, helper: real.helper.replace(/function Add-HxInheritedHolder/g, 'function HolderX') }],
+      ['H17', { ...real, helper: real.helper.replace(/function Get-HxLiveInheritedHolders/g, 'function HolderX') }],
+      ['H18', { ...real, helper: real.helper.replace('$script:HxMutex = $null', '') }]
     ];
     // 注入一律用**全局**替换（/…/g）：判据多用 includes 判「存在」，若目标文本在文件里有第二处，
     // 只替换第一处会让注入静默失效 ⇒ 自检假绿。2026-09-13 实测踩中：ADR-0008 新增一句

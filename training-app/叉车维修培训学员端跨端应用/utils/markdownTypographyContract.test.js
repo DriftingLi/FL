@@ -50,7 +50,11 @@ const FACES = [
   'pages/courses/components/chapter-markdown.uvue',
   'pages/featured/featured-detail.uvue',
   'pages/forum/components/forum-markdown-blocks.uvue',
-  'components/ai-chat/ai-chat-bubble.uvue'
+  'components/ai-chat/ai-chat-bubble.uvue',
+  // #3277：诊断答案卡是**气泡面内的子壳件**（只被 ai-chat-bubble 消费），不是第五个阅读面。
+  // 它同样把块排版交给 RENDERER、自己只持能力位，故一并纳入消费方名单 —— 名单仍是
+  // 「允许出现 <MarkdownBlocks 的全部文件」，多一个裸消费者照样判红。
+  'components/ai-chat/ai-chat-diagnosis-answer.uvue'
 ]
 
 /** 页面标题区的两个详情页（`.page-heading` 的实例位置） */

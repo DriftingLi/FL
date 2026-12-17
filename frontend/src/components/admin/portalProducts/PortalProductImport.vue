@@ -5,7 +5,8 @@
     @confirm="confirm"
   >
     <div class="grid gap-3">
-      <p class="text-sm text-ink-3">每行填写一款产品。点击 A 列单元格，从下拉列表选择完整分类路径。新版模板在确认导入时自动生成产品编号。每款填 1–3 张图，C 列填封面，M、N 列依次选填附图。图片放在 ZIP 根目录，文件名含扩展名。每张 JPEG 或 PNG 不超过 8 MB，解压后合计不超过 100 MB。</p>
+      <p class="text-sm text-ink-3">每行填写一款产品。点击 A 列单元格，从下拉列表选择完整分类路径。新版模板在确认导入时自动生成产品编号。每款填 1–3 张轮播图，C 列填封面，M、N 列依次选填附图。图片放在 ZIP 根目录，文件名含扩展名。每张 JPEG 或 PNG 不超过 8 MB，每批最多 100 款、2,000 个文件，Excel ≤ 4 MB，ZIP 压缩前后均 ≤ 100 MB。</p>
+      <p class="text-sm text-ink-3">O–R 列依次选填通用、中文、英文、俄文详情图，每组最多 20 张。用分号或换行按展示顺序分隔，如 d01.jpg;d02.jpg。专属组为空时使用通用组。</p>
       <p class="text-sm text-ink-3">已有译文可直接填入对应列。发布时仍为空的译文字段会显示中文。原模板也可以导入。</p>
       <UiButton class="justify-self-start" @click="download">下载 Excel 模板</UiButton>
       <UiFormField label="产品 Excel">
@@ -25,7 +26,11 @@
         </UiUpload>
       </UiFormField>
       <UiButton class="justify-self-start" :loading="checking" :disabled="!excel || !archive || importing" @click="precheck">预检文件</UiButton>
-      <UiCheckbox v-model="autoTranslate" :disabled="importing" label="导入后自动补齐英文、俄文名称和简介" />
+      <div v-if="checking" class="flex items-center gap-2">
+        <span role="status">{{ percent < 100 ? `正在上传文件 ${percent}%` : '正在校验并存储图片，请稍候…' }}</span>
+        <UiButton variant="text" @click="request?.abort()">取消预检</UiButton>
+      </div>
+      <UiCheckbox v-model="autoTranslate" :disabled="importing" label="导入后自动补齐名称、含中文的型号和简介的英文、俄文译文" />
       <UiAlert v-if="error" type="error" :closable="false" show-icon :title="error" />
       <div v-if="result">
         <ul v-if="result.issues.length" class="list-disc space-y-1 pl-5" role="alert">
@@ -33,6 +38,10 @@
         </ul>
         <div v-else role="status">
           <p>预检通过，确认后将创建 {{ result.count }} 款草稿。</p>
+          <p v-if="result.image_counts">
+            轮播图 {{ result.image_counts.gallery || 0 }} 张；详情图：通用 {{ result.image_counts.common || 0 }} 张，
+            中文 {{ result.image_counts.zh || 0 }} 张，英文 {{ result.image_counts.en || 0 }} 张，俄文 {{ result.image_counts.ru || 0 }} 张。
+          </p>
           <p v-if="result.codes.length" class="break-words">{{ result.codes.join('、') }}</p>
         </div>
       </div>
@@ -41,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import type { UploadFile } from 'element-plus'
 import { portalProductsApi, type Preview } from '@/api/portalProducts'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -57,6 +66,9 @@ const excel = ref<File>()
 const archive = ref<File>()
 const result = ref<Preview>()
 const checking = ref(false)
+const percent = ref(0)
+let request: AbortController | undefined
+onBeforeUnmount(() => request?.abort())
 const importing = ref(false)
 const autoTranslate = ref(true)
 const error = ref('')
@@ -85,13 +97,17 @@ async function download() {
 async function precheck() {
   if (!excel.value || !archive.value || checking.value) return
   checking.value = true
+  percent.value = 0
+  request = new AbortController()
   result.value = undefined
   error.value = ''
   try {
-    result.value = await portalProductsApi.preview(excel.value, archive.value)
+    const preview = await portalProductsApi.preview(excel.value, archive.value, request.signal, value => { percent.value = value })
+    if (!request.signal.aborted) result.value = preview
   } catch {
-    error.value = '预检失败，请按错误提示检查文件和模板。'
+    if (!request.signal.aborted) error.value = '预检失败，请按错误提示检查文件和模板。'
   } finally {
+    request = undefined
     checking.value = false
   }
 }

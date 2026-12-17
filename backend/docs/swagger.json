@@ -6306,7 +6306,57 @@
                         "BearerAuth": []
                     }
                 ],
-                "summary": "管理官网产品",
+                "summary": "管理官网产品（分页 + 筛选）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "页码（缺省 1）",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页数量（缺省 20，上限 100；超上限回退默认值）",
+                        "name": "page_size",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词：命中产品编号、中/英/俄名称与型号",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "分类编号（含其子分类）",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "状态 draft|online|pending|offline（省略或 all = 全部）",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "翻译状态",
+                        "name": "translation",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "指定审核产品编号，逗号分隔",
+                        "name": "codes",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "待审核队列",
+                        "name": "queue",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -6324,6 +6374,12 @@
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "状态筛选值无效",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
                         }
                     }
                 }
@@ -6571,6 +6627,175 @@
                 }
             }
         },
+        "/admin/portal-products/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "统计产品状态",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.ProductStats"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/translation-audit": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "检测官网产品译文或查询所选产品的修复进度",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "逗号分隔的产品编号，指定时返回对应产品快照",
+                        "name": "codes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.TranslationAudit"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/translation-repairs": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "批量修复所选官网产品草稿译文",
+                "parameters": [
+                    {
+                        "description": "修复字段及明确授权替换的字段",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.RepairRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/{code}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "获取编辑或审核中的产品",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.ProductWorkspace"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "永久删除产品（含译文任务）；不再被其它产品/未过期导入批次引用的图片由回收任务清理。",
+                "summary": "删除官网产品",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "列表里看到的版本号（乐观锁）",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/{code}/translation": {
             "post": {
                 "security": [
@@ -6613,6 +6838,42 @@
                         "name": "code",
                         "in": "path",
                         "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/{code}/translation/review": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "核对或重译指定字段",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "核对决定",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.TranslationDecision"
+                        }
                     }
                 ],
                 "responses": {
@@ -12992,6 +13253,12 @@
                         "description": "免费/付费筛选 true|false（true 付费：积分兑换价 \u003e 0；false 免费：为空或 0）；省略不过滤",
                         "name": "paid",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中课程名称或简介）；省略不过滤",
+                        "name": "keyword",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -14375,7 +14642,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "关键词",
+                        "description": "关键词（命中标题或正文，不含回复；% 与 _ 按字面匹配；省略不过滤）",
                         "name": "keyword",
                         "in": "query"
                     },
@@ -15289,6 +15556,12 @@
                         "type": "integer",
                         "description": "所需证件 ID（命中任一即返回；不传不过滤，与「不限证件」的职位无关）",
                         "name": "credential_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中职位名称或描述）；省略不过滤",
+                        "name": "keyword",
                         "in": "query"
                     },
                     {
@@ -17009,6 +17282,12 @@
                         "description": "积分上限（闭区间；省略=不设上限）",
                         "name": "points_max",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（命中商品标题或描述；省略=不过滤）",
+                        "name": "keyword",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -17357,6 +17636,40 @@
                                             "items": {
                                                 "$ref": "#/definitions/portalproduct.PublicProduct"
                                             }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/products/{code}": {
+            "get": {
+                "summary": "读取已发布产品详情",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.PublicProduct"
                                         }
                                     }
                                 }
@@ -20720,6 +21033,12 @@
                         "type": "string",
                         "description": "用工性质",
                         "name": "job_nature",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键词（只命中姓名/期望岗位/自述/工作经历等公开字段；电话、微信、证件号不参与匹配）",
+                        "name": "keyword",
                         "in": "query"
                     }
                 ],
@@ -34920,17 +35239,72 @@
                         "$ref": "#/definitions/portalproduct.Category"
                     }
                 },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
                 "products": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/portalproduct.Product"
+                        "$ref": "#/definitions/portalproduct.AdminProduct"
                     }
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "translation_pending": {
+                    "type": "boolean"
                 },
                 "translations": {
                     "type": "object",
                     "additionalProperties": {
                         "$ref": "#/definitions/portalproduct.TranslationStatus"
                     }
+                }
+            }
+        },
+        "portalproduct.AdminProduct": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "draft": {
+                    "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "generated": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    },
+                    "x-optional": true
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    },
+                    "x-optional": true
+                },
+                "live": {
+                    "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "published": {
+                    "type": "boolean"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
@@ -35004,8 +35378,42 @@
                     "type": "string",
                     "x-optional": true
                 },
+                "description_rich": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_en": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_ru": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
                 "description_ru": {
                     "type": "string",
+                    "x-optional": true
+                },
+                "detail_images": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "x-optional": true
                 },
                 "image2": {
@@ -35061,6 +35469,13 @@
                 "count": {
                     "type": "integer"
                 },
+                "image_counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    },
+                    "x-optional": true
+                },
                 "issues": {
                     "type": "array",
                     "items": {
@@ -35098,6 +35513,40 @@
                 }
             }
         },
+        "portalproduct.ProductStats": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "portalproduct.ProductWorkspace": {
+            "type": "object",
+            "properties": {
+                "generated": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "product": {
+                    "$ref": "#/definitions/portalproduct.AdminProduct"
+                },
+                "status": {
+                    "$ref": "#/definitions/portalproduct.TranslationStatus"
+                }
+            }
+        },
         "portalproduct.PublicProduct": {
             "type": "object",
             "properties": {
@@ -35112,6 +35561,31 @@
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "description_rich": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_i18n": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalproduct.RichDocument"
+                    },
+                    "x-optional": true
+                },
+                "detail_images": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "x-optional": true
                 },
                 "id": {
                     "type": "string"
@@ -35160,6 +35634,72 @@
                 }
             }
         },
+        "portalproduct.RepairRequest": {
+            "type": "object",
+            "properties": {
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationRepair"
+                    }
+                }
+            }
+        },
+        "portalproduct.RichDocument": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichNode"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.RichMark": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.RichNode": {
+            "type": "object",
+            "properties": {
+                "attrs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    },
+                    "x-optional": true
+                },
+                "content": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichNode"
+                    },
+                    "x-optional": true
+                },
+                "marks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichMark"
+                    },
+                    "x-optional": true
+                },
+                "text": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "portalproduct.RowIssue": {
             "type": "object",
             "properties": {
@@ -35185,9 +35725,124 @@
                 }
             }
         },
+        "portalproduct.TranslationAudit": {
+            "type": "object",
+            "properties": {
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationAuditRow"
+                    }
+                },
+                "scanned": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationAuditRow": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "live_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "product": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.AdminProduct"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "status": {
+                    "$ref": "#/definitions/portalproduct.TranslationStatus"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationDecision": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "translate": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationIssue": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "manual": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.TranslationRepair": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "replace": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "portalproduct.TranslationStatus": {
             "type": "object",
             "properties": {
+                "problems": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "x-optional": true
+                },
                 "reason": {
                     "type": "string"
                 },

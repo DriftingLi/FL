@@ -65,19 +65,43 @@
 						</view>
 					</view>
 					<view v-if="faq.length > 0" class="welcome-faq">
-						<text class="welcome-faq-title">大家常问</text>
-						<view v-for="(f, idx) in faq" :key="idx" class="welcome-faq-row" @click="onPickFaq(f.q)">
-							<text class="welcome-faq-q">{{ f.q }}</text>
+						<view class="ask-head">
+							<text class="ask-head-title">大家常问</text>
+						</view>
+						<view v-for="(f, idx) in faq" :key="idx" class="prompt-card" @click="onPickFaq(f.q)">
+							<text class="ask-tag ask-tag-primary">诊断</text>
+							<text class="prompt-text">{{ f.q }}</text>
+							<image class="prompt-arrow" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
 						</view>
 					</view>
 				</view>
 
-				<!-- 快捷提示语（通用 scope 的**欢迎态**专有：#2814 起对话态整块不渲染，专项 scope 有自己的欢迎区）。
-				     判据直接复用 isWelcomeState（#2788 的双态唯一判据），不另写 !isScoped + 消息数 —— 两处各写一份
-				     就会出现「主区已切对话态、提问卡还挂在消息上方」的半态。 -->
-				<view v-if="isWelcomeState" class="prompt-list">
-					<view v-for="(p, idx) in quickPrompts" :key="idx" class="prompt-card" @click="sendText(p)">
-						<text class="prompt-text">{{ p }}</text>
+				<!-- 助手介绍横条（#3277 裁定 1）：原欢迎态是「三张卡 + 大片空白」，这里补一行能力边界说明。
+				     只在**通用**欢迎态出现 —— 诊断区自己已有品牌快选（.welcome-area），两处都放会被读成两个身份。 -->
+				<view v-if="isWelcomeState" class="hero">
+					<view class="hero-avatar">
+						<text class="hero-avatar-text">AI</text>
+					</view>
+					<view class="hero-body">
+						<text class="hero-title">维修助手已就绪</text>
+						<text class="hero-sub">故障诊断 · 保养周期 · 操作规程，随时提问</text>
+					</view>
+				</view>
+
+				<!-- 猜你想问（#3277 裁定 1）：四类维修域问题 + 换一换。
+				     只在**通用欢迎态**出现；诊断空态的提示引导只保留「大家常问」（.welcome-faq），
+				     两者不再同屏叠放。可见性判据单点在 `askVisible`，模板不另写 `!isScoped` /
+				     `isDiagnosis`，防止「主区已切对话态、提问卡还挂在消息上方」的半态（#2814）。 -->
+				<view v-if="askVisible" class="prompt-list">
+					<view class="ask-head">
+						<text class="ask-head-title">猜你想问</text>
+						<view class="ask-refresh" @click="onRefreshAsks">
+							<text class="ask-refresh-text">换一换</text>
+						</view>
+					</view>
+					<view v-for="(c, idx) in askCards" :key="c.label" class="prompt-card" @click="sendText(c.text)">
+						<text :class="c.toneClass">{{ c.label }}</text>
+						<text class="prompt-text">{{ c.text }}</text>
 						<image class="prompt-arrow" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
 					</view>
 				</view>
@@ -163,8 +187,8 @@
 	import type { AiModel, AiUserModel, AIModelOption, AiChatMessage, AiSession, AIFunctionItem, DiagnosisCodeHint } from '../../types/index'
 
 	import { STORAGE_KEY_AI_SELECTED_USER_MODEL } from '../../constants/app'
-	import { FUNCTION_ITEMS, QUICK_PROMPTS, DRAWER_MENU_ITEMS, isDiagnosisFeature } from './ai-assistant-constants'
-	import type { MenuItem } from './ai-assistant-constants'
+	import { FUNCTION_ITEMS, GENERAL_ASK_CATEGORIES, DRAWER_MENU_ITEMS, isDiagnosisFeature } from './ai-assistant-constants'
+	import type { MenuItem, QuickAskCard } from './ai-assistant-constants'
 	import AiChatNav from '../../components/ai-chat/ai-chat-nav.uvue'
 	import AiChatBubble from '../../components/ai-chat/ai-chat-bubble.uvue'
 	import AiChatDrawerLeft from '../../components/ai-chat/ai-chat-drawer-left.uvue'
@@ -260,6 +284,38 @@
 	// 两态只换样式类、不搬节点、不监听键盘：#2787 之后的输入卡已是页面兄弟节点，换 class 不重建组件，
 	// 学员手打未发出的字（draftText）不会丢；键盘高度由微信自身处理，再叠一层补偿会把输入区顶出屏幕（ADR-0073）。
 	const isWelcomeState = computed<boolean>(() : boolean => !isScoped.value && messages.value.length == 0)
+
+	// ===== 猜你想问（#3277 裁定 1，仅通用欢迎态）=====
+	//
+	// 「换一换」的轮换游标：单游标而不是每类一个 —— 按钮只有一个、读起来是「整组换一批」；
+	// 每类各转会让四张卡错位（有的换、有的没换），看起来像坏了一半。
+	const askCursor = ref<number>(0)
+
+	// 渲染到卡片上的四行：游标按**每类自己的长度**取模，保证点一次「换一换」四张卡都换到不同问，
+	// 且各类问数不等时不会跳到某一类的越界下标。返回新对象（不就地改常量），常量保持不可变。
+	const askCards = computed<QuickAskCard[]>(() : QuickAskCard[] => {
+		const bank = GENERAL_ASK_CATEGORIES
+		const out : QuickAskCard[] = []
+		for (let i = 0; i < bank.length; i++) {
+			const c = bank[i]
+			const asks = c.asks
+			if (asks.length == 0) {
+				continue
+			}
+			out.push({ label: c.label, toneClass: c.toneClass, text: asks[askCursor.value % asks.length] })
+		}
+		return out
+	})
+
+	// 分类卡的可见性：**还没有任何消息**，且是通用欢迎态。对话态一律让位给消息列表；
+	// 专项通道不渲染 —— 诊断空态的提示引导只保留「大家常问」，其余专项通道没有自己的空态内容。
+	// 写成一整行是有意的：契约测试要取出这行判据本体代入两态求值（同 isWelcomeState 的取法）。
+	const askVisible = computed<boolean>(() : boolean => messages.value.length == 0 && isWelcomeState.value)
+
+	/** 「换一换」：游标 +1，四类同时轮换到下一问 */
+	function onRefreshAsks() : void {
+		askCursor.value = askCursor.value + 1
+	}
 
 
 	// 等待态（#2298 / #2389）：三件事一块做 ——
@@ -372,7 +428,6 @@
 
 	// 功能入口（从常量导入）
 	const functionItems = FUNCTION_ITEMS
-	const quickPrompts = QUICK_PROMPTS
 
 	// 根容器高度（#998）：与 ai-settings.uvue 同款，给根节点一个确定高度；onLoad 里赋值。
 	const pageHeight = ref<number>(0)
@@ -1108,6 +1163,114 @@
 		flex-direction: column;
 	}
 
+	/* ===== 助手介绍横条（#3277 裁定 1）=====
+	   白卡浮在渐变页底上，与下方提问卡同一圆角/同色底 —— 它和提问卡是一组「欢迎态内容」，
+	   做成两个色系会让第一屏看起来像两个区块。头像用主色渐变（$primary-grad-* 即视觉稿原值），
+	   字母标识是**文字**，不新增切图（票面硬边界）。 */
+	.hero {
+		flex-direction: row;
+		align-items: center;
+		background-color: $card-bg;
+		border-radius: $radius-card;
+		padding: 24rpx;
+		margin-bottom: 24rpx;
+	}
+
+	.hero-avatar {
+		width: 88rpx;
+		/* 定高文字容器在微信字号跟随后会裁字（#3163 G0）⇒ 按 R1 处置改成同值 min-height。 */
+		min-height: 88rpx;
+		border-radius: $radius-pill;
+		/* 渐变一律走简写 background + `to` 关键字方向（#937 真机实测：角度写法整幅退化成平色）；
+		   实色兜底写在简写**之后** —— 简写会把前面未列出的 background-color 重置。 */
+		background: linear-gradient(to bottom right, $primary-grad-start, $primary-grad-end);
+		background-color: $primary-color;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.hero-avatar-text {
+		font-size: 28rpx;
+		font-weight: bold;
+		color: $card-bg;
+	}
+
+	.hero-body {
+		flex: 1;
+		flex-direction: column;
+		margin-left: 20rpx;
+	}
+
+	.hero-title {
+		font-size: 30rpx;
+		font-weight: bold;
+		color: $text-color;
+	}
+
+	.hero-sub {
+		font-size: 24rpx;
+		color: $text-color-secondary;
+		margin-top: 4rpx;
+	}
+
+	/* 「猜你想问」表头：左标题、右「换一换」。两者同一基线，与卡片间距走 16rpx 档（D7）。 */
+	.ask-head {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 16rpx;
+	}
+
+	.ask-head-title {
+		font-size: 26rpx;
+		font-weight: bold;
+		color: $text-color;
+	}
+
+	/* 「换一换」是可点文字（不是按钮）：上下补内距把它撑到可点高度，视觉上仍只有一行字。 */
+	.ask-refresh {
+		padding: 12rpx 0 12rpx 24rpx;
+	}
+
+	.ask-refresh-text {
+		font-size: 24rpx;
+		color: $primary-color;
+	}
+
+	/* 分类签（#3277）：浅底 + 深字，四色全部取自 uni.scss 现值 —— 视觉稿的第 4 类 indigo
+	   在仓内没有对应 Token，落在链接色 $color-link + $bg-tint 上（硬边界：不新增全局 Token）。
+	   签是**标注**不是按钮，故不做实色反白（与 .function-free-badge 同一判断）。 */
+	.ask-tag {
+		font-size: 20rpx;
+		font-weight: bold;
+		padding: 4rpx 12rpx;
+		border-radius: 8rpx;
+		margin-right: 16rpx;
+		flex-shrink: 0;
+	}
+
+	.ask-tag-primary {
+		color: $primary-color;
+		background-color: $primary-tint;
+	}
+
+	.ask-tag-success {
+		color: $success-color;
+		background-color: $success-tint;
+	}
+
+	/* 暖色轴的字色沿用限免小签的 #8a4b00（同一套橙意，不新增第二种深橙） */
+	.ask-tag-warning {
+		color: #8a4b00;
+		background-color: $warning-tint;
+	}
+
+	.ask-tag-link {
+		color: $color-link;
+		background-color: $bg-tint;
+	}
+
 	/* #2520：推荐问题卡按原型放宽（卡高 ≈ 100rpx、圆角 20rpx、行距 20rpx）。
 	   #2785：内距与卡间距收敛到 24/16 两档（原 32/28 内距、20 卡间距）。 */
 	.prompt-card {
@@ -1291,27 +1454,6 @@
 		margin-top: 8rpx;
 	}
 
-	.welcome-faq-title {
-		font-size: 24rpx;
-		color: $text-color-placeholder;
-		margin-bottom: 8rpx;
-	}
-
-	.welcome-faq-row {
-		border-width: 1rpx;
-		border-style: solid;
-		border-color: $border-color-light;
-		border-radius: $radius-md;
-		padding: 16rpx 20rpx;
-		margin-bottom: 12rpx;
-		background-color: $card-bg;
-	}
-
-	.welcome-faq-q {
-		font-size: 26rpx;
-		color: $text-color-secondary;
-	}
-
 	/* ===== 引导入口 / 故障码体检行（#2296 / #2297）===== */
 	.guide-entry {
 		align-items: flex-start;
@@ -1363,14 +1505,17 @@
     .function-free-badge-text { font-size: calc(#{$font-size-xs} + 0.5 * (1rem - 16px)); }
     .function-title { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .prompt-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
+    .hero-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
+    .hero-sub { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .ask-head-title { font-size: calc(13px + 0.5 * (1rem - 16px)); }
+    .ask-refresh-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    .ask-tag { font-size: calc(10px + 0.5 * (1rem - 16px)); }
     .message-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .scope-chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .scope-menu-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .welcome-degraded { font-size: calc(12px + 0.5 * (1rem - 16px)); line-height: calc(32rpx + 0.5 * (1rem - 16px)); }
     .welcome-brand-name { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .welcome-brand-tagline { font-size: calc(11px + 0.5 * (1rem - 16px)); }
-    .welcome-faq-title { font-size: calc(12px + 0.5 * (1rem - 16px)); }
-    .welcome-faq-q { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .guide-entry-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .code-hint-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .code-hint-action { font-size: calc(12px + 0.5 * (1rem - 16px)); }

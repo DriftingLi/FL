@@ -1,0 +1,46 @@
+/**
+ * 招聘者简历库关键词搜索 / 列表终止判定的**纯逻辑单点**（#3287）。
+ *
+ * 页面壳层零自持状态：防抖窗口、关键词归一、筛选角标、分页终止都放这里或
+ * `composables/useRecruiterResumes.uts`，页面只解构与渲染。
+ *
+ * @note 本模块**零运行期 import**（只用 `import type`），可被 `utsHarness.loadUts` 直接执行。
+ */
+import type { RecruitResumeFilters } from '../types/index'
+
+/** 输入即搜的防抖窗口（毫秒）：350 ≈ 一次中文词组输入停顿，又不让人觉得卡 */
+export const RECRUIT_SEARCH_DEBOUNCE_MS : number = 350
+
+/** 关键词归一：只裁两端空白。全空白等价于「未搜索」，由调用方据此不发 keyword 键。 */
+export function normalizeRecruitKeyword(raw : string) : string {
+    if (raw == null) return ''
+    return raw.trim()
+}
+
+/** 生效中的筛选维数（筛选入口角标）——与抽屉的 8 维一一对应 */
+export function countActiveRecruitFilters(filters : RecruitResumeFilters) : number {
+    let count = 0
+    if (filters.region.trim().length > 0) count = count + 1
+    if (filters.position_id != null) count = count + 1
+    if (filters.credential_id != null) count = count + 1
+    if (filters.salary_min != null) count = count + 1
+    if (filters.salary_max != null) count = count + 1
+    if (filters.experience_min != null) count = count + 1
+    if (filters.job_nature.trim().length > 0) count = count + 1
+    if (filters.available_in.trim().length > 0) count = count + 1
+    return count
+}
+
+/**
+ * 本批响应之后是否还有下一页。
+ * @param page 本批请求的页码（从 1 起）
+ * @param batchCount 本批返回条数
+ * @param total 后端给的总数
+ * @param pageSize 固定页大小（= `RECRUIT_PAGE_SIZE`，由调用方传入避免纯模块依赖 api）
+ */
+export function hasMoreRecruitResumes(page : number, batchCount : number, total : number, pageSize : number) : boolean {
+    // 不足一页：后端已经没有更多；累计已达 total 也停（total 可能小于 page*pageSize）
+    if (batchCount < pageSize) return false
+    const loaded = (page - 1) * pageSize + batchCount
+    return loaded < total
+}

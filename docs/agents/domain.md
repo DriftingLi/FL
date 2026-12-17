@@ -2,6 +2,17 @@
 
 Engineering skills 探索 codebase 时，应如何消费这个 repo 的 domain documentation。
 
+## 词表文件名：canonical 是 `CONTEXT.md`，`GLOSSARY.md` 只是上游新名（2026-12-10 裁定）
+
+上游 Matt 技能从 bundled `v1.3.0` 起把词表的 canonical 名改成 `GLOSSARY.md`：`setup-matt-pocock-skills` 现在把 `CONTEXT.md` / `CONTEXT-MAP.md` 当 **legacy**（提议 `git mv`），`domain-modeling` / `grill-with-docs` / `codebase-design` 正文一律按 `GLOSSARY.md` 找词表，且 `domain-modeling` 写明「没有就**懒创建**一份」。本仓现役 bundled 是 `v1.3.2`（27 个技能），所以技能正文会说 `GLOSSARY.md`。
+
+**本仓裁定：不改名，也不新建 `GLOSSARY.md`。** 技能正文里写 `GLOSSARY.md` 的地方，一律读成 `CONTEXT.md`（同一物的别名关系，方向单一：`GLOSSARY.md` 是上游新名，`CONTEXT.md` 是本仓真源，反向不成立）。
+
+- **禁止**在任何目录新建 `GLOSSARY.md` / `GLOSSARY-MAP.md`。跑 `/domain-modeling` 时若它提议「没有 `GLOSSARY.md` 就懒创建」，回答「已有 `CONTEXT.md`，直接改它」——否则仓里会多出第三份词表，那才是漂移源。
+- **判据（每次现测）**：`git ls-files "*GLOSSARY.md"` 期望 **0 行**；`git ls-files "*CONTEXT.md"` 期望 **2 行**（根 + 移动端）。移动端那份见 `training-app/叉车维修培训学员端跨端应用/docs/agents/domain.md`，同一裁定。
+- **为什么改名推迟**：`CONTEXT.md` 有 146 个入库文件在引用（`git grep -l "CONTEXT\.md" | wc -l` 现测），其中含 ADR 与历史交接文档；按 `docs/agents/multi-agent-git.md`「历史事实不跟着改」不能批量替换 ⇒ 真要改名单开一票、逐份分类，不混进别的事。
+- **为什么不写进根 `AGENTS.md`**：那会进所有会话的常驻上下文，而这条只在真跑 domain 技能时才用得上；`docs/agents/domain.md` 已是这些技能的既定入口。
+
 ## Before exploring, read these
 
 - repo 根目录的 **`CONTEXT.md`**，或
