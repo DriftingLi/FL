@@ -144,7 +144,7 @@ select,
 .preview > div > button {
   padding: 6px;
   border: 1px solid var(--color-border-seam);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 .canvas {
   --color-primary-600: #007a49;
@@ -190,23 +190,24 @@ select,
   display: grid;
   align-content: center;
   gap: 20px;
-  font-size: 16px;
+  font-size: var(--text-base);
   line-height: 1.8;
 }
 .summary h1 {
   font-weight: 800;
-  font-size: 54px;
+  --text-portal-model: 54px;
+  font-size: var(--text-portal-model);
   line-height: 1.1;
 }
 .summary strong {
   color: var(--color-primary-700);
-  font-size: 24px;
+  font-size: var(--text-2xl);
 }
 .summary span {
   border: 1px solid var(--color-primary-600);
   padding: 8px 12px;
   color: var(--color-primary-700);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 .summary span:last-child {
   background: var(--color-primary-600);
@@ -227,7 +228,7 @@ select,
   padding: 24px;
 }
 .mobile h1 {
-  font-size: 36px;
+  --text-portal-model: 36px;
 }
 .card .summary {
   padding: 12px;
@@ -236,11 +237,11 @@ select,
 }
 .card h1,
 .card strong {
-  font-size: 18px;
+  font-size: var(--text-lg);
 }
 .card span {
   flex: 1;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 </style>

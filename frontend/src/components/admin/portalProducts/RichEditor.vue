@@ -86,7 +86,7 @@ watch(
 <style scoped>
 .editor {
   border: 1px solid var(--color-border-line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .editor:focus-within {
@@ -94,7 +94,7 @@ watch(
 }
 button {
   padding: 5px 9px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 button:hover,
@@ -109,7 +109,7 @@ button[aria-pressed='true'] {
   line-height: 1.8;
 }
 :deep(h3) {
-  font-size: 1.2em;
+  font-size: var(--text-xl);
   font-weight: bold;
 }
 :deep(ul) {

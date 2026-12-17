@@ -25,13 +25,13 @@ const Body = () => props.doc.content?.map(renderNode)
 </template>
 <style scoped>
 .rich-description {
-  font-size: clamp(16px, 1.2vw, 18px);
+  font-size: var(--text-base);
   line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .rich-description :deep(h3) {
-  font-size: 1.2em;
+  font-size: var(--text-xl);
   font-weight: 700;
 }
 .rich-description :deep(ul) {
