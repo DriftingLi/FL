@@ -2,6 +2,7 @@ package portalproduct
 
 import (
 	"archive/zip"
+	"context"
 	"strings"
 )
 
@@ -37,7 +38,10 @@ func archiveIssue(rows [][]string, name, reason string) error {
 	return InputError(reason + "：" + name)
 }
 
-func resolvePhoto(name, label string, files map[string]*zip.File, images map[string]pendingMedia) (string, error) {
+func resolvePhoto(ctx context.Context, name, label string, files map[string]*zip.File, images map[string]pendingMedia) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if image, ok := images[name]; ok {
 		return image.ID, nil
 	}
@@ -45,7 +49,7 @@ func resolvePhoto(name, label string, files map[string]*zip.File, images map[str
 	if file == nil {
 		return "", InputError("ZIP 中找不到" + label + "：" + name)
 	}
-	image, err := archiveMedia(file)
+	image, err := archiveMedia(ctx, file)
 	if err != nil {
 		return "", InputError(label + " " + name + "：" + err.Error())
 	}
@@ -53,7 +57,7 @@ func resolvePhoto(name, label string, files map[string]*zip.File, images map[str
 	return image.ID, nil
 }
 
-func importDetails(fields *Fields, cells []string, files map[string]*zip.File, images map[string]pendingMedia) error {
+func importDetails(ctx context.Context, fields *Fields, cells []string, files map[string]*zip.File, images map[string]pendingMedia) error {
 	for index, cell := range cells {
 		names := splitFilenames(cell)
 		label := detailColumns[index]
@@ -70,7 +74,7 @@ func importDetails(fields *Fields, cells []string, files map[string]*zip.File, i
 			if len(ids) >= maxDetailImages {
 				return InputError(label + "超过 20 张：" + name)
 			}
-			id, err := resolvePhoto(name, label, files, images)
+			id, err := resolvePhoto(ctx, name, label, files, images)
 			if err != nil {
 				return err
 			}

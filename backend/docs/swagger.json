@@ -6609,6 +6609,73 @@
                 }
             }
         },
+        "/admin/portal-products/translation-audit": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "检测官网产品译文或查询所选产品的修复进度",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "逗号分隔的产品编号，指定时返回对应产品快照",
+                        "name": "codes",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.TranslationAudit"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/translation-repairs": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "批量修复所选官网产品草稿译文",
+                "parameters": [
+                    {
+                        "description": "修复字段及明确授权替换的字段",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.RepairRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/{code}": {
             "delete": {
                 "security": [
@@ -35359,6 +35426,17 @@
                 }
             }
         },
+        "portalproduct.RepairRequest": {
+            "type": "object",
+            "properties": {
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationRepair"
+                    }
+                }
+            }
+        },
         "portalproduct.RowIssue": {
             "type": "object",
             "properties": {
@@ -35378,6 +35456,100 @@
                 },
                 "draft": {
                     "$ref": "#/definitions/portalproduct.Fields"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationAudit": {
+            "type": "object",
+            "properties": {
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationAuditRow"
+                    }
+                },
+                "scanned": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationAuditRow": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "live_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "product": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.AdminProduct"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "status": {
+                    "$ref": "#/definitions/portalproduct.TranslationStatus"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationIssue": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "manual": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.TranslationRepair": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "replace": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "version": {
                     "type": "integer"

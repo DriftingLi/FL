@@ -39,7 +39,7 @@
       </UiFormField>
       <fieldset class="grid gap-3 sm:col-span-2">
         <legend class="text-sm font-medium text-ink-2">英文和俄文型号、简介</legend>
-        <p class="text-xs text-ink-3">新增产品或修改中文名称、含中文的型号或简介后，保存会自动翻译对应字段。人工译文会保留。翻译完成后请核对并发布。</p>
+        <p class="text-xs text-ink-3">新增产品、修改中文名称、含中文的型号或简介，或清空对应译文后，保存会自动翻译。保留的人工译文不会被覆盖。翻译完成后请核对并发布。</p>
         <div class="grid gap-3 sm:grid-cols-2">
           <UiFormField label="英文型号" for-id="portal-product-model-en">
             <UiInput id="portal-product-model-en" v-model="draft.model_en" :maxlength="100" />
@@ -78,7 +78,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { isAxiosError } from 'axios'
 import type { UploadRequestOptions } from 'element-plus'
 import { portalProductsApi, type Category, type Fields, type Product } from '@/api/portalProducts'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -106,6 +107,8 @@ type PhotoSlot = typeof photoSlots[number]
 const photoCount = computed(() => photoSlots.filter(slot => draft[slot]).length)
 const uploadingSlot = ref<PhotoSlot>()
 const detailBusy = ref(false)
+const uploads = new AbortController()
+onBeforeUnmount(() => uploads.abort())
 const uploading = computed(() => detailBusy.value || !!uploadingSlot.value)
 
 function removePhoto(index: number) {
@@ -147,7 +150,7 @@ async function uploadPhoto(option: UploadRequestOptions, slot: PhotoSlot) {
   uploadingSlot.value = slot
   error.value = ''
   try {
-    draft[slot] = (await portalProductsApi.upload(file)).id
+    draft[slot] = (await portalProductsApi.upload(file, uploads.signal)).id
   } catch {
     error.value = '图片上传失败，请检查格式和文件大小。'
   } finally {
@@ -170,8 +173,10 @@ async function save() {
     })
     open.value = false
     emit('saved')
-  } catch {
-    error.value = '草稿未保存，请检查资料或重新打开最新版本后重试。'
+  } catch (cause) {
+    error.value = isAxiosError(cause) && cause.response?.status === 409
+      ? '草稿未保存。产品已更新，可能刚完成翻译。请先复制本次修改，刷新列表后重新编辑。'
+      : '草稿未保存，请检查资料或重新打开最新版本后重试。'
   } finally {
     saving.value = false
   }
