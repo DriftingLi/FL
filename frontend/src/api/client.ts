@@ -275,6 +275,7 @@ export function createHttpClient<O extends HttpClientOptions>(opts: O): Unwrappe
     },
     async err => {
       const kind = attachKind(err)
+      if (err.code === 'ERR_CANCELED' && err.config?.signal?.aborted) return Promise.reject(err)
       if (err.response) {
         const status = err.response.status
         const data = err.response.data

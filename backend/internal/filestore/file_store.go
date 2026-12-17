@@ -89,6 +89,13 @@ type SavedFile struct {
 // SaveImage 保存文件并返回附加信息：可压缩图片经 sidecar 转 WebP，sidecar 不可用或转换失败保留原字节。
 // 命名契约与 Save 相同（<subfolder>/<name>_<毫秒时间戳>.<ext>）。
 func (s *FileStore) SaveImage(content []byte, filename, subfolder string) (SavedFile, error) {
+	return s.SaveImageWithContext(context.Background(), content, filename, subfolder)
+}
+
+func (s *FileStore) SaveImageWithContext(ctx context.Context, content []byte, filename, subfolder string) (SavedFile, error) {
+	if err := ctx.Err(); err != nil {
+		return SavedFile{}, err
+	}
 	if s.storage == nil {
 		return SavedFile{}, ErrStorageUnconfigured
 	}
@@ -99,7 +106,7 @@ func (s *FileStore) SaveImage(content []byte, filename, subfolder string) (Saved
 	finalExt := ext
 	webp := false
 	if shouldCompressImage(contentType) {
-		if webpData, ok := s.compressImageViaSidecar(content); ok {
+		if webpData, ok := s.compressImageViaSidecar(ctx, content); ok {
 			content = webpData
 			contentType = "image/webp"
 			finalExt = ".webp"
@@ -110,7 +117,10 @@ func (s *FileStore) SaveImage(content []byte, filename, subfolder string) (Saved
 	uniqueFilename := UniqueFileName(name, finalExt)
 	key := fmt.Sprintf("%s/%s", subfolder, uniqueFilename)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	if err := ctx.Err(); err != nil {
+		return SavedFile{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	url, err := s.storage.Save(ctx, key, content, contentType)
 	if err != nil {
@@ -245,7 +255,7 @@ func ValidateFileSize(size int64, filename string) bool {
 // compressImageViaSidecar 调用 sidecar 的 /convert-image 接口将图片转为 WebP。
 // 返回 (webpBytes, ok)；sidecar 未配置、转换失败或返回原始数据时 ok=false。
 // 调用方应在 ok=false 时保留原始字节上传。
-func (s *FileStore) compressImageViaSidecar(content []byte) ([]byte, bool) {
+func (s *FileStore) compressImageViaSidecar(ctx context.Context, content []byte) ([]byte, bool) {
 	if s.libreofficeSidecarURL == "" {
 		return nil, false
 	}
@@ -267,7 +277,7 @@ func (s *FileStore) compressImageViaSidecar(content []byte) ([]byte, bool) {
 	_ = writer.Close()
 
 	url := strings.TrimSuffix(s.libreofficeSidecarURL, "/") + "/convert-image"
-	req, err := http.NewRequestWithContext(context.Background(), "POST", url, body)
+	req, err := http.NewRequestWithContext(ctx, "POST", url, body)
 	if err != nil {
 		s.logger.Warn("[file_store] 构造图片压缩请求失败", zap.Error(err))
 		return nil, false

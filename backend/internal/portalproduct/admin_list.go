@@ -2,6 +2,7 @@ package portalproduct
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"gorm.io/gorm"
@@ -40,6 +41,27 @@ const adminStateCases = "CASE " +
 type AdminProduct struct {
 	Product
 	State string `json:"state"`
+}
+
+func (s *Service) adminSnapshot(ctx context.Context, query AdminListQuery) (AdminList, error) {
+	var result AdminList
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		reader := New(tx, s.files)
+		page, err := reader.ListPaged(ctx, query)
+		if err != nil {
+			return err
+		}
+		statuses, pending, err := reader.translationStatusesOf(ctx, page.Products)
+		if err != nil {
+			return err
+		}
+		result = AdminList{
+			Products: page.Products, Page: page.Page, PageSize: page.PageSize, Total: page.Total,
+			Categories: Categories, Translations: statuses, TranslationPending: pending,
+		}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return result, err
 }
 
 // AdminListQuery 管理端列表查询。零值即「第一页、默认页大小、无筛选」。

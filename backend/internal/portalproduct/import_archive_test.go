@@ -54,11 +54,11 @@ func TestImportPhotoSequence(t *testing.T) {
 	files := map[string]*zip.File{"a.png": {}, "b.png": {}}
 	images := map[string]pendingMedia{"a.png": {Media: Media{ID: "a"}}, "b.png": {Media: Media{ID: "b"}}}
 	var fields Fields
-	if err := importPhotos(&fields, [3]string{"a.png", "b.png"}, files, images); err != nil || fields.Cover != "a" || fields.Image2 != "b" || fields.Image3 != "" {
+	if err := importPhotos(t.Context(), &fields, [3]string{"a.png", "b.png"}, files, images); err != nil || fields.Cover != "a" || fields.Image2 != "b" || fields.Image3 != "" {
 		t.Fatalf("two photos: %+v, %v", fields, err)
 	}
 	for _, names := range [][3]string{{}, {"a.png", "", "b.png"}, {"a.png", "a.png"}, {"a.png", "b.png", "missing.png"}} {
-		if err := importPhotos(&Fields{}, names, files, images); err == nil {
+		if err := importPhotos(t.Context(), &Fields{}, names, files, images); err == nil {
 			t.Errorf("accepted %v", names)
 		}
 	}

@@ -36,7 +36,10 @@ func newFakeMediaFiles() *fakeMediaFiles {
 	return &fakeMediaFiles{objects: map[string][]byte{}, mime: map[string]string{}, modified: map[string]time.Time{}}
 }
 
-func (f *fakeMediaFiles) SaveImage(content []byte, filename, subfolder string) (filestore.SavedFile, error) {
+func (f *fakeMediaFiles) SaveImageWithContext(ctx context.Context, content []byte, filename, subfolder string) (filestore.SavedFile, error) {
+	if err := ctx.Err(); err != nil {
+		return filestore.SavedFile{}, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failSave != nil {

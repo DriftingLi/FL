@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import type { UploadRequestOptions } from 'element-plus'
 import { portalProductsApi } from '@/api/portalProducts'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -72,19 +72,22 @@ function move(from: number, to: number) {
 }
 
 let queue = Promise.resolve()
+const uploads = new AbortController()
+onBeforeUnmount(() => uploads.abort())
 let pending = 0
 function upload(option: UploadRequestOptions, index?: number) {
   if (!pending) error.value = ''
   pending++
   busy.value = true
   queue = queue.then(async () => {
+    if (uploads.signal.aborted) return
     const file = option.file
     if (index === undefined && photos.value.length >= 20) {
       error.value = '每组最多 20 张，超出的图片未上传。'
       return
     }
     try {
-      const { id } = await portalProductsApi.upload(file)
+      const { id } = await portalProductsApi.upload(file, uploads.signal)
       const ids = photos.value.slice()
       ids[index ?? ids.length] = id
       update(ids)
