@@ -17,6 +17,7 @@ import { useForumImagePicker } from './useForumImagePicker'
 import { FORUM_MAX_REPLY_IMAGES } from '../constants/app'
 import { FORMAT_MARKDOWN } from '../utils/forumBody'
 import { textContainsMention, appendMention } from '../utils/forumMention'
+import { createForumWriteGuard } from '../utils/forumWriteGuard'
 import type { ForumReply } from '../types/index'
 
 export type UseReplyComposerResult = {
@@ -63,6 +64,8 @@ export type UseReplyComposerResult = {
 export function useReplyComposer() : UseReplyComposerResult {
     const replyContent = ref<string>('')
     const submitting = ref<boolean>(false)
+    // #3311：回复提交的 300ms 去抖 + in-flight 闸；loading 即 submitting
+    const submitGuard = createForumWriteGuard()
 
     /** 图片域整域取自共享流水线（限额由 `constants/app` 单点给出） */
     const picker = useForumImagePicker(FORUM_MAX_REPLY_IMAGES)
@@ -121,6 +124,7 @@ export function useReplyComposer() : UseReplyComposerResult {
             return
         }
         if (submitting.value) return
+        if (!submitGuard.tryStart(Date.now())) return
         submitting.value = true
         try {
             const reply = await replyForumTopicApi(topicId, replyContent.value.trim(), replyImages.value, FORMAT_MARKDOWN, mentionedUserIds)
@@ -136,6 +140,7 @@ export function useReplyComposer() : UseReplyComposerResult {
             uni.showToast({ title: '回复失败', icon: 'none' })
         } finally {
             submitting.value = false
+            submitGuard.finish()
         }
     }
 

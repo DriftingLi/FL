@@ -18,6 +18,7 @@ const { loadUts, readText } = require('./utsHarness');
 const { forumBodyModule, forumMentionModule } = require('./forumChainHarness');
 
 const COMPOSER = path.join(__dirname, '..', 'composables', 'useReplyComposer.uts');
+const GUARD_UTS = path.join(__dirname, 'forumWriteGuard.uts');
 
 const vueStub = () => ({
     ref: (v) => ({ value: v }),
@@ -42,6 +43,8 @@ function harness(opts = {}) {
         FORMAT_MARKDOWN: body.FORMAT_MARKDOWN,
         FORMAT_TEXT: body.FORMAT_TEXT,
         ...forumMentionModule(),
+        // #3311：写守卫用真件，不替换成假闸
+        createForumWriteGuard: loadUts(GUARD_UTS, {}).createForumWriteGuard,
         uni,
     });
     return { api: composer.useReplyComposer(), rec };
@@ -111,6 +114,7 @@ describe('成对取证：判据有牙', () => {
             FORUM_MAX_REPLY_IMAGES: 3,
             FORMAT_TEXT: body.FORMAT_TEXT,
             ...forumMentionModule(),
+            createForumWriteGuard: loadUts(GUARD_UTS, {}).createForumWriteGuard,
             uni: { showToast: () => {} },
         });
         const api = bad.useReplyComposer();

@@ -1,0 +1,68 @@
+/**
+ * 论坛写操作去抖守卫（#3311，父规格 #3305）——纯 .uts，不依赖 Vue / uni 运行时、不起任何计时器。
+ *
+ * 语义（行为测试 utils/forumWriteGuardBehavior.test.js 用 loadUts 真跑）：
+ *   - tryStart(nowMs)：首次接受返回 true 并进入 in-flight；两闸各自独立：
+ *       ① in-flight 闸：请求未 finish 一律拒绝（与各 handler 原有的 submitting / uploading if 同口径，两者并存）；
+ *       ② 窗口闸：自上次**被接受**的时刻起算，elapsed < windowMs 拒绝，elapsed >= windowMs 才放行。
+ *       300ms 恰好属于允许边界；被拒绝的点击不推进 lastStartMs、不改 loading。
+ *   - finish()：请求结束（成功/失败均走 finally）复位 in-flight，返回是否真的清掉；幂等。
+ *       finish **不清窗口**：首请求很快结束，紧随窗口内的重复触发仍被拒绝。
+ *   - isLoading()：in-flight 期间为 true，从 tryStart 接受起、到 finish 止。
+ *   - remainingMs(nowMs)：窗口剩余毫秒（窗口外/从未接受为 0），供测试与调用方诊断。
+ *   - 每个 createForumWriteGuard() 实例独立；同一操作的不同入口共用同一实例（如发帖新建/编辑、
+ *       采纳/取消采纳），不同操作各持一个实例互不干扰。
+ *
+ * 时间由调用方显式传入（接入处传 `Date.now()`），假时钟可确定性驱动；没有 setTimeout 悬挂风险。
+ */
+
+/** 写操作去抖窗口（#3311）：与搜帖防抖同量级，但语义是首按锁定 + in-flight，不是末发延迟 */
+export const FORUM_WRITE_DEBOUNCE_MS : number = 300
+
+export type ForumWriteGuard = {
+    windowMs : number
+    tryStart : (nowMs : number) => boolean
+    finish : () => boolean
+    isLoading : () => boolean
+    remainingMs : (nowMs : number) => number
+}
+
+export function createForumWriteGuard(windowMs : number = FORUM_WRITE_DEBOUNCE_MS) : ForumWriteGuard {
+    let inFlight : boolean = false
+    let lastStartMs : number = -1
+
+    function tryStart(nowMs : number) : boolean {
+        if (inFlight) return false
+        if (lastStartMs >= 0) {
+            const elapsed = nowMs - lastStartMs
+            if (elapsed < windowMs) return false
+        }
+        inFlight = true
+        lastStartMs = nowMs
+        return true
+    }
+
+    function finish() : boolean {
+        const wasInFlight = inFlight
+        inFlight = false
+        return wasInFlight
+    }
+
+    function isLoading() : boolean {
+        return inFlight
+    }
+
+    function remainingMs(nowMs : number) : number {
+        if (lastStartMs < 0) return 0
+        const left = windowMs - (nowMs - lastStartMs)
+        return left > 0 ? left : 0
+    }
+
+    return {
+        windowMs: windowMs,
+        tryStart: (nowMs : number) : boolean => tryStart(nowMs),
+        finish: () : boolean => finish(),
+        isLoading: () : boolean => isLoading(),
+        remainingMs: (nowMs : number) : number => remainingMs(nowMs)
+    }
+}

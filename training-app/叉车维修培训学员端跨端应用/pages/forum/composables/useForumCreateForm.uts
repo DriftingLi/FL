@@ -19,6 +19,7 @@ import { createForumTopicApi, updateForumTopicApi, getForumTopicDetailApi } from
 import { submitFeedbackApi, FEEDBACK_CONTENT_MAX } from '../../../api/feedback'
 import { getCurrentCredentialApi } from '../../../api/credential'
 import { goBack } from '../../../utils/navigation'
+import { createForumWriteGuard } from '../../../utils/forumWriteGuard'
 
 /** 写侧模块选项（G-08 / ADR-0040：只留「广场 / 知识问答」两值） */
 export type ForumCategoryOption = { label : string, value : string }
@@ -77,6 +78,8 @@ export function useForumCreateForm() : UseForumCreateFormResult {
     const content = ref<string>('')
     const selectedCategory = ref<string>('discussion')
     const submitting = ref<boolean>(false)
+    // #3311：发帖/编辑共用一个写守卫——被接受的首次点击锁定 300ms，请求未结束期间始终阻断
+    const submitGuard = createForumWriteGuard()
     const loadingDetail = ref<boolean>(false)
     /**
      * 图片域整域取自**共享流水线**（发帖与回复同一份实现：选图 / 逐张上传 / 删除 / 预览）。
@@ -228,6 +231,7 @@ export function useForumCreateForm() : UseForumCreateFormResult {
             uni.showToast({ title: '请输入内容', icon: 'none' })
             return
         }
+        if (!submitGuard.tryStart(Date.now())) return
 
         submitting.value = true
         uni.showLoading({ title: isEdit.value ? '保存中...' : '发布中...' })
@@ -256,6 +260,7 @@ export function useForumCreateForm() : UseForumCreateFormResult {
             uni.showToast({ title: msg, icon: 'none' })
         } finally {
             submitting.value = false
+            submitGuard.finish()
             uni.hideLoading()
         }
     }
