@@ -1,0 +1,57 @@
+/**
+ * 论坛共享按压状态机（#3306，父规格 #3305）——纯 .uts，不依赖 Vue / uni 运行时。
+ *
+ * 契约（行为测试 utils/forumPressBehavior.test.js 用 loadUts 真跑）：
+ *   - down()：进入按压态并返回 true；重复 down 仍保持按压态（不翻转）。
+ *   - up()：退出按压态并返回 false；未按下时重复调用是幂等的。
+ *   - cancel()：触摸被系统取消（touchcancel / 被打断）同样退出按压态并返回 false；
+ *     未按下时调用幂等。**绝不留下永久按压态**——cancel 不接是回归红线。
+ *   - isPressed()：查询当前是否处于按压态；各 createPressState() 实例互相独立。
+ *
+ * 状态仅一个实例内布尔：没有异步计时器，快速连点 down/up/down/up 每次 up 都立即归位，
+ * 不残留、不需要 generation token。视觉（压暗 / 透明度）归共享 CSS class，不在状态机里。
+ *
+ * 扩展点（留给后续票 #3311，不在 #3306 实现）：写操作的 300ms 去抖与 loading 是另一层
+ * 语义（对业务触发的节流），不改变本状态机的按压视觉；届时可在本模块旁增派生的触发守卫，
+ * 或与本模块并列复用同一份 down/up/cancel 输入，不要另写第二套按压状态。
+ */
+export type PressState = {
+    /** 按下：进入按压态，返回进入后的按压态（true） */
+    down : () => boolean
+    /** 抬起：退出按压态，返回退出后的按压态（false） */
+    up : () => boolean
+    /** 触摸取消：退出按压态，返回退出后的按压态（false） */
+    cancel : () => boolean
+    /** 当前是否按压中 */
+    isPressed : () => boolean
+}
+
+export function createPressState() : PressState {
+    let pressed : boolean = false
+
+    function down() : boolean {
+        pressed = true
+        return pressed
+    }
+
+    function up() : boolean {
+        pressed = false
+        return pressed
+    }
+
+    function cancel() : boolean {
+        pressed = false
+        return pressed
+    }
+
+    function isPressed() : boolean {
+        return pressed
+    }
+
+    return {
+        down: () : boolean => down(),
+        up: () : boolean => up(),
+        cancel: () : boolean => cancel(),
+        isPressed: () : boolean => isPressed()
+    }
+}

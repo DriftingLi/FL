@@ -22,7 +22,7 @@
                     <text class="title-more">···</text>
                     <!-- 票 2782：视觉「···」盒只有 48rpx，命中区由这层 88×88rpx 透明盒撑开；绝对定位不进
                          布局 ⇒ 标题行高度与按钮视觉底边（statusBar + 168rpx）都不变 -->
-                    <view class="title-more-hit" @click="onOpenMoreMenu"></view>
+                    <view class="title-more-hit" :class="pressClass" :hover-class="hoverClass" @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel" @click="onOpenMoreMenu"></view>
                 </view>
                 <!-- 正文格式由壳层扁平下发（ADR-0025 P2）：组件不读 topic，档位决策在 utils/forumBody -->
                 <ForumTopicBody :content="topicContent" :format="topicFormat" :image-urls="topicImages" />
@@ -110,6 +110,7 @@ import { goBack } from '../../utils/navigation'
     import { createKeyboardHeightTracker, expandedPanelMaxHeightPx, panelBottomPx, panelMaxHeightPx } from '../../utils/replyPanelLayout'
     import { useSafeArea } from '../../utils/system'
     import { replyQuoteExcerpt } from '../../utils/forumReplyQuote'
+    import { usePressable } from '../../composables/usePressable'
     import type { ForumReply } from '../../types/index'
 
     /** 回复面的图片限额（`constants/app` 单点；组件不持缺省值，本页只报自己那一档） */
@@ -139,6 +140,8 @@ import { goBack } from '../../utils/navigation'
      * 浮层只渲染与回调（#3059 契约 B 组）。
      */
     const { moreMenuRef, menuItems, onOpenMoreMenu } = useForumDetailActions(topic, canDelete, canEdit)
+    // #3306 透明命中盒按压：视觉类与分端差异全在 usePressable / styles/forum-press.scss，@click 业务不动。
+    const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
     const composer = useReplyComposer()
     const {
         replyContent, replyImages, replyPreviewImages, uploadingReplyImage, submitting,
@@ -467,6 +470,8 @@ import { goBack } from '../../utils/navigation'
 </script>
 
 <style lang="scss">
+    @import '../../styles/forum-press.scss';
+
     .container {
         display: flex;
         background: linear-gradient(to bottom, $gradient-start, $gradient-mid);

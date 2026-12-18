@@ -1,5 +1,5 @@
 <template>
-    <view class="topic-card" @click="onCardClick">
+    <view class="topic-card" :class="pressClass" :hover-class="hoverClass" @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel" @click="onCardClick">
         <view class="topic-title-row">
             <text class="topic-title">{{ title }}</text>
             <view v-if="isExperience" class="experience-badge">
@@ -65,6 +65,7 @@
         getAvatarColor,
     } from '../../../utils/forumDisplay'
     import { formatDateStr, formatCountCompact } from '../../../utils/format'
+    import { usePressable } from '../../../composables/usePressable'
 
     // 扁平原始类型 props 下发（全仓先例：可选对象 prop 成员直读 Kotlin error18）
     const props = withDefaults(defineProps<{
@@ -124,6 +125,9 @@
     /** 状态徽章文本（#740，两态按父票 #707 裁定，标签与 web 一致） */
     const statusText = computed<string>(() : string => props.status === 'resolved' ? '已解决' : '求助')
 
+    // #3306 整卡按压：视觉类与分端差异全在 usePressable / styles/forum-press.scss，@click 业务不动。
+    const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
+
     function imgUrl(url : string) : string {
         return resolveFileUrl(url)
     }
@@ -138,6 +142,8 @@
 </script>
 
 <style lang="scss">
+    @import '../../../styles/forum-press.scss';
+
     .topic-card {
         background-color: $card-bg;
         border-radius: 16rpx;

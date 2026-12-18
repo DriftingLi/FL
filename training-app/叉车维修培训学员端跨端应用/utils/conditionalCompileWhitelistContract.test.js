@@ -37,6 +37,8 @@
  * #3277 新增 components/ai-chat/ai-chat-diagnosis-answer.uvue（诊断结构化回答卡）的 calc 覆盖层
  * ⇒ 新增 1 文件 / 2 行 ⇒ 146 文件 / 362 行。
  * #3288 岗位关键词搜索条拆件 ⇒ 新增 1 文件 / 2 行 ⇒ 147 文件 / 364 行。
+ * #3306 共享按压原语：平台分叉只落在新件 composables/usePressable.uts（微信 hover-class／App 触摸三事件），
+ * ⇒ 新增 1 文件 / 4 行 ⇒ 148 文件 / 368 行；两个示范点页面本票只加接线、指令行数不变。
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -59,6 +61,8 @@ const BASE = {
   'api/request.uts': 6,
   'App.uvue': 4,
   'composables/useBiometric.uts': 12,
+  // #3306：微信端 hover-class 常量／App 端动态按压类（各 2 行），是按压原语唯一的分端处。
+  'composables/usePressable.uts': 4,
   // #2641（Parent #2631 AC⑤）：WYSIWYG 组件只在有 editor 端的平台存在，支付宝 / 百度 / 头条
   // 小程序要在**编译期**把组件与脚本两侧一起摘掉（运行期 if 不解决「模块不存在」的编译错误）。
   'pages/forum/composables/useForumCreateForm.uts': 2,
@@ -301,7 +305,7 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
 
   it('基线与现值同量级（362 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(364);
+    expect(base).toBe(368);
   });
 });
 

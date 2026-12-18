@@ -1,0 +1,7 @@
+/* #3306 共享按压原语：全仓唯一一份按压类定义，只由 composables/usePressable.uts 的
+   FORUM_PRESS_CLASS 与各使用页的 :hover-class / :class 引用；不要在别处复制。
+   视觉 = 底色压暗 6%（透明黑叠底，透明命中盒也可见）+ 透明度 96%，不缩放、不改尺寸。 */
+.forum-press--pressed {
+    background-color: rgba(0, 0, 0, 0.06);
+    opacity: 0.96;
+}

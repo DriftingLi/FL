@@ -1,0 +1,83 @@
+/**
+ * 共享按压接线（#3306，父规格 #3305）：页面上唯一要接的薄壳。
+ *
+ * - 纯状态机在 utils/forumPressState.uts（down/up/cancel，单实例布尔态，无定时器）。
+ * - 视觉类唯一一份定义在 styles/forum-press.scss（底色压暗 6% + 透明度 96%，不缩放）；
+ *   类名常量 FORUM_PRESS_CLASS 是本件导出，模板不写裸类名字符串。
+ * - 平台差异只在本件：微信小程序用 hover-class（默认 none，这里显式给共享类，
+ *   按压反馈与滑走取消由 view 自身处理）；App 用触摸三事件 + 动态 :class（按下盖共享类，
+ *   抬起/取消清空），:hover-class 给 none 关掉原生悬停，避免抬起后还挂留。
+ *   页面模板统一写：
+ *     :class="pressClass" :hover-class="hoverClass"
+ *     @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel"
+ *   @click 原样保留给业务处理器；页面内不写任何平台条件编译。
+ * - pressed/onDown/onUp/onCancel 各端都实时更新；hoverClass 在微信才是共享类，
+ *   其它端为 none；pressClass 只在 App 按压时非空，微信恒空（视觉交给 hover-class）。
+ *
+ * 扩展点（#3311 及后续票）：后续写侧去抖的 300ms 计时不应塞进本壳，应另建/扩展
+ * utils 下的纯状态机模块并用注入时钟做行为测试；本票不实现去抖，只保持 API 可增字段。
+ */
+import { ref } from 'vue'
+import type { Ref } from 'vue'
+import { createPressState } from '../utils/forumPressState'
+import type { PressState } from '../utils/forumPressState'
+
+/** 共享按压类名（定义处：styles/forum-press.scss，唯一一份） */
+export const FORUM_PRESS_CLASS : string = 'forum-press--pressed'
+
+/** usePressable 返回的模板绑定面（一个 bind 对象不够用，按键名展开到模板） */
+export type PressableBindings = {
+    /** 实时按压态（查询用；微信端由触摸三事件维护，视觉仍走 hover-class） */
+    pressed : Ref<boolean>,
+    /** App 动态按压类：按下共享类、抬起/取消为空串；微信端恒为空串 */
+    pressClass : Ref<string>,
+    /** :hover-class 的值：微信为共享类，其它端为 none */
+    hoverClass : string,
+    /** 接到 @touchstart */
+    onDown : () => void,
+    /** 接到 @touchend */
+    onUp : () => void,
+    /** 接到 @touchcancel（滑出/被系统抢占时清按压） */
+    onCancel : () => void,
+}
+
+export function usePressable() : PressableBindings {
+    const state : PressState = createPressState()
+    const pressed = ref<boolean>(false)
+    const pressClass = ref<string>('')
+    let hoverClass : string = 'none'
+    // #ifdef MP-WEIXIN
+    hoverClass = FORUM_PRESS_CLASS
+    // #endif
+
+    function sync(next : boolean) : void {
+        pressed.value = next
+        // #ifdef APP
+        pressClass.value = next ? FORUM_PRESS_CLASS : ''
+        // #endif
+    }
+
+    function onDown() : void {
+        state.down()
+        sync(state.isPressed())
+    }
+
+    function onUp() : void {
+        state.up()
+        sync(state.isPressed())
+    }
+
+    function onCancel() : void {
+        state.cancel()
+        sync(state.isPressed())
+    }
+
+    return {
+        pressed: pressed,
+        pressClass: pressClass,
+        hoverClass: hoverClass,
+        onDown: () : void => onDown(),
+        onUp: () : void => onUp(),
+        onCancel: () : void => onCancel(),
+    }
+}

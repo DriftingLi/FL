@@ -374,6 +374,10 @@ const MODULES = {
       // 'composables/useMentionPanelTrigger.uts' —— #3076：@ 面板的输入触发接线（全文 diff 判据的宿主）。
       // 判据本体在 utils/forumMention（共享件）；本件是 forum 私有的有状态接线，浮层已贴 600 预算故拆出。
       'composables/useMentionPanelTrigger.uts',
+      // 'composables/usePressable.uts' —— #3306：共享按压原语薄壳（视觉类唯一、平台分叉只在此处）。
+      // 跨 forum 列表卡与详情页，但现消费方均属 forum 模块，且后续 #3307–#3311 仍在此域接线，
+      // 故按 forum 私有有状态接线登记（判据本体在 utils/forumPressState，属 utils/** 基础设施）。
+      'composables/usePressable.uts',
       'composables/useReplyComposer.uts',
       'composables/useReport.uts',
       'composables/useResourcePoints.uts',
@@ -423,10 +427,12 @@ const MODULES = {
      */
     budget: BUDGET,
     budgetOverrides: {
+      // #3306：详情页 +5 行（usePressable 导入 1 行、共享 scss 导入 + 空行 2 行、按压展开 2 行含注释），611 → 616 行，
+      // 仍是样式/接线型超限（导入共享按压规则不另抄类定义）；覆盖值钉在实况，再长一行就红。
       // #3164（适老化批 1）：calc 覆盖层 6 条 + page-meta 使详情页从 600 行到 611 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
       // 例外摆到表上；覆盖值钉在实况（611 行），再长一行就红。
       'pages/forum/forum-detail.uvue': {
-        budget: 611,
+        budget: 616,
         reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
         issue: '#3164',
       },
