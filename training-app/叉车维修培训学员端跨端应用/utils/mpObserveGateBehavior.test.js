@@ -40,9 +40,16 @@ function makeFakeAutomator(root, initialPath) {
   fs.writeFileSync(path.join(moduleDir, 'package.json'), '{"main":"index.js"}', 'utf8');
   const src = [
     'let current = ' + JSON.stringify(initialPath) + ';',
+    'let finalFailure = \'\';',
     'const mp = {',
-    '  currentPage: async () => ({ path: current, data: async () => ({ title: "ready" }) }),',
+    '  currentPage: async () => {',
+    '    if (finalFailure === "throw") throw new Error("currentPage final read failed");',
+    '    if (finalFailure === "empty") return { path: "   " };',
+    '    if (finalFailure === "null") return null;',
+    '    return { path: current, data: async () => ({ title: "ready" }) };',
+    '  },',
     '  pageStack: async () => [{ path: current }],',
+    '  __failFinal: (mode) => { finalFailure = mode; },',
     '  evaluate: async (fn) => {',
     '    global.wx = { getStorageSync: (key) => key === "auth_token" ? "SECRET-TOKEN-SHOULD-NOT-LEAK" : key === "auth_user" ? { id: 1 } : "" };',
     '    return await fn();',
@@ -178,6 +185,42 @@ describe('小程序页面观测登录态 / 目标页闸（AUTH_REQUIRED）', () 
     }
   });
 
+  it('探针结束后读不到当前页：不沿用探针前页面判绿，ok=0 reason=AUTH_REQUIRED kind=page-missing', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-observe-gate-'));
+    try {
+      const moduleDir = makeFakeAutomator(root, 'pages/index/index');
+      const cases = [
+        { mode: 'throw', extra: ['--expect-page', 'pages/index/index'] },
+        { mode: 'empty', extra: ['--expect-page', 'pages/forum/forum'] },
+        { mode: 'null', extra: [] }
+      ];
+      for (const c of cases) {
+        const probe = path.join(root, 'probe-leave-then-fail-read.cjs');
+        fs.writeFileSync(probe, [
+          'module.exports = async (mp) => {',
+          '  mp.__setPath("pages/forum/forum");',
+          '  mp.__failFinal(' + JSON.stringify(c.mode) + ');',
+          '  return { navigated: true };',
+          '};',
+          ''
+        ].join('\n'), 'utf8');
+        // 探针前是 pages/index/index（对期望页也成立）；探针后最后一次读页失败，必须判红。
+        const { payload, stdout } = runRunner(moduleDir, ['--probe', probe, ...c.extra]);
+        expect(payload.ok).toBe(false);
+        expect(payload.reason).toBe('AUTH_REQUIRED');
+        expect(payload.page).toBeNull();
+        expect(payload.probe).toEqual({ navigated: true });
+        expect(payload.gate).toMatchObject({
+          ok: false, reason: 'AUTH_REQUIRED', kind: 'page-missing', actual: null,
+          stage: 'final', entryPage: 'pages/index/index'
+        });
+        expect(payload.detail).toContain('读不到最终 currentPage().path');
+        expect(stdout).not.toContain('"ok":true');
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('探针自身抛错且页面合格时仍报 probe-failed，不被闸洗成 AUTH_REQUIRED', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-observe-gate-'));
     try {

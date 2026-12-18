@@ -320,9 +320,13 @@ async function main() {
       }
     }
 
+    // 探针结束后必须重新读当前页。读不到就保持 page=null，绝不能沿用探针前的页去判闸：
+    // 探针可能刚刚导航到登录页/别页，旧页满足期望不等于最终页满足。
+    payload.page = null;
     try {
       const cur = await mp.currentPage();
-      if (cur && cur.path) payload.page = cur.path;
+      if (cur && typeof cur.path === 'string' && cur.path.trim()) payload.page = cur.path;
+      else log('[page] currentPage 没有可用 path');
     } catch (e) {
       log('[page] currentPage 失败: ' + e.message);
     }
