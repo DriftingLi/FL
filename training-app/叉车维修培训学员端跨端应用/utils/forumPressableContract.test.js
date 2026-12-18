@@ -13,6 +13,9 @@ const PRESS_CLASS = 'forum-press--pressed';
 
 const flat = (s) => s.replace(/\s+/g, ' ');
 
+/** 条件编译指令行数（与 conditionalCompileWhitelistContract 的 BASE 同一口径）。 */
+const gatesOf = (src) => src.split(/\r?\n/).filter((l) => /^[ \t]*(?:(?:\/\/|<!--|\/\*|\*)[ \t]*)?#(?:ifdef|ifndef|endif)\b/.test(l)).length;
+
 /** 反引号外裸写的按压共享类（定义唯一性用）：排除 usePressable 常量右值那一次。 */
 function scssClassRules(text) {
   return (text.match(/\.forum-press--pressed\b/g) || []).length;
@@ -112,10 +115,14 @@ describe('共享按压原语：唯一视觉类与单点分端（#3306）', () =>
     const comp = h.read(COMPOSABLE);
     expect(comp).toContain("export const FORUM_PRESS_CLASS : string = 'forum-press--pressed'");
     expect(comp).toContain("import { createPressState } from '../utils/forumPressState'");
-    expect(comp).toContain('// #ifdef MP-WEIXIN');
-    expect(comp).toContain('// #ifdef APP');
+    // 分端只有一处 hoverClassOf()（两套绑定共用）与一处 App sync；同一组指令行，不随绑定数翻倍。
+    const weixinGates = comp.split('// #ifdef MP-WEIXIN').length - 1;
+    const appGates = comp.split('// #ifdef APP').length - 1;
+    expect([weixinGates, appGates]).toEqual([1, 1]);
+    expect(gatesOf(comp)).toBe(4);
     expect(comp).toContain("hoverClass = FORUM_PRESS_CLASS");
     expect(comp).toContain('pressClass.value = next ? FORUM_PRESS_CLASS : \'\'');
+    expect(comp.match(/const hoverClass : string = hoverClassOf\(\)/g)).toHaveLength(2);
     expect(comp).not.toMatch(/setTimeout|setInterval|hover-start-time|hover-stay-time|<view/);
     // 示范两页 + #3309 的五键工具条（在 forum-markdown-input 内）；页面模板无任何条件编译（分端只此一处）。
     // #3307：逛帖面 12 件全量接入（每件全部可点项各一实例）；加 #3306 两示范点与 #3309 五键工具条（在 markdown-input 内）。

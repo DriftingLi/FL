@@ -162,3 +162,85 @@ describe('成对取证（必红）：同一组判据在注入坏实现上确实�
     expect(loadModule([]).createPressState().isPressed()).toBe(false);
   });
 });
+
+/** #3308 评审修正：v-for 行内目标（回复里的 @提及 段、图片格）一次只亮被按的那一项。 */
+describe('按 key 的按压组状态机（v-for 行内目标，一次只亮一项）', () => {
+  function group() {
+    const mod = loadUts(PRESS_UTS, {});
+    expect(typeof mod.createPressGroupState).toBe('function');
+    const g = mod.createPressGroupState();
+    expect(g.pressedKey()).toBe('');
+    return g;
+  }
+
+  it('downAt 亮被按的 key，其它 key 不同时高亮（共享单个布尔时这里必红）', () => {
+    const g = group();
+    expect(g.downAt('7:1')).toBe('7:1');
+    expect(g.pressedKey()).toBe('7:1');
+    expect(g.downAt('9:0')).toBe('9:0');
+    expect(g.pressedKey()).toBe('9:0'); // 旧实现会是「两者都亮」
+  });
+
+  it('upAt 只清自己：A 抬起不影响已被 B 抢占的按压态', () => {
+    const g = group();
+    g.downAt('7:1');
+    g.downAt('9:0');
+    expect(g.upAt('7:1')).toBe('9:0');
+    expect(g.pressedKey()).toBe('9:0');
+    expect(g.upAt('9:0')).toBe('');
+    expect(g.pressedKey()).toBe('');
+  });
+
+  it('cancelAt 只清自己；触摸被系统取消后不残留按压态', () => {
+    const g = group();
+    g.downAt('7:1');
+    expect(g.cancelAt('7:1')).toBe('');
+    expect(g.pressedKey()).toBe('');
+    g.downAt('7:1');
+    g.downAt('9:0');
+    expect(g.cancelAt('7:1')).toBe('9:0');
+    expect(g.cancelAt('9:0')).toBe('');
+  });
+
+  it('未按下时 up/cancel 幂等；重复 down 同一 key 不翻转；快速连点不残留', () => {
+    const g = group();
+    expect(g.upAt('x')).toBe('');
+    expect(g.cancelAt('x')).toBe('');
+    expect(g.downAt('x')).toBe('x');
+    expect(g.downAt('x')).toBe('x');
+    expect(g.upAt('x')).toBe('');
+    expect(g.downAt('x')).toBe('x');
+    expect(g.upAt('x')).toBe('');
+  });
+
+  it('各实例互相独立（不共享模块级 key）', () => {
+    const a = group();
+    const b = group();
+    a.downAt('7:1');
+    expect(a.pressedKey()).toBe('7:1');
+    expect(b.pressedKey()).toBe('');
+  });
+
+  it('必红：upAt 无条件清空（不比对 key）⇒「A 抬起不影响 B」判据判红', () => {
+    const src = readText(PRESS_UTS).replace('        if (pressedKey == key) pressedKey = \'\'\n        return pressedKey\n    }\n\n    function cancelAt', '        pressedKey = \'\'\n        return pressedKey\n    }\n\n    function cancelAt');
+    expect(src.includes('function upAt(key : string) : string {\n        pressedKey = \'\'')).toBe(true);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forum-press-group-'));
+    const file = path.join(dir, path.basename(PRESS_UTS));
+    fs.writeFileSync(file, src);
+    const g = loadUts(file, {}).createPressGroupState();
+    g.downAt('7:1');
+    g.downAt('9:0');
+    expect(g.upAt('7:1')).toBe(''); // 真实现是 9:0
+  });
+
+  it('必红：cancelAt 写成空壳 ⇒「触摸取消退出」判据判红', () => {
+    const src = readText(PRESS_UTS).replace('    function cancelAt(key : string) : string {\n        if (pressedKey == key) pressedKey = \'\'', '    function cancelAt(key : string) : string {\n        if (pressedKey == key) pressedKey = pressedKey');
+    expect(src.includes('function cancelAt(key : string) : string {\n        if (pressedKey == key) pressedKey = pressedKey')).toBe(true);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forum-press-group-'));
+    const file = path.join(dir, path.basename(PRESS_UTS));
+    fs.writeFileSync(file, src);
+    const g = loadUts(file, {}).createPressGroupState();
+    g.downAt('7:1');
+    expect(g.cancelAt('7:1')).toBe('7:1'); // 真实现是空串
+  });
+});

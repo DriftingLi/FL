@@ -65,9 +65,9 @@
             <text v-if="!isMarkdownReply(item) && item.mentions.length == 0" class="reply-content">{{ item.content }}</text>
             <text v-else-if="!isMarkdownReply(item)" class="reply-content">
                 <text v-for="(seg, si) in onTextSegments(item)" :key="si"
-                    :class="seg.userId > 0 ? [mentionPressClass, 'reply-mention'] : 'reply-content-seg'"
+                    :class="seg.userId > 0 ? [mentionPressClassFor(mentionKey(item.id, si)), 'reply-mention'] : 'reply-content-seg'"
                     :hover-class="mentionHoverClass"
-                    @touchstart="mentionDown" @touchend="mentionUp" @touchcancel="mentionCancel"
+                    @touchstart="mentionDownAt(mentionKey(item.id, si))" @touchend="mentionUpAt(mentionKey(item.id, si))" @touchcancel="mentionCancelAt(mentionKey(item.id, si))"
                     @click="onSegmentTap(item.id, seg.userId)">{{ seg.text }}</text>
             </text>
             <view v-else class="reply-md-body">
@@ -78,7 +78,7 @@
             </view>
             <view v-if="item.imageUrls.length > 0" class="img-grid">
                 <view v-for="(img, i) in item.imageUrls" :key="i" class="img-cell small"
-                    :class="imgPressClass" :hover-class="imgHoverClass" @touchstart="imgDown" @touchend="imgUp" @touchcancel="imgCancel" @click="onPreview(item, i)">
+                    :class="imgPressClassFor(imgKey(item.id, i))" :hover-class="imgHoverClass" @touchstart="imgDownAt(imgKey(item.id, i))" @touchend="imgUpAt(imgKey(item.id, i))" @touchcancel="imgCancelAt(imgKey(item.id, i))" @click="onPreview(item, i)">
                     <image class="img-thumb img-thumb--small" :src="img" mode="aspectFill" :webp="true" />
                 </view>
             </view>
@@ -148,16 +148,17 @@
     import ForumMarkdownBlocks from './forum-markdown-blocks.uvue'
     import type { MarkdownBlock } from '../../../types/index'
     import { usePressable } from '../../../composables/usePressable'
+    import { usePressableGroup } from '../../../composables/usePressable'
 
-    // #3308：本列表全部可点件各自独立按压状态（共享 #3306 原语；v-for 的内联提及/图片格按模板行共用一行状态）
+    // #3308：本列表全部可点件各自独立按压状态（共享 #3306 原语）；v-for 的提及/图片格用按 key 的组绑定，一次只亮被按的那一项
     const { pressClass: latestPressClass, hoverClass: latestHoverClass, onDown: latestDown, onUp: latestUp, onCancel: latestCancel } = usePressable()
     const { pressClass: hotPressClass, hoverClass: hotHoverClass, onDown: hotDown, onUp: hotUp, onCancel: hotCancel } = usePressable()
     const { pressClass: descPressClass, hoverClass: descHoverClass, onDown: descDown, onUp: descUp, onCancel: descCancel } = usePressable()
     const { pressClass: ascPressClass, hoverClass: ascHoverClass, onDown: ascDown, onUp: ascUp, onCancel: ascCancel } = usePressable()
     const { pressClass: deletePressClass, hoverClass: deleteHoverClass, onDown: deleteDown, onUp: deleteUp, onCancel: deleteCancel } = usePressable()
     const { pressClass: reportPressClass, hoverClass: reportHoverClass, onDown: reportDown, onUp: reportUp, onCancel: reportCancel } = usePressable()
-    const { pressClass: mentionPressClass, hoverClass: mentionHoverClass, onDown: mentionDown, onUp: mentionUp, onCancel: mentionCancel } = usePressable()
-    const { pressClass: imgPressClass, hoverClass: imgHoverClass, onDown: imgDown, onUp: imgUp, onCancel: imgCancel } = usePressable()
+    const { pressClassFor: mentionPressClassFor, hoverClass: mentionHoverClass, onDownAt: mentionDownAt, onUpAt: mentionUpAt, onCancelAt: mentionCancelAt } = usePressableGroup()
+    const { pressClassFor: imgPressClassFor, hoverClass: imgHoverClass, onDownAt: imgDownAt, onUpAt: imgUpAt, onCancelAt: imgCancelAt } = usePressableGroup()
     const { pressClass: acceptPressClass, hoverClass: acceptHoverClass, onDown: acceptDown, onUp: acceptUp, onCancel: acceptCancel } = usePressable()
     const { pressClass: cancelAcceptPressClass, hoverClass: cancelAcceptHoverClass, onDown: cancelAcceptDown, onUp: cancelAcceptUp, onCancel: cancelAcceptCancel } = usePressable()
     const { pressClass: likePressClass, hoverClass: likeHoverClass, onDown: likeDown, onUp: likeUp, onCancel: likeCancel } = usePressable()
@@ -292,6 +293,15 @@
 
     function onPreview(item : ForumReplyDisplay, index : number) : void {
         previewImages(item.imageUrls, index)
+    }
+
+    /** v-for 行内目标的唯一 key：回复 id + 段/图下标（同一回复里重复提及同一人也不串台） */
+    function mentionKey(replyId : number, segIndex : number) : string {
+        return replyId.toString() + ':' + segIndex.toString()
+    }
+
+    function imgKey(replyId : number, imgIndex : number) : string {
+        return replyId.toString() + ':' + imgIndex.toString()
     }
 </script>
 

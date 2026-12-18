@@ -11,9 +11,9 @@
  * 状态仅一个实例内布尔：没有异步计时器，快速连点 down/up/down/up 每次 up 都立即归位，
  * 不残留、不需要 generation token。视觉（压暗 / 透明度）归共享 CSS class，不在状态机里。
  *
- * 扩展点（留给后续票 #3311，不在 #3306 实现）：写操作的 300ms 去抖与 loading 是另一层
- * 语义（对业务触发的节流），不改变本状态机的按压视觉；届时可在本模块旁增派生的触发守卫，
- * 或与本模块并列复用同一份 down/up/cancel 输入，不要另写第二套按压状态。
+ * 写操作的 300ms 去抖与 loading 是另一层语义（#3311），已单列为 utils/forumWriteGuard.uts，
+ * 不改变本状态机的按压视觉。v-for 行内目标用本文件的 createPressGroupState（按 key 独立，
+ * 一次只亮一项），不要另写第二套按压状态。
  */
 export type PressState = {
     /** 按下：进入按压态，返回进入后的按压态（true） */
@@ -53,5 +53,47 @@ export function createPressState() : PressState {
         up: () : boolean => up(),
         cancel: () : boolean => cancel(),
         isPressed: () : boolean => isPressed()
+    }
+}
+
+/**
+ * v-for 行内目标的按压状态（#3308 评审修正）：同一列表里一次只允许一个 key 处于按压态。
+ * downAt(key) 抢占当前 key；upAt/cancelAt 只清自己（别的 key 已抢占时不误清）。
+ * 纯状态机，不依赖 Vue；视觉类仍由 usePressableGroup 统一给出。
+ */
+export type PressGroupState = {
+    downAt : (key : string) => string
+    upAt : (key : string) => string
+    cancelAt : (key : string) => string
+    pressedKey : () => string
+}
+
+export function createPressGroupState() : PressGroupState {
+    let pressedKey : string = ''
+
+    function downAt(key : string) : string {
+        pressedKey = key
+        return pressedKey
+    }
+
+    function upAt(key : string) : string {
+        if (pressedKey == key) pressedKey = ''
+        return pressedKey
+    }
+
+    function cancelAt(key : string) : string {
+        if (pressedKey == key) pressedKey = ''
+        return pressedKey
+    }
+
+    function currentKey() : string {
+        return pressedKey
+    }
+
+    return {
+        downAt: (key : string) : string => downAt(key),
+        upAt: (key : string) : string => upAt(key),
+        cancelAt: (key : string) : string => cancelAt(key),
+        pressedKey: () : string => currentKey()
     }
 }

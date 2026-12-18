@@ -14,16 +14,29 @@
  * - pressed/onDown/onUp/onCancel 各端都实时更新；hoverClass 在微信才是共享类，
  *   其它端为 none；pressClass 只在 App 按压时非空，微信恒空（视觉交给 hover-class）。
  *
- * 扩展点（#3311 及后续票）：后续写侧去抖的 300ms 计时不应塞进本壳，应另建/扩展
- * utils 下的纯状态机模块并用注入时钟做行为测试；本票不实现去抖，只保持 API 可增字段。
+ * #3311 的写操作 300ms 去抖与 loading 归写操作守卫（见 utils/），不塞进本壳；
+ * 本件只负责按压视觉绑定。v-for 行内目标用同文件的 usePressableGroup（按 key 独立）。
  */
 import { ref } from 'vue'
 import type { Ref } from 'vue'
 import { createPressState } from '../utils/forumPressState'
-import type { PressState } from '../utils/forumPressState'
+import { createPressGroupState } from '../utils/forumPressState'
+import type { PressState, PressGroupState } from '../utils/forumPressState'
 
 /** 共享按压类名（定义处：styles/forum-press.scss，唯一一份） */
 export const FORUM_PRESS_CLASS : string = 'forum-press--pressed'
+
+/**
+ * 平台差异只在这里分一次，两套绑定共用：
+ * 微信小程序用 hover-class 取共享类（默认 none）；其它端给 none 关掉原生悬停，视觉改由动态 :class。
+ */
+function hoverClassOf() : string {
+    let hoverClass : string = 'none'
+    // #ifdef MP-WEIXIN
+    hoverClass = FORUM_PRESS_CLASS
+    // #endif
+    return hoverClass
+}
 
 /** usePressable 返回的模板绑定面（一个 bind 对象不够用，按键名展开到模板） */
 export type PressableBindings = {
@@ -45,10 +58,7 @@ export function usePressable() : PressableBindings {
     const state : PressState = createPressState()
     const pressed = ref<boolean>(false)
     const pressClass = ref<string>('')
-    let hoverClass : string = 'none'
-    // #ifdef MP-WEIXIN
-    hoverClass = FORUM_PRESS_CLASS
-    // #endif
+    const hoverClass : string = hoverClassOf()
 
     function sync(next : boolean) : void {
         pressed.value = next
@@ -79,5 +89,56 @@ export function usePressable() : PressableBindings {
         onDown: () : void => onDown(),
         onUp: () : void => onUp(),
         onCancel: () : void => onCancel(),
+    }
+}
+
+/** v-for 行内目标的绑定面：按 key 取按压类与三事件，同一列表一次只亮被按的那一项 */
+export type PressableGroupBindings = {
+    /** 当前按压中的 key（查询用） */
+    pressedKey : Ref<string>,
+    /** :hover-class 的值：微信为共享类，其它端为 none */
+    hoverClass : string,
+    /** 按 key 取动态按压类：按下共享类、其它为空串（微信端 <text> 也靠它出视觉） */
+    pressClassFor : (key : string) => string,
+    /** 接到 @touchstart，参数为行内目标的唯一 key */
+    onDownAt : (key : string) => void,
+    /** 接到 @touchend */
+    onUpAt : (key : string) => void,
+    /** 接到 @touchcancel */
+    onCancelAt : (key : string) => void,
+}
+
+export function usePressableGroup() : PressableGroupBindings {
+    const state : PressGroupState = createPressGroupState()
+    const pressedKey = ref<string>('')
+    const hoverClass : string = hoverClassOf()
+
+    function sync(nextKey : string) : void {
+        pressedKey.value = nextKey
+    }
+
+    function onDownAt(key : string) : void {
+        sync(state.downAt(key))
+    }
+
+    function onUpAt(key : string) : void {
+        sync(state.upAt(key))
+    }
+
+    function onCancelAt(key : string) : void {
+        sync(state.cancelAt(key))
+    }
+
+    function pressClassFor(key : string) : string {
+        return pressedKey.value == key ? FORUM_PRESS_CLASS : ''
+    }
+
+    return {
+        pressedKey: pressedKey,
+        hoverClass: hoverClass,
+        pressClassFor: (key : string) : string => pressClassFor(key),
+        onDownAt: (key : string) : void => onDownAt(key),
+        onUpAt: (key : string) : void => onUpAt(key),
+        onCancelAt: (key : string) : void => onCancelAt(key),
     }
 }

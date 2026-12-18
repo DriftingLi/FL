@@ -445,8 +445,8 @@ const MODULES = {
       // #3243（适老化 B4）：回复列表 / 回复浮层原有的裸 rpx 站批量转 calc 覆盖层，行数随字体站数线性增长撞上 600；
       // 同属 ADR-0023 ⑤「样式型超限」——不拆件、只把例外摆到表上，覆盖值钉在实况（610 / 613 行），再长一行就红。
       'pages/forum/components/forum-reply-list.uvue': {
-        budget: 731,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 13 枚可点件共享按压与透明 hit 盒接线（含 13 个独立实例、外层包裹）；#3311 采纳/取消采纳 loading 文案 props 与重复点击早退守卫（+8）；#3312 采纳徽章 ✓ 换 PNG 与文字拆行（+14）',
+        budget: 741,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 13 枚可点件共享按压与透明 hit 盒接线（含 13 个独立实例、外层包裹）；#3311 采纳/取消采纳 loading 文案 props 与重复点击早退守卫（+8）；#3312 采纳徽章 ✓ 换 PNG 与文字拆行（+14）；#3305 评审修正：v-for 的提及/图片格改按 key 组绑定（+10，每行只亮被按项）',
         issue: '#3243',
       },
       'pages/forum/components/forum-reply-panel.uvue': {

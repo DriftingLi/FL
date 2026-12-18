@@ -86,7 +86,29 @@ function parseStates(src) {
   return out;
 }
 
+function parseGroups(src) {
+  const script = src.slice(src.indexOf('<script'), src.indexOf('</script>'));
+  const out = [];
+  const re = /const\s*\{([^}]*)\}\s*=\s*usePressableGroup\(\)/g;
+  let m;
+  while ((m = re.exec(script))) {
+    const fields = {};
+    for (const part of m[1].split(',')) {
+      const t = part.trim();
+      if (!t) continue;
+      const kv = t.split(':').map((x) => x.trim());
+      fields[kv[0]] = kv.length > 1 ? kv[1] : kv[0];
+    }
+    out.push(fields);
+  }
+  return out;
+}
+
+function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
 const CANON = ['pressClass', 'hoverClass', 'onDown', 'onUp', 'onCancel'];
+/** v-for 行内目标的组绑定（#3308 评审修正）：按 key 取按压类，同一列表一次只亮被按的那一项 */
+const GROUP_CANON = ['pressClassFor', 'hoverClass', 'onDownAt', 'onUpAt', 'onCancelAt'];
 /** 行内文字例外（显式登记）：纯文本回复的内联 @ 段是流内 <text>，无法在不改文字流的前提下撑出 88rpx×88rpx；
  *  仍须挂共享按压（六件齐全，见下），命区记录为遗留（#3308 回报），不计作达标。 */
 const INLINE_TEXT_EXCEPTIONS = ['onSegmentTap(item.id, seg.userId)'];
@@ -128,15 +150,24 @@ function fileViolations(rel, src) {
   const script = src.slice(src.indexOf('<script'), src.indexOf('</script>'));
   if (!/import\s*\{\s*usePressable\s*\}\s*from\s*'((?:\.\.\/)+)composables\/usePressable'/.test(script)) out.push('未从 composables/usePressable 导入');
   const states = parseStates(src);
-  const calls = (src.match(/usePressable\(\)/g) || []).length;
-  if (calls !== states.length) out.push('usePressable() 调用数与展开数不一致（' + calls + '/' + states.length + '）');
+  const groups = parseGroups(src);
+  const calls = (src.match(/usePressable\(\)/g) || []).length + (src.match(/usePressableGroup\(\)/g) || []).length;
+  if (calls !== states.length + groups.length) out.push('usePressable()/usePressableGroup() 调用数与展开数不一致（' + calls + '/' + (states.length + groups.length) + '）');
   const byPressVar = {};
   for (const st of states) {
     if (CANON.some((k) => !st[k])) { out.push('展开字段不全：' + JSON.stringify(st)); continue; }
     if (Object.keys(st).length !== 5) out.push('展开了非原语字段');
     byPressVar[st.pressClass] = st;
   }
+  const byGroupVar = {};
+  for (const g of groups) {
+    if (GROUP_CANON.some((k) => !g[k])) { out.push('组展开字段不全：' + JSON.stringify(g)); continue; }
+    if (Object.keys(g).length !== 5) out.push('组展开了非原语字段');
+    byGroupVar[g.pressClassFor] = g;
+  }
+  if (groups.length > 0 && !/import\s*\{[^}]*\busePressableGroup\b[^}]*\}\s*from\s*'((?:\.\.\/)+)composables\/usePressable'/.test(script)) out.push('未从 composables/usePressable 导入 usePressableGroup');
   const used = new Set();
+  const usedGroups = new Set();
   const allTags = scanTags(stripComments(tm));
   const clickTags = allTags.filter((t) => /@click(?:\.\w+)?(?==|\s|$)/.test(t.attrs));
   const tags = clickTags.filter((t) => ['view', 'text', 'image'].includes(t.name));
@@ -158,6 +189,43 @@ function fileViolations(rel, src) {
     const clsExpr = attr(raw, ':class') || '';
     const tokens = clsExpr.match(/[A-Za-z_$][\w$]*/g) || [];
     const pv = tokens.filter((t) => byPressVar[t]);
+    const gv = tokens.filter((t) => byGroupVar[t]);
+    if (gv.length === 1 && pv.length === 0) {
+      // 组绑定（#3308 评审修正）：:class 与三类触摸事件必须引用同一个按 key 的实参表达式。
+      const g = byGroupVar[gv[0]];
+      usedGroups.add(g.pressClassFor);
+      const keyRe = '(?:[A-Za-z_$][\\w$]*\\([^()]*\\)|[A-Za-z_$][\\w$]*)';
+      const clsCall = clsExpr.match(new RegExp(escapeRe(g.pressClassFor) + '\\s*\\(\\s*(' + keyRe + ')\\s*\\)'));
+      if (!clsCall) { out.push('@click="' + click[2] + '" 的 :class 未按 key 调用 ' + g.pressClassFor); continue; }
+      const keyExpr = clsCall[1];
+      const need = [
+        [':hover-class="' + g.hoverClass + '"', ':hover-class'],
+        [new RegExp('@touchstart(?:\\.\\w+)?="' + escapeRe(g.onDownAt) + '\\s*\\(\\s*' + escapeRe(keyExpr) + '\\s*\\)"'), '@touchstart(key)'],
+        [new RegExp('@touchend(?:\\.\\w+)?="' + escapeRe(g.onUpAt) + '\\s*\\(\\s*' + escapeRe(keyExpr) + '\\s*\\)"'), '@touchend(key)'],
+        [new RegExp('@touchcancel(?:\\.\\w+)?="' + escapeRe(g.onCancelAt) + '\\s*\\(\\s*' + escapeRe(keyExpr) + '\\s*\\)"'), '@touchcancel(key)'],
+      ];
+      for (const [s, label] of need) if (!(s instanceof RegExp ? s.test(raw) : raw.includes(s))) out.push('@click="' + click[2] + '" 缺少 ' + label);
+      if ((raw.match(/@touchstart(?:\.\w+)?=/g) || []).length !== 1) out.push('@touchstart 应恰好一个');
+      if ((raw.match(/@touchend(?:\.\w+)?=/g) || []).length !== 1) out.push('@touchend 应恰好一个');
+      if ((raw.match(/@touchcancel(?:\.\w+)?=/g) || []).length !== 1) out.push('@touchcancel 应恰好一个');
+      if ((raw.match(/@click(?:\.\w+)?=/g) || []).length !== 1) out.push('@click 应恰好一个');
+      let ok = false;
+      if (tag.name === 'text' && INLINE_TEXT_EXCEPTIONS.includes(click[2])) {
+        // 内联文字例外：按压接线已逐件检查，命区不作为达标（遗留如实回报）。
+        ok = true;
+      }
+      for (const c of cls) {
+        const body = classBody(style, c);
+        const hv = [rpx(body, 'min-height'), rpx(body, 'height')].filter((x) => !isNaN(x));
+        const wv = [rpx(body, 'min-width'), rpx(body, 'width')].filter((x) => !isNaN(x));
+        const v = hv.length ? Math.max(...hv) : NaN;
+        const w = wv.length ? Math.max(...wv) : NaN;
+        const fullWidth = /(?:^|[;\s])flex\s*:\s*1\s*(?:;|$)/.test(body) || /(?:^|[;\s])width\s*:\s*(?:100|50)%/.test(body);
+        if (v >= MIN && (w >= MIN || fullWidth)) { ok = true; if (style.indexOf(importLine) < style.indexOf('.' + c + ' {')) out.push('.' + c + ' 基础规则须先于共享 scss'); }
+      }
+      if (!ok) out.push('命区不足 88rpx×88rpx（或未声明显式宽高下限）：.' + cls.join('.') + ' @click="' + click[2] + '"');
+      continue;
+    }
     if (pv.length !== 1) { out.push('@click="' + click[2] + '" 未唯一引用按压状态'); continue; }
     const st = byPressVar[pv[0]];
     used.add(st.pressClass);
@@ -189,6 +257,7 @@ function fileViolations(rel, src) {
     if (!ok) out.push('命区不足 88rpx×88rpx（或未声明显式宽高下限）：.' + cls.join('.') + ' @click="' + click[2] + '"');
   }
   for (const st of states) if (!used.has(st.pressClass)) out.push('声明了未使用的按压状态 ' + st.pressClass);
+  for (const g of groups) if (!usedGroups.has(g.pressClassFor)) out.push('声明了未使用的按压组 ' + g.pressClassFor);
   const actualHandlers = wired.map((t) => t.raw.match(/@click(?:\.\w+)?="([^"]*)"/)[1]);
   if (JSON.stringify(actualHandlers) !== JSON.stringify(inv.handlers)) out.push('@click 清点漂移：' + JSON.stringify(actualHandlers));
   if (guards.length !== inv.guards.length) out.push('非操作豁免点数量漂移：' + guards.length + ' != ' + inv.guards.length);
@@ -318,6 +387,32 @@ describe('#3308 详情与回复面 + #3310 发帖/编辑面：共享按压逐点
     }
     expect(fileViolations('pages/forum/forum-create.uvue', h.read('pages/forum/forum-create.uvue'))).toEqual([]);
     expect(fileViolations('pages/forum/components/forum-markdown-input.uvue', h.read('pages/forum/components/forum-markdown-input.uvue'))).toEqual([]);
+  });
+
+it('判别力注入：#3308 评审修正——行内按 key 组绑定不得退回共用状态或漏接微信动态类', () => {
+    const rel = 'pages/forum/components/forum-reply-list.uvue';
+    const rl = h.read(rel);
+    expect(fileViolations(rel, rl)).toEqual([]);
+    // ① 模板一处退回共享单布尔类（旧写法）⇒ 必红
+    const samePress = rl.replace('imgPressClassFor(imgKey(item.id, i))', 'imgPressClass');
+    expect(samePress !== rl).toBe(true);
+    expect(fileViolations(rel, samePress).length).toBeGreaterThan(0);
+    // ② 触摸事件清态时用了别的 key（不同目标串台）⇒ 必红
+    const crossedKey = rl.replace('@touchend="mentionUpAt(mentionKey(item.id, si))"', '@touchend="mentionUpAt(mentionKey(item.id, si + 1))"');
+    expect(crossedKey !== rl).toBe(true);
+    expect(fileViolations(rel, crossedKey).length).toBeGreaterThan(0);
+    // ③ 分享用单布尔 usePressable 的旧展开（丢了组绑定）⇒ 必红
+    const oldSingle = rl.replace('usePressableGroup()', 'usePressable()');
+    expect(oldSingle !== rl).toBe(true);
+    expect(fileViolations(rel, oldSingle).length).toBeGreaterThan(0);
+    // ④ 组绑定只在 APP 端给动态类、微信端仍靠 <text> 的 hover-class（微信不生效）⇒ 必红
+    const comp = h.read('composables/usePressable.uts');
+    const anchor = "        return pressedKey.value == key ? FORUM_PRESS_CLASS : ''";
+    expect(comp.split(anchor).length - 1).toBe(1);
+    const sliced = comp.replace(anchor, "        // #ifdef APP\n" + anchor + "\n        // #endif\n        return ''");
+    expect(sliced !== comp).toBe(true);
+    expect(sliced).toContain("        // #ifdef APP\n" + anchor + "\n        // #endif\n        return ''");
+    expect(comp).not.toMatch(/pressClassFor[\s\S]*#ifdef APP[\s\S]*return ''/);
   });
 
   it('无第二套按下实现：本面模板不含原生 :active / hover 时长 / 其他按压态类；共享类定义仍全仓唯一', () => {
