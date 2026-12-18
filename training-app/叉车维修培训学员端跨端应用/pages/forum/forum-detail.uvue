@@ -470,8 +470,6 @@ import { goBack } from '../../utils/navigation'
 </script>
 
 <style lang="scss">
-    @import '../../styles/forum-press.scss';
-
     .container {
         display: flex;
         background: linear-gradient(to bottom, $gradient-start, $gradient-mid);
@@ -612,4 +610,6 @@ import { goBack } from '../../utils/navigation'
     .reply-trigger-ph { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .reply-send-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../styles/forum-press.scss';
 </style>

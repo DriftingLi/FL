@@ -39,6 +39,12 @@ function pressAttrViolations(src, classNeedle, clickExpr) {
     if (!/const\s*\{\s*pressClass\s*,\s*hoverClass\s*,\s*onDown\s*,\s*onUp\s*,\s*onCancel\s*\}\s*=\s*usePressable\(\)/.test(script)) out.push('未展开 usePressable() 的六个字段');
     const style = src.slice(src.indexOf('<style'));
     if (!/@import\s+'((?:\.\.\/)+)styles\/forum-press\.scss';/.test(style)) out.push('style 未 @import 共享 scss');
+    else {
+      // 共享类必须排在基础规则之后：同特异性下后写者胜，否则 .topic-card 的白底会盖掉按压底色。
+      const importAt = style.search(/@import\s+'((?:\.\.\/)+)styles\/forum-press\.scss';/);
+      const baseAt = style.indexOf('.' + classNeedle + ' {');
+      if (baseAt < 0 || importAt < baseAt) out.push('共享 scss 须在 .' + classNeedle + ' 基础规则之后导入（按压类后置才能覆盖底色）');
+    }
     if (!src.includes('lang="scss"')) out.push('style 非 scss');
     if (hits[0].includes('FORUM_PRESS_CLASS') || script.includes("'" + PRESS_CLASS + "'")) out.push('页面不得写死共享类名');
   }
@@ -112,6 +118,11 @@ describe('判据判别力（注入自检）', () => {
     expect(pressAttrViolations(src.replace('@click="onCardClick"', '@click="onReplyClick"'), 'topic-card', 'onCardClick')).not.toEqual([]);
     expect(pressAttrViolations(src.replace(':hover-class="hoverClass"', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 :hover-class="hoverClass"']);
     expect(pressAttrViolations(src.replace(':class="pressClass" ', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 :class="pressClass"']);
+    // 注入自检：把 @import 挪回 style 顶部（按压规则先于 .topic-card 输出）⇒ 级联判据必红。
+    const importLine = "    @import '../../../styles/forum-press.scss';";
+    const moved = src.replace(importLine + '\n', '').replace('<style lang="scss">\n', '<style lang="scss">\n' + importLine + '\n');
+    expect(moved).not.toBe(src);
+    expect(pressAttrViolations(moved, 'topic-card', 'onCardClick')).toContain('共享 scss 须在 .topic-card 基础规则之后导入（按压类后置才能覆盖底色）');
   });
 
   it('真模板 → 无违规；两页 @click 串错（接成对方的 handler）必红', () => {

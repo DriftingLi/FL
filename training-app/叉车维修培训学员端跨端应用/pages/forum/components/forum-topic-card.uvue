@@ -142,8 +142,6 @@
 </script>
 
 <style lang="scss">
-    @import '../../../styles/forum-press.scss';
-
     .topic-card {
         background-color: $card-bg;
         border-radius: 16rpx;
@@ -348,4 +346,6 @@
     .footer-date { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .footer-stat-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>
