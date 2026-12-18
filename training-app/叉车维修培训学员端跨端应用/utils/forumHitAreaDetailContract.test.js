@@ -36,7 +36,7 @@ const INVENTORY = {
   'components/forum-wysiwyg-image-area.uvue': { handlers: ['onAdd', 'onPreview(idx)', 'onRemove(idx)', 'onAdd'], events: [], guards: [] },
   // #3310 新接通的操作（返回 / 反馈提交 / 类别 chip / 发布保存；回复浮层的编写/预览 tab 与工具条 v-for 模板各计 1）。
   'pages/forum/forum-create.uvue': { handlers: ['onBack', 'onSubmitFeedback', 'onSelectCategory(cat.value)', 'onSubmit'], events: [], guards: [] },
-  'pages/forum/components/forum-markdown-input.uvue': { handlers: ['onSelectFormat(opt.value)', "onSelectView('edit')", "onSelectView('preview')", 'onToolbarTap(idx)', 'onPreviewImage(idx)', 'onRemoveImage(idx)', 'onAddImage'], events: [], guards: [] },
+  'pages/forum/components/forum-markdown-input.uvue': { handlers: ["onSelectView('edit')", "onSelectView('preview')", 'onToolbarTap(idx)', 'onPreviewImage(idx)', 'onRemoveImage(idx)', 'onAddImage'], events: [], guards: [] },
 };
 
 function stripComments(t) { return t.replace(/<!--[\s\S]*?-->/g, ''); }
@@ -208,7 +208,7 @@ describe('#3308 详情与回复面 + #3310 发帖/编辑面：共享按压逐点
     for (const f of SURFACE) { actions += INVENTORY[f].handlers.length; guards += INVENTORY[f].guards.length; events += (INVENTORY[f].events || []).length; }
     // 原详情/回复面 9 件 42 个操作（图片区发帖态 image-empty / image-add 两个由 #3310 接入）+ #3310 发帖/编辑面 2 件 11 个操作
     // + 4 个显式豁免（遮罩/防冒泡）+ 0 子组件 click 监听
-    expect([SURFACE.length, actions, guards, events]).toEqual([11, 53, 4, 0]);
+    expect([SURFACE.length, actions, guards, events]).toEqual([11, 52, 4, 0]); // #3312 删 onSelectFormat 后 53→52
     expect(SURFACE).toEqual(expect.arrayContaining(['pages/forum/forum-create.uvue', 'pages/forum/components/forum-markdown-input.uvue']));
   });
 

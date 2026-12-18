@@ -19,7 +19,7 @@
                 <!-- 标题行：标题两行截断 + 右侧「···」（收藏/删除/编辑/举报入口；导航栏右槽是小程序胶囊区） -->
                 <view class="topic-title-row">
                     <text v-if="tTitle.length > 0" class="topic-title" lines="2">{{ tTitle }}</text>
-                    <text class="title-more">···</text>
+                    <image class="title-more" src="/static/icons/forum/more.png" mode="aspectFit"></image>
                     <!-- 票 2782：视觉「···」盒只有 48rpx，命中区由这层 88×88rpx 透明盒撑开；绝对定位不进
                          布局 ⇒ 标题行高度与按钮视觉底边（statusBar + 168rpx）都不变 -->
                     <view class="title-more-hit" :class="pressClass" :hover-class="hoverClass" @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel" @click="onOpenMoreMenu"></view>
@@ -525,10 +525,9 @@ import { goBack } from '../../utils/navigation'
     /* 「···」触发按钮的视觉盒：32rpx × line-height 1.5 = 48rpx，仅左内距 16rpx（避开导航栏右槽/小程序胶囊区）。
        旧注释写的「56rpx 命中区」是估值，实测 48rpx 且无垂直内距 —— 命中区不在这里，见 .title-more-hit（票 2782）。 */
     .title-more {
-        font-size: 32rpx;
-        color: $text-color-placeholder;
-        line-height: 1.5;
-        padding: 0 0 0 16rpx;
+        width: 32rpx;
+        height: 48rpx;
+        margin-left: 16rpx;
     }
 
     /* 票 2782：88×88rpx（44px）透明命中盒，规范落点 ui-spec §5.11 —— 视觉件保持 48rpx，别把字形拉大来凑。
@@ -610,7 +609,6 @@ import { goBack } from '../../utils/navigation'
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .loading-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .topic-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
-    .title-more { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     .topic-tag-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .reply-trigger-ph { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .reply-send-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }

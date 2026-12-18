@@ -30,7 +30,7 @@
                     :class="{ 'tool-glyph-bold': act.glyphStyle == 'bold', 'tool-glyph-italic': act.glyphStyle == 'italic', 'tool-glyph-strike': act.glyphStyle == 'strike', active: isActive(act.id) }">{{ act.glyph }}</text>
             </view>
             <view class="tool-btn tool-btn-more ml-16" :class="[morePressClass, { active: open }]" :hover-class="moreHoverClass" @touchstart="moreDown" @touchend="moreUp" @touchcancel="moreCancel" @click="onTogglePanel">
-                <text class="tool-glyph" :class="{ active: open }">⋯</text>
+                <image class="tool-glyph-more" :class="{ active: open }" src="/static/icons/forum/more.png" mode="aspectFit"></image>
             </view>
         </view>
 
@@ -221,6 +221,11 @@
 
     .tool-glyph.active {
         color: $primary-color;
+    }
+
+    .tool-glyph-more {
+        width: 32rpx;
+        height: 32rpx;
     }
 
     .tool-glyph-bold {

@@ -9,7 +9,7 @@
                       不做列表、不做状态流转、不做回复线程，也不带 type / 工单号 / SLA ===== -->
                 <view v-if="isFeedbackMode" class="form-section">
                     <view v-if="feedbackSubmitted" class="feedback-done">
-                        <text class="feedback-done-icon">✓</text>
+                        <image class="feedback-done-icon" src="/static/icons/forum/check-success.png" mode="aspectFit"></image>
                         <text class="feedback-done-title">已提交</text>
                         <text class="feedback-done-sub">感谢你的反馈，我们会认真查看</text>
                         <view class="feedback-done-btn-hit" :class="backPressClass" :hover-class="backHoverClass" @touchstart="backDown" @touchend="backUp" @touchcancel="backCancel" @click="onBack">
@@ -65,7 +65,7 @@
                     <ForumMarkdownInput :content="content"
                         :preview-images="imagePreviewUrls" :image-count="images.length" variant="topic"
                         :max-images="topicImageLimit" :maxlength="10000" placeholder="请输入内容（1-10000 字）"
-                        :format="effectiveFormat" :show-format-switch="false" :uploading="uploadingImage"
+                        :format="effectiveFormat" :uploading="uploadingImage"
                         @update:content="onContentChange" @add-image="onAddImage"
                         @remove-image="onRemoveImage" @preview-image="onPreviewImage" />
 
@@ -93,7 +93,7 @@
                         <ForumMarkdownInput :content="content" :preview-images="imagePreviewUrls"
                             :image-count="images.length" variant="topic" :max-images="topicImageLimit"
                             :maxlength="2000" placeholder="介绍这份资料的内容与用途（≤2000 字）"
-                            :format="effectiveFormat" :show-format-switch="false" :show-images="false"
+                            :format="effectiveFormat" :show-images="false"
                             :show-region-notice="false" :uploading="uploadingImage"
                             @update:content="onContentChange" @add-image="onAddImage"
                             @remove-image="onRemoveImage" @preview-image="onPreviewImage" />
@@ -327,8 +327,8 @@
     }
 
     .feedback-done-icon {
-        font-size: 96rpx;
-        color: $success-color;
+        width: 96rpx;
+        height: 96rpx;
     }
 
     .feedback-done-title {
@@ -379,7 +379,6 @@
     .feedback-done-title { font-size: calc(18px + 0.5 * (1rem - 16px)); }
     .feedback-done-sub { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .feedback-done-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
-    /* #3240 豁免：.feedback-done-icon（96rpx）是「✓」字形图标，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
     /* #endif */
 
     @import '../../styles/forum-press.scss';

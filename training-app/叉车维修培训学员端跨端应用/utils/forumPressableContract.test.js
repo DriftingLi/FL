@@ -192,7 +192,7 @@ describe('五键工具条接线（#3309）：同一份共享按压类挂在每�
       '@touchend="onUp"', '@touchcancel="onCancel"', '@click="onToolbarTap(idx)"']) {
       expect([a, tag.includes(a)]).toEqual([a, true]);
     }
-    expect(src.match(/usePressable\(\)/g)).toHaveLength(7);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(6);
     const tmpl = src.slice(0, src.indexOf('<script'));
     expect(tmpl).not.toMatch(/#ifdef|#ifndef|#endif|FORUM_PRESS_CLASS|forum-press--pressed/);
   });
@@ -231,15 +231,18 @@ describe('发帖/编辑面剩余控件（#3310）：工具条之外逐点独立�
     expect(pressAttrViolations(src.replace(' @touchcancel="categoryCancel"', ''), 'category-chip-hit', 'onSelectCategory(cat.value)')).toEqual(['缺少 @touchcancel="onCancel"']);
   });
 
-  it('forum-markdown-input 七实例：五键工具条之外，格式胶囊 / 编辑·预览 tab / 缩略图预览 / 移除 / 添加 各自独立状态', () => {
+  it('forum-markdown-input 六实例（#3312 删死胶囊的 fmt 实例后）：五键工具条 / 编辑·预览 tab / 缩略图预览 / 移除 / 添加 各自独立状态', () => {
     const src = h.read(MARKDOWN_INPUT);
-    expect(src.match(/usePressable\(\)/g)).toHaveLength(7);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(6);
     const lines = src.match(/const\s*\{[^}]*\}\s*=\s*usePressable\(\)/g) || [];
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(6);
     const pressVars = lines.map((l) => (l.match(/pressClass\s*:\s*(\w+)/) || [])[1] || 'pressClass');
-    expect(new Set(pressVars).size).toBe(7);
+    expect(new Set(pressVars).size).toBe(6);
     expect(src).toContain('const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()');
-    expect(pressAttrViolations(src, 'format-chip-hit', 'onSelectFormat(opt.value)')).toEqual([]);
+    // #3312：数据档位死胶囊的按压实例与模板已删（注入回一个 fmt 实例即必红）
+    expect(src).not.toContain('fmtPressClass');
+    expect(src).not.toContain('format-chip-hit');
+    expect(src.replace('usePressable()', 'usePressable()\n    const { pressClass: fmtPressClass } = usePressable()').match(/usePressable\(\)/g)).toHaveLength(7);
     expect(pressAttrViolations(src, 'view-tab-hit', "onSelectView('edit')")).toEqual([]);
     expect(pressAttrViolations(src, 'view-tab-hit ml-32', "onSelectView('preview')")).toEqual([]);
     expect(pressAttrViolations(src, 'image-thumb-hit', 'onPreviewImage(idx)')).toEqual([]);

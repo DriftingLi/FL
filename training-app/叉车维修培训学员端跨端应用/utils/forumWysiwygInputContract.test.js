@@ -155,11 +155,13 @@ describe('常驻四键由数据驱动（按钮集是单点，不是模板硬编�
         // uvue 不支持 text-decoration ⇒ 删除线用绝对定位细线模拟
         expect(toolbar).toContain('.strike-line {');
         expect(toolbar).toContain('position: absolute;');
-        // 字形不是图片：**full 的常驻行**里没有 <image>（方向箭头是切片图标，见 DESIGN.md；
-        // #2967 起箭头落在 entry 入口行里，那是「开合控件」不是格式键）
+        // 字形不是图片：**full 的常驻行**里只有「更多」键用 PNG（#3312），B/I/S 仍是真字形；
+        // 方向箭头是切片图标，见 DESIGN.md；#2967 起箭头落在 entry 入口行里，那是「开合控件」不是格式键
         const primaryRow = toolbar.slice(toolbar.indexOf('class="primary-row"'), toolbar.indexOf('class="panel"'))
         expect(primaryRow.length).toBeGreaterThan(0);
-        expect(primaryRow).not.toContain('<image');
+        const primaryImages = primaryRow.match(/<image\b[^>]*>/g) || []
+        expect(primaryImages).toHaveLength(1)
+        expect(primaryImages[0]).toContain('/static/icons/forum/more.png')
     });
 
     it('模板里不出现中文按钮名（文案单点在 utils/forumWysiwygInput）', () => {
@@ -223,10 +225,12 @@ describe('编辑器侧无图片插入入口：正文不产出 ![alt](url)（R3�
         expect(input).toContain(':show-img-resize="false"');
     });
 
-    it('图片只有一个入口：下方 ＋ 方块 → emit add-image', () => {
+    it('图片只有一个入口：下方加号 PNG → emit add-image', () => {
         expect(imageArea).toContain('@click="onAdd"');
         expect(imageArea).toContain("emit('add-image')");
-        expect(imageArea).toContain("'＋'");
+        expect(imageArea).toContain('/static/icons/forum/add-image.png');
+        expect(imageArea).toContain("'添加图片'");
+        expect(imageArea).not.toContain("'＋'");
         // 输入区只把动作原样转出去，自己不画入口
         expect(input).toContain('@add-image="onAddImage"');
         expect(input).toContain("emit('add-image')");

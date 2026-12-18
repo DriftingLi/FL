@@ -2,14 +2,14 @@
     <page-meta root-font-size="system" page-font-size="system"></page-meta>
     <view class="container" :style="{ height: windowHeight + 'px' }">
         <!-- #1608 批5 N05：手写 .status-bar + .header 收口进 app-nav-bar（transparent，页面自垫渐变底）。
-             #1846 收敛：页头只留 ✉️（单图标 64rpx），发帖 pill 下沉页内搜索栏右端
+             #1846 收敛：页头只留消息入口（单图标 64rpx），发帖 pill 下沉页内搜索栏右端
              （胶囊下方、无冲突；落点见下方 res-search-bar）。
              #2442：一级页面（无返回）的单个自定义操作按规范放**左槽**，标题仍在可用空间居中 ——
              右侧整段留给微信胶囊，不必再为让位牺牲标题宽度。 -->
         <app-nav-bar transparent :left-icon="''" title="学员论坛">
             <template #left>
                 <view class="msg-icon-wrap" :class="msgPressClass" :hover-class="msgHoverClass" @touchstart="msgDown" @touchend="msgUp" @touchcancel="msgCancel" @click="onMsgClick">
-                    <text class="msg-icon">✉️</text>
+                    <image class="msg-icon" src="/static/icons/forum/mail.png" mode="aspectFit"></image>
                     <view v-if="unreadCount > 0" class="msg-badge">
                         <text class="msg-badge-text">{{ unreadCount > 99 ? '99+' : unreadCount.toString() }}</text>
                     </view>
@@ -26,7 +26,7 @@
                 <input class="res-search-input" type="text" :value="keyword" placeholder="搜索帖子标题或正文"
                     placeholder-class="res-search-placeholder" confirm-type="search" @input="onSearchInput" />
                 <view v-if="keyword.length > 0" class="res-search-clear-hit" :class="clearPressClass" :hover-class="clearHoverClass" @touchstart="clearDown" @touchend="clearUp" @touchcancel="clearCancel" @click="onClearSearch">
-                    <text class="res-search-clear-text">✕</text>
+                    <image class="res-search-clear-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                 </view>
             </view>
             <view v-if="searchActive" class="res-search-cancel-hit" :class="cancelPressClass" :hover-class="cancelHoverClass" @touchstart="cancelDown" @touchend="cancelUp" @touchcancel="cancelCancel" @click="onCancelSearch">
@@ -299,10 +299,10 @@
 
     /* #1608 批5 N05：.status-bar/.header/.header-left/.header-title 随页头件收口删除；
        #1846：发帖 pill 自页头右槽下沉，样式随落点迁至搜索栏段（视觉参数原样）。以下保留的
-       是 #right 槽内容（✉️ 徽标）的自有样式。 */
+       是 #right 槽内容（消息徽标）的自有样式。 */
 
     /* 消息图标 */
-    /* 票 2730 第 1 项：命中区 ≥88rpx；✉️ 字形 40rpx 不变。 */
+    /* 票 2730 第 1 项：命中区 ≥88rpx；消息图标 40rpx 不变。 */
     .msg-icon-wrap {
         position: relative;
         width: 88rpx;
@@ -312,7 +312,8 @@
     }
 
     .msg-icon {
-        font-size: $font-size-2xl;
+        width: 40rpx;
+        height: 40rpx;
     }
 
     /* 未读角标 */
@@ -374,7 +375,7 @@
     }
 
     /* 清空 / 取消：清空留在输入框内，取消在搜索态出现（两者都回原 tab 列表） */
-    /* #3307 §5.11：命中区 72→88rpx，✕ 字号 26rpx 不变 */
+    /* #3307 §5.11：命中区 72→88rpx，关闭图标 26rpx 不变 */
     .res-search-clear-hit {
         width: 88rpx;
         min-height: 88rpx;
@@ -382,9 +383,9 @@
         justify-content: center;
     }
 
-    .res-search-clear-text {
-        font-size: 26rpx;
-        color: $text-color-placeholder;
+    .res-search-clear-icon {
+        width: 26rpx;
+        height: 26rpx;
     }
 
     .res-search-cancel-hit {
@@ -545,7 +546,6 @@
     .msg-badge-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
     .res-search-placeholder { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .res-search-input { font-size: calc(14px + 0.5 * (1rem - 16px)); }
-    .res-search-clear-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .res-search-cancel-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .search-error-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .search-retry-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }

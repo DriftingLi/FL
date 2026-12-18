@@ -37,8 +37,8 @@ describe('AC① 新发帖：一律 markdown 落库，输入形态只剩一种', 
     }
     // 模块本体与它的存储键一起下线（#2643）：谁把记忆位加回来，这条先红
     expect(fs.existsSync(path.join(ROOT, 'utils', 'forumFormatPreference.uts'))).toBe(false)
-    // 档位胶囊不再出现（旧组件仍收该 prop，但恒传 false）
-    expect(page).toContain(':show-format-switch="false"')
+    // #3312：档位死胶囊连同 prop 一并删除（两个调用点不再传 show-format-switch）
+    expect(page).not.toContain('show-format-switch')
     expect(page).not.toContain('showFormatSwitch')
   })
 

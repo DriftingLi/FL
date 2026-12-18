@@ -9,7 +9,8 @@
             </view>
             <view class="exp-chip-hit exp-chip-hit--last" :class="starPressClass" :hover-class="starHoverClass" @touchstart="starDown" @touchend="starUp" @touchcancel="starCancel" @click="onFeatured('true')">
                 <view class="exp-chip" :class="{ active: featured === 'true' }">
-                    <text class="exp-chip-text" :class="{ active: featured === 'true' }">★ 精选</text>
+                    <image class="exp-chip-icon" src="/static/icons/forum/star-featured.png" mode="aspectFit"></image>
+                    <text class="exp-chip-text" :class="{ active: featured === 'true' }">精选</text>
                 </view>
             </view>
         </view>
@@ -96,6 +97,14 @@
         background-color: $bg-color;
         border: 2rpx solid transparent;
         margin-right: 12rpx;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .exp-chip-icon {
+        width: 24rpx;
+        height: 24rpx;
+        margin-right: 6rpx;
     }
 
     .exp-chip-last {

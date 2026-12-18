@@ -42,7 +42,10 @@
                     <text
                         class="reply-author">{{ item.authorName }}</text>
                     <!-- 已采纳徽章 -->
-                    <text v-if="item.isAccepted" class="reply-accepted-badge">✓ 已采纳</text>
+                    <view v-if="item.isAccepted" class="reply-accepted-badge">
+                        <image class="reply-accepted-icon" src="/static/icons/forum/check-accepted.png" mode="aspectFit"></image>
+                        <text class="reply-accepted-text">已采纳</text>
+                    </view>
                     <text class="reply-time">{{ item.createdAtText }}</text>
                 </view>
                 <!-- #3308 §5.11：紧凑删除/举报原高约 52rpx；外层透明 hit 88×88rpx 居中，文字内距/字号/颜色不变 -->
@@ -590,12 +593,23 @@
 
     /* 采纳徽章 */
     .reply-accepted-badge {
-        font-size: 20rpx;
-        color: $success-color;
         background-color: $success-tint;
         padding: 2rpx 12rpx;
         border-radius: 12rpx;
         margin-left: 12rpx;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .reply-accepted-icon {
+        width: 20rpx;
+        height: 20rpx;
+        margin-right: 4rpx;
+    }
+
+    .reply-accepted-text {
+        font-size: 20rpx;
+        color: $success-color;
         font-weight: bold;
     }
 
@@ -705,7 +719,7 @@
     .reply-region { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .reply-action-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .reply-like-count { font-size: calc(11px + 0.5 * (1rem - 16px)); }
-    .reply-accepted-badge { font-size: calc(10px + 0.5 * (1rem - 16px)); }
+    .reply-accepted-text { font-size: calc(10px + 0.5 * (1rem - 16px)); }
     .reply-accept-btn-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .reply-cancel-accept-btn-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .replies-more-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }

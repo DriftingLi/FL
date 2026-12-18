@@ -1,5 +1,5 @@
 <template>
-    <!-- 精选筛选（#742 批次三，对齐 Web）：三 Tab 通用轴，全部帖 / ★ 精选 -->
+    <!-- 精选筛选（#742 批次三，对齐 Web）：三 Tab 通用轴，全部帖 / 精选（#3312 星形图标改 PNG） -->
     <view class="featured-filter-bar">
         <view class="featured-chip-hit" :class="[allPressClass, { active: featured === '' }]" :hover-class="allHoverClass" @touchstart="allDown" @touchend="allUp" @touchcancel="allCancel" @click="onFeatured('')">
             <view class="featured-chip" :class="{ active: featured === '' }">
@@ -8,7 +8,8 @@
         </view>
         <view class="featured-chip-hit" :class="[starPressClass, { active: featured === 'true' }]" :hover-class="starHoverClass" @touchstart="starDown" @touchend="starUp" @touchcancel="starCancel" @click="onFeatured('true')">
             <view class="featured-chip" :class="{ active: featured === 'true' }">
-                <text class="featured-chip-text" :class="{ active: featured === 'true' }">★ 精选</text>
+                <image class="featured-chip-icon" src="/static/icons/forum/star-featured.png" mode="aspectFit"></image>
+                <text class="featured-chip-text" :class="{ active: featured === 'true' }">精选</text>
             </view>
         </view>
     </view>
@@ -56,6 +57,14 @@
         border-radius: 32rpx;
         background-color: $bg-color;
         border: 2rpx solid transparent;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .featured-chip-icon {
+        width: 24rpx;
+        height: 24rpx;
+        margin-right: 6rpx;
     }
 
     .featured-chip.active {

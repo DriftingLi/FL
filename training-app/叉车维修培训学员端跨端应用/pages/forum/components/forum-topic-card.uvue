@@ -6,7 +6,8 @@
                 <text class="experience-badge-text">备考经验</text>
             </view>
             <view v-if="isFeatured" class="featured-badge">
-                <text class="featured-badge-text">★ 精选</text>
+                <image class="featured-badge-icon" src="/static/icons/forum/star-featured.png" mode="aspectFit"></image>
+                <text class="featured-badge-text">精选</text>
             </view>
             <view v-if="variant === 'qa'" class="status-badge" :class="{ 'status-resolved': status === 'resolved' }">
                 <text class="status-badge-text" :class="{ 'status-badge-text-resolved': status === 'resolved' }">{{ statusText }}</text>
@@ -193,6 +194,14 @@
         border-radius: 16rpx;
         background-color: #fff7e6;
         flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .featured-badge-icon {
+        width: 20rpx;
+        height: 20rpx;
+        margin-right: 4rpx;
     }
 
     .featured-badge-text {

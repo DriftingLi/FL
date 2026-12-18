@@ -16,7 +16,7 @@
             <view class="reply-panel-header">
                 <text class="reply-panel-title">{{ headerText }}</text>
                 <view class="reply-panel-close" :class="closePressClass" :hover-class="closeHoverClass" @touchstart="closeDown" @touchend="closeUp" @touchcancel="closeCancel" @click="onCollapse">
-                    <text class="reply-panel-close-text">×</text>
+                    <image class="reply-panel-close-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                 </view>
             </view>
             <!-- 原讨论内容引文（摘录与截断在 utils/forumReplyQuote；无引文整块不渲染）。
@@ -74,7 +74,7 @@
                 :selected-ids="mentionedIds" :hint-text="mentionHintText"
                 :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"
                 @pick="onPickMention" @close="onCloseMention" />
-            <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
+            <!-- 底部操作区（#2691）：左「添加图片」（#3312 图标改 PNG）、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
             <view class="reply-actions">
@@ -89,7 +89,8 @@
                     </view>
                     <view v-if="showAddImage" class="reply-add-image-hit" :class="addPressClass" :hover-class="addHoverClass" @touchstart="addDown" @touchend="addUp" @touchcancel="addCancel" @click="onAddImage">
                         <view class="reply-add-image">
-                            <text class="reply-add-image-text">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
+                            <image v-if="!uploading" class="reply-add-image-icon" src="/static/icons/forum/add-image.png" mode="aspectFit"></image>
+                            <text class="reply-add-image-text">{{ uploading ? '上传中' : '添加图片' }}</text>
                         </view>
                     </view>
                 </view>
@@ -165,7 +166,7 @@
         canSubmit?: boolean,
         /** 本载体图片上限（回复 3，由宿主从 constants 取） */
         maxImages: number,
-        /** 底部「＋ 添加图片」是否出现（能力端且未选满） */
+        /** 底部「添加图片」入口是否出现（能力端且未选满） */
         showAddImage?: boolean,
         /** 「@ 提及」候选集（#2973）：空数组时入口整块不出现（候选 = 楼主 + 已加载回复页） */
         mentionCandidates?: ForumMentionCandidate[],
@@ -225,7 +226,7 @@
     const mentionPanel = useMentionPanelTrigger(props.content)
     const mentionOpen = mentionPanel.open
     watch((): string => props.content, (next : string) : void => { mentionPanel.sync(next) })
-    /** 入口文案单点在 utils/forumMention（与「＋ 添加图片」同档，模板不硬编码中文） */
+    /** 入口文案单点在 utils/forumMention（与「添加图片」同档，模板不硬编码中文） */
     const mentionEntryText : string = MENTION_ENTRY_TEXT
 
     /** 正文里**真实 @ 到**的人（#2973）：候选行置灰与提交时的 mentioned_user_ids 同一条判据 ——
@@ -472,10 +473,9 @@
         justify-content: center;
     }
 
-    .reply-panel-close-text {
-        font-size: $font-size-2xl;
-        color: $text-color-secondary;
-        line-height: 1;
+    .reply-panel-close-icon {
+        width: 40rpx;
+        height: 40rpx;
     }
 
     /* 原讨论内容引文块：一行小标题 + 一行引文 + 跳转文字。
@@ -592,8 +592,15 @@
     .reply-add-image {
         min-height: 88rpx;
         padding: 0 8rpx;
+        flex-direction: row;
         align-items: center;
         justify-content: center;
+    }
+
+    .reply-add-image-icon {
+        width: 28rpx;
+        height: 28rpx;
+        margin-right: 6rpx;
     }
     /* #3308 §5.11：添加图片/@入口外包装透明 hit 盒 min 88×88（文字 28rpx / 内距 0 8rpx 视觉不动） */
     .reply-add-image-hit {
@@ -651,7 +658,6 @@
     /* #ifdef MP-WEIXIN */
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .reply-panel-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
-    .reply-panel-close-text { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
     .reply-quote-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .reply-quote-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .reply-quote-link-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }

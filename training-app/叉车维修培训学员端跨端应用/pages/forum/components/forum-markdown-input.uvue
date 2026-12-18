@@ -1,28 +1,13 @@
 <template>
     <!-- 论坛**输入区形态**（ADR-0025 P3）：发帖表单与回复栏**共用一个**组件 —— 形态只有一份，
-         两处只接线（同根 ADR-0052 决策① 的目标）。档位轴三条互不混用：
-           · **数据档位**（纯文本 | Markdown）= 胶囊分段控件，**会永久保存**，编辑态不渲染（见下）；
-           · **视图档位**（编写 | 预览）= 下划线 tab，**临时**、只在 Markdown 档存在；
-           · 图片 = **单一入口**（一个 `＋` 方块 → 系统选择器，相册 / 相机由系统给；
+         两处只接线（同根 ADR-0052 决策① 的目标）。
+           · **视图档位**（编写 | 预览）= 下划线 tab，只在 Markdown 档存在；
+           · 图片 = **单一入口**（PNG 加号 → 系统选择器，相册 / 相机由系统给；
              ADR-0025 **⑨** 于 2026-09-22 **取代 ⑦ 的双入口**）。
-         纯文本档**不出现** tab / 工具栏 / 边界提示行（ADR-0025 ⑥-5，照根 ADR-0052 决策⑧）：
+         非 Markdown 档**不出现** tab / 工具栏 / 边界提示行（ADR-0025 ⑥-5，照根 ADR-0052 决策⑧）：
          没有可预览的渲染结果，摆一排按钮只会制造误解。 -->
     <view class="md-input">
-        <!-- 数据档位（胶囊）。编辑态**不渲染**：PUT 载荷按编辑不变式不带 `content_format`（P1 已落锁），
-             控件留在那里就是承诺一件做不到的事 —— 与工具栏「按钮必须真能渲染」同一条纪律。 -->
-        <view v-if="showFormatSwitch" class="format-row">
-            <view v-for="(opt, idx) in formatOptions" :key="opt.value" class="format-chip-hit"
-                :class="fmtPressClass" :hover-class="fmtHoverClass"
-                @touchstart="fmtDown" @touchend="fmtUp" @touchcancel="fmtCancel"
-                @click="onSelectFormat(opt.value)">
-                <view class="format-chip" :class="{ active: format == opt.value, 'ml-16': idx > 0 }">
-                    <text class="format-chip-text" :class="{ active: format == opt.value }">{{ opt.label }}</text>
-                </view>
-            </view>
-        </view>
-
-        <!-- 视图档位（下划线 tab）。与数据档位**形态必须不同**：同卡片并排两组同款胶囊，
-             用户分不清哪组会永久保存（根 ADR-0052 决策②）。 -->
+        <!-- 视图档位（下划线 tab）。 -->
         <view v-if="isMarkdown" class="view-tabs">
             <view class="view-tab-hit" :class="editPressClass" :hover-class="editHoverClass"
                 @touchstart="editDown" @touchend="editUp" @touchcancel="editCancel"
@@ -48,7 +33,7 @@
         </view>
 
         <view v-else class="editor-box">
-            <!-- Markdown 档一律多行（结构语法要换行）；纯文本档的回复保持原来的单行输入形态（零回归） -->
+            <!-- Markdown 档一律多行（结构语法要换行）；非 Markdown 档的回复保持原来的单行输入形态（零回归） -->
             <!-- 回复档（浮层内）关掉 adjust-position、开 fixed：面板 bottom 由本页 onKeyboardHeightChange
                  去抖后自持（⑪-4），不让系统整页上推；发帖档维持系统默认（不受影响）。 -->
             <textarea v-if="isMarkdown || !isReply" class="md-textarea"
@@ -80,7 +65,7 @@
         <text v-if="showRegionNotice" class="region-notice">{{ regionNotice }}</text>
         <text v-if="isMarkdown" class="boundary-notice">{{ boundaryNotice }}</text>
 
-        <!-- 图片区：**单一入口**（一个 `＋` 方块 → 系统选择器，相册 / 相机由系统给）。
+        <!-- 图片区：**单一入口**（PNG 加号 → 系统选择器，相册 / 相机由系统给）。
              2026-09-22 回退：原双入口（拍照 / 相册两个常驻方块）按维护者裁定收成一个 —— ADR-0025 ⑨ 取代 ⑦。
              缩略图的 key 用**图片 URL 本身**（上传 URL 是服务端毫秒时间戳命名、逐张串行上传 ⇒ 不会重复；
              同形状先例 `pages/resume/resume-detail.uvue` 的 photos 列表）。 -->
@@ -95,13 +80,14 @@
                     @touchstart.stop="removeDown" @touchend.stop="removeUp" @touchcancel.stop="removeCancel"
                     @click.stop="onRemoveImage(idx)">
                     <view class="image-remove">
-                        <text class="image-remove-text">×</text>
+                        <image class="image-remove-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                     </view>
                 </view>
             </view>
             <view v-if="imageCount < maxImages" class="image-add" :class="addPressClass" :hover-class="addHoverClass"
                 @touchstart="addDown" @touchend="addUp" @touchcancel="addCancel" @click="onAddImage">
-                <text class="image-add-icon">{{ uploading ? '…' : '＋' }}</text>
+                <text v-if="uploading" class="image-add-icon">…</text>
+                <image v-else class="image-add-icon-img" src="/static/icons/forum/add-image.png" mode="aspectFit"></image>
                 <text v-if="variant != 'reply'" class="image-add-text">{{ uploading ? '上传中' : imageCounter }}</text>
             </view>
         </view>
@@ -112,7 +98,7 @@
     import { ref, computed } from 'vue'
     import { applyToolbarInsert, forumToolbarMembers, toolbarLabel } from '../../../utils/markdownToolbar'
     import { usePressable } from '../../../composables/usePressable'
-    import { FORMAT_MARKDOWN, FORMAT_TEXT, forumContentBlocks, isMarkdownFormat } from '../../../utils/forumBody'
+    import { forumContentBlocks, isMarkdownFormat } from '../../../utils/forumBody'
     import { FORUM_MARKDOWN_BOUNDARY_NOTICE, FORUM_REGION_NOTICE } from '../../../utils/forumDisplay'
     import type { MarkdownBlock } from '../../../types/index'
     import ForumMarkdownBlocks from './forum-markdown-blocks.uvue'
@@ -142,8 +128,6 @@
         placeholder?: string
         /** 当前声明的格式（`text` / `markdown`）；父层持有并持久化 */
         format?: string
-        /** 是否给作者切换档位（**编辑态为 false**：PUT 不带该字段，控件不许承诺做不到的事） */
-        showFormatSwitch?: boolean
         showImages?: boolean
         showRegionNotice?: boolean
         uploading?: boolean
@@ -155,7 +139,6 @@
         maxlength: 10000,
         placeholder: '',
         format: '',
-        showFormatSwitch: true,
         showImages: true,
         showRegionNotice: true,
         uploading: false
@@ -163,18 +146,10 @@
 
     const emit = defineEmits<{
         (e: 'update:content', value: string): void
-        (e: 'update:format', value: string): void
         (e: 'add-image'): void
         (e: 'remove-image', index: number): void
         (e: 'preview-image', index: number): void
     }>()
-
-    /** 数据档位选项（胶囊分段控件）。文案与取值都是单点，页面不另抄 */
-    type FormatOption = { label : string, value : string }
-    const formatOptions : FormatOption[] = [
-        { label: '纯文本', value: FORMAT_TEXT },
-        { label: 'Markdown', value: FORMAT_MARKDOWN },
-    ]
 
     /** #3309 五键：成员与中文文案取自 `utils/markdownToolbar` 的唯一实现 */
     type ToolbarButton = { member : string, label : string }
@@ -200,8 +175,7 @@
 
     // #3309：五键共用 #3306 按压原语（视觉类与分端差异只在 usePressable / forum-press.scss）。
     const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
-    // #3310：工具条之外的格式胶囊 / 编写·预览 tab / 图片预览·移除·添加，各一独立实例（外层透明 hit 盒承担 88rpx）。
-    const { pressClass: fmtPressClass, hoverClass: fmtHoverClass, onDown: fmtDown, onUp: fmtUp, onCancel: fmtCancel } = usePressable()
+    // #3310：编写·预览 tab / 图片预览·移除·添加，各一独立实例（外层透明 hit 盒承担 88rpx）。
     const { pressClass: editPressClass, hoverClass: editHoverClass, onDown: editDown, onUp: editUp, onCancel: editCancel } = usePressable()
     const { pressClass: previewPressClass, hoverClass: previewHoverClass, onDown: previewDown, onUp: previewUp, onCancel: previewCancel } = usePressable()
     const { pressClass: thumbPressClass, hoverClass: thumbHoverClass, onDown: thumbDown, onUp: thumbUp, onCancel: thumbCancel } = usePressable()
@@ -219,7 +193,7 @@
 
     const isReply = computed<boolean>(() : boolean => props.variant == 'reply')
     const isMarkdown = computed<boolean>(() : boolean => isMarkdownFormat(props.format))
-    /** 预览档只在 Markdown 档存在；纯文本档恒走编写（于是不会有「预览纯文本」这种无意义档） */
+    /** 预览档只在 Markdown 档存在；非 Markdown 档恒走编写（无意义的预览档不出现） */
     const isEditView = computed<boolean>(() : boolean => !isMarkdown.value || viewMode.value == 'edit')
 
     /** 预览块：与发布同一条格式轴（真执行守护见 `utils/forumBodyBehavior.test.js`） */
@@ -244,11 +218,6 @@
         // 无选区可读 ⇒ 插入落点只能取草稿末尾（工具条插入是「追加」而不是「在光标处插入」）
         insertAt.value = value.length
         emit('update:content', value)
-    }
-
-    function onSelectFormat(value : string) : void {
-        viewMode.value = 'edit'
-        emit('update:format', value)
     }
 
     function onSelectView(mode : string) : void {
@@ -284,47 +253,6 @@
 <style lang="scss">
     .md-input {
         flex-direction: column;
-    }
-
-    /* ===== 数据档位（胶囊分段控件）===== */
-    .format-row {
-        flex-direction: row;
-        align-items: center;
-        margin-bottom: 16rpx;
-    }
-
-    /* #3310：外层透明 hit 盒撑到 88rpx，视觉胶囊内距/圆角/字号原样不变 */
-    .format-chip-hit {
-        min-width: 88rpx;
-        min-height: 88rpx;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .format-chip {
-        padding: 8rpx 24rpx;
-        border-radius: 28rpx;
-        background-color: $bg-color;
-        border: 1rpx solid #e0e0e0;
-    }
-
-    .format-chip.active {
-        background-color: $primary-tint;
-        border: 1rpx solid $primary-color;
-    }
-
-    .format-chip-text {
-        font-size: 24rpx;
-        color: $text-color-secondary;
-    }
-
-    .format-chip-text.active {
-        color: $primary-color;
-        font-weight: bold;
-    }
-
-    .ml-16 {
-        margin-left: 16rpx;
     }
 
     .ml-32 {
@@ -388,7 +316,7 @@
         font-size: 28rpx;
     }
 
-    /* 回复栏纯文本档的输入行：与改动前的 `.reply-input` 同口径（常见路径视觉零回归） */
+    /* 回复栏非 Markdown 档的输入行：与改动前的 `.reply-input` 同口径（常见路径视觉零回归） */
     .md-input-line {
         height: 72rpx;
         background-color: $bg-color;
@@ -513,10 +441,9 @@
         justify-content: center;
     }
 
-    .image-remove-text {
-        font-size: 28rpx;
-        color: $text-color-inverse;
-        line-height: 1;
+    .image-remove-icon {
+        width: 28rpx;
+        height: 28rpx;
     }
 
     .image-add {
@@ -536,6 +463,11 @@
         color: $text-color-placeholder;
     }
 
+    .image-add-icon-img {
+        width: 44rpx;
+        height: 44rpx;
+    }
+
     .image-add-text {
         font-size: 22rpx;
         color: $text-color-placeholder;
@@ -544,10 +476,7 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3240/#3243 适老化：字号只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    /* 本文件两条豁免（均为字形图标，登记见 docs/design/20261212-字号px化豁免登记-3238.md）：
-       .image-remove-text（28rpx「×」字形，咬 40rpx 徽标；#3240 登记）
-       .image-add-icon（44rpx ＋/… 字形，撑 148~160rpx 固定框；#3240 与 #3243 同判） */
-    .format-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
+    /* .image-add-icon 仅承载上传中的「…」字形（44rpx，撑 148~160rpx 固定框；#3240 与 #3243 同判）。 */
     .view-tab-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .md-textarea { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     .md-textarea-reply { font-size: calc(14px + 0.5 * (1rem - 16px)); }
@@ -558,7 +487,7 @@
     .boundary-notice { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .preview-empty { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .image-add-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
-    /* .image-remove-text / .image-add-icon 保持基座 rpx（字形图标豁免，见上两行注释）：字号即图标尺寸，放大会溢出写死的徽标/选图框。 */
+    /* .image-add-icon 保持基座 rpx（字形图标豁免，见上两行注释）：字号即图标尺寸，放大会溢出写死的选图框。 */
     /* #endif */
 
     @import '../../../styles/forum-press.scss';

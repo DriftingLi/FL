@@ -16,7 +16,7 @@
             <!-- 只留右上角 X：标题行与收尾按钮已删（入口重复，判据 5） -->
             <view class="mention-panel-head">
                 <view class="mention-panel-close" :class="closePressClass" :hover-class="closeHoverClass" @touchstart="closeDown" @touchend="closeUp" @touchcancel="closeCancel" @click="onClose">
-                    <text class="mention-panel-close-text">×</text>
+                    <image class="mention-panel-close-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                 </view>
             </view>
             <!-- 提示行（#3077 判据 5）：底部入口打开（无活跃查询词）时显示「输入 @ 筛选」，
@@ -146,10 +146,9 @@
         justify-content: center;
     }
 
-    .mention-panel-close-text {
-        font-size: $font-size-2xl;
-        color: $text-color-secondary;
-        line-height: 1;
+    .mention-panel-close-icon {
+        width: 40rpx;
+        height: 40rpx;
     }
 
     /* 提示行（#3077）：与候选行同档内距，字号小一档，不抢候选行的视觉权重 */
@@ -198,7 +197,6 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .mention-panel-close-text { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
     .mention-panel-hint-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .mention-panel-empty-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .mention-row-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }

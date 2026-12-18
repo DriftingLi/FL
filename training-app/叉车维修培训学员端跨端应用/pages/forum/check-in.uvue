@@ -66,7 +66,7 @@
                         <text class="cell-num" :class="getCellNumClass(cell)">{{ cellLabel(cell) }}</text>
                         <!-- 打卡完成 / 连续签到：蓝底白对勾 -->
                         <view v-if="cell.checked" class="badge badge-check">
-                            <text class="badge-check-text">✓</text>
+                            <image class="badge-check-icon" src="/static/icons/forum/check-success.png" mode="aspectFit"></image>
                         </view>
                         <!-- 逾期未打卡：灰瓦片 + 灰金币；未到打卡日期：白瓦片 + 淡金币 -->
                         <view v-else-if="cell.isMissed" class="badge badge-coin-missed">
@@ -422,7 +422,7 @@ import { goBack } from '../../utils/navigation'
     .badge { width: 34rpx; height: 34rpx; border-radius: 17rpx; align-items: center; justify-content: center; margin-top: 8rpx; }
     /* 打卡完成 / 连续签到：蓝底白对勾 */
     .badge-check { background-color: $primary-color; }
-    .badge-check-text { font-size: 20rpx; color: $text-color-inverse; line-height: 22rpx; font-weight: bold; }
+    .badge-check-icon { width: 20rpx; height: 20rpx; }
     /* 当月默认：金色金币 */
     .badge-coin { background-color: #f6b93e; }
     .badge-coin-text { font-size: 20rpx; color: $text-color-inverse; font-weight: bold; line-height: 22rpx; }
@@ -451,7 +451,6 @@ import { goBack } from '../../utils/navigation'
     .month-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     .week-item { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .cell-num { font-size: calc(13px + 0.5 * (1rem - 16px)); line-height: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .badge-check-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .badge-coin-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .badge-coin-missed-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .badge-coin-faded-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
