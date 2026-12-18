@@ -49,6 +49,9 @@ func translationIssues(draft Fields, generated map[string]bool) []TranslationIss
 			continue
 		}
 		reason := checkTranslation(field.key, source, value, field.limit)
+		if reason == "" && duplicateModel(draft, field.key, value) {
+			reason = "duplicate"
+		}
 		if reason == "" && richMismatch(draft, field.key) {
 			reason = "format"
 		}
@@ -88,6 +91,9 @@ func (s *Service) translationAudit(ctx context.Context, codes []string) (Transla
 				job := byCode[p.Code]
 				row := TranslationAuditRow{Code: p.Code, Name: p.Draft.NameZH, Version: p.Version, Status: job.publicStatus(),
 					Issues: translationIssues(p.Draft, job.Generated), LiveIssues: []TranslationIssue{}}
+				if job.Code != "" {
+					row.Status = job.effectiveStatus(row.Issues)
+				}
 				if p.Published {
 					row.LiveIssues = translationIssues(p.Live, nil)
 				}

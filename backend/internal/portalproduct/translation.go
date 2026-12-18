@@ -83,27 +83,16 @@ func (s *Service) translationStatusesOf(ctx context.Context, products []AdminPro
 		if err != nil {
 			return nil, false, err
 		}
-		drafts := make(map[string]Fields, len(products))
 		index := map[string]int{}
 		for i, p := range products {
 			index[p.Code] = i
 			products[i].Issues = translationIssues(p.Draft, nil)
-			drafts[p.Code] = p.Draft
 		}
 		for _, job := range jobs {
 			p := &products[index[job.Code]]
 			p.Generated = job.Generated
 			p.Issues = translationIssues(p.Draft, job.Generated)
-			if job.Status != translationQueued && job.Status != translationRunning {
-				if len(p.Issues) > 0 && job.Status == translationDone {
-					job.Status = translationReview
-				} else if len(job.missing(drafts[job.Code])) == 0 && len(p.Issues) == 0 {
-					job.TranslationStatus = TranslationStatus{Status: translationDone}
-				} else if job.Status == translationDone {
-					job.TranslationStatus = TranslationStatus{Status: translationReview}
-				}
-			}
-			statuses[job.Code] = job.publicStatus()
+			statuses[job.Code] = job.effectiveStatus(p.Issues)
 		}
 	}
 	var running int64
@@ -277,4 +266,23 @@ func (s *Service) finishTranslation(ctx context.Context, job translationJob, inp
 		}
 		return tx.Save(&current).Error
 	})
+}
+
+func (job translationJob) effectiveStatus(issues []TranslationIssue) TranslationStatus {
+	if job.Status == translationQueued || job.Status == translationRunning {
+		return job.publicStatus()
+	}
+	if len(issues) == 0 {
+		return TranslationStatus{Status: translationDone}
+	}
+	if job.Status != translationFailed {
+		return TranslationStatus{Status: translationReview}
+	}
+	status := job.publicStatus()
+	for _, issue := range issues {
+		if status.Problems[issue.Key] == "" {
+			status.Problems[issue.Key] = issue.Reason
+		}
+	}
+	return status
 }

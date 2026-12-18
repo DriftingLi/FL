@@ -99,6 +99,8 @@ var criticalUniqueIndexes = []UniqueIndexSpec{
 		DDL: "CREATE UNIQUE INDEX uq_valuation_trial_control_singleton ON valuation_trial_control (id)"},
 	{Name: "uq_ai_chat_valuation_operation", Table: "ai_chat_messages", Migration: "000092_ai_chat_workspace.up.sql",
 		DDL: "CREATE UNIQUE INDEX uq_ai_chat_valuation_operation ON ai_chat_messages (session_id, valuation_operation, role) WHERE valuation_operation <> ''"},
+	{Name: "portal_showcase_slug", Table: "portal_showcases", Migration: "000102_portal_showcases.up.sql",
+		DDL: "CREATE UNIQUE INDEX portal_showcase_slug ON portal_showcases(kind,(draft->>'slug'))"},
 }
 
 // CriticalUniqueIndexes 返回登记表副本（testutil 建库后补跑、check-columns 对账共用同一宿主）。

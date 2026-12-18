@@ -74,6 +74,7 @@ services:
       # 注：entrypoint 仍执行镜像内编译好的 /app/bin/server，挂载仅用于备份/调试
       - ./static/uploads:/data/uploads
       - ./storage/reports:/data/reports
+      - showcase-private:/data/private-showcase
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/health/live"]
       interval: 30s
@@ -82,5 +83,6 @@ services:
       start_period: 10s
 
 volumes:
+  showcase-private: {}
   pgdata:
     driver: local

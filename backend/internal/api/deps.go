@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"forklift-training/internal/portalshowcase"
+	"os"
 	"time"
 
 	"go.uber.org/zap"
@@ -95,6 +97,7 @@ type Deps struct {
 	ExportStore     valuation.ExportStore
 
 	portalInquiryMailer core.MailSender
+	showcases           *portalshowcase.Service
 	portalProductSvc    *portalproduct.Service
 
 	CourseSvc            *course.Service
@@ -182,6 +185,10 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 	provideAuth(shared, d)
 	provideAI(shared, d)
 	d.portalProductSvc = portalproduct.New(db, d.FileSvc)
+	d.showcases = portalshowcase.New(db, d.portalProductSvc, os.Getenv("PORTAL_MEDIA_DIR"))
+	if err := d.showcases.PrivateStaging(context.Background()); err != nil {
+		logger.Warn("私有分片存储初始化失败，使用本地暂存", zap.Error(err))
+	}
 	provideForum(shared, d)
 	provideTraining(shared, d)
 	provideExam(shared, d)
@@ -191,6 +198,16 @@ func NewDeps(cfg *config.Config, db *gorm.DB, st storage.Storage, logger *zap.Lo
 	// 守护登记（ADR-0061 §1）：加守护 = 往这张表加一条，不需要在 cmd/server 里再手写一次 start。
 	// 闭包读 d 上的 service 字段（此刻已构造完），故登记排在各域装配之后。
 	d.Daemons = []daemon.Task{
+		{Name: "portal-media", Interval: 3 * time.Second, Run: func(ctx context.Context) {
+			if err := d.showcases.RunMedia(ctx); err != nil {
+				logger.Warn("媒体处理失败", zap.Error(err))
+			}
+		}},
+		{Name: "portal-showcase-translation", Interval: 3 * time.Second, Run: func(ctx context.Context) {
+			if err := d.showcases.Translate(ctx, d.AIModelPort); err != nil {
+				logger.Warn("官网内容翻译失败", zap.Error(err))
+			}
+		}},
 		{Name: "portal-product-translation", Interval: 3 * time.Second, Run: func(ctx context.Context) {
 			d.portalProductSvc.RunTranslations(ctx, d.AIModelPort, logger)
 		}},

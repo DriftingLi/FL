@@ -10,9 +10,9 @@ import (
 
 type catalogTerm struct{ chinese, english, russian string }
 
-var catalogTerms = []catalogTerm{
+var catalogTerms = append([]catalogTerm{
 	{"新昌", "Xinchang", "Синьчан"}, {"新柴", "Xinchai", "Синьчай"},
-	{"宝骊", "Baoli", "Baoli"}, {"比亚迪", "BYD", "BYD"}, {"合力", "HELI", "HELI"}, {"杭叉", "Hangcha", "Hangcha"},
+	{"宝骊", "Baoli", "Baoli"}, {"比亚迪", "BYD", "BYD"},
 	{"林德", "Linde", "Linde"}, {"丰田", "Toyota", "Toyota"}, {"小松", "Komatsu", "Komatsu"},
 	{"洋马", "Yanmar", "Yanmar"}, {"道依茨", "Deutz", "Deutz"},
 	{"系列", "series", "серия"}, {"锂电叉车", "lithium battery forklift", "погрузчик с литиевой батареей"}, {"锂电池", "lithium battery", "литиевая батарея"},
@@ -20,7 +20,7 @@ var catalogTerms = []catalogTerm{
 	{"叉车", "forklift", "вилочный погрузчик"}, {"门架", "mast", "мачта"}, {"侧移器", "side shifter", "каретка бокового смещения"},
 	{"三支点", "three-wheel", "трёхопорный"}, {"四支点", "four-wheel", "четырёхопорный"},
 	{"三轮", "three-wheel", "трёхколёсный"}, {"四轮", "four-wheel", "четырёхколёсный"},
-}
+}, brands...)
 
 var latinWord = regexp.MustCompile(`[a-zA-Z]+`)
 var mixedCode = regexp.MustCompile(`[A-Za-z0-9]+(?:[-./][A-Za-z0-9]+)*`)
@@ -46,6 +46,13 @@ func numberMatch(source, value string) bool {
 
 func lostCode(source, value string) bool {
 	actual := mixedCode.FindAllString(value, -1)
+	// A translated direction can adjoin the model, e.g. 右/M300 → Right/M300.
+	for _, token := range actual {
+		prefix, suffix, ok := strings.Cut(token, "/")
+		if ok && !digit.MatchString(prefix) && strings.Contains(source, "/"+suffix) {
+			actual = append(actual, suffix)
+		}
+	}
 	for _, code := range mixedCode.FindAllString(source, -1) {
 		if digit.MatchString(code) && latinLetter.MatchString(code) && !slices.Contains(actual, code) {
 			return true
@@ -84,6 +91,9 @@ func russianIssue(key, source, value string) string {
 	if containsHan(source) && !russianLetter.MatchString(value) {
 		return "language"
 	}
+	if strings.Contains(source, "中力") && hasBrand(value, "EP Equipment") {
+		value = epName.ReplaceAllString(value, "")
+	}
 	original := latinWord.FindAllString(source, -1)
 	for _, word := range latinWord.FindAllString(value, -1) {
 		if len(word) < 3 || slices.Contains(original, word) {
@@ -112,6 +122,16 @@ func russianIssue(key, source, value string) string {
 }
 
 func checkTranslation(key, source, value string, limit int) string {
+	spec, actual := normalizedSpecs(source), normalizedSpecs(value)
+	if strings.Contains(spec, "吨") {
+		spec = tons.ReplaceAllStringFunc(spec, func(token string) string {
+			normalized := tons.ReplaceAllString(token, "${1}T")
+			if strings.Contains(actual, normalized) {
+				return normalized
+			}
+			return token
+		})
+	}
 	switch {
 	case value == "":
 		return "missing"
@@ -119,11 +139,14 @@ func checkTranslation(key, source, value string, limit int) string {
 		return "chinese"
 	case utf8.RuneCountInString(value) > limit:
 		return "length"
-	case !numberMatch(source, value) || lostCode(source, value) || missingTechnical(source, value):
+	case !numberMatch(source, value) || lostCode(spec, actual) || missingTechnical(spec, actual):
 		return "parameters"
 	}
 	if issue := russianIssue(key, source, value); issue != "" {
 		return issue
+	}
+	if brandIssue(source, value) {
+		return "brand"
 	}
 	if wrongLanguage(key, source, value) {
 		return "language"
@@ -132,10 +155,11 @@ func checkTranslation(key, source, value string, limit int) string {
 }
 
 var translationHints = map[string]string{
+	"duplicate":  "型号与名称重复，请只翻译型号字段",
 	"missing":    "返回此字段的非空译文，不能漏掉键",
 	"chinese":    "译文仍有汉字，逐词翻译所有中文描述，输出不得有任何汉字，特别检查系列、支点、锂电叉车等词",
 	"language":   "目标语言不对，严格按指定语言翻译",
-	"brand":      "中文品牌缺失或混淆，新昌必须为 Синьчан，新柴必须为 Синьчай",
+	"brand":      "按照术语表保留品牌，中文品牌缺失或混淆，新昌必须为 Синьчан，新柴必须为 Синьчай",
 	"mixed":      "俄文混入英文或拼音，描述性词语须全部使用俄语",
 	"pinyin":     "禁止拼音，新昌写作 Синьчан，新柴写作 Синьчай",
 	"length":     "译文过长，请精简措辞并保留所有技术参数",
@@ -152,7 +176,7 @@ func translationPrompt(lang string, input map[string]string, problems map[string
 	}
 	for _, term := range catalogTerms {
 		for _, source := range input {
-			if strings.Contains(source, term.chinese) {
+			if brandSource(source, term.chinese) {
 				target := term.russian
 				if lang == "en" {
 					target = term.english

@@ -30,7 +30,18 @@ func Now() time.Time {
 // 这里不抄第二份；某条建不出来就直接 t.Fatalf（fail-closed：静默少一条约束正是本票要防的）。
 func applyCriticalUniqueIndexes(t *testing.T, db *gorm.DB) {
 	t.Helper()
+	// showcase 表不在 model.AllModels() 的 AutoMigrate 面里（testutil 依赖 portalshowcase
+	// 会与 portalproduct 测试形成 import 环），但登记表里的唯一索引需要宿主表。
+	// 这里补一张最小表；各 showcase 测试随后 AutoMigrate 会补齐其余列。
+	if err := db.Exec(`CREATE TABLE IF NOT EXISTS portal_showcases(code text PRIMARY KEY, kind text NOT NULL, draft text NOT NULL)`).Error; err != nil {
+		t.Fatalf("测试库补建 showcase 索引宿主表失败: %v", err)
+	}
 	for _, idx := range migrate.CriticalUniqueIndexes() {
+		// 有些登记表条目（如 portal_showcase_slug）的宿主表由迁移建、不在 AutoMigrate
+		// 的模型集合里；测试库没有该表时跳过它，表在则仍逐条补跑、失败照旧 fail-closed。
+		if !db.Migrator().HasTable(idx.Table) {
+			continue
+		}
 		if err := db.Exec(idx.DDL).Error; err != nil {
 			t.Fatalf("测试库补建关键唯一索引 %s（表 %s）失败: %v\nDDL: %s", idx.Name, idx.Table, err, idx.DDL)
 		}

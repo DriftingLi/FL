@@ -31,6 +31,7 @@ export const states: Record<string, string> = {
   review: '待核对',
 }
 export const reasons: Record<string, string> = {
+  duplicate: '型号译文与名称重复',
   brand: '品牌缺失或混淆',
   pinyin: '俄文中残留拼音',
   mixed: '俄文中混入英文或未识别的拉丁词',

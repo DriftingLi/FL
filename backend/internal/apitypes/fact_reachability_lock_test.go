@@ -58,9 +58,9 @@ func TestFactProjectionsAreInResponseClosure(t *testing.T) {
 	// #2070 新增 internal/feedback 域包 ⇒ 34→35。
 	// #2494 新增 internal/tutorfile 域包 ⇒ 35→36。
 	// #2799 新增 internal/publicscope 共享契约包 ⇒ 36→37。
-	// 官网产品加入公开和管理契约 ⇒ 37→38。
-	if n := len(dirs); n != 38 {
-		t.Fatalf("fact 射程应是 38 个包目录，实际 %d 个：%v —— 少了就是漏扫（前缀绊线抓不到同前缀的目录），"+
+	// 官网产品加入公开和管理契约 ⇒ 37→38；官网案例与方案加入 ⇒ 38→39。
+	if n := len(dirs); n != 39 {
+		t.Fatalf("fact 射程应是 39 个包目录，实际 %d 个：%v —— 少了就是漏扫（前缀绊线抓不到同前缀的目录），"+
 			"多了就回来把这条数和上面的注释一起改。", n, dirs)
 	}
 	closure := responseDefinitions(t)

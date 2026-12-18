@@ -84,7 +84,7 @@ func (job translationJob) missing(draft Fields) map[string]string {
 	for _, field := range translationFields(&draft) {
 		source, target := strings.TrimSpace(field.source), strings.TrimSpace(*field.target)
 		approved := (job.Status == translationQueued || job.Status == translationRunning) && job.Targets[replacementKey(field.key)]
-		if source != "" && (target == "" || approved || job.Generated[field.key] && (job.Generated["stale:"+field.key] || checkTranslation(field.key, source, target, field.limit) != "")) {
+		if source != "" && (target == "" || approved || job.Generated[field.key] && (job.Generated["stale:"+field.key] || duplicateModel(draft, field.key, target) || richMismatch(draft, field.key) || checkTranslation(field.key, source, target, field.limit) != "")) {
 			if draft.Rich != nil && strings.HasPrefix(field.key, "description_") {
 				source = richSource(draft.Rich)
 			}
@@ -138,7 +138,7 @@ var modelNotation = strings.NewReplacer(
 )
 
 func neutralModel(source, value string) bool {
-	expected := modelNotation.Replace(source)
+	expected := modelNotation.Replace(translatedBrands(source))
 	return !containsHan(expected) && strings.EqualFold(strings.Join(strings.Fields(expected), ""), strings.Join(strings.Fields(value), ""))
 }
 
@@ -238,6 +238,17 @@ func translateLanguage(ctx context.Context, model translationModel, input map[st
 		}
 		if issue := checkTranslation(field.key, source, text, field.limit); issue != "" {
 			problems[field.key] = issue
+			continue
+		}
+		if name := output["name_"+lang]; name != "" {
+			if lang == "ru" {
+				draft.NameRU = name
+			} else {
+				draft.NameEN = name
+			}
+		}
+		if duplicateModel(draft, field.key, value) {
+			problems[field.key] = "duplicate"
 			continue
 		}
 		output[field.key] = value

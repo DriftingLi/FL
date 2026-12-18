@@ -31,14 +31,19 @@ const languageOptions = Object.entries(languages).map(([value, label]) => ({ val
 function setLayout(value: unknown) { layout.value = value === 'card' ? 'card' : 'detail' }
 function setDevice(value: unknown) { device.value = value === 'mobile' ? 'mobile' : 'desktop' }
 function setLang(value: unknown) { lang.value = value === 'en' || value === 'ru' ? value : 'zh' }
+let frame = 0
 const observer = new ResizeObserver((entries) => {
-  width.value = entries[0]?.contentRect.width || 0
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(() => { width.value = entries[0]?.contentRect.width || 0 })
 })
 watch(view, (el) => {
   if (el) observer.observe(el)
 })
-onBeforeUnmount(() => observer.disconnect())
-const viewport = computed(() => (mobile.value ? 390 : card.value ? 336 : 1200))
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
+  observer.disconnect()
+})
+const viewport = computed(() => (card.value ? (mobile.value ? 170 : 336) : mobile.value ? 390 : 1440))
 const field = computed(() => keys[lang.value])
 const photos = computed(() =>
   [props.draft.cover, props.draft.image2, props.draft.image3].filter((p): p is string => !!p),
@@ -112,8 +117,10 @@ watch(
             <span v-else class="portal-empty">请添加产品图片</span>
           </div>
           <div class="summary">
-            <h1>{{ model || name }}</h1>
-            <strong v-if="model">{{ name }}</strong>
+            <div class="heading">
+              <h1>{{ model || name }}</h1>
+              <strong v-if="model">{{ name }}</strong>
+            </div>
             <template v-if="!card">
               <RichDescription v-if="rich" :doc="rich" />
               <p v-else class="whitespace-pre-line">{{ draft[field[0]] || draft.description }}</p>
@@ -124,6 +131,7 @@ watch(
           </div>
         </div>
         <template v-if="!card">
+          <h2 v-if="details?.length" class="details-title">{{ {zh:'产品详情',en:'Product details',ru:'Подробности'}[lang] }}</h2>
           <button v-for="id in details" :key="id" type="button" aria-label="放大详情图" class="block w-full" @click="zoom = id">
             <PortalProductCover :cover="id" full />
           </button>
@@ -175,10 +183,11 @@ watch(
   /* 官网预览保持官网浅色配色，独立于后台主题。 */
   --portal-ink: #243339;
   --portal-border: #eeeeee;
-  --portal-panel: #f5f5f5;
+  --portal-panel: #f5f6f6;
   --portal-white: #ffffff;
   --portal-brand: #007a49;
   --portal-brand-strong: #005f39;
+  --color-text-primary: var(--portal-ink);
   margin: auto;
   background: var(--portal-white);
   color: var(--portal-ink);
@@ -186,7 +195,18 @@ watch(
 }
 .hero {
   display: grid;
-  grid-template-columns: 58% 42%;
+  grid-template-columns: minmax(0,55fr) minmax(0,45fr);
+}
+.canvas:not(.card) .hero { border-bottom: 6px solid var(--portal-brand); }
+.canvas:not(.mobile,.card) .gallery { padding: 78px 16px 54px 58px; }
+.canvas:not(.mobile,.card) .hero { min-height: 585px; }
+.heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 3cqi; }
+.heading > * { min-width:0; max-width:100%; }
+.details-title {
+  margin: 52px auto 24px;
+  text-align:center;
+  font-size: var(--fs-legacy-1, 34px);
+  font-weight:700;
 }
 .gallery {
   display: flex;
@@ -225,23 +245,35 @@ watch(
 }
 .summary {
   background: var(--portal-panel);
-  padding: 48px;
+  container-type: inline-size;
+  padding: 86px 36px 72px;
   display: grid;
-  align-content: center;
-  gap: 20px;
-  font-size: var(--text-base);
+  grid-template-columns:minmax(0,1fr);
+  align-content: start;
+  gap: 32px;
+  font-size: var(--fs-legacy-2, 17px);
   line-height: 1.8;
 }
+.canvas:not(.card) .summary {
+  display: flex;
+  flex-direction: column;
+}
+.canvas:not(.card) .summary > :last-child { margin-top: auto; }
 .summary h1 {
   font-weight: 800;
-  --text-portal-model: 54px;
+  --text-portal-model: clamp(40px, 10cqi, 68px);
+  letter-spacing: -.035em;
   font-size: var(--text-portal-model);
   line-height: 1.1;
 }
-.summary strong {
+.heading strong {
   color: var(--portal-brand-strong);
-  font-size: var(--text-2xl);
+  --fs-legacy-3: clamp(19px,4cqi,27px); font-size: var(--fs-legacy-3);
+  line-height:1.4;
+  text-wrap:balance;
 }
+.summary :deep(.rich-description) {font-size:inherit}
+.summary :deep(.rich-description h3) {font-size: var(--fs-legacy-4, 1.2em)}
 .summary span {
   border: 1px solid var(--portal-brand);
   padding: 8px 12px;
@@ -265,7 +297,20 @@ watch(
 }
 .mobile .summary {
   padding: 24px;
+  gap: 16px;
+  font-size: var(--fs-legacy-5, 16px);
 }
+.mobile .gallery {padding: 24px 16px;}
+.mobile .main {width:100%;flex:auto}
+.mobile .thumbs {justify-content:center}
+.mobile .thumbs button {width:28%}
+.mobile .details-title {font-size: var(--fs-legacy-6, 24px)}
+.card .heading {flex-direction:column-reverse;gap:6px}
+.card .gallery :deep(img) {aspect-ratio:336/210}
+.card .gallery {padding:12px}
+.card .heading strong {font-size: var(--fs-legacy-7, 16px)}
+.card:not(.mobile) h1 {font-size: var(--fs-legacy-8, 22px)}
+.card.mobile h1,.card.mobile .heading strong {font-size: var(--fs-legacy-9, 14px)}
 .mobile h1 {
   --text-portal-model: 36px;
 }
