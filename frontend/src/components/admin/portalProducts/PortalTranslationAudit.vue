@@ -113,7 +113,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCheckbox from '@/components/ui/UiCheckbox.vue'
 import UiSegmentTabs from '@/components/ui/UiSegmentTabs.vue'
-import { fieldLabel as labels, reasons, problemText } from './workspace'
+import { fieldLabel as labels, reasons, problemText, confirmableReasons } from './workspace'
 import { useConfirm } from '@/composables/useConfirm'
 
 const open = defineModel<boolean>({ required: true })
@@ -210,7 +210,9 @@ const confirmations = computed(() =>
     .map((row) => ({
       code: row.code,
       version: row.version,
-      fields: row.issues.filter((i) => selected.value.has(id(row, i))).map((i) => i.key),
+      fields: row.issues
+        .filter((i) => selected.value.has(id(row, i)) && confirmableReasons.has(i.reason))
+        .map((i) => i.key),
     }))
     .filter((item) => item.fields.length > 0),
 )
@@ -220,7 +222,7 @@ const confirmCount = computed(() => confirmations.value.reduce((n, item) => n + 
 function selectReviewable() {
   clear()
   for (const row of rows.value.filter((r) => !pending(r)).slice(0, 100)) {
-    for (const issue of row.issues) if (issue.value) selected.value.add(id(row, issue))
+    for (const issue of row.issues) if (issue.value && confirmableReasons.has(issue.reason)) selected.value.add(id(row, issue))
   }
 }
 

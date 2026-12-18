@@ -76,6 +76,7 @@ var (
 	unitRPM   = regexp.MustCompile(`([0-9]) ?об\.? ?/ ?мин`)
 	unitRPMEn = regexp.MustCompile(`([0-9]) ?r ?/ ?min`)
 	unitTon   = regexp.MustCompile(`([0-9])[- ]?тонн[а-яё]*`)
+	unitTonEn = regexp.MustCompile(`([0-9])[- ]?ton(?:ne)?s?`)
 	unitMPa   = regexp.MustCompile(`([0-9]) ?мпа`)
 	unitM3    = regexp.MustCompile(`([0-9]) ?[мm]³`)
 	unitM2    = regexp.MustCompile(`([0-9]) ?[мm]²`)
@@ -92,6 +93,7 @@ func canonicalUnits(s string) string {
 	s = unitRPM.ReplaceAllString(s, "${1}rpm")
 	s = unitRPMEn.ReplaceAllString(s, "${1}rpm")
 	s = unitTon.ReplaceAllString(s, "${1}t")
+	s = unitTonEn.ReplaceAllString(s, "${1}t")
 	s = unitMPa.ReplaceAllString(s, "${1}mpa")
 	s = unitM3Min.ReplaceAllString(s, "${1}m3/min")
 	s = unitM3.ReplaceAllString(s, "${1}m3")
@@ -119,11 +121,20 @@ var chineseUnits = strings.NewReplacer(
 	"米", "m",
 )
 
+func compareSpecs(s string) string {
+	s = chineseUnits.Replace(s)
+	return canonicalUnits(strings.ToLower(normalizedSpecs(s)))
+}
+
 // comparableSpecs 是数字/型号比对的规范形：中文单位换拉丁、小写、单位归一、去掉空白。
 func comparableSpecs(s string) string {
-	s = chineseUnits.Replace(s)
-	s = canonicalUnits(strings.ToLower(normalizedSpecs(s)))
-	return strings.Join(strings.Fields(s), "")
+	return strings.Join(strings.Fields(compareSpecs(s)), "")
+}
+
+// spacedSpecs 与 comparableSpecs 同源但保留词边界：型号包含判断用它，
+// 避免去空白把相邻的「1408」和「HT80D」粘成一个误判的边界。
+func spacedSpecs(s string) string {
+	return strings.Join(strings.Fields(compareSpecs(s)), " ")
 }
 
 func normalizedSpecs(s string) string {

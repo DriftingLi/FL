@@ -198,6 +198,42 @@ func withoutEmptyBlocks(doc *RichDocument) *RichDocument {
 	return out
 }
 
+func hasHardBreak(nodes []RichNode) bool {
+	for _, n := range nodes {
+		if n.Type == "hardBreak" {
+			return true
+		}
+	}
+	return false
+}
+
+// splitHardBreakParagraphs 把「一个段落里用 hardBreak 分行」的老译文拆成等价段落再比较。
+// 源文是多段、老译文写成一段多行时不算排版异常。
+func splitHardBreakParagraphs(doc *RichDocument) *RichDocument {
+	out := &RichDocument{Type: doc.Type}
+	for _, n := range doc.Content {
+		if (n.Type == "paragraph" || n.Type == "heading") && hasHardBreak(n.Content) {
+			cur := RichNode{Type: n.Type, Attrs: n.Attrs}
+			for _, c := range n.Content {
+				if c.Type == "hardBreak" {
+					if len(cur.Content) > 0 {
+						out.Content = append(out.Content, cur)
+						cur = RichNode{Type: n.Type, Attrs: n.Attrs}
+					}
+					continue
+				}
+				cur.Content = append(cur.Content, c)
+			}
+			if len(cur.Content) > 0 {
+				out.Content = append(out.Content, cur)
+			}
+			continue
+		}
+		out.Content = append(out.Content, n)
+	}
+	return out
+}
+
 func richMismatch(d Fields, key string) bool {
 	if !strings.HasPrefix(key, "description_") || d.Rich == nil {
 		return false
@@ -206,7 +242,8 @@ func richMismatch(d Fields, key string) bool {
 	if target == nil {
 		return true
 	}
-	source, translated := withoutEmptyBlocks(d.Rich), withoutEmptyBlocks(target)
+	source := withoutEmptyBlocks(splitHardBreakParagraphs(d.Rich))
+	translated := withoutEmptyBlocks(splitHardBreakParagraphs(target))
 	if len(source.Content) != len(translated.Content) {
 		return true
 	}

@@ -36,3 +36,13 @@ func (job *translationJob) acceptField(key, source, value string) {
 func (job *translationJob) accept(field translationField) {
 	job.acceptField(field.key, field.source, *field.target)
 }
+
+// confirmableReason 只有「判断型」提示可人工确认；硬错误（中文残留、缺译、长度、语言、重复）只能改译或重译。
+func confirmableReason(reason string) bool {
+	switch reason {
+	case "brand", "mixed", "pinyin", "parameters", "format", "review":
+		return true
+	default:
+		return false
+	}
+}
