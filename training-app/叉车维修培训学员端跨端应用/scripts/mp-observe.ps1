@@ -10,9 +10,15 @@
       1) 确保依赖：固定仓外目录 + pin 版本，只在缺失/版本不符时装一次（P1 的脚本化）
       2) cli.bat auto --project <dist> --auto-port <port>
       3) 等就绪：真实监听端口（--auto-port 未必生效）+ AppService ~30s 预热
-      4) 还原被 auto 最小化的项目窗口（ShowWindow SW_RESTORE，不抢前台）
-      5) connect -> 同进程跑 probe ->（可选）截图
-      6) disconnect ->（可选）cli close
+    4) 还原被 auto 最小化的项目窗口（ShowWindow SW_RESTORE，不抢前台）
+    5) connect -> 同进程跑 probe ->（可选）截图
+    6) disconnect ->（可选）cli close
+
+    登录态 / 目标页判据：build 产物 storage 为空或登录态失效时，页面会落在 pages/login/login。
+    落到登录页（探针前后任一时刻）或探针结束后停在非 ExpectedPage 页面 ⇒
+    MP_OBSERVE_RESULT ok=0 errors=observe reason=AUTH_REQUIRED page=<实际页>，退出码 1，
+    不再报 ok=1。ExpectedPage 缺省不比对目标页，但登录页仍照样判 AUTH_REQUIRED。
+    只读探测：本脚本不写 storage、不注入 token、不改业务代码；登录态准备另见方法文档「登录态」段。
 
     为什么必须同一进程（陷阱 7，#2771 实测）：disconnect 之后该自动化端口即失效，二次 connect
     报 check if target project window is opened with automation enabled。「先跑 ping 探活、再跑
@@ -40,6 +46,12 @@
         "An object could not be cloned" ⇒ 别走这条路。
       · 设备档位自动化切不了（CDP Emulation 不支持的 domain）⇒ 人工切机型、每档跑一次。
     注意：tabBar 页面只能用 mp.switchTab()，用 navigateTo() 会抛 Uncaught [object Object]（实测）。
+
+.PARAMETER ExpectedPage
+    期望观测结束停在的页面路径，如 pages/forum/forum。给了就传给 runner 的 --expect-page；
+    初始落页允许是启动/中转页，探针可以自己导航，但最终 currentPage().path 必须等于它，
+    否则 reason=AUTH_REQUIRED（gate kind=page-mismatch）。缺省不比对该项；pages/login/login
+    在任何情况下都判 AUTH_REQUIRED。带前导 / 或查询串的形式比较前会归一化。
 
 .PARAMETER Port
     期望自动化端口，默认 9420。实际端口以真实监听为准（--auto-port 未必生效）。
@@ -92,8 +104,11 @@
 .EXAMPLE
     pwsh scripts/mp-observe.ps1 -Project <dist> -Probe .ci-verify\probe-forum.cjs -Screenshot .ci-verify\forum.png -Close
 
+.EXAMPLE
+    pwsh scripts/mp-observe.ps1 -Project <dist> -ExpectedPage pages/forum/forum -Probe .ci-verify\probe-forum.cjs
+
 .NOTES
-    退出码：0 = 取证完成；1 = 取证失败（probe/connect/截图，看着的那一页不是要的那页）；
+    退出码：0 = 取证完成；1 = 取证失败（probe/connect/截图、AUTH_REQUIRED，看着的那一页不是要的那页）；
             2 = 环境不可用（找不到 cli.bat / node / npm、装不上依赖、端口不通）。
     读数唯一口径：结果行 MP_OBSERVE_RESULT；payload 走 MP_OBSERVE_PAYLOAD（一行 JSON）。
 #>
@@ -101,6 +116,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Project,
     [string]$Probe,
+    [string]$ExpectedPage,
     [int]$Port = 9420,
     [int]$WaitReady = 20,
     [int]$ReadyTimeout = 90,
@@ -193,6 +209,32 @@ function Stop-Product([string]$Reason, [string]$Detail) {
     Write-Result 1
 }
 
+# 登录态 / 目标页判据（与 mp-observe-runner.cjs 的 evaluatePageGate 同口径）：
+# runner 已经按最终页判过一次；这里再判一次，保证即便 runner 是旧版/自写探针报了 ok=true，
+# ps1 也不会把登录页或非期望页报成 ok=1。只读，不碰 storage。
+function ConvertTo-ObservedPagePath([string]$Value) {
+    if (-not $Value) { return $null }
+    $s = $Value.Trim()
+    $s = [regex]::Replace($s, '[?#].*$', '')
+    $s = $s.Trim('/')
+    if (-not $s) { return $null }
+    return $s
+}
+function Get-ObservedPageGate([string]$ActualPage, [string]$ExpectedPage) {
+    $actual = ConvertTo-ObservedPagePath $ActualPage
+    $expected = ConvertTo-ObservedPagePath $ExpectedPage
+    if (-not $actual) {
+        return [pscustomobject]@{ Ok = $false; Kind = 'page-missing'; Reason = 'AUTH_REQUIRED'; Actual = $null; Expected = $expected }
+    }
+    if ($actual -eq 'pages/login/login') {
+        return [pscustomobject]@{ Ok = $false; Kind = 'login-required'; Reason = 'AUTH_REQUIRED'; Actual = $actual; Expected = $expected }
+    }
+    if ($expected -and $actual -ne $expected) {
+        return [pscustomobject]@{ Ok = $false; Kind = 'page-mismatch'; Reason = 'AUTH_REQUIRED'; Actual = $actual; Expected = $expected }
+    }
+    return [pscustomobject]@{ Ok = $true; Kind = if ($expected) { 'matched' } else { 'not-restricted' }; Reason = $null; Actual = $actual; Expected = $expected }
+}
+
 # 整轮看门狗：每个阶段开头调一次。到点就整轮收尾（释放互斥量、写结果行），
 # 不再把下一段超时叠上去 —— 否则「各段上限之和」才是真实上界，#3073 实测 3289 s。
 function Assert-Watchdog([string]$Stage) {
@@ -204,10 +246,12 @@ function Assert-Watchdog([string]$Stage) {
 
 # ---------- -DryRun：只打计划，不碰外部命令 ----------
 function Write-Plan {
+    $expectedNorm = ConvertTo-ObservedPagePath $ExpectedPage
     $plan = [ordered]@{
         schema = 'mp-observe/1'
         project = $Project
         probe = if ($Probe) { $Probe } else { '(builtin)' }
+        expectedPage = if ($expectedNorm) { $expectedNorm } else { '-' }
         port = $Port
         waitReady = $WaitReady
         readyTimeout = $ReadyTimeout
@@ -336,7 +380,8 @@ function Test-PortOpen([int]$P, [int]$TimeoutMs = 1200) {
 function Get-CandidatePorts {
     param([hashtable]$Before, [int]$Want)
     $now = Get-ListenMap
-    $pids = Get-DevtoolsPids
+    # 必须用 @() 包住：函数只返回一个 pid 时 PowerShell 会把单元素数组拆成标量，下面 .Count 会炸。
+    $pids = @(Get-DevtoolsPids)
     $fresh = @()
     $owned = @()
     foreach ($kv in $now.GetEnumerator()) {
@@ -357,7 +402,7 @@ function Get-CandidatePorts {
 
 # ---------- 窗口：只还原被最小化的，不抢前台（陷阱 9） ----------
 function Restore-DevtoolsWindows {
-    $pids = Get-DevtoolsPids
+    $pids = @(Get-DevtoolsPids)
     if ($pids.Count -eq 0) { return 0 }
     if (-not ('FlMpObserve.Win' -as [type])) {
         Add-Type -TypeDefinition @'
@@ -449,6 +494,11 @@ if ($Probe) {
 } else {
     $script:Fields['probe'] = '(builtin)'
 }
+if ($ExpectedPage) {
+    $expectedRaw = $ExpectedPage
+    $ExpectedPage = ConvertTo-ObservedPagePath $ExpectedPage
+    if (-not $ExpectedPage) { Stop-Env 'expected-page-invalid' "ExpectedPage 归一化后为空：$expectedRaw" }
+}
 
 $devtoolsCli = $null
 if ($CliPath) {
@@ -537,6 +587,7 @@ try {
         foreach ($p in $candidates) { $runnerArgs += @('--ws', "ws://127.0.0.1:$p") }
         if ($Probe) { $runnerArgs += @('--probe', $Probe) }
         if ($Screenshot) { $runnerArgs += @('--screenshot', $Screenshot) }
+        if ($ExpectedPage) { $runnerArgs += @('--expect-page', $ExpectedPage) }
         $observeBudget = 6 * $candidates.Count + $ReadyTimeout + 60
         $remaining = [int]($script:watchdogDeadline - (Get-Date)).TotalSeconds
         if ($remaining -lt $observeBudget) {
@@ -586,13 +637,26 @@ try {
             }
         }
     }
+    if ($payload.page) { $script:Fields['page'] = [string]$payload.page }
+    if ($script:PortReused -and $payload.page) { Assert-PageBelongsToProject -Page $payload.page -Project $Project }
+    # 判据在 runner 之后、判 ok 之前：登录页 / 非期望页一律 ok=0 reason=AUTH_REQUIRED。
+    $gate = Get-ObservedPageGate -ActualPage ([string]$payload.page) -ExpectedPage $ExpectedPage
+    if (-not $gate.Ok) {
+        $why = if ($gate.Kind -eq 'login-required') { '落在登录页 pages/login/login：build 产物 storage 为空或登录态已失效（先按方法文档「登录态」段准备，本轮不算通过）' }
+            elseif ($gate.Kind -eq 'page-mismatch') { "当前页 $($gate.Actual) 不是期望页 $($gate.Expected)" }
+            else { '读不到最终 currentPage().path，无法确认登录态/目标页' }
+        Write-Host "[gate] $($gate.Reason)（$($gate.Kind)）：$why" -ForegroundColor Yellow
+        if ($payload.gate -and $payload.gate.authPresence) {
+            Write-Host ("[gate] authPresence=" + ($payload.gate.authPresence | ConvertTo-Json -Compress))
+        }
+        $script:Fields['ok'] = '0'; $script:Fields['errors'] = 'observe'; $script:Fields['reason'] = $gate.Reason
+        Write-Result 1
+    }
     if (-not $payload.ok) {
         $script:Fields['errors'] = 'observe'
         $script:Fields['reason'] = if ($payload.reason) { [string]$payload.reason } else { 'probe-failed' }
         Write-Result 1
     }
-    if ($payload.page) { $script:Fields['page'] = [string]$payload.page }
-    if ($script:PortReused) { Assert-PageBelongsToProject -Page $payload.page -Project $Project }
     $script:Fields['ok'] = '1'; $script:Fields['errors'] = '0'
 
     # 5) 收尾
