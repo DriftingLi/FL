@@ -14,7 +14,10 @@ const SCRIPT = path.join(ROOT, 'scripts', 'mp-observe.ps1');
 describe('小程序页面观测闸：ps1 端到端', () => {
   jest.setTimeout(120000);
 
-  it('ps1 端到端：真实走 cli-auto → 同进程 runner，落登录页/非期望页报 ok=0 reason=AUTH_REQUIRED，达到期望页才 ok=1', async () => {
+  it('真实走 cli-auto → 同进程 runner，落登录页/非期望页报 ok=0 reason=AUTH_REQUIRED，达到期望页才 ok=1', async () => {
+    // mp-observe.ps1 是 Windows 工具（cli.bat / Get-Process / 改名副本 wechatdevtools.exe）；
+    // ubuntu CI 上整组跳过，同 mpWeixinObserveProductBehavior 的 platform guard 与仓库内 describeWin 先例。
+    if (process.platform !== 'win32') return;
     // 用改名成 wechatdevtools.exe 的 node 副本监听一个空闲端口当「开发者工具进程」：
     // Get-DevtoolsPids 只认这个进程名；假 automator 不真连网络，只验证 ps1 主流程与结果行。
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-observe-e2e-'));

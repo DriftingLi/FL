@@ -238,6 +238,9 @@ describe('小程序页面观测登录态 / 目标页闸（AUTH_REQUIRED）', () 
   });
 
   it('ps1 -DryRun 接受 -ExpectedPage 并在计划里给归一化后的期望页；缺省为 -', () => {
+    // mp-observe.ps1 是 Windows 工具（默认 AutomatorDir 取 LOCALAPPDATA、靠 Get-Process 认开发者工具）；
+    // ubuntu CI 上调用会因平台差异失败，按 mpWeixinObserveProductBehavior 先例在非 Windows 跳过。
+    if (process.platform !== 'win32') return;
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-observe-dry-'));
     try {
       const invoke = (extra) => {
@@ -263,6 +266,7 @@ describe('小程序页面观测登录态 / 目标页闸（AUTH_REQUIRED）', () 
   });
 
   it('ps1 兜底闸函数与 runner 同口径：登录页/非期望页/缺失页都 AUTH_REQUIRED', () => {
+    if (process.platform !== 'win32') return;
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-observe-psgate-'));
     try {
       const wrapper = path.join(root, 'gate.ps1');

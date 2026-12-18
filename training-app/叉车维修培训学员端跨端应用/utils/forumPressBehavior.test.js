@@ -8,7 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadUts } = require('./utsHarness');
+const { loadUts, readText } = require('./utsHarness');
 
 const PRESS_UTS = path.join(__dirname, 'forumPressState.uts');
 
@@ -102,7 +102,7 @@ describe('按压状态机（#3306）', () => {
 describe('成对取证（必红）：同一组判据在注入坏实现上确实会红（#3306）', () => {
   /** 读真源 → 注入变异 → 落临时目录；锚点不在即红（变异必须真的进去了） */
   function mutatedCopy(replacements) {
-    let src = fs.readFileSync(PRESS_UTS, 'utf8');
+    let src = readText(PRESS_UTS);
     for (const [from, to] of replacements) {
       expect([from, src.includes(from)]).toEqual([from, true]);
       src = src.split(from).join(to);
