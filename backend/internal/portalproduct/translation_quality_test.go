@@ -16,13 +16,13 @@ import (
 
 func TestRussianCatalogChecks(t *testing.T) {
 	for _, tc := range []struct{ source, value, want string }{
-		{"适用于新昌490B", "для Xinchang 490B", "pinyin"},
+		{"适用于新昌490B", "для Xinchang 490B", ""},
 		{"适用于新昌490B", "Подходит для Синьчай 490B", "brand"},
 		{"Electric forklift", "Electric forklift", "language"},
 		{"适用于新昌490B", "Подходит для Синьчан 490B", ""},
 		{"适用于新昌490B", "Подходит для Синьчан 490C", "parameters"},
-		{"适用于新昌490B", "for Xinchang 490B", "pinyin"},
-		{"新柴 490B", "Xinchai 490B", "pinyin"},
+		{"适用于新昌490B", "for Xinchang 490B", "language"},
+		{"新柴 490B", "Xinchai 490B", ""},
 		{"宝骊 KBE35-X1B", "Baoli KBE35-X1B", ""},
 		{"比亚迪 EL-PRO", "BYD EL-PRO", ""},
 		{"电动叉车", "Electric forklift", "language"},
@@ -60,7 +60,7 @@ func (m *retryCatalogModel) CompleteStructured(_ context.Context, _ string, msgs
 		if input["model_ru"] == "" {
 			m.t.Fatal(input)
 		}
-		return `{"model_ru":"для Xinchang ⟦G0⟧ 490B"}`, nil
+		return `{"model_ru":"для Xinchang ⟦G0⟧ 490C"}`, nil
 	default:
 		if input["model_ru"] == "" || !strings.Contains(msgs[0].Content, "上次 model_ru 校验失败") {
 			m.t.Fatal("missing feedback")
@@ -84,7 +84,7 @@ func TestCatalogFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := getTranslationJob(t, db, p.Code)
-	if j.Status != translationQueued || j.publicStatus().Problems["model_ru"] != "pinyin" || model.calls != 2 {
+	if j.Status != translationQueued || j.publicStatus().Problems["model_ru"] != "parameters" || model.calls != 2 {
 		t.Fatal(j)
 	}
 	if err := db.Model(&j).Update("ready_at", time.Now()).Error; err != nil {
@@ -170,10 +170,10 @@ func verifyHistoricalRepairs(t *testing.T, model translationModel) {
 		t.Fatal(err)
 	}
 	a, err := svc.translationAudit(ctx, nil)
-	if err != nil || len(a.Rows) != 2 || len(a.Rows[0].Issues) != 2 || !a.Rows[1].Issues[0].Manual {
+	if err != nil || len(a.Rows) != 2 || len(a.Rows[0].Issues) != 1 || !a.Rows[1].Issues[0].Manual {
 		t.Fatal(err, a)
 	}
-	req := []TranslationRepair{{Code: "old-a", Version: 1, Fields: []string{"model_ru", "name_ru"}}, {Code: "old-b", Version: 1, Fields: []string{"description_ru"}}}
+	req := []TranslationRepair{{Code: "old-a", Version: 1, Fields: []string{"name_ru"}}, {Code: "old-b", Version: 1, Fields: []string{"description_ru"}}}
 	if err := svc.repairTranslations(ctx, req); err == nil {
 		t.Fatal("unapproved manual replacement")
 	}

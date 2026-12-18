@@ -20,7 +20,7 @@ func TestCatalogBacklog(t *testing.T) {
 		{"适用于中力", "Подходит для средней силы", false},
 		{"适用于龙工", "Подходит для Heli", false},
 		{"适用于龙工", "Подходит для Lonking electric", false},
-		{"适用于新昌490B", "для Xinchang 490B", false},
+		{"适用于新昌490B", "для Xinchang 490B", true},
 		{"载重3.8T", "Груз 3,8 т", true},
 		{"电池容量(AH)：205", "Ёмкость батареи (Ач): 205", true},
 		{"电池80V", "Батарея 80А", false},

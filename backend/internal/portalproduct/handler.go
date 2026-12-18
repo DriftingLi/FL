@@ -67,6 +67,7 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.POST("/import/confirm", h.confirm)
 	admin.GET("/translation-audit", h.translationAudit)
 	admin.POST("/translation-repairs", h.repairTranslations)
+	admin.POST("/translation-confirmations", h.confirmTranslations)
 	admin.POST("/:code/translation", h.queueTranslation)
 	admin.POST("/:code/translation/retry", h.retryTranslation)
 	admin.DELETE("/:code", h.remove)

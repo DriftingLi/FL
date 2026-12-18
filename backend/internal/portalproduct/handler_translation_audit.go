@@ -52,3 +52,29 @@ func (h handler) repairTranslations(c *gin.Context) {
 	c.Set("audit_subjects", codes)
 	response.Success(c, nil)
 }
+
+type TranslationConfirmRequest struct {
+	Products []TranslationConfirmation `json:"products"`
+}
+
+// @Summary 批量确认官网产品现有译文
+// @Security BearerAuth
+// @Param request body portalproduct.TranslationConfirmRequest true "确认字段"
+// @Success 200 {object} response.R
+// @Router /admin/portal-products/translation-confirmations [post]
+func (h handler) confirmTranslations(c *gin.Context) {
+	var request TranslationConfirmRequest
+	if !bindJSON(c, &request) {
+		return
+	}
+	if err := h.service.confirmTranslations(c.Request.Context(), request.Products); err != nil {
+		h.fail(c, err)
+		return
+	}
+	codes := make([]string, 0, len(request.Products))
+	for _, item := range request.Products {
+		codes = append(codes, item.Code)
+	}
+	c.Set("audit_subjects", codes)
+	response.Success(c, nil)
+}

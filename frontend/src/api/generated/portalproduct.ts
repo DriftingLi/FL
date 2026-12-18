@@ -22,6 +22,7 @@
 //   POST /admin/portal-products/import/confirm
 //   GET  /admin/portal-products/translation-audit
 //   POST /admin/portal-products/translation-repairs
+//   POST /admin/portal-products/translation-confirmations
 //   POST /admin/portal-products/{code}/translation
 //   POST /admin/portal-products/{code}/translation/retry
 //   DELETE /admin/portal-products/{code}

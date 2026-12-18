@@ -17,12 +17,13 @@ import (
 var source embed.FS
 
 type Entry struct {
-	ZH       string   `json:"zh"`
-	EN       string   `json:"en"`
-	RU       string   `json:"ru"`
-	Strategy string   `json:"strategy"`
-	Aliases  []string `json:"aliases,omitempty"`
-	Category string   `json:"-"`
+	ZH        string   `json:"zh"`
+	EN        string   `json:"en"`
+	RU        string   `json:"ru"`
+	Strategy  string   `json:"strategy"`
+	Aliases   []string `json:"aliases,omitempty"`
+	RuAliases []string `json:"ru_aliases,omitempty"`
+	Category  string   `json:"-"`
 }
 
 func (e Entry) Target(lang string) string {

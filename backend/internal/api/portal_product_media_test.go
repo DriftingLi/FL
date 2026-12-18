@@ -29,7 +29,7 @@ func portalMediaTestRouter(t *testing.T) (*Deps, *gin.Engine, string) {
 	// 导入批次与译文表由迁移建；测试内存库用最小 DDL 补上（字段与 000094/000096 同形）。
 	for _, ddl := range []string{
 		"CREATE TABLE portal_product_imports (id varchar(64) PRIMARY KEY, actor integer NOT NULL, draft jsonb NOT NULL, result jsonb, expires_at datetime NOT NULL)",
-		"CREATE TABLE portal_product_translations (code varchar(64) PRIMARY KEY, status text NOT NULL, reason text NOT NULL DEFAULT '', attempts integer NOT NULL DEFAULT 0, ready_at datetime NOT NULL, lease text NOT NULL DEFAULT '', generated jsonb, targets jsonb)",
+		"CREATE TABLE portal_product_translations (code varchar(64) PRIMARY KEY, status text NOT NULL, reason text NOT NULL DEFAULT '', attempts integer NOT NULL DEFAULT 0, ready_at datetime NOT NULL, lease text NOT NULL DEFAULT '', generated jsonb, targets jsonb, accepted jsonb)",
 	} {
 		if err := db.Exec(ddl).Error; err != nil {
 			t.Fatal(err)

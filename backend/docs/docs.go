@@ -7045,6 +7045,35 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-products/translation-confirmations": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "批量确认官网产品现有译文",
+                "parameters": [
+                    {
+                        "description": "确认字段",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.TranslationConfirmRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/translation-repairs": {
             "post": {
                 "security": [
@@ -36654,6 +36683,34 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/portalproduct.TranslationStatus"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationConfirmRequest": {
+            "type": "object",
+            "properties": {
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationConfirmation"
+                    }
+                }
+            }
+        },
+        "portalproduct.TranslationConfirmation": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "version": {
                     "type": "integer"

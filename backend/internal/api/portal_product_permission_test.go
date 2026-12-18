@@ -19,7 +19,7 @@ func TestPortalProductPermission(t *testing.T) {
 	if err := db.AutoMigrate(&portalproduct.Product{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"000096_portal_product_translations.up.sql", "000099_portal_translation_fields.up.sql"} {
+	for _, file := range []string{"000096_portal_product_translations.up.sql", "000099_portal_translation_fields.up.sql", "000103_portal_translation_accepted.up.sql"} {
 		sql, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {
 			t.Fatal(err)
