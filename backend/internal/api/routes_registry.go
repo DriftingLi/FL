@@ -1,6 +1,7 @@
 package api
 
 import (
+	"forklift-training/internal/portalshowcase"
 	"github.com/gin-gonic/gin"
 
 	"forklift-training/internal/admin"
@@ -55,13 +56,14 @@ var routeRegistrars = []routeRegistrar{
 	{
 		Domain: "官网产品",
 		Register: func(api *gin.RouterGroup, rd RouterDeps, deps *Deps) {
+			portalshowcase.RegisterRoutes(api, rd.Session, deps.showcases, rd.Logger)
 			portalproduct.RegisterRoutes(api, rd.Session, deps.portalProductSvc, rd.Logger)
 		},
 	},
 	{
 		Domain: "官网咨询",
 		Register: func(api *gin.RouterGroup, _ RouterDeps, deps *Deps) {
-			registerPortalInquiry(api, deps.portalInquiryMailer, deps.Logger)
+			registerPortalInquiry(api, deps.portalInquiryMailer, deps.Logger, deps.showcases.Inquiry)
 		},
 	},
 	{

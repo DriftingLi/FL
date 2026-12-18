@@ -35,12 +35,37 @@ func translationFilter(q *gorm.DB, status string) *gorm.DB {
 		return q
 	}
 	sub := q.Session(&gorm.Session{NewDB: true}).Model(&translationJob{}).Select("code")
-	if status == "issues" {
-		sub = sub.Where("status IN ? OR CAST(generated AS TEXT) LIKE ?", []string{translationFailed, translationReview}, "%review:%")
-	} else {
-		sub = sub.Where("status = ?", status)
+	if status == translationRunning || status == translationQueued {
+		return q.Where("code IN (?)", sub.Where("status = ?", status))
 	}
-	return q.Where("code IN (?)", sub)
+	// Use the same current-draft checks for counts, filters and editor status.
+	var matches []string
+	var jobs []translationJob
+	db := q.Session(&gorm.Session{NewDB: true})
+	err := db.Where("status NOT IN ?", []string{translationQueued, translationRunning}).FindInBatches(&jobs, 100, func(tx *gorm.DB, _ int) error {
+		byCode := map[string]translationJob{}
+		codes := make([]string, 0, len(jobs))
+		for _, job := range jobs {
+			codes = append(codes, job.Code)
+			byCode[job.Code] = job
+		}
+		var products []Product
+		if err := tx.Select("code", "draft").Where("code IN ?", codes).Find(&products).Error; err != nil {
+			return err
+		}
+		for _, p := range products {
+			job := byCode[p.Code]
+			state := job.effectiveStatus(translationIssues(p.Draft, job.Generated)).Status
+			if state == status || status == "issues" && state != translationDone {
+				matches = append(matches, p.Code)
+			}
+		}
+		return nil
+	}).Error
+	if err != nil {
+		_ = q.AddError(err)
+	}
+	return q.Where("code IN ?", matches)
 }
 
 func (s *Service) reviewTranslation(ctx context.Context, code string, req TranslationDecision) error {

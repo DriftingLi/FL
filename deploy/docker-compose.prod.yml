@@ -205,6 +205,8 @@ services:
       # CORS：必须包含主域名 + 五个子域名（training/ai/mentor/manage/recruit，逗号分隔）
       # 例：https://www.example.com,https://training.example.com,https://ai.example.com,https://mentor.example.com,https://manage.example.com,https://recruit.example.com
       CORS_ORIGINS: ${CORS_ORIGINS}
+      PORTAL_CASES: ${PORTAL_CASES:-on}
+      PORTAL_SOLUTIONS: ${PORTAL_SOLUTIONS:-on}
       UPLOAD_FOLDER: /data/uploads
       VOLUME_MOUNT_PATH: /data
       MAX_CONTENT_LENGTH_MB: "250"
@@ -292,6 +294,7 @@ services:
       # 默认 named volume；可经 UPLOADS_VOLUME/REPORTS_VOLUME 环境变量覆盖为 bind mount 路径
       - ${UPLOADS_VOLUME:-uploads-data}:/data/uploads
       - ${REPORTS_VOLUME:-reports-data}:/data/reports
+      - showcase-private:/data/private-showcase
       # 日志卷：应用内 lumberjack 轮转持久化（可经 LOGS_VOLUME 覆盖为 bind mount 路径）
       - ${LOGS_VOLUME:-logs-data}:/data/logs
     healthcheck:
@@ -413,6 +416,7 @@ networks:
     driver: bridge
 
 volumes:
+  showcase-private: {}
   pgdata-prod:
     driver: local
   pgdata-testing-19:

@@ -3894,6 +3894,276 @@ definitions:
       status:
         type: string
     type: object
+  portalshowcase.Action:
+    properties:
+      code:
+        type: string
+      confirm:
+        type: boolean
+      field:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/portalshowcase.Change'
+        type: array
+      publish:
+        type: boolean
+      verified:
+        type: boolean
+      version:
+        type: integer
+    type: object
+  portalshowcase.Asset:
+    properties:
+      audio:
+        type: boolean
+      auth:
+        type: string
+      bytes:
+        type: integer
+      codec:
+        type: string
+      createdAt:
+        type: string
+      duration:
+        type: number
+      focus:
+        type: integer
+      height:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      notes:
+        type: string
+      original:
+        type: string
+      poster:
+        type: number
+      refs:
+        items:
+          type: string
+        type: array
+      source:
+        type: string
+      state:
+        type: string
+      subtitle:
+        type: boolean
+      tags:
+        type: string
+      taken:
+        type: string
+      uploader:
+        type: string
+      version:
+        type: integer
+      video:
+        type: boolean
+      width:
+        type: integer
+    type: object
+  portalshowcase.Block:
+    properties:
+      id:
+        type: string
+      layout:
+        type: string
+      media:
+        items:
+          type: string
+        type: array
+      type:
+        type: string
+    type: object
+  portalshowcase.Change:
+    properties:
+      code:
+        type: string
+      version:
+        type: integer
+    type: object
+  portalshowcase.Collection:
+    properties:
+      filters:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        type: object
+      industries:
+        items:
+          $ref: '#/definitions/portalshowcase.Industry'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/portalshowcase.Public'
+        type: array
+      total:
+        type: integer
+    type: object
+  portalshowcase.Content:
+    properties:
+      banner:
+        type: string
+      blocks:
+        items:
+          $ref: '#/definitions/portalshowcase.Block'
+        type: array
+      categories:
+        items:
+          type: string
+        type: array
+      country:
+        type: string
+      cover:
+        type: string
+      date:
+        type: string
+      featured:
+        type: boolean
+      gallery:
+        items:
+          type: string
+        type: array
+      industries:
+        items:
+          type: string
+        type: array
+      languages:
+        additionalProperties:
+          $ref: '#/definitions/portalshowcase.Language'
+        type: object
+      products:
+        items:
+          type: string
+        type: array
+      quantity:
+        type: string
+      rank:
+        type: integer
+      related:
+        items:
+          type: string
+        type: array
+      slug:
+        type: string
+      type:
+        type: string
+    type: object
+  portalshowcase.Entry:
+    properties:
+      code:
+        type: string
+      draft:
+        $ref: '#/definitions/portalshowcase.Content'
+      kind:
+        type: string
+      live:
+        allOf:
+        - $ref: '#/definitions/portalshowcase.Content'
+        x-nullable: true
+      notes:
+        type: string
+      publishedAt:
+        type: string
+        x-nullable: true
+      status:
+        additionalProperties:
+          type: string
+        type: object
+      updatedAt:
+        type: string
+      verified:
+        type: boolean
+      version:
+        type: integer
+    type: object
+  portalshowcase.Industry:
+    properties:
+      cover:
+        type: string
+      enabled:
+        type: boolean
+      icon:
+        type: string
+      id:
+        type: string
+      names:
+        additionalProperties:
+          type: string
+        type: object
+      rank:
+        type: integer
+      version:
+        type: integer
+    type: object
+  portalshowcase.Language:
+    properties:
+      blocks:
+        additionalProperties:
+          $ref: '#/definitions/portalshowcase.Text'
+        type: object
+      description:
+        type: string
+      overrides:
+        additionalProperties:
+          type: string
+        type: object
+      seo:
+        type: string
+      summary:
+        type: string
+      title:
+        type: string
+    type: object
+  portalshowcase.Preview:
+    properties:
+      duration:
+        type: number
+      focus:
+        type: integer
+      video:
+        type: boolean
+    type: object
+  portalshowcase.Public:
+    properties:
+      code:
+        type: string
+      data:
+        $ref: '#/definitions/portalshowcase.Content'
+      kind:
+        type: string
+      media:
+        additionalProperties:
+          $ref: '#/definitions/portalshowcase.Preview'
+        type: object
+      models:
+        items:
+          $ref: '#/definitions/portalproduct.PublicProduct'
+        type: array
+      publishedAt:
+        type: string
+    type: object
+  portalshowcase.Stats:
+    properties:
+      pending:
+        type: integer
+      published:
+        type: integer
+      total:
+        type: integer
+    type: object
+  portalshowcase.Text:
+    properties:
+      caption:
+        type: string
+      doc:
+        allOf:
+        - $ref: '#/definitions/portalproduct.RichDocument'
+        x-optional: true
+    type: object
   practicemode.CategoryPracticeAnswerInput:
     properties:
       attempt_key:
@@ -10474,6 +10744,220 @@ paths:
       summary: 建/改商品（管理端）
       tags:
       - 管理端-积分
+  /admin/portal-industries:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/portalshowcase.Industry'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-industries
+    post:
+      parameters:
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Industry'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-industries
+  /admin/portal-media:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/portalshowcase.Asset'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-media
+    post:
+      parameters:
+      - description: 素材
+        in: formData
+        name: file
+        required: true
+        type: file
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Asset'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-media
+  /admin/portal-media/{id}:
+    delete:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 DELETE /admin/portal-media/{id}
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Asset'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-media/{id}
+    put:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Asset'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 PUT /admin/portal-media/{id}
+  /admin/portal-media/{id}/{variant}:
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 标识
+        in: path
+        name: variant
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-media/{id}/{variant}
+  /admin/portal-media/{id}/authorization:
+    put:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Asset'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 PUT /admin/portal-media/{id}/authorization
+  /admin/portal-media/{id}/poster:
+    post:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Asset'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-media/{id}/poster
+  /admin/portal-media/{id}/retry:
+    post:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Asset'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-media/{id}/retry
   /admin/portal-products:
     get:
       parameters:
@@ -10809,6 +11293,163 @@ paths:
       security:
       - BearerAuth: []
       summary: 批量修复所选官网产品草稿译文
+  /admin/portal-showcases:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/portalshowcase.Entry'
+                  type: array
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-showcases
+    post:
+      parameters:
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Entry'
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Entry'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-showcases
+  /admin/portal-showcases/{code}:
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Entry'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-showcases/{code}
+  /admin/portal-showcases/{code}/translation:
+    post:
+      parameters:
+      - description: 标识
+        in: path
+        name: code
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Action'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-showcases/{code}/translation
+  /admin/portal-showcases/{code}/translation/review:
+    post:
+      parameters:
+      - description: 标识
+        in: path
+        name: code
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Action'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 POST /admin/portal-showcases/{code}/translation/review
+  /admin/portal-showcases/{code}/verification:
+    put:
+      parameters:
+      - description: 标识
+        in: path
+        name: code
+        required: true
+        type: string
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Action'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 PUT /admin/portal-showcases/{code}/verification
+  /admin/portal-showcases/publication:
+    put:
+      parameters:
+      - description: 请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/portalshowcase.Action'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 官网内容 PUT /admin/portal-showcases/publication
+  /admin/portal-showcases/stats:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Stats'
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 官网内容 GET /admin/portal-showcases/stats
   /admin/position:
     post:
       consumes:
@@ -17263,6 +17904,83 @@ paths:
       summary: 领取任务积分
       tags:
       - 学员端-积分
+  /portal/case-filters:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/case-filters
+  /portal/cases:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/cases
+  /portal/cases/{slug}:
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: slug
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/cases/{slug}
+  /portal/industries:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/industries
+  /portal/media/{id}/{variant}:
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 标识
+        in: path
+        name: variant
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      summary: 官网内容 GET /portal/media/{id}/{variant}
   /portal/product-counts:
     get:
       responses:
@@ -17335,6 +18053,70 @@ paths:
                   $ref: '#/definitions/portalproduct.PublicProduct'
               type: object
       summary: 读取已发布产品详情
+  /portal/products/{code}/related:
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/products/{code}/related
+  /portal/showcase-featured:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/showcase-featured
+  /portal/solutions:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/solutions
+  /portal/solutions/{slug}:
+    get:
+      parameters:
+      - description: 标识
+        in: path
+        name: slug
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.R'
+            - properties:
+                data:
+                  $ref: '#/definitions/portalshowcase.Collection'
+              type: object
+      summary: 官网内容 GET /portal/solutions/{slug}
   /positions:
     get:
       description: 学员端/招聘端可用的岗位字典（仅启用项）

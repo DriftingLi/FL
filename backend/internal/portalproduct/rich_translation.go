@@ -11,6 +11,18 @@ import (
 var technical = regexp.MustCompile(`[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9.-]*|[A-Z]{2,}|[0-9]+(?:[.,×][0-9]+)*(?:[A-Za-z%]+(?:/[0-9]+[A-Za-z]+)?)?`)
 var markers = regexp.MustCompile(`⟦[^⟧]*⟧`)
 
+// blockBreak removes line breaks the model adds next to paragraph or hard-break markers:
+// those markers already carry the only line boundaries. Other inserted line breaks become
+// a single space instead of silently merging words or failing the whole translation.
+var blockBreak = regexp.MustCompile(`[ \t]*[\r\n]+[ \t]*(⟦(?:p[0-9]+|br)⟧)`)
+var blockBreakAfter = regexp.MustCompile(`(⟦(?:p[0-9]+|br)⟧)[ \t]*[\r\n]+[ \t]*`)
+var lineBreak = regexp.MustCompile(`[ \t]*[\r\n]+[ \t]*`)
+
+// Literal brackets typed by an editor must not look like translation markers.
+var literalMarker = strings.NewReplacer("⟦", "⟦L⟧", "⟧", "⟦R⟧")
+
+func richText(value string) string { return literalMarker.Replace(value) }
+
 func richSource(doc *RichDocument) string {
 	blocks, err := doc.blocks()
 	if err != nil {
@@ -28,7 +40,7 @@ func richSource(doc *RichDocument) string {
 			if len(t.Marks) > 0 {
 				buf.WriteString("⟦B⟧")
 			}
-			buf.WriteString(technical.ReplaceAllStringFunc(t.Text, func(string) string { n++; return fmt.Sprintf("⟦T%d⟧", n) }))
+			buf.WriteString(technical.ReplaceAllStringFunc(richText(t.Text), func(string) string { n++; return fmt.Sprintf("⟦T%d⟧", n) }))
 			if len(t.Marks) > 0 {
 				buf.WriteString("⟦/B⟧")
 			}
@@ -55,6 +67,12 @@ func markerShape(value string) []string {
 }
 
 func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
+	// The markers already encode every boundary present in the source. Raw line breaks
+	// are model formatting noise: drop them next to block markers and fold the rest.
+	value = strings.TrimSpace(value)
+	value = blockBreak.ReplaceAllString(value, "$1")
+	value = blockBreakAfter.ReplaceAllString(value, "$1")
+	value = lineBreak.ReplaceAllString(value, " ")
 	out := doc.clone()
 	blocks, err := out.blocks()
 	if err != nil {
@@ -64,7 +82,7 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 	var params []string
 	for _, b := range blocks {
 		for _, t := range b.Content {
-			params = append(params, technical.FindAllString(t.Text, -1)...)
+			params = append(params, technical.FindAllString(richText(t.Text), -1)...)
 		}
 	}
 	source := richSource(doc)
@@ -119,6 +137,16 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 				bold = false
 			case "⟦br⟧":
 				b.Content = append(b.Content, RichNode{Type: "hardBreak"})
+			case "⟦L⟧", "⟦R⟧":
+				literal := "⟦"
+				if tag == "⟦R⟧" {
+					literal = "⟧"
+				}
+				node := RichNode{Type: "text", Text: literal}
+				if bold {
+					node.Marks = []RichMark{{Type: "bold"}}
+				}
+				b.Content = append(b.Content, node)
 			default:
 				var idx int
 				if _, e := fmt.Sscanf(tag, "⟦T%d⟧", &idx); e != nil || idx < 1 || idx > len(params) {
@@ -127,7 +155,7 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 				part = params[idx-1] + part
 			}
 		}
-		if bold || len(original) > 0 && len(b.Content) == 0 {
+		if bold || hasVisibleText(original) != hasVisibleText(b.Content) {
 			return nil, ""
 		}
 	}
@@ -136,6 +164,15 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 		return nil, ""
 	}
 	return out, text
+}
+
+func hasVisibleText(nodes []RichNode) bool {
+	for _, node := range nodes {
+		if strings.TrimSpace(node.Text) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func richMismatch(d Fields, key string) bool {

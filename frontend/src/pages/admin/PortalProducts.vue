@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col gap-4">
+<div class="flex flex-col gap-4">
     <UiPageHeader title="官网产品">
       <template #actions>
         <UiButton :icon="'rotate-cw'" circle aria-label="刷新" @click="reload" />
