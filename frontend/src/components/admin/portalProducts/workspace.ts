@@ -44,6 +44,9 @@ export const reasons: Record<string, string> = {
   format: '排版异常',
   review: '原文已更新',
 }
+/** 只有判断型提示可「确认核对」；硬错误（chinese/missing/length/language/duplicate）只能改译或重译。 */
+export const confirmableReasons = new Set(['brand', 'mixed', 'pinyin', 'parameters', 'format', 'review'])
+
 export function problemText(problems?: Record<string, string>) {
   return Object.entries(problems ?? {})
     .map(([field, reason]) => (fieldLabel[field] ?? field) + ' · ' + (reasons[reason] ?? '校验失败'))

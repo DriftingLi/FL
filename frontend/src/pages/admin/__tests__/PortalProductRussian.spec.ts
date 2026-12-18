@@ -67,7 +67,7 @@ it('可把勾选的人工译文确认为无误，并重新检测', async () => {
     version: 4,
     status: { status: 'review', reason: '' },
     live_issues: [],
-    issues: [issue],
+    issues: [issue, { ...issue, key: 'model_ru', reason: 'chinese', value: '电动叉车' }],
   }
   vi.mocked(portalProductsApi.translationAudit).mockResolvedValue({ scanned: 1, rows: [row] })
   vi.mocked(portalProductsApi.confirmTranslations).mockResolvedValue(undefined)

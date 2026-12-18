@@ -18,6 +18,13 @@ func TestTranslationRelaxedFalsePositives(t *testing.T) {
 		{"description_ru", "适用于杭叉诺力西林24V8N.M通用", "Совместим с Hangcha, Noblelift, Xilin 24V 8N.M универсальный"},
 		{"description_ru", "适用于杭叉雷翼CBD-15WS叉车", "Подходит для вилочного погрузчика Hangcha Leiwing CBD-15WS"},
 		{"model_ru", "新柴490B", "Xinchai 490B"},
+		{"name_en", "5吨级重载装载机", "5-tonne Heavy-duty Loader"},
+		{"name_en", "合力3吨挡货架", "Heli 3-ton load backrest"},
+		{"model_en", "合力3吨加厚6mm后轮钢圈", "Heli 3-ton thickened 6mm rear wheel steel rim"},
+		{"name_ru", "5吨级重载装载机", "Тяжёлый погрузчик класса 5T"},
+		{"model_ru", "1408系列HT80D", "Серия 1408 HT80D"},
+		{"description_ru", "适用于林德叉车115R 14R 16R20前移式叉车17.5cm(送半圆键)", "Подходит для ричтрака Linde 115R 14R 16R20 17.5cm (полукруглая шпонка в комплекте)"},
+		{"description_ru", "适用于大众VW068121039G 林德叉车 H18H20 350", "Подходит для Volkswagen VW068121039G Linde вилочный погрузчик H18H20 350"},
 	} {
 		limit := 2000
 		if len(tc.key) > 4 && tc.key[:4] == "name" {
@@ -62,5 +69,22 @@ func TestRichMismatchIgnoresEmptyParagraphs(t *testing.T) {
 	d.RichEN = broken
 	if !richMismatch(d, "description_en") {
 		t.Fatal("缺少段落的译文仍应报排版异常")
+	}
+}
+
+func TestRichMismatchTreatsHardBreakAsParagraphBreak(t *testing.T) {
+	src := paragraphs("第一段\n第二段")
+	dst := &RichDocument{Type: "doc", Content: []RichNode{{
+		Type: "paragraph",
+		Content: []RichNode{
+			{Type: "text", Text: "Первая"},
+			{Type: "hardBreak"},
+			{Type: "hardBreak"},
+			{Type: "text", Text: "Вторая"},
+		},
+	}}}
+	d := Fields{Description: "第一段\n第二段", Rich: src, DescriptionEN: "Первая\nВторая", RichEN: dst}
+	if richMismatch(d, "description_en") {
+		t.Fatal("hardBreak 分行的老译文应与多段原文等价")
 	}
 }

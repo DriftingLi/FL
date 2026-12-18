@@ -67,6 +67,9 @@ func confirmTranslation(tx *gorm.DB, item TranslationConfirmation) error {
 		if issue.Value == "" {
 			return InputError("空译文须先补译，不能确认")
 		}
+		if !confirmableReason(issue.Reason) {
+			return InputError("该字段仍是硬性译文错误，请修改或重新翻译")
+		}
 		job.acceptField(issue.Key, issue.Source, issue.Value)
 		confirmed[key] = true
 	}

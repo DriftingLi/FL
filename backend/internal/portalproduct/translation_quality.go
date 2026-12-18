@@ -198,6 +198,7 @@ func russianIssue(key, source, value string) string {
 
 func checkTranslation(key, source, value string, limit int) string {
 	spec, actual := comparableSpecs(source), comparableSpecs(value)
+	spacedSource, spacedValue := spacedSpecs(source), spacedSpecs(value)
 	switch {
 	case value == "":
 		return "missing"
@@ -205,7 +206,7 @@ func checkTranslation(key, source, value string, limit int) string {
 		return "chinese"
 	case utf8.RuneCountInString(value) > limit:
 		return "length"
-	case !numberMatch(source, value) || lostCode(spec, actual) || missingTechnical(spec, actual):
+	case !numberMatch(source, value) || lostCode(spacedSource, spacedValue) || missingTechnical(spec, actual):
 		return "parameters"
 	}
 	if issue := russianIssue(key, source, value); issue != "" {

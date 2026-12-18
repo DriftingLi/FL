@@ -146,3 +146,26 @@ func TestConfirmRejectsEmptyValue(t *testing.T) {
 		t.Fatal("empty translation must not be confirmable")
 	}
 }
+
+// 硬错误（中文残留等）不能通过「确认核对」洗白：单字段与批量两条路都要拒绝。
+func TestConfirmRejectsHardErrors(t *testing.T) {
+	db := portalMemoryDB(t)
+	svc := newTestService(t, db)
+	p := Product{Code: "confirm-hard", Version: 1, Draft: Fields{Category: "large-forklifts", NameZH: "电动叉车", NameEN: "Electric forklift", NameRU: "电动叉车"}}
+	if err := db.Create(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&translationJob{Code: p.Code, TranslationStatus: TranslationStatus{Status: translationReview}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.confirmTranslations(t.Context(), []TranslationConfirmation{{Code: p.Code, Version: 1, Fields: []string{"name_ru"}}}); err == nil {
+		t.Fatal("批量确认 must reject a chinese-residue issue")
+	}
+	if err := svc.reviewTranslation(t.Context(), p.Code, TranslationDecision{Version: 1, Field: "name_ru"}); err == nil {
+		t.Fatal("单字段确认 must reject a chinese-residue issue")
+	}
+	job := getTranslationJob(t, db, p.Code)
+	if len(job.Accepted) != 0 {
+		t.Fatalf("hard error must not be accepted: %+v", job.Accepted)
+	}
+}

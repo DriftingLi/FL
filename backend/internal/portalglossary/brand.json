@@ -6,6 +6,7 @@
   {"zh":"杭叉","en":"Hangcha","ru":"Hangcha","strategy":"protect","aliases":["杭州叉车"],"ru_aliases":["Ханча"]},
   {"zh":"合力","en":"HELI","ru":"HELI","strategy":"protect","ru_aliases":["Хели"]},
   {"zh":"江淮","en":"JAC","ru":"JAC","strategy":"protect"},
+  {"zh":"开山","en":"Kaishan","ru":"Kaishan","strategy":"protect"},
   {"zh":"卡斯卡特","en":"Cascade","ru":"Cascade","strategy":"protect"},
   {"zh":"力至优","en":"Nichiyu","ru":"Nichiyu","strategy":"protect"},
   {"zh":"林德","en":"Linde","ru":"Linde","strategy":"protect","ru_aliases":["Линде"]},

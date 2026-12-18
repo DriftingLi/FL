@@ -100,6 +100,11 @@ func (s *Service) reviewTranslation(ctx context.Context, code string, req Transl
 				if *field.target == "" {
 					return InputError("译文不能为空")
 				}
+				for _, issue := range translationIssues(p.Draft, job.Generated, job.Accepted) {
+					if issue.Key == field.key && !confirmableReason(issue.Reason) {
+						return InputError("该字段仍是硬性译文错误，请修改或重新翻译")
+					}
+				}
 				delete(job.Generated, "review:"+field.key)
 				delete(job.Generated, "stale:"+field.key)
 				delete(job.Generated, field.key)

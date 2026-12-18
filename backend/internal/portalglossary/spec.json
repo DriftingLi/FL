@@ -22,6 +22,8 @@
   {"zh":"功率","en":"Power","ru":"Мощность","strategy":"exact"},
   {"zh":"国二","en":"China II","ru":"Китай II","strategy":"exact"},
   {"zh":"国三","en":"China III","ru":"Китай III","strategy":"exact"},
+  {"zh":"国四","en":"China IV","ru":"Китай IV","strategy":"exact"},
+  {"zh":"台时产量","en":"hourly output","ru":"часовая производительность","strategy":"exact"},
   {"zh":"合金","en":"alloy","ru":"сплав","strategy":"exact"},
   {"zh":"合金钢","en":"alloy steel","ru":"легированная сталь","strategy":"exact"},
   {"zh":"货叉尺寸","en":"fork dimensions","ru":"размеры вил","strategy":"exact"},
