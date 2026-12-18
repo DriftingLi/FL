@@ -13,10 +13,15 @@
  * 契约：
  *   入参  --module <miniprogram-automator 包目录>  --ws <ws://127.0.0.1:PORT>
  *         [--retries N] [--connect-timeout S] [--probe <probe.cjs>] [--screenshot <path>]
+ *         [--expect-page <page.path>]
  *   探针  module.exports = async (mp, ctx) => result
  *         mp  = automator MiniProgram 实例；ctx = { ws, screenshot }
  *         result 必须可 JSON 序列化，会原样塞进 payload.probe。
- *   出口  一行 MP_OBSERVE_PAYLOAD {"ok":..,"reason":..,"page":..,"shot":..,"probe":..}
+ *   出口  一行 MP_OBSERVE_PAYLOAD {"ok":..,"reason":..,"page":..,"shot":..,"probe":..,"gate":..}
+ *
+ *   登录态 / 目标页闸：以探针结束后的 currentPage().path 为准。落到 pages/login/login
+ *   或给了 --expect-page 却落在别的页 ⇒ ok=false、reason=AUTH_REQUIRED（不再 ok=true）。
+ *   不给 --expect-page 时不比对目标页，但登录页仍照样判 AUTH_REQUIRED。
  *
  *   内置探针（不给 --probe 时）除「现在停在哪个页面」外，还带两段公共读数：
  *     device = 会话当前设备档（windowWidth / pixelRatio / model）
@@ -30,7 +35,7 @@ const fs = require('fs');
 const readers = require('./mp-observe-readers.cjs');
 
 function parseArgs(argv) {
-  const out = { retries: 3, connectTimeout: 30, readyTimeout: 90, probe: null, screenshot: null, wsCandidates: [] };
+  const out = { retries: 3, connectTimeout: 30, readyTimeout: 90, probe: null, screenshot: null, expectPage: null, wsCandidates: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -45,9 +50,54 @@ function parseArgs(argv) {
     else if (a === '--ready-timeout') out.readyTimeout = Math.max(0, parseInt(next(), 10) || 0);
     else if (a === '--probe') out.probe = next();
     else if (a === '--screenshot') out.screenshot = next();
+    else if (a === '--expect-page') out.expectPage = next();
     else if (a === '--help' || a === '-h') out.help = true;
   }
   return out;
+}
+
+// 观测判据只认真的看着的那一页：登录页是准入页，不是任何票的观测目标。
+const LOGIN_PAGE = 'pages/login/login';
+const AUTH_REQUIRED_REASON = 'AUTH_REQUIRED';
+
+function normalizePagePath(value) {
+  if (typeof value !== 'string') return null;
+  const s = value.trim().replace(/[?#].*$/, '').replace(/^\/+/, '').replace(/\/+$/, '');
+  return s || null;
+}
+
+function evaluatePageGate(actualPage, expectedPage) {
+  const actual = normalizePagePath(actualPage);
+  const expected = normalizePagePath(expectedPage);
+  if (!actual) {
+    return { ok: false, reason: AUTH_REQUIRED_REASON, kind: 'page-missing', actual: null, expected };
+  }
+  if (actual === LOGIN_PAGE) {
+    return { ok: false, reason: AUTH_REQUIRED_REASON, kind: 'login-required', actual, expected };
+  }
+  if (expected && actual !== expected) {
+    return { ok: false, reason: AUTH_REQUIRED_REASON, kind: 'page-mismatch', actual, expected };
+  }
+  return { ok: true, reason: null, kind: expected ? 'matched' : 'not-restricted', actual, expected };
+}
+
+// 只读登录态存在性（只回布尔，绝不把 token / user 内容带进日志或 payload）。
+// 仅在页面闸拒绝时作为归因旁证；读不到不影响闸的结论。
+async function readAuthPresence(mp) {
+  try {
+    const raw = await mp.evaluate(function () {
+      var token = wx.getStorageSync('auth_token');
+      var user = wx.getStorageSync('auth_user');
+      return JSON.stringify({
+        tokenPresent: typeof token === 'string' && token.length > 0,
+        userPresent: user !== null && user !== undefined && user !== '' && (typeof user !== 'object' || Object.keys(user).length > 0)
+      });
+    });
+    if (typeof raw !== 'string') return { error: '返回不是字符串' };
+    return JSON.parse(raw);
+  } catch (e) {
+    return { error: e && e.message ? e.message : String(e) };
+  }
 }
 
 function loadAutomator(moduleDir) {
@@ -225,7 +275,7 @@ async function main() {
   if (args.help) {
     process.stdout.write(
       '用法: node mp-observe-runner.cjs --module <automator包目录> --ws ws://127.0.0.1:PORT [--ws ...更多候选] ' +
-        '[--retries 3] [--connect-timeout 30] [--ready-timeout 90] [--probe <probe.cjs>] [--screenshot <png>]\n'
+      '[--retries 3] [--connect-timeout 30] [--ready-timeout 90] [--expect-page <page.path>] [--probe <probe.cjs>] [--screenshot <png>]\n'
     );
     return 0;
   }
@@ -234,7 +284,7 @@ async function main() {
     return 1;
   }
 
-  const payload = { ok: false, reason: null, page: null, ws: null, shot: null, probe: null };
+  const payload = { ok: false, reason: null, page: null, ws: null, shot: null, probe: null, gate: null };
   let mp = null;
   try {
     const loaded = loadAutomator(args.module);
@@ -246,27 +296,37 @@ async function main() {
 
     const readyPage = await waitForReady(mp, args.readyTimeout, log);
     payload.page = readyPage.path;
+    // 准入页一进来就能判：落到登录页说明 build 产物没有有效登录态，别再把探针跑在错页上。
+    const entryGate = evaluatePageGate(readyPage.path, null);
 
     // probe 段：任何异常都记录下来，但别毁掉整个会话的结论
-    try {
-      if (args.probe) {
-        const p = path.resolve(args.probe);
-        const fn = require(p);
-        if (typeof fn !== 'function') throw new Error('probe 模块必须 module.exports = async (mp, ctx) => result：' + p);
-        log('probe = ' + p);
-        payload.probe = await fn(mp, { ws: payload.ws, screenshot: args.screenshot || null });
-      } else {
-        log('probe = (builtin)');
-        payload.probe = await builtinProbe(mp);
+    if (!entryGate.ok) {
+      log('[gate] AUTH_REQUIRED（' + entryGate.kind + '）：初始落点是 ' + entryGate.actual + '，跳过探针');
+    } else {
+      try {
+        if (args.probe) {
+          const p = path.resolve(args.probe);
+          const fn = require(p);
+          if (typeof fn !== 'function') throw new Error('probe 模块必须 module.exports = async (mp, ctx) => result：' + p);
+          log('probe = ' + p);
+          payload.probe = await fn(mp, { ws: payload.ws, screenshot: args.screenshot || null });
+        } else {
+          log('probe = (builtin)');
+          payload.probe = await builtinProbe(mp);
+        }
+      } catch (e) {
+        payload.reason = 'probe-failed';
+        payload.probe = { error: e.message, stack: (e.stack || '').split('\n').slice(0, 6) };
       }
-    } catch (e) {
-      payload.reason = 'probe-failed';
-      payload.probe = { error: e.message, stack: (e.stack || '').split('\n').slice(0, 6) };
     }
 
+    // 探针结束后必须重新读当前页。读不到就保持 page=null，绝不能沿用探针前的页去判闸：
+    // 探针可能刚刚导航到登录页/别页，旧页满足期望不等于最终页满足。
+    payload.page = null;
     try {
       const cur = await mp.currentPage();
-      if (cur && cur.path) payload.page = cur.path;
+      if (cur && typeof cur.path === 'string' && cur.path.trim()) payload.page = cur.path;
+      else log('[page] currentPage 没有可用 path');
     } catch (e) {
       log('[page] currentPage 失败: ' + e.message);
     }
@@ -275,7 +335,23 @@ async function main() {
       payload.shot = await takeScreenshot(mp, path.resolve(args.screenshot), log);
     }
 
-    if (!payload.reason) {
+    // 闸在截图之后、判 ok 之前：探针可以自己导航，但最终停的那一页必须是期望页。
+    const finalGate = evaluatePageGate(payload.page, args.expectPage);
+    const gate = entryGate.ok
+      ? Object.assign({}, finalGate, { stage: 'final', entryPage: readyPage.path })
+      : Object.assign({}, entryGate, { stage: 'entry', entryPage: readyPage.path });
+    payload.gate = gate;
+    if (!gate.ok) {
+      payload.ok = false;
+      payload.reason = gate.reason;
+      payload.detail = gate.kind === 'login-required'
+        ? '落地页是登录页 ' + LOGIN_PAGE + '：build 产物 storage 为空或登录态已失效（先按方法文档「登录态」段注入）'
+        : gate.kind === 'page-mismatch'
+          ? '落地页 ' + gate.actual + ' 不是期望页 ' + gate.expected
+          : '读不到最终 currentPage().path，无法确认登录态/目标页';
+      log('[gate] ' + payload.reason + '（' + gate.kind + (gate.expected ? '，期望 ' + gate.expected : '') + '）：' + payload.detail);
+      payload.gate.authPresence = await readAuthPresence(mp);
+    } else if (!payload.reason) {
       payload.ok = true;
       if (payload.shot && !payload.shot.ok) {
         payload.ok = false;
@@ -310,9 +386,13 @@ async function main() {
   return 0;
 }
 
-main()
-  .then((code) => process.exit(code))
-  .catch((e) => {
-    emit({ ok: false, reason: 'runner-crash', detail: e.message });
-    process.exit(1);
-  });
+module.exports = { normalizePagePath, evaluatePageGate, parseArgs, LOGIN_PAGE, AUTH_REQUIRED_REASON };
+
+if (require.main === module) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((e) => {
+      emit({ ok: false, reason: 'runner-crash', detail: e.message });
+      process.exit(1);
+    });
+}
