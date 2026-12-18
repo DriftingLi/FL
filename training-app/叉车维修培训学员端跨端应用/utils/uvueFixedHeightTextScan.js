@@ -60,8 +60,9 @@ const NATIVE_NAV_PAGES = [
 /**
  * 基线读数（文件级自测值）。等号守：加一处判红，清一处也要同批减。
  * 302（#3163 落盘）→ 301（#3164 批 1：nav-bar-title-block 移出副标题后登记为 E2 实例）。
+ * → 299（#3307：forum-report-dialog 两枚 report-btn-hit 定高盒改 min-height 88rpx，命中减 2）。
  */
-const FIXED_HEIGHT_TEXT_BASELINE = 301;
+const FIXED_HEIGHT_TEXT_BASELINE = 299;
 
 /** 单行最大档行盒上界（rpx）：E2 的 N × 64 ≤ heightPx。 */
 const MAX_LINE_BOX_RPX = 64;

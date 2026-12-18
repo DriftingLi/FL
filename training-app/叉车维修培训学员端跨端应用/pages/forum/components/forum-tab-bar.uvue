@@ -2,31 +2,31 @@
     <!-- 顶部Tab栏 -->
     <!-- 票 2730 docx ⑤⑨：下划线宽度跟 tab 文字走（原画在等宽 tab 容器上 ⇒「广场」与「知识问答」下划线一样宽） -->
     <view class="tab-bar">
-        <view class="tab-item" @click="onSwitch('square')">
+        <view class="tab-item" :class="squarePressClass" :hover-class="squareHoverClass" @touchstart="squareDown" @touchend="squareUp" @touchcancel="squareCancel" @click="onSwitch('square')">
             <view class="tab-inner">
                 <text class="tab-text" :class="{ 'tab-text--active': currentTab === 'square' }">广场</text>
                 <view class="tab-underline" :class="{ 'tab-underline--active': currentTab === 'square' }"></view>
             </view>
         </view>
-        <view class="tab-item" @click="onSwitch('resource')">
+        <view class="tab-item" :class="resourcePressClass" :hover-class="resourceHoverClass" @touchstart="resourceDown" @touchend="resourceUp" @touchcancel="resourceCancel" @click="onSwitch('resource')">
             <view class="tab-inner">
                 <text class="tab-text" :class="{ 'tab-text--active': currentTab === 'resource' }">资源</text>
                 <view class="tab-underline" :class="{ 'tab-underline--active': currentTab === 'resource' }"></view>
             </view>
         </view>
-        <view class="tab-item" @click="onSwitch('hot')">
+        <view class="tab-item" :class="hotPressClass" :hover-class="hotHoverClass" @touchstart="hotDown" @touchend="hotUp" @touchcancel="hotCancel" @click="onSwitch('hot')">
             <view class="tab-inner">
                 <text class="tab-text" :class="{ 'tab-text--active': currentTab === 'hot' }">知识问答</text>
                 <view class="tab-underline" :class="{ 'tab-underline--active': currentTab === 'hot' }"></view>
             </view>
         </view>
-        <view class="tab-item" @click="onSwitch('experience')">
+        <view class="tab-item" :class="experiencePressClass" :hover-class="experienceHoverClass" @touchstart="experienceDown" @touchend="experienceUp" @touchcancel="experienceCancel" @click="onSwitch('experience')">
             <view class="tab-inner">
                 <text class="tab-text" :class="{ 'tab-text--active': currentTab === 'experience' }">备考经验</text>
                 <view class="tab-underline" :class="{ 'tab-underline--active': currentTab === 'experience' }"></view>
             </view>
         </view>
-        <view class="tab-icon-btn" @click="onAvatarClick">
+        <view class="tab-icon-btn" :class="avatarPressClass" :hover-class="avatarHoverClass" @touchstart="avatarDown" @touchend="avatarUp" @touchcancel="avatarCancel" @click="onAvatarClick">
             <image v-if="avatarUrl.length > 0" class="tab-avatar" :src="avatarUrl" mode="aspectFill" :webp="true" />
             <image v-else class="tab-avatar" src="/static/icons/avatar/avatar-default-worker.png" mode="aspectFill" />
         </view>
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="uts">
+    import { usePressable } from '../../../composables/usePressable'
     withDefaults(defineProps<{
         currentTab? : string
         avatarUrl? : string
@@ -43,6 +44,13 @@
     })
 
     const emit = defineEmits(['switchTab', 'personalActivity'])
+
+    // #3307 每个可点项独立按压状态（共享 #3306 原语）
+    const { pressClass: squarePressClass, hoverClass: squareHoverClass, onDown: squareDown, onUp: squareUp, onCancel: squareCancel } = usePressable()
+    const { pressClass: resourcePressClass, hoverClass: resourceHoverClass, onDown: resourceDown, onUp: resourceUp, onCancel: resourceCancel } = usePressable()
+    const { pressClass: hotPressClass, hoverClass: hotHoverClass, onDown: hotDown, onUp: hotUp, onCancel: hotCancel } = usePressable()
+    const { pressClass: experiencePressClass, hoverClass: experienceHoverClass, onDown: experienceDown, onUp: experienceUp, onCancel: experienceCancel } = usePressable()
+    const { pressClass: avatarPressClass, hoverClass: avatarHoverClass, onDown: avatarDown, onUp: avatarUp, onCancel: avatarCancel } = usePressable()
 
     function onSwitch(tab : string) : void {
         emit('switchTab', tab)
@@ -122,4 +130,6 @@
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .tab-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

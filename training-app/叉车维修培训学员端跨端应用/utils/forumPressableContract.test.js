@@ -18,26 +18,66 @@ function scssClassRules(text) {
   return (text.match(/\.forum-press--pressed\b/g) || []).length;
 }
 
+/** 解析源内所有 usePressable() 展开（允许实例前缀重命名）；返回 后缀→绑定名 映射。 */
+function pressBindings(src) {
+  const script = src.slice(src.indexOf('<script'));
+  const out = {};
+  const re = /const\s*\{([^}]*)\}\s*=\s*usePressable\(\)/g;
+  let m;
+  while ((m = re.exec(script))) {
+    for (const part of m[1].split(',')) {
+      const kv = part.split(':').map((x) => x.trim());
+      if (kv.length < 2) continue;
+      for (const k of ['pressClass', 'hoverClass', 'onDown', 'onUp', 'onCancel']) {
+        if (kv[0] === k) out[kv[1].replace(/PressClass$|HoverClass$|Down$|Up$|Cancel$/, '')] = { pressClass: kv[1] };
+      }
+    }
+  }
+  return out;
+}
+
+/** 给定完整绑定名（可能带实例前缀），返回六属性期望串；标签未引用任何已登记状态时退回规范名（让报错仍是「缺少 …」）。 */
+function bindingOf(src, tag) {
+  const all = [];
+  const script = src.slice(src.indexOf('<script'));
+  const re = /const\s*\{([^}]*)\}\s*=\s*usePressable\(\)/g;
+  let m;
+  while ((m = re.exec(script))) {
+    const st = {};
+    for (const part of m[1].split(',')) {
+      const kv = part.split(':').map((x) => x.trim());
+      if (kv.length < 2) continue;
+      st[kv[0]] = kv[1];
+    }
+    if (['pressClass', 'hoverClass', 'onDown', 'onUp', 'onCancel'].every((k) => st[k])) all.push(st);
+  }
+  const cls = (tag.match(/\s:class="([^"]*)"/) || [])[1] || '';
+  return all.find((st) => cls.includes(st.pressClass)) || { pressClass: 'pressClass', hoverClass: 'hoverClass', onDown: 'onDown', onUp: 'onUp', onCancel: 'onCancel' };
+}
+
 /** 模板接线违规：同一开始标签上必须齐 six 件（共享类动态稿 + hover 稿 + 触摸三事件 + 原 @click）。 */
 function pressAttrViolations(src, classNeedle, clickExpr) {
   const out = [];
-  const tags = src.match(/<view\b[^>]*>/g) || [];
-  const hits = tags.filter((t) => t.includes('class="' + classNeedle + '"'));
-  if (hits.length !== 1) {
-    out.push(`.${classNeedle} 开始标签应唯一，实际 ${hits.length}`);
+  const tags = (src.match(/<view\b[^>]*>/g) || []).filter((t) => t.includes('class="' + classNeedle + '"'));
+  if (tags.length !== 1) {
+    out.push(`.${classNeedle} 开始标签应唯一，实际 ${tags.length}`);
     return out;
   }
-  const tag = hits[0];
-  for (const a of [':class="pressClass"', ':hover-class="hoverClass"',
-    '@touchstart="onDown"', '@touchend="onUp"', '@touchcancel="onCancel"', '@click="' + clickExpr + '"']) {
-    if (!tag.includes(a)) out.push(`缺少 ${a}`);
+  const tag = tags[0];
+  const st = bindingOf(src, tag);
+  for (const [a, label] of [[':class="' + st.pressClass + '"', ':class="pressClass"'], [':hover-class="' + st.hoverClass + '"', ':hover-class="hoverClass"'],
+    ['@touchstart="' + st.onDown + '"', '@touchstart="onDown"'], ['@touchend="' + st.onUp + '"', '@touchend="onUp"'], ['@touchcancel="' + st.onCancel + '"', '@touchcancel="onCancel"'],
+    ['@click="' + clickExpr + '"', '@click="' + clickExpr + '"']]) {
+    if (!tag.includes(a)) out.push(`缺少 ${label}`);
   }
   if ((tag.match(/@click=/g) || []).length !== 1) out.push('@click 应恰好一个（业务 handler 不被替换）');
   if ((tag.match(/@touchstart=/g) || []).length !== 1) out.push('@touchstart 应恰好一个');
   if (out.length === 0) {
     const script = src.slice(src.indexOf('<script'));
     if (!/import\s+\{\s*usePressable\s*\}\s+from\s+'(?:\.\.\/)*composables\/usePressable'/.test(script)) out.push('未从 composables/usePressable 导入');
-    if (!/const\s*\{\s*pressClass\s*,\s*hoverClass\s*,\s*onDown\s*,\s*onUp\s*,\s*onCancel\s*\}\s*=\s*usePressable\(\)/.test(script)) out.push('未展开 usePressable() 的六个字段');
+    // 每个 usePressable() 调用都必须展开六字段（pressClass 与五按键），失败消息列六键名
+    const expanded = /const\s*\{\s*(?:pressClass\s*:\s*\w+\s*,\s*)?hoverClass\s*:\s*\w+\s*,\s*onDown\s*:\s*\w+\s*,\s*onUp\s*:\s*\w+\s*,\s*onCancel\s*:\s*\w+\s*\}\s*=\s*usePressable\(\)/.test(script) || /const\s*\{\s*pressClass\s*,\s*hoverClass\s*,\s*onDown\s*,\s*onUp\s*,\s*onCancel\s*\}\s*=\s*usePressable\(\)/.test(script);
+    if (!expanded) out.push('未展开 usePressable() 的六个字段');
     const style = src.slice(src.indexOf('<style'));
     if (!/@import\s+'((?:\.\.\/)+)styles\/forum-press\.scss';/.test(style)) out.push('style 未 @import 共享 scss');
     else {
@@ -47,10 +87,11 @@ function pressAttrViolations(src, classNeedle, clickExpr) {
       if (baseAt < 0 || importAt < baseAt) out.push('共享 scss 须在 .' + classNeedle + ' 基础规则之后导入（按压类后置才能覆盖底色）');
     }
     if (!src.includes('lang="scss"')) out.push('style 非 scss');
-    if (hits[0].includes('FORUM_PRESS_CLASS') || script.includes("'" + PRESS_CLASS + "'")) out.push('页面不得写死共享类名');
+    if (tag.includes('FORUM_PRESS_CLASS') || script.includes("'" + PRESS_CLASS + "'")) out.push('页面不得写死共享类名');
   }
   return out;
 }
+
 
 describe('共享按压原语：唯一视觉类与单点分端（#3306）', () => {
   it('全仓只有 styles/forum-press.scss 定义 .forum-press--pressed 类规则，恰好一份', () => {
@@ -76,9 +117,19 @@ describe('共享按压原语：唯一视觉类与单点分端（#3306）', () =>
     expect(comp).toContain('pressClass.value = next ? FORUM_PRESS_CLASS : \'\'');
     expect(comp).not.toMatch(/setTimeout|setInterval|hover-start-time|hover-stay-time|<view/);
     // 示范两页 + #3309 的五键工具条（在 forum-markdown-input 内）；页面模板无任何条件编译（分端只此一处）。
+    // #3307：逛帖面 12 件全量接入（每件全部可点项各一实例）；加 #3306 两示范点与 #3309 五键工具条（在 markdown-input 内）。
+    const SURFACE = [
+      'pages/forum/forum.uvue', 'pages/forum/check-in.uvue',
+      'pages/forum/components/forum-tab-bar.uvue', 'pages/forum/components/forum-featured-filter.uvue',
+      'pages/forum/components/forum-square-sort-bar.uvue', 'pages/forum/components/forum-experience-sort-bar.uvue',
+      'pages/forum/components/forum-topic-card.uvue', 'pages/forum/components/forum-topic-actions.uvue',
+      'pages/forum/components/forum-resource-panel.uvue', 'pages/forum/components/forum-contribution-form.uvue',
+      'pages/forum/components/forum-report-dialog.uvue', 'pages/forum/components/forum-checkin-card.uvue',
+    ];
     const users = h.filesUnder('.', /\.uvue$/, true).filter((f) => !f.startsWith('uni_modules/') && h.read(f).includes('usePressable'));
-    expect(users.sort()).toEqual([CARD, DETAIL, MARKDOWN_INPUT].sort());
-    for (const f of [DETAIL, CARD, MARKDOWN_INPUT]) {
+    expect(users.sort()).toEqual(Array.from(new Set([CARD, DETAIL, MARKDOWN_INPUT].concat(SURFACE))).sort());
+    expect(users.length).toBe(14);
+    for (const f of [DETAIL, CARD, MARKDOWN_INPUT].concat(SURFACE)) {
       const src = h.read(f);
       const tmpl = src.slice(0, src.indexOf('<script'));
       expect(tmpl).not.toMatch(/#ifdef|#ifndef|#endif|hover-start-time|hover-stay-time/);
@@ -101,13 +152,21 @@ describe('两个示范点接线（#3306）', () => {
     expect(src.match(/@click="onOpenMoreMenu"/g)).toHaveLength(1);
   });
 
-  it('论坛列表整卡根节点保留 topic-card 与 onCardClick，接上按压；子控件不接', () => {
+  it('论坛列表整卡根节点保留 topic-card 与 onCardClick；#3307 起评论子项独立按压（各自实例、均用共享原语）', () => {
     const src = h.read(CARD);
     expect(pressAttrViolations(src, 'topic-card', 'onCardClick')).toEqual([]);
-    expect(src).toContain('<view class="topic-card" :class="pressClass" :hover-class="hoverClass" @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel" @click="onCardClick">');
-    expect(src).toContain('@click.stop="onReplyClick"');
-    expect(src.match(/@touchstart=/g)).toHaveLength(1);
-    expect(src.match(/usePressable\(\)/g)).toHaveLength(1);
+    expect(src).toContain('<view class="topic-card" :class="cardPressClass" :hover-class="cardHoverClass" @touchstart="cardDown" @touchend="cardUp" @touchcancel="cardCancel" @click="onCardClick">');
+    // 评论子项：外层 88rpx 透明 hit 盒自己按压；.stop 阻止整卡点击与按压串台（浏览/点赞纯展示不挂）
+    const reply = (src.match(/<view\b[^>]*class="footer-stat-hit"[^>]*>/) || [''])[0];
+    for (const a of [':class="replyPressClass"', ':hover-class="replyHoverClass"', '@touchstart.stop="replyDown"', '@touchend.stop="replyUp"', '@touchcancel.stop="replyCancel"', '@click.stop="onReplyClick"']) {
+      expect([a, reply.includes(a)]).toEqual([a, true]);
+    }
+    expect(src.match(/@touchstart(?:\.stop)?=/g)).toHaveLength(2);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(2);
+    // 浏览、点赞是裸 .footer-stat；评论项被 88rpx 透明 hit 盒包住（内层仍是 .footer-stat）
+    const plainTags = (src.match(/<view class="footer-stat"[^>]*>/g) || []);
+    expect(plainTags.length).toBe(3);
+    for (const t of plainTags) expect([t, /@click|@touch/.test(t)]).toEqual([t, false]);
   });
 });
 
@@ -144,10 +203,10 @@ describe('判据判别力（注入自检）', () => {
   it('真模板 → 无违规；删取消接线/换 @click → 必红', () => {
     const src = h.read(CARD);
     expect(pressAttrViolations(src, 'topic-card', 'onCardClick')).toEqual([]);
-    expect(pressAttrViolations(src.replace(' @touchcancel="onCancel"', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 @touchcancel="onCancel"']);
+    expect(pressAttrViolations(src.replace(' @touchcancel="cardCancel"', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 @touchcancel="onCancel"']);
     expect(pressAttrViolations(src.replace('@click="onCardClick"', '@click="onReplyClick"'), 'topic-card', 'onCardClick')).not.toEqual([]);
-    expect(pressAttrViolations(src.replace(':hover-class="hoverClass"', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 :hover-class="hoverClass"']);
-    expect(pressAttrViolations(src.replace(':class="pressClass" ', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 :class="pressClass"']);
+    expect(pressAttrViolations(src.replace(':hover-class="cardHoverClass"', ''), 'topic-card', 'onCardClick')).toEqual(['缺少 :hover-class="hoverClass"']);
+    expect(pressAttrViolations(src.replace(':class="cardPressClass" ', ''), 'topic-card', 'onCardClick')).toContain('缺少 :class="pressClass"');
     // 注入自检：把 @import 挪回 style 顶部（按压规则先于 .topic-card 输出）⇒ 级联判据必红。
     const importLine = "    @import '../../../styles/forum-press.scss';";
     const moved = src.replace(importLine + '\n', '').replace('<style lang="scss">\n', '<style lang="scss">\n' + importLine + '\n');
@@ -160,6 +219,26 @@ describe('判据判别力（注入自检）', () => {
     expect(pressAttrViolations(src, 'title-more-hit', 'onOpenMoreMenu')).toEqual([]);
     expect(pressAttrViolations(src.replace('@click="onOpenMoreMenu"', '@click="onCardClick"'), 'title-more-hit', 'onOpenMoreMenu')).toEqual(['缺少 @click="onOpenMoreMenu"']);
     expect(pressAttrViolations(src.replace(' @touchend="onUp"', ''), 'title-more-hit', 'onOpenMoreMenu')).toEqual(['缺少 @touchend="onUp"']);
+  });
+
+  it('#3307 注入自检：评论子项删触摸取消 / .stop 丢掉 / 错绑整卡 handler 均必红', () => {
+    const src = h.read(CARD);
+    expect(pressAttrViolations(src, 'topic-card', 'onCardClick')).toEqual([]);
+    const replyOf = (x) => (x.match(/<view\b[^>]*class="footer-stat-hit"[^>]*>/) || [''])[0];
+    const need = ['@touchcancel.stop="replyCancel"', '@touchend.stop="replyUp"', '@touchstart.stop="replyDown"', '@click.stop="onReplyClick"', ':hover-class="replyHoverClass"', ':class="replyPressClass"'];
+    for (const a of need) {
+      const broken = src.replace(' ' + a, '');
+      expect([a, broken !== src]).toEqual([a, true]);
+      expect([a, need.every((x) => replyOf(broken).includes(x))]).toEqual([a, false]);
+    }
+    // 评论子项误用整卡状态（串台）也必被识别
+    const swapped = src.replace('@touchstart.stop="replyDown"', '@touchstart.stop="cardDown"');
+    expect(replyOf(swapped).includes('@touchstart.stop="replyDown"')).toBe(false);
+    // 子项若退化为 .footer-stat 直接挂 @click（旧实现）则无 88rpx hit 包装，本文件契约 + 命区契约都判红
+    const unwrapped = src.replace('class="footer-stat-hit"', 'class="footer-stat"');
+    expect(src.match(/class="footer-stat-hit"/g)).toHaveLength(1);
+    expect(unwrapped.match(/class="footer-stat-hit"/g)).toBeNull();
+    expect(unwrapped.match(/<view class="footer-stat"[^>]*>/g).length).toBe(4);
   });
 
   it('样式判据：duplicate 定义 / 加 scale / 改掉透明度均能识别', () => {

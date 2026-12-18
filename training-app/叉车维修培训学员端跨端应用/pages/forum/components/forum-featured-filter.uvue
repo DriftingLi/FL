@@ -1,16 +1,21 @@
 <template>
     <!-- 精选筛选（#742 批次三，对齐 Web）：三 Tab 通用轴，全部帖 / ★ 精选 -->
     <view class="featured-filter-bar">
-        <view class="featured-chip" :class="{ active: featured === '' }" @click="onFeatured('')">
-            <text class="featured-chip-text" :class="{ active: featured === '' }">全部帖</text>
+        <view class="featured-chip-hit" :class="[allPressClass, { active: featured === '' }]" :hover-class="allHoverClass" @touchstart="allDown" @touchend="allUp" @touchcancel="allCancel" @click="onFeatured('')">
+            <view class="featured-chip" :class="{ active: featured === '' }">
+                <text class="featured-chip-text" :class="{ active: featured === '' }">全部帖</text>
+            </view>
         </view>
-        <view class="featured-chip" :class="{ active: featured === 'true' }" @click="onFeatured('true')">
-            <text class="featured-chip-text" :class="{ active: featured === 'true' }">★ 精选</text>
+        <view class="featured-chip-hit" :class="[starPressClass, { active: featured === 'true' }]" :hover-class="starHoverClass" @touchstart="starDown" @touchend="starUp" @touchcancel="starCancel" @click="onFeatured('true')">
+            <view class="featured-chip" :class="{ active: featured === 'true' }">
+                <text class="featured-chip-text" :class="{ active: featured === 'true' }">★ 精选</text>
+            </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
+    import { usePressable } from '../../../composables/usePressable'
     withDefaults(defineProps<{
         featured? : string
     }>(), {
@@ -18,6 +23,10 @@
     })
 
     const emit = defineEmits(['featuredChange'])
+
+    // #3307 命中区由外层 hit 盒承担，视觉 chip 不变
+    const { pressClass: allPressClass, hoverClass: allHoverClass, onDown: allDown, onUp: allUp, onCancel: allCancel } = usePressable()
+    const { pressClass: starPressClass, hoverClass: starHoverClass, onDown: starDown, onUp: starUp, onCancel: starCancel } = usePressable()
 
     function onFeatured(val : string) : void {
         emit('featuredChange', val)
@@ -32,12 +41,21 @@
     }
 
     /* 票 2767：chip 视觉与备考经验筛选行、广场排序行统一（字号 24rpx / 内距 10×24 / 圆角 32rpx） */
+    /* #3307 §5.11：外层透明命中盒 ≥88rpx，视觉胶囊尺寸/字号不变 */
+    .featured-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12rpx;
+        border-radius: 32rpx;
+    }
+
     .featured-chip {
         padding: 10rpx 24rpx;
         border-radius: 32rpx;
         background-color: $bg-color;
         border: 2rpx solid transparent;
-        margin-right: 12rpx;
     }
 
     .featured-chip.active {
@@ -59,4 +77,6 @@
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .featured-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

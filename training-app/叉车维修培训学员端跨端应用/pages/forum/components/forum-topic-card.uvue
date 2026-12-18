@@ -1,5 +1,5 @@
 <template>
-    <view class="topic-card" :class="pressClass" :hover-class="hoverClass" @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel" @click="onCardClick">
+    <view class="topic-card" :class="cardPressClass" :hover-class="cardHoverClass" @touchstart="cardDown" @touchend="cardUp" @touchcancel="cardCancel" @click="onCardClick">
         <view class="topic-title-row">
             <text class="topic-title">{{ title }}</text>
             <view v-if="isExperience" class="experience-badge">
@@ -43,9 +43,12 @@
                     <image class="footer-stat-icon" src="/static/icons/forum/view.png" mode="aspectFit"></image>
                     <text class="footer-stat-text">{{ viewsText }}</text>
                 </view>
-                <view class="footer-stat" @click.stop="onReplyClick">
-                    <image class="footer-stat-icon" src="/static/icons/forum/comment.png" mode="aspectFit"></image>
-                    <text class="footer-stat-text">{{ repliesText }}</text>
+                <!-- #3307：评论项可点（88rpx 透明命中盒，视觉不变）；与整卡各自独立按压，点击不冒泡到整卡 -->
+                <view class="footer-stat-hit" :class="replyPressClass" :hover-class="replyHoverClass" @touchstart.stop="replyDown" @touchend.stop="replyUp" @touchcancel.stop="replyCancel" @click.stop="onReplyClick">
+                    <view class="footer-stat">
+                        <image class="footer-stat-icon" src="/static/icons/forum/comment.png" mode="aspectFit"></image>
+                        <text class="footer-stat-text">{{ repliesText }}</text>
+                    </view>
                 </view>
                 <view class="footer-stat">
                     <image class="footer-stat-icon" src="/static/icons/forum/like.png" mode="aspectFit"></image>
@@ -125,8 +128,9 @@
     /** 状态徽章文本（#740，两态按父票 #707 裁定，标签与 web 一致） */
     const statusText = computed<string>(() : string => props.status === 'resolved' ? '已解决' : '求助')
 
-    // #3306 整卡按压：视觉类与分端差异全在 usePressable / styles/forum-press.scss，@click 业务不动。
-    const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
+    // #3306 整卡按压；#3307 评论子项独立按压（视觉类与分端差异仍只在 usePressable / 共享 scss）。
+    const { pressClass: cardPressClass, hoverClass: cardHoverClass, onDown: cardDown, onUp: cardUp, onCancel: cardCancel } = usePressable()
+    const { pressClass: replyPressClass, hoverClass: replyHoverClass, onDown: replyDown, onUp: replyUp, onCancel: replyCancel } = usePressable()
 
     function imgUrl(url : string) : string {
         return resolveFileUrl(url)
@@ -143,6 +147,8 @@
 
 <style lang="scss">
     .topic-card {
+        min-height: 88rpx;
+        min-width: 88rpx;
         background-color: $card-bg;
         border-radius: 16rpx;
         padding: 24rpx;
@@ -320,7 +326,17 @@
     .footer-stat {
         flex-direction: row;
         align-items: center;
+    }
+
+    /* #3307 §5.11：统计行评论项原高 44rpx（.footer-stat-text 24rpx）；外层透明命中盒撑到 88×88rpx，图标/字号不变 */
+    .footer-stat-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
         margin-left: 28rpx;
+        border-radius: 16rpx;
     }
 
     .footer-stat-icon {

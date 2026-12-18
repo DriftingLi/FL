@@ -8,7 +8,7 @@
              右侧整段留给微信胶囊，不必再为让位牺牲标题宽度。 -->
         <app-nav-bar transparent :left-icon="''" title="学员论坛">
             <template #left>
-                <view class="msg-icon-wrap" @click="onMsgClick">
+                <view class="msg-icon-wrap" :class="msgPressClass" :hover-class="msgHoverClass" @touchstart="msgDown" @touchend="msgUp" @touchcancel="msgCancel" @click="onMsgClick">
                     <text class="msg-icon">✉️</text>
                     <view v-if="unreadCount > 0" class="msg-badge">
                         <text class="msg-badge-text">{{ unreadCount > 99 ? '99+' : unreadCount.toString() }}</text>
@@ -25,14 +25,14 @@
                 <image class="res-search-icon" src="/static/icons/forum/search.png" mode="aspectFit"></image>
                 <input class="res-search-input" type="text" :value="keyword" placeholder="搜索帖子标题或正文"
                     placeholder-class="res-search-placeholder" confirm-type="search" @input="onSearchInput" />
-                <view v-if="keyword.length > 0" class="res-search-clear-hit" @click="onClearSearch">
+                <view v-if="keyword.length > 0" class="res-search-clear-hit" :class="clearPressClass" :hover-class="clearHoverClass" @touchstart="clearDown" @touchend="clearUp" @touchcancel="clearCancel" @click="onClearSearch">
                     <text class="res-search-clear-text">✕</text>
                 </view>
             </view>
-            <view v-if="searchActive" class="res-search-cancel-hit" @click="onCancelSearch">
+            <view v-if="searchActive" class="res-search-cancel-hit" :class="cancelPressClass" :hover-class="cancelHoverClass" @touchstart="cancelDown" @touchend="cancelUp" @touchcancel="cancelCancel" @click="onCancelSearch">
                 <text class="res-search-cancel-text">取消</text>
             </view>
-            <view v-if="currentTab !== 'experience'" class="create-pill-hit" @click="onCreate">
+            <view v-if="currentTab !== 'experience'" class="create-pill-hit" @click="onCreate" :class="createPressClass" :hover-class="createHoverClass" @touchstart="createDown" @touchend="createUp" @touchcancel="createCancel">
                 <view class="create-pill">
                     <text class="create-pill-text">发帖</text>
                 </view>
@@ -55,7 +55,7 @@
         <scroll-view v-if="searchActive" class="content-scroll" scroll-y="true" @scrolltolower="onSearchLoadMore">
             <view v-if="searchFailed" class="search-error">
                 <text class="search-error-text">搜索帖子失败</text>
-                <view class="search-retry-hit" @click="onSearchRetry">
+                <view class="search-retry-hit" @click="onSearchRetry" :class="retryPressClass" :hover-class="retryHoverClass" @touchstart="retryDown" @touchend="retryUp" @touchcancel="retryCancel">
                     <text class="search-retry-text">重试</text>
                 </view>
             </view>
@@ -87,8 +87,10 @@
             <view v-if="topics.length == 0 && !loading" class="empty-tip">
                 <text class="empty-icon">💬</text>
                 <text class="empty-text">{{ emptyText }}</text>
-                <view v-if="currentTab !== 'experience'" class="empty-btn" @click="onCreate">
-                    <text class="empty-btn-text">发布新帖</text>
+                <view v-if="currentTab !== 'experience'" class="empty-btn-hit" :class="emptyPressClass" :hover-class="emptyHoverClass" @touchstart="emptyDown" @touchend="emptyUp" @touchcancel="emptyCancel" @click="onCreate">
+                    <view v-if="currentTab !== 'experience'" class="empty-btn">
+                        <text class="empty-btn-text">发布新帖</text>
+                    </view>
                 </view>
             </view>
             <view class="topic-list">
@@ -114,7 +116,7 @@
 
         <!-- 悬浮发帖按钮（非资源Tab时显示） -->
         <view v-if="!searchActive">
-            <view v-if="currentTab === 'square'" class="fab-btn" @click="onCreate">
+            <view v-if="currentTab === 'square'" class="fab-btn" @click="onCreate" :class="fabPressClass" :hover-class="fabHoverClass" @touchstart="fabDown" @touchend="fabUp" @touchcancel="fabCancel">
                 <text class="fab-icon">+</text>
             </view>
         </view>
@@ -133,11 +135,21 @@
     import ForumTopicCard from './components/forum-topic-card.uvue'
     import ForumResourcePanel from './components/forum-resource-panel.uvue'
     import { useTopicFeed } from '../../composables/useTopicFeed'
+    import { usePressable } from '../../composables/usePressable'
     import { useAuthStore } from '../../stores/auth'
     import AppNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
     import { getCheckInCalendarApi } from '../../api/checkin'
     import { getUnreadCountApi } from '../../api/notification'
     import { businessDate } from '../../utils/businessTime'
+
+    // #3307 每个可点件独立按压状态（共享 #3306 原语；模板不写平台分叉）
+    const { pressClass: msgPressClass, hoverClass: msgHoverClass, onDown: msgDown, onUp: msgUp, onCancel: msgCancel } = usePressable()
+    const { pressClass: clearPressClass, hoverClass: clearHoverClass, onDown: clearDown, onUp: clearUp, onCancel: clearCancel } = usePressable()
+    const { pressClass: cancelPressClass, hoverClass: cancelHoverClass, onDown: cancelDown, onUp: cancelUp, onCancel: cancelCancel } = usePressable()
+    const { pressClass: createPressClass, hoverClass: createHoverClass, onDown: createDown, onUp: createUp, onCancel: createCancel } = usePressable()
+    const { pressClass: retryPressClass, hoverClass: retryHoverClass, onDown: retryDown, onUp: retryUp, onCancel: retryCancel } = usePressable()
+    const { pressClass: emptyPressClass, hoverClass: emptyHoverClass, onDown: emptyDown, onUp: emptyUp, onCancel: emptyCancel } = usePressable()
+    const { pressClass: fabPressClass, hoverClass: fabHoverClass, onDown: fabDown, onUp: fabUp, onCancel: fabCancel } = usePressable()
 
     const authStore = useAuthStore()
     const windowHeight = uni.getSystemInfoSync().windowHeight
@@ -362,9 +374,10 @@
     }
 
     /* 清空 / 取消：清空留在输入框内，取消在搜索态出现（两者都回原 tab 列表） */
+    /* #3307 §5.11：命中区 72→88rpx，✕ 字号 26rpx 不变 */
     .res-search-clear-hit {
-        width: 72rpx;
-        min-height: 72rpx;
+        width: 88rpx;
+        min-height: 88rpx;
         align-items: center;
         justify-content: center;
     }
@@ -375,6 +388,7 @@
     }
 
     .res-search-cancel-hit {
+        min-width: 88rpx;
         min-height: 88rpx;
         padding-left: 12rpx;
         padding-right: 12rpx;
@@ -392,6 +406,7 @@
        别把胶囊本身拉高到 88rpx 来凑——那会改掉与搜索框对齐的形态。
        注意：样式块注释里别写「#数字」——§9 机检会把 4 位票号当成 hex 色值判红。 */
     .create-pill-hit {
+        min-width: 88rpx;
         height: 88rpx;
         align-items: center;
         justify-content: center;
@@ -436,6 +451,7 @@
     }
 
     .search-retry-hit {
+        min-width: 88rpx;
         min-height: 88rpx;
         padding-left: 16rpx;
         padding-right: 16rpx;
@@ -471,6 +487,15 @@
         font-size: 28rpx;
         color: $text-color-placeholder;
         margin-bottom: 32rpx;
+    }
+
+    /* #3307 §5.11：空态按钮原实测约 72rpx 高；外层透明命中盒撑到 88rpx，胶囊内距与字号不变 */
+    .empty-btn-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        border-radius: 32rpx;
     }
 
     .empty-btn {
@@ -529,4 +554,6 @@
     .empty-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .loading-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../styles/forum-press.scss';
 </style>
