@@ -89,7 +89,7 @@ func TestRichFormatIssueRequeued(t *testing.T) {
 	doc := paragraphs("电动叉车 80V")
 	draft := Fields{Description: "电动叉车 80V", Rich: doc, DescriptionEN: "Electric forklift 80V", DescriptionRU: "Электропогрузчик 80V"}
 	generated := map[string]bool{"description_en": true, "description_ru": true}
-	issues := translationIssues(draft, generated)
+	issues := translationIssues(draft, generated, nil)
 	for _, issue := range issues {
 		if issue.Reason != "format" || issue.Manual {
 			t.Fatalf("expected a generated format issue, got %+v", issue)
@@ -109,7 +109,7 @@ func TestRichFormatIssueRequeued(t *testing.T) {
 	if draft.RichEN == nil || draft.RichRU == nil {
 		t.Fatal("test setup did not decode rich targets")
 	}
-	if issues := translationIssues(draft, generated); len(issues) != 0 {
+	if issues := translationIssues(draft, generated, nil); len(issues) != 0 {
 		t.Fatalf("valid rich translations still flagged: %+v", issues)
 	}
 	if input := job.input(draft); len(input) != 0 {

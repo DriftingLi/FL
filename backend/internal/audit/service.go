@@ -60,6 +60,8 @@ func (s *Service) DescribeAction(method, path string) string {
 		return "批量导入官网产品"
 	case "/api/admin/portal-products/translation-repairs":
 		return "批量修复官网产品译文"
+	case "/api/admin/portal-products/translation-confirmations":
+		return "批量确认官网产品译文"
 	case "/api/admin/portal-products/publication":
 		return "发布或下架官网产品"
 	case "/api/admin/portal-products":

@@ -3,15 +3,15 @@
   {"zh":"比亚迪","en":"BYD","ru":"BYD","strategy":"protect"},
   {"zh":"道依茨","en":"Deutz","ru":"Deutz","strategy":"protect"},
   {"zh":"丰田","en":"Toyota","ru":"Toyota","strategy":"protect"},
-  {"zh":"杭叉","en":"Hangcha","ru":"Hangcha","strategy":"protect","aliases":["杭州叉车"]},
-  {"zh":"合力","en":"HELI","ru":"HELI","strategy":"protect"},
+  {"zh":"杭叉","en":"Hangcha","ru":"Hangcha","strategy":"protect","aliases":["杭州叉车"],"ru_aliases":["Ханча"]},
+  {"zh":"合力","en":"HELI","ru":"HELI","strategy":"protect","ru_aliases":["Хели"]},
   {"zh":"江淮","en":"JAC","ru":"JAC","strategy":"protect"},
   {"zh":"卡斯卡特","en":"Cascade","ru":"Cascade","strategy":"protect"},
   {"zh":"力至优","en":"Nichiyu","ru":"Nichiyu","strategy":"protect"},
-  {"zh":"林德","en":"Linde","ru":"Linde","strategy":"protect"},
+  {"zh":"林德","en":"Linde","ru":"Linde","strategy":"protect","ru_aliases":["Линде"]},
   {"zh":"柳工","en":"LiuGong","ru":"LiuGong","strategy":"protect"},
-  {"zh":"龙工","en":"Lonking","ru":"Lonking","strategy":"protect"},
-  {"zh":"诺力","en":"Noblelift","ru":"Noblelift","strategy":"protect"},
+  {"zh":"龙工","en":"Lonking","ru":"Lonking","strategy":"protect","ru_aliases":["Longgong"]},
+  {"zh":"诺力","en":"Noblelift","ru":"Noblelift","strategy":"protect","ru_aliases":["Ноли"]},
   {"zh":"三菱","en":"Mitsubishi","ru":"Mitsubishi","strategy":"protect"},
   {"zh":"台励福","en":"Tailift","ru":"Tailift","strategy":"protect"},
   {"zh":"西林","en":"Xilin","ru":"Xilin","strategy":"protect"},
@@ -20,5 +20,5 @@
   {"zh":"新昌","en":"Xinchang","ru":"Синьчан","strategy":"protect"},
   {"zh":"洋马","en":"Yanmar","ru":"Yanmar","strategy":"protect"},
   {"zh":"永恒力","en":"Jungheinrich","ru":"Jungheinrich","strategy":"protect"},
-  {"zh":"中力","en":"EP Equipment","ru":"EP Equipment","strategy":"protect"}
+  {"zh":"中力","en":"EP Equipment","ru":"EP Equipment","strategy":"protect","ru_aliases":["Zhongli"]}
 ]

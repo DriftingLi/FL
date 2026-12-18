@@ -59,7 +59,7 @@ func TestGlossaryLive(t *testing.T) {
 			p := Product{Code: r.Code, Draft: r.Draft, Live: r.Draft, Published: true, Version: 1}
 			check(db.Create(&p).Error)
 			before := model.calls
-			issues := translationIssues(r.Draft, nil)
+			issues := translationIssues(r.Draft, nil, nil)
 			req := TranslationRepair{Code: r.Code, Version: 1}
 			for _, issue := range issues {
 				if issue.Manual {
@@ -85,7 +85,7 @@ func TestGlossaryLive(t *testing.T) {
 			if !reflect.DeepEqual(saved.Live, r.Draft) {
 				t.Fatal("live changed")
 			}
-			remaining := translationIssues(saved.Draft, nil)
+			remaining := translationIssues(saved.Draft, nil, nil)
 			t.Log("fields", len(issues), "requests", model.calls-before, "remaining", len(remaining))
 			for _, f := range translationFields(&saved.Draft) {
 				for _, issue := range issues {

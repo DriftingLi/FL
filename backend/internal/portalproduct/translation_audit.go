@@ -41,11 +41,11 @@ type TranslationRepair struct {
 	Replace []string `json:"replace"`
 }
 
-func translationIssues(draft Fields, generated map[string]bool) []TranslationIssue {
+func translationIssues(draft Fields, generated map[string]bool, accepted map[string]string) []TranslationIssue {
 	result := make([]TranslationIssue, 0)
 	for _, field := range translationFields(&draft) {
 		source, value := strings.TrimSpace(field.source), strings.TrimSpace(*field.target)
-		if source == "" {
+		if source == "" || acceptedField(accepted, field.key, source, value) {
 			continue
 		}
 		reason := checkTranslation(field.key, source, value, field.limit)
@@ -77,7 +77,7 @@ func (s *Service) translationAudit(ctx context.Context, codes []string) (Transla
 		if len(codes) > 0 {
 			query = tx.Where("code IN ?", codes).Session(&gorm.Session{})
 		}
-		if err := query.Select("code", "status", "reason", "generated", "targets").Find(&jobs).Error; err != nil {
+		if err := query.Select("code", "status", "reason", "generated", "targets", "accepted").Find(&jobs).Error; err != nil {
 			return err
 		}
 		byCode := make(map[string]translationJob, len(jobs))
@@ -90,12 +90,12 @@ func (s *Service) translationAudit(ctx context.Context, codes []string) (Transla
 				result.Scanned++
 				job := byCode[p.Code]
 				row := TranslationAuditRow{Code: p.Code, Name: p.Draft.NameZH, Version: p.Version, Status: job.publicStatus(),
-					Issues: translationIssues(p.Draft, job.Generated), LiveIssues: []TranslationIssue{}}
+					Issues: translationIssues(p.Draft, job.Generated, job.Accepted), LiveIssues: []TranslationIssue{}}
 				if job.Code != "" {
 					row.Status = job.effectiveStatus(row.Issues)
 				}
 				if p.Published {
-					row.LiveIssues = translationIssues(p.Live, nil)
+					row.LiveIssues = translationIssues(p.Live, nil, job.Accepted)
 				}
 				if len(codes) > 0 {
 					row.Product = &AdminProduct{Product: p, State: productState(p)}
@@ -145,7 +145,7 @@ func queueRepair(tx *gorm.DB, item TranslationRepair) error {
 	if job.Status == translationQueued || job.Status == translationRunning {
 		return ErrConflict
 	}
-	issues := translationIssues(p.Draft, job.Generated)
+	issues := translationIssues(p.Draft, job.Generated, job.Accepted)
 	targets := map[string]bool{}
 	for _, issue := range issues {
 		if issue.Manual {

@@ -1121,6 +1121,7 @@ var Domains = []Domain{
 			{Method: "POST", Path: "/admin/portal-products/import/confirm"},
 			{Method: "GET", Path: "/admin/portal-products/translation-audit"},
 			{Method: "POST", Path: "/admin/portal-products/translation-repairs", NoData: true},
+			{Method: "POST", Path: "/admin/portal-products/translation-confirmations", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products/{code}/translation", NoData: true},
 			{Method: "POST", Path: "/admin/portal-products/{code}/translation/retry", NoData: true},
 			// 删除无返回载荷（response.R，无 data）；版本号走 query（DELETE 不带 body）。

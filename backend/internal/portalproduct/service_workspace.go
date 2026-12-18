@@ -55,7 +55,7 @@ func translationFilter(q *gorm.DB, status string) *gorm.DB {
 		}
 		for _, p := range products {
 			job := byCode[p.Code]
-			state := job.effectiveStatus(translationIssues(p.Draft, job.Generated)).Status
+			state := job.effectiveStatus(translationIssues(p.Draft, job.Generated, job.Accepted)).Status
 			if state == status || status == "issues" && state != translationDone {
 				matches = append(matches, p.Code)
 			}
@@ -92,6 +92,7 @@ func (s *Service) reviewTranslation(ctx context.Context, code string, req Transl
 				continue
 			}
 			if req.Translate {
+				delete(job.Accepted, field.key)
 				job.Targets = map[string]bool{replacementKey(field.key): true}
 				job.TranslationStatus = TranslationStatus{Status: translationQueued}
 				job.Attempts, job.Lease, job.ReadyAt = 0, "", time.Now()
@@ -102,7 +103,8 @@ func (s *Service) reviewTranslation(ctx context.Context, code string, req Transl
 				delete(job.Generated, "review:"+field.key)
 				delete(job.Generated, "stale:"+field.key)
 				delete(job.Generated, field.key)
-				if len(translationIssues(p.Draft, job.Generated)) == 0 {
+				job.accept(field)
+				if len(translationIssues(p.Draft, job.Generated, job.Accepted)) == 0 {
 					job.TranslationStatus = TranslationStatus{Status: translationDone}
 				}
 			}

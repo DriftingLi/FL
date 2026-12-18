@@ -14,6 +14,7 @@ export type {
 
 type Change = Pick<Product, 'code' | 'version'>
 export type TranslationRepair = Change & { fields: string[], replace: string[] }
+export type TranslationConfirmation = Change & { fields: string[] }
 
 /** 管理端列表的查询参数：分页 + 三条筛选轴（服务端执行）。 */
 export interface PortalProductListQuery {
@@ -88,6 +89,8 @@ export const portalProductsApi = {
     }),
   repairTranslations: (products: TranslationRepair[]) =>
     unwrappedRequest.post('/admin/portal-products/translation-repairs', { products }),
+  confirmTranslations: (products: TranslationConfirmation[]) =>
+    unwrappedRequest.post('/admin/portal-products/translation-confirmations', { products }),
   remove: (code: string, version: number) =>
     unwrappedRequest.delete(`/admin/portal-products/${encodeURIComponent(code)}`, { params: { version } }),
 }

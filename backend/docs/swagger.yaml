@@ -3845,6 +3845,24 @@ definitions:
       version:
         type: integer
     type: object
+  portalproduct.TranslationConfirmRequest:
+    properties:
+      products:
+        items:
+          $ref: '#/definitions/portalproduct.TranslationConfirmation'
+        type: array
+    type: object
+  portalproduct.TranslationConfirmation:
+    properties:
+      code:
+        type: string
+      fields:
+        items:
+          type: string
+        type: array
+      version:
+        type: integer
+    type: object
   portalproduct.TranslationDecision:
     properties:
       field:
@@ -11260,6 +11278,23 @@ paths:
       security:
       - BearerAuth: []
       summary: 检测官网产品译文或查询所选产品的修复进度
+  /admin/portal-products/translation-confirmations:
+    post:
+      parameters:
+      - description: 确认字段
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/portalproduct.TranslationConfirmRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.R'
+      security:
+      - BearerAuth: []
+      summary: 批量确认官网产品现有译文
   /admin/portal-products/translation-repairs:
     post:
       parameters:

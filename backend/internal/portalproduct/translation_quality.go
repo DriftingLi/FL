@@ -10,7 +10,10 @@ import (
 	"forklift-training/internal/portalglossary"
 )
 
-type catalogTerm struct{ chinese, english, russian string }
+type catalogTerm struct {
+	chinese, english, russian string
+	ruAliases                 []string
+}
 
 func glossaryTerms(brandsOnly bool) []catalogTerm {
 	var terms []catalogTerm
@@ -18,9 +21,48 @@ func glossaryTerms(brandsOnly bool) []catalogTerm {
 		if brandsOnly && (entry.Category != "brand" || entry.EN != entry.RU) {
 			continue
 		}
-		terms = append(terms, catalogTerm{entry.ZH, entry.EN, entry.RU})
+		terms = append(terms, catalogTerm{entry.ZH, entry.EN, entry.RU, entry.RuAliases})
 	}
 	return terms
+}
+
+// allowedLatinTerm 品牌/系列专名：原文出现术语表的词，且写法是英文名、俄文名或已登记转写。
+func allowedLatinTerm(source, word string) bool {
+	for _, term := range catalogTerms {
+		if !strings.Contains(source, term.chinese) {
+			continue
+		}
+		if strings.EqualFold(term.english, word) || strings.EqualFold(term.russian, word) {
+			return true
+		}
+		for _, alias := range term.ruAliases {
+			if strings.EqualFold(alias, word) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// allowedPinYin：术语表登记的品牌英文名（如 Xinchai/Xinchang）不再算作拼音残留。
+func allowedPinYin(source string, matches []string) bool {
+	for _, match := range matches {
+		word := strings.ToLower(strings.ReplaceAll(match, " ", ""))
+		ok := false
+		for _, term := range catalogTerms {
+			if !strings.Contains(source, term.chinese) {
+				continue
+			}
+			if strings.ToLower(term.english) == word || strings.ReplaceAll(strings.ToLower(term.russian), " ", "") == word {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 var catalogTerms = glossaryTerms(false)
@@ -47,19 +89,50 @@ func numberMatch(source, value string) bool {
 	return slices.Equal(translationNumbers(source), translationNumbers(value))
 }
 
-func lostCode(source, value string) bool {
-	actual := mixedCode.FindAllString(value, -1)
-	// A translated direction can adjoin the model, e.g. 右/M300 → Right/M300.
-	for _, token := range actual {
-		prefix, suffix, ok := strings.Cut(token, "/")
-		if ok && !digit.MatchString(prefix) && strings.Contains(source, "/"+suffix) {
-			actual = append(actual, suffix)
-		}
+// containsCode 在去空白的规范形里找型号：字母侧可粘连（Xinchai490B），数字侧仍是边界（a30 不能命中 a300）。
+func containsCode(haystack, code string) bool {
+	if code == "" {
+		return true
 	}
-	for _, code := range mixedCode.FindAllString(source, -1) {
-		if digit.MatchString(code) && latinLetter.MatchString(code) && !slices.Contains(actual, code) {
+	for from := 0; from <= len(haystack)-len(code); {
+		i := strings.Index(haystack[from:], code)
+		if i < 0 {
+			return false
+		}
+		i += from
+		// 去空白后相邻词会粘在一起（Xinchai490B、10-1000t/hairspeed），字母一侧放行；数字一侧仍是边界。
+		before := i == 0 || haystack[i-1] < '0' || haystack[i-1] > '9'
+		after := i+len(code) == len(haystack) || haystack[i+len(code)] < '0' || haystack[i+len(code)] > '9'
+		if before && after {
 			return true
 		}
+		from = i + 1
+	}
+	return false
+}
+
+// specToken 数字开头的「数量+单位」串（50mm、3t、24v、3tpu）不是型号。
+var specToken = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?(?:mm|cm|km|kg|khz|kwh|kva|kw|kv|mah|mpa|bar|rpm|hp|ah|hz|g|m|t|v|w|a)`)
+
+// unitOnly 是完整的「数字+单位」量（80V、3t、50mm）。
+var unitOnly = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?(?:mm|cm|km|kg|khz|kwh|kva|kw|kv|mah|mpa|bar|rpm|hp|ah|hz|g|m|t|v|w|a)$`)
+
+func lostCode(source, value string) bool {
+	for _, code := range mixedCode.FindAllString(source, -1) {
+		if !digit.MatchString(code) || !latinLetter.MatchString(code) || containsCode(value, code) {
+			continue
+		}
+		if unitOnly.MatchString(code) {
+			// 80V→80А 这类换错单位仍是参数不符；只有「5t」后面紧跟下一个数字的边界误伤放行。
+			if !strings.Contains(value, code) {
+				return true
+			}
+			continue
+		}
+		if specToken.MatchString(code) {
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -68,7 +141,7 @@ func russianIssue(key, source, value string) string {
 	if !strings.HasSuffix(key, "_ru") {
 		return ""
 	}
-	if pinYin.MatchString(value) && !pinYin.MatchString(source) {
+	if pinYin.MatchString(value) && !pinYin.MatchString(source) && !allowedPinYin(source, pinYin.FindAllString(value, -1)) {
 		return "pinyin"
 	}
 	if englishDescription.MatchString(value) {
@@ -77,7 +150,9 @@ func russianIssue(key, source, value string) string {
 		}
 		return "mixed"
 	}
-	if strings.Contains(source, "新昌") && !strings.Contains(strings.ToLower(value), "синьчан") || strings.Contains(source, "新柴") && !strings.Contains(strings.ToLower(value), "синьчай") {
+	lowerValue := strings.ToLower(value)
+	if strings.Contains(source, "新昌") && !strings.Contains(lowerValue, "синьчан") && !strings.Contains(lowerValue, "xinchang") ||
+		strings.Contains(source, "新柴") && !strings.Contains(lowerValue, "синьчай") && !strings.Contains(lowerValue, "xinchai") {
 		return "brand"
 	}
 	if !containsHan(source) && !latinLetter.MatchString(source) && !latinLetter.MatchString(value) {
@@ -102,14 +177,7 @@ func russianIssue(key, source, value string) string {
 		if len(word) < 3 || slices.Contains(original, word) {
 			continue
 		}
-		allowed := false
-		for _, term := range catalogTerms {
-			if strings.EqualFold(term.russian, word) && strings.Contains(source, term.chinese) {
-				allowed = true
-				break
-			}
-		}
-		if allowed {
+		if allowedLatinTerm(source, word) {
 			continue
 		}
 		switch strings.ToLower(word) {
@@ -119,22 +187,17 @@ func russianIssue(key, source, value string) string {
 		if strings.ToUpper(word) == word && len(word) <= 5 {
 			continue
 		}
+		// 俄文技术文案里的品牌/系列专名常保留拉丁写法（Hangcha、Xinchai、Xiaojingang…）。
+		if word[0] >= 'A' && word[0] <= 'Z' {
+			continue
+		}
 		return "mixed"
 	}
 	return ""
 }
 
 func checkTranslation(key, source, value string, limit int) string {
-	spec, actual := normalizedSpecs(source), normalizedSpecs(value)
-	if strings.Contains(spec, "吨") {
-		spec = tons.ReplaceAllStringFunc(spec, func(token string) string {
-			normalized := tons.ReplaceAllString(token, "${1}T")
-			if strings.Contains(actual, normalized) {
-				return normalized
-			}
-			return token
-		})
-	}
+	spec, actual := comparableSpecs(source), comparableSpecs(value)
 	switch {
 	case value == "":
 		return "missing"
@@ -148,7 +211,7 @@ func checkTranslation(key, source, value string, limit int) string {
 	if issue := russianIssue(key, source, value); issue != "" {
 		return issue
 	}
-	if brandIssue(source, value) {
+	if brandIssue(key, source, value) {
 		return "brand"
 	}
 	if wrongLanguage(key, source, value) {

@@ -32,6 +32,7 @@
         <UiButton :disabled="busy || (!!batch.length && !!running)" @click="scan">重新检测全部</UiButton>
         <UiButton v-if="batch.length" :disabled="busy" @click="refreshBatch">刷新本批</UiButton>
         <UiButton :disabled="busy || !problems" @click="selectSafe">选择缺译和机器错译</UiButton>
+        <UiButton :disabled="busy || !problems" @click="selectReviewable">选择人工确认项</UiButton>
         <UiButton :disabled="busy" @click="clear">清空选择</UiButton>
       </div>
       <p v-if="!loading && !error && !rows.length" class="text-sm text-ink">未检测到缺译或明显的语言异常。</p>
@@ -82,6 +83,12 @@
           @click="repair"
         >
           批量修复译文（{{ requests.length }} 款 / {{ selected.size }} 项）
+        </UiButton>
+        <UiButton
+          :disabled="busy || !confirmations.length || confirmations.length > 100"
+          @click="confirmSelected"
+        >
+          确认所选无误（{{ confirmCount }} 项）
         </UiButton>
       </div>
       <p v-if="batch.length && !running" class="text-sm">本批已结束。点击“重新检测全部”可继续下一批。</p>
@@ -196,6 +203,50 @@ const requests = computed(() =>
     ]
   }),
 )
+
+const confirmations = computed(() =>
+  rows.value
+    .filter((row) => !pending(row))
+    .map((row) => ({
+      code: row.code,
+      version: row.version,
+      fields: row.issues.filter((i) => selected.value.has(id(row, i))).map((i) => i.key),
+    }))
+    .filter((item) => item.fields.length > 0),
+)
+const confirmCount = computed(() => confirmations.value.reduce((n, item) => n + item.fields.length, 0))
+
+// 只选「有译文、可以确认」的 issue；空译文必须补译。
+function selectReviewable() {
+  clear()
+  for (const row of rows.value.filter((r) => !pending(r)).slice(0, 100)) {
+    for (const issue of row.issues) if (issue.value) selected.value.add(id(row, issue))
+  }
+}
+
+async function confirmSelected() {
+  const items = confirmations.value
+  if (busy.value || !items.length || items.length > 100) return
+  saving.value = true
+  try {
+    try {
+      await useConfirm().confirm(
+        `将确认 ${items.length} 款产品的 ${confirmCount.value} 个字段现有译文无误：不改写译文，也不再提示这些字段的校验异常；原文或译文变动后会重新校验。`,
+        '确认所选译文无误',
+      )
+    } catch {
+      return
+    }
+    if (disposed) return
+    await portalProductsApi.confirmTranslations(items)
+    emit('changed')
+    await scan()
+  } catch {
+    error.value = '未能确认所选译文，产品可能已更新。请重新检测后再操作。'
+  } finally {
+    saving.value = false
+  }
+}
 
 async function scan() {
   clearTimeout(timer)

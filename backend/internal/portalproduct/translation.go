@@ -34,8 +34,9 @@ type translationJob struct {
 	Attempts  int
 	ReadyAt   time.Time
 	Lease     string
-	Generated map[string]bool `gorm:"serializer:json;type:jsonb"`
-	Targets   map[string]bool `gorm:"serializer:json;type:jsonb"`
+	Generated map[string]bool   `gorm:"serializer:json;type:jsonb"`
+	Targets   map[string]bool   `gorm:"serializer:json;type:jsonb"`
+	Accepted  map[string]string `gorm:"serializer:json;type:jsonb"`
 }
 
 func (translationJob) TableName() string { return "portal_product_translations" }
@@ -78,7 +79,7 @@ func (s *Service) translationStatusesOf(ctx context.Context, products []AdminPro
 	statuses := make(map[string]TranslationStatus, len(codes))
 	if len(codes) > 0 {
 		var jobs []translationJob
-		err := s.db.WithContext(ctx).Select("code", "status", "reason", "generated", "targets").
+		err := s.db.WithContext(ctx).Select("code", "status", "reason", "generated", "targets", "accepted").
 			Where("code IN ?", codes).Find(&jobs).Error
 		if err != nil {
 			return nil, false, err
@@ -86,12 +87,12 @@ func (s *Service) translationStatusesOf(ctx context.Context, products []AdminPro
 		index := map[string]int{}
 		for i, p := range products {
 			index[p.Code] = i
-			products[i].Issues = translationIssues(p.Draft, nil)
+			products[i].Issues = translationIssues(p.Draft, nil, nil)
 		}
 		for _, job := range jobs {
 			p := &products[index[job.Code]]
 			p.Generated = job.Generated
-			p.Issues = translationIssues(p.Draft, job.Generated)
+			p.Issues = translationIssues(p.Draft, job.Generated, job.Accepted)
 			statuses[job.Code] = job.effectiveStatus(p.Issues)
 		}
 	}

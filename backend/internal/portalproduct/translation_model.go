@@ -87,6 +87,9 @@ func (job translationJob) missing(draft Fields) map[string]string {
 	for _, field := range translationFields(&draft) {
 		source, target := strings.TrimSpace(field.source), strings.TrimSpace(*field.target)
 		approved := (job.Status == translationQueued || job.Status == translationRunning) && job.Targets[replacementKey(field.key)]
+		if !approved && acceptedField(job.Accepted, field.key, source, target) {
+			continue
+		}
 		if source != "" && (target == "" || approved || job.Generated[field.key] && (job.Generated["stale:"+field.key] || duplicateModel(draft, field.key, target) || richMismatch(draft, field.key) || checkTranslation(field.key, source, target, field.limit) != "")) {
 			if draft.Rich != nil && strings.HasPrefix(field.key, "description_") {
 				source = richSource(draft.Rich)
@@ -118,6 +121,7 @@ func (job *translationJob) mergeTranslations(draft *Fields, input, output map[st
 			delete(job.Generated, "stale:"+field.key)
 			delete(job.Generated, "review:"+field.key)
 			delete(job.Targets, replacementKey(field.key))
+			delete(job.Accepted, field.key)
 			*field.target = value
 			if job.Generated == nil {
 				job.Generated = make(map[string]bool)

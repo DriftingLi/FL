@@ -175,6 +175,29 @@ func hasVisibleText(nodes []RichNode) bool {
 	return false
 }
 
+func richNodeHasText(n RichNode) bool {
+	if strings.TrimSpace(n.Text) != "" {
+		return true
+	}
+	for _, child := range n.Content {
+		if richNodeHasText(child) {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutEmptyBlocks 忽略空白段落：历史译文在段间多插一个空段落不算排版异常。
+func withoutEmptyBlocks(doc *RichDocument) *RichDocument {
+	out := &RichDocument{Type: doc.Type}
+	for _, n := range doc.Content {
+		if richNodeHasText(n) {
+			out.Content = append(out.Content, n)
+		}
+	}
+	return out
+}
+
 func richMismatch(d Fields, key string) bool {
 	if !strings.HasPrefix(key, "description_") || d.Rich == nil {
 		return false
@@ -183,11 +206,12 @@ func richMismatch(d Fields, key string) bool {
 	if target == nil {
 		return true
 	}
-	if len(d.Rich.Content) != len(target.Content) {
+	source, translated := withoutEmptyBlocks(d.Rich), withoutEmptyBlocks(target)
+	if len(source.Content) != len(translated.Content) {
 		return true
 	}
-	for i, b := range d.Rich.Content {
-		if target.Content[i].Type != b.Type {
+	for i, b := range source.Content {
+		if translated.Content[i].Type != b.Type {
 			return true
 		}
 	}
@@ -195,12 +219,19 @@ func richMismatch(d Fields, key string) bool {
 		tokens := markerShape(richSource(doc))
 		return slices.DeleteFunc(tokens, func(token string) bool { return strings.HasPrefix(token, "⟦T") })
 	}
-	return !slices.Equal(shape(d.Rich), shape(target))
+	return !slices.Equal(shape(source), shape(translated))
 }
 
+// technicalLower 与 technical 同形，用于已经把两侧文本转成小写可比形态的调用。
+var technicalLower = regexp.MustCompile(strings.ToLower(technical.String()))
+
+// missingTechnical 只追「数字+字母」的型号型技术串；纯字母缩写（LED、MPa）按语言正常翻译。
 func missingTechnical(source, value string) bool {
-	for _, id := range technical.FindAllString(source, -1) {
-		if latinLetter.MatchString(id) && !strings.Contains(value, id) {
+	for _, id := range technicalLower.FindAllString(source, -1) {
+		if !digit.MatchString(id) || !latinLetter.MatchString(id) || specToken.MatchString(id) {
+			continue
+		}
+		if !strings.Contains(value, id) {
 			return true
 		}
 	}
