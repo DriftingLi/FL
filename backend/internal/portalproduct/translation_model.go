@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -15,6 +16,8 @@ import (
 	openai "github.com/meguminnnnnnnnn/go-openai"
 
 	"forklift-training/internal/aiassistant"
+
+	"forklift-training/internal/portalglossary"
 )
 
 type translationModel interface {
@@ -138,6 +141,9 @@ var modelNotation = strings.NewReplacer(
 )
 
 func neutralModel(source, value string) bool {
+	if voltagePair.MatchString(source) {
+		source = strings.TrimSuffix(source, "力")
+	}
 	expected := modelNotation.Replace(translatedBrands(source))
 	return !containsHan(expected) && strings.EqualFold(strings.Join(strings.Fields(expected), ""), strings.Join(strings.Fields(value), ""))
 }
@@ -145,6 +151,9 @@ func neutralModel(source, value string) bool {
 func wrongLanguage(key, source, value string) bool {
 	if containsHan(value) {
 		return true
+	}
+	if _, lang, ok := strings.Cut(key, "_"); ok && value != "" && portalglossary.Exact(source, lang) == value {
+		return false
 	}
 	if (strings.HasPrefix(key, "model_") || strings.HasPrefix(key, "name_")) && neutralModel(source, value) {
 		return false
@@ -164,17 +173,50 @@ func translateFields(ctx context.Context, model translationModel, input map[stri
 	var failure error
 	for _, lang := range []string{"en", "ru"} {
 		subset := map[string]string{}
-		for k, v := range input {
-			if strings.HasSuffix(k, "_"+lang) {
-				subset[k] = v
+		for _, field := range translationFieldLimits {
+			k := field.key
+			v := input[k]
+			if v == "" || !strings.HasSuffix(k, "_"+lang) {
+				continue
 			}
+			if draft.Rich == nil || !strings.HasPrefix(k, "description_") {
+				phrase := catalogPhrase(k, v, lang)
+				if phrase != "" && !duplicateModel(draft, k, phrase) && checkTranslation(k, v, phrase, field.limit) == "" {
+					output[k] = phrase
+					if k == "name_ru" {
+						draft.NameRU = phrase
+					}
+					if k == "name_en" {
+						draft.NameEN = phrase
+					}
+					continue
+				}
+			}
+			subset[k] = v
 		}
 		if len(subset) == 0 {
 			continue
 		}
-		values, err := translateLanguage(ctx, model, subset, lang, draft, previous, problems)
-		for key, value := range values {
-			output[key] = value
+		// On a failed multiline plain-text translation, protect each line and its
+		// technical tokens on retry. Decode back to plain text before merging.
+		requestDraft := draft
+		description := "description_" + lang
+		raw := subset[description]
+		protect := draft.Rich == nil && strings.Contains(raw, "\n") && (previous[description] == "chinese" || previous[description] == "parameters")
+		if protect {
+			requestDraft.Description = raw
+			requestDraft.Rich = paragraphs(raw)
+			subset[description] = richSource(requestDraft.Rich)
+		}
+		values, err := translateLanguage(ctx, model, subset, lang, requestDraft, previous, problems)
+		if protect && values[description] != "" {
+			_, values[description] = decodeRich(requestDraft.Rich, values[description])
+		}
+		maps.Copy(output, values)
+		if name := output["name_"+lang]; name != "" && strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(output["model_"+lang])) && draft.NameZH != draft.Model {
+			delete(output, "model_"+lang)
+			problems["model_"+lang] = "duplicate"
+			err = errInvalidTranslation
 		}
 		if err != nil {
 			failure = err
@@ -191,7 +233,12 @@ func translateLanguage(ctx context.Context, model translationModel, input map[st
 	if err != nil {
 		return nil, err
 	}
-	payload, err := json.Marshal(input)
+	masked := map[string]string{}
+	restore := map[string]func(string) (string, bool){}
+	for key, src := range input {
+		masked[key], restore[key] = portalglossary.Protect(src, lang)
+	}
+	payload, err := json.Marshal(masked)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +273,11 @@ func translateLanguage(ctx context.Context, model translationModel, input map[st
 			problems[field.key] = "missing"
 			continue
 		}
-		value = strings.TrimSpace(value)
+		value, ok := restore[field.key](strings.TrimSpace(value))
+		if !ok {
+			problems[field.key] = "format"
+			continue
+		}
 		text := value
 		if strings.HasPrefix(field.key, "description_") && draft.Rich != nil {
 			doc, plain := decodeRich(draft.Rich, value)

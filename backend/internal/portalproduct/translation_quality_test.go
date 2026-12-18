@@ -55,17 +55,17 @@ func (m *retryCatalogModel) CompleteStructured(_ context.Context, _ string, msgs
 		if input["model_en"] == "" {
 			m.t.Fatal(input)
 		}
-		return `{"model_en":"For Xinchang 490B"}`, nil
+		return `{"model_en":"For ⟦G0⟧ 490B"}`, nil
 	case 2:
 		if input["model_ru"] == "" {
 			m.t.Fatal(input)
 		}
-		return `{"model_ru":"для Xinchang 490B"}`, nil
+		return `{"model_ru":"для Xinchang ⟦G0⟧ 490B"}`, nil
 	default:
 		if input["model_ru"] == "" || !strings.Contains(msgs[0].Content, "上次 model_ru 校验失败") {
 			m.t.Fatal("missing feedback")
 		}
-		return `{"model_ru":"Подходит для Синьчан 490B"}`, nil
+		return `{"model_ru":"Подходит для ⟦G0⟧ 490B"}`, nil
 	}
 }
 
@@ -107,7 +107,7 @@ func (catalogLiveResolver) ResolveFeatureSettings(context.Context, string) (aias
 
 func TestRussianHistoricalRepairs(t *testing.T) {
 	verifyHistoricalRepairs(t, translationFake(func() (string, error) {
-		return `{"model_ru":"Подходит для Синьчан 490B","name_ru":"Электропогрузчик","description_ru":"⟦p0⟧Мощный привод ⟦T1⟧"}`, nil
+		return `{"model_ru":"Подходит для ⟦G0⟧ 490B","name_ru":"Электропогрузчик","description_ru":"⟦p0⟧Мощный привод ⟦T1⟧"}`, nil
 	}))
 }
 

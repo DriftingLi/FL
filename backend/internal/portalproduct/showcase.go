@@ -159,7 +159,7 @@ func translateSection(ctx context.Context, m TranslationModel, lang, title, sour
 		}
 		input = richSource(doc)
 	}
-	out, err := translateLanguage(ctx, m, map[string]string{k: input}, lang, d, nil, map[string]string{})
+	out, err := translateFields(ctx, m, map[string]string{k: input}, d, nil, map[string]string{})
 	if err != nil {
 		return "", nil, err
 	}

@@ -63,6 +63,8 @@ function makeRouter(): Router {
         path: '/admin',
         component: LayoutHost,
         children: [
+          { path: 'review', name: 'AdminPortalProductReview', component: PlainPage },
+          { path: 'review/:code', name: 'AdminPortalProductReviewItem', component: PlainPage },
           { path: 'frag', name: 'PageFragment', component: FragmentPage },
           { path: 'plain', name: 'PagePlain', component: PlainPage }
         ]
@@ -135,4 +137,18 @@ describe('SidebarLayout 内容列：页面切换与缓存', () => {
     expect(mounts.plain).toBe(1)
     w.unmount()
   })
+})
+
+it('筛选后自动选中首款及连续切换时，只挂载一次审核队列', async () => {
+  const { w, router } = await setup('/admin/review')
+  try {
+    for (const code of ['first', 'next']) {
+      await router.replace('/admin/review/' + code + '?status=issues')
+      await settle()
+      expect(w.find('.plain').exists()).toBe(true)
+    }
+    expect(mounts.plain).toBe(1)
+  } finally {
+    w.unmount()
+  }
 })

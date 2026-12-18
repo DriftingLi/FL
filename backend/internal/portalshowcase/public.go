@@ -76,10 +76,7 @@ func (s *Service) public(ctx context.Context, kind, detail, product string, q ur
 	for _, a := range assets {
 		media[a.ID] = Preview{a.Video, a.Duration, a.Focus}
 	}
-	industries, err := s.industries(ctx)
-	if err != nil {
-		return out, err
-	}
+	industries := industryCatalog()
 	models := map[string]portalproduct.PublicProduct{}
 	if s.products != nil {
 		ps, err := s.products.Public(ctx, "")

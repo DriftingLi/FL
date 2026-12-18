@@ -10761,22 +10761,6 @@ paths:
       security:
       - BearerAuth: []
       summary: 官网内容 GET /admin/portal-industries
-    post:
-      parameters:
-      - description: 请求
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/portalshowcase.Industry'
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.R'
-      security:
-      - BearerAuth: []
-      summary: 官网内容 POST /admin/portal-industries
   /admin/portal-media:
     get:
       responses:

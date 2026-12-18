@@ -6,6 +6,41 @@ interface CacheEntry {
   lastUsed: number
 }
 
+// Bound both concurrency and start rate, including rapid scrolling over cached CDN images.
+const waiting: Array<() => void> = []
+let active = 0
+let nextStart = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+function pump() {
+  if (!waiting.length || active >= 4 || timer !== undefined) return
+  const delay = nextStart - Date.now()
+  if (delay > 0) {
+    timer = setTimeout(() => { timer = undefined; pump() }, delay)
+    return
+  }
+  nextStart = Date.now() + 90
+  active++
+  waiting.shift()!()
+  pump()
+}
+async function download(id: string) {
+  for (let attempt = 0; ; attempt++) {
+    await new Promise<void>(resolve => { waiting.push(resolve); pump() })
+    try {
+      return await portalProductsApi.image(id)
+    } catch (error) {
+      const response = (error as { response?: { status: number; headers?: Record<string, string> } })?.response
+      if (response?.status !== 429 || attempt >= 2) throw error
+      const retry = Number(response.headers?.['retry-after'])
+      const seconds = Math.max(2 ** attempt, Number.isFinite(retry) ? retry : 0)
+      nextStart = Math.max(nextStart, Date.now() + seconds * 1000)
+    } finally {
+      active--
+      pump()
+    }
+  }
+}
+
 const MAX_IDLE_KEEP = 160
 const cache = new Map<string, CacheEntry>()
 const pending = new Map<string, Promise<CacheEntry>>()
@@ -33,7 +68,7 @@ export async function acquirePortalImage(id: string): Promise<PortalImageLease> 
   if (!entry) {
     let request = pending.get(id)
     if (!request) {
-      request = portalProductsApi.image(id)
+      request = download(id)
         .then((blob) => URL.createObjectURL(blob))
         .then((url) => {
           const created: CacheEntry = { url, refs: 0, lastUsed: Date.now() }

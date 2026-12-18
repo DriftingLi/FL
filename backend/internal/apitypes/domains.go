@@ -1087,7 +1087,6 @@ var Domains = []Domain{
 		{Method: "POST", Path: "/admin/portal-showcases/{code}/translation/review", NoData: true},
 		{Method: "PUT", Path: "/admin/portal-showcases/{code}/verification", NoData: true},
 		{Method: "GET", Path: "/admin/portal-industries"},
-		{Method: "POST", Path: "/admin/portal-industries", NoData: true},
 		{Method: "GET", Path: "/admin/portal-media"},
 		{Method: "POST", Path: "/admin/portal-media"},
 		{Method: "GET", Path: "/admin/portal-media/{id}"},

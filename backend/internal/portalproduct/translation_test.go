@@ -218,7 +218,7 @@ func TestPortalProductModelTranslation(t *testing.T) {
 		t.Fatalf("只有型号待译时应当允许排队：%v", err)
 	}
 	if err := service.runTranslation(t.Context(), translationFake(func() (string, error) {
-		return `{"name_en":"","name_ru":"","description_en":"","description_ru":"","model_en":"3t electric forklift","model_ru":"3 т электропогрузчик"}`, nil
+		return `{"name_en":"","name_ru":"","description_en":"","description_ru":"","model_en":"3⟦G0⟧ electric forklift","model_ru":"3 ⟦G0⟧ электропогрузчик"}`, nil
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestPortalProductModelTranslation(t *testing.T) {
 	if err := db.First(&translated, "code = ?", product.Code).Error; err != nil {
 		t.Fatal(err)
 	}
-	if translated.Draft.ModelEN != "3t electric forklift" || translated.Draft.ModelRU != "3 т электропогрузчик" {
+	if translated.Draft.ModelEN != "3T electric forklift" || translated.Draft.ModelRU != "3 T электропогрузчик" {
 		t.Fatalf("型号译文未写回：%+v", translated.Draft)
 	}
 	if translated.Draft.NameEN != "Forklift" || translated.Draft.DescriptionRU != "Номинальная нагрузка 2,5 т" {

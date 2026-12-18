@@ -23,7 +23,6 @@
 //   POST /admin/portal-showcases/{code}/translation/review
 //   PUT  /admin/portal-showcases/{code}/verification
 //   GET  /admin/portal-industries
-//   POST /admin/portal-industries
 //   GET  /admin/portal-media
 //   POST /admin/portal-media
 //   GET  /admin/portal-media/{id}

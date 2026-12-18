@@ -16,7 +16,7 @@ func TestRichParagraphBoundaries(t *testing.T) {
 		{"ru", "Характеристики", "Подходит для Lonking "},
 	} {
 		model := translationFake(func() (string, error) {
-			data, _ := json.Marshal(map[string]string{"description_" + tc.lang: "⟦p0⟧" + tc.heading + "\r\n⟦p1⟧⟦B⟧" + tc.body + "⟦T1⟧⟦/B⟧"})
+			data, _ := json.Marshal(map[string]string{"description_" + tc.lang: "⟦p0⟧" + tc.heading + "\r\n⟦p1⟧⟦B⟧" + strings.ReplaceAll(tc.body, "Lonking", "⟦G0⟧") + "⟦T1⟧⟦/B⟧"})
 			return string(data), nil
 		})
 		text, translated, err := TranslateBlock(t.Context(), model, tc.lang, "", "技术参数\n适用于龙工 490B", doc)
@@ -39,7 +39,7 @@ func TestLongRichKeepsInlineContext(t *testing.T) {
 	model := translationFake(func() (string, error) {
 		calls++
 		if calls == 1 {
-			return `{"description_ru":"⟦p0⟧Подходит для ⟦B⟧Lonking⟦/B⟧"}`, nil
+			return `{"description_ru":"⟦p0⟧Подходит для ⟦B⟧⟦G0⟧⟦/B⟧"}`, nil
 		}
 		return `{"description_ru":"⟦p0⟧Оборудование"}`, nil
 	})

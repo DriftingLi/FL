@@ -184,6 +184,8 @@ export function workspace(code: () => string) {
     code,
     (id) => {
       backup.value = undefined
+      conflict.value = false
+      report('', '')
       data.value = undefined
       void load(id)
     },

@@ -27,13 +27,31 @@ export interface PortalProductListQuery {
   status?: string
 }
 
+// Retry only safe reads. A write may have succeeded before the response reached us.
+async function readProduct<T>(first: () => Promise<T>, retry: () => Promise<T>): Promise<T> {
+  try {
+    return await first()
+  } catch (error) {
+    const response = (error as { response?: { status: number; headers?: Record<string, string> } })?.response
+    if (response?.status !== 429) throw error
+    const seconds = Number(response.headers?.['retry-after'])
+    await new Promise(resolve => setTimeout(resolve, (Number.isFinite(seconds) ? Math.max(1, seconds) : 1) * 1000))
+    return retry()
+  }
+}
+
 export const portalProductsApi = {
-  workspace: (code: string) => unwrappedRequest.get<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code)),
+  workspace: (code: string) => readProduct(
+    () => unwrappedRequest.get<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code), { headers: { 'X-Silent': '1' } }),
+    () => unwrappedRequest.get<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code)),
+  ),
   stats: () => unwrappedRequest.get<ProductStats>('/admin/portal-products/stats'),
   decide: (code: string, version: number, field: string, translate: boolean) =>
     unwrappedRequest.post('/admin/portal-products/' + encodeURIComponent(code) + '/translation/review', { version, field, translate }),
-  list: (params: PortalProductListQuery) =>
-    unwrappedRequest.get<AdminList>('/admin/portal-products', { params }),
+  list: (params: PortalProductListQuery) => readProduct(
+    () => unwrappedRequest.get<AdminList>('/admin/portal-products', { params, headers: { 'X-Silent': '1' } }),
+    () => unwrappedRequest.get<AdminList>('/admin/portal-products', { params }),
+  ),
   save: (data: Change & { draft: Fields }) => unwrappedRequest.post<Product>('/admin/portal-products', data),
   publication: (products: Change[], publish: boolean) =>
     unwrappedRequest.put('/admin/portal-products/publication', { products, publish }),
@@ -46,7 +64,7 @@ export const portalProductsApi = {
     })
   },
   image: (id: string) =>
-    unwrappedRequest.get(`/admin/portal-products/images/${encodeURIComponent(id)}`, { responseType: 'blob' }),
+    unwrappedRequest.get(`/admin/portal-products/images/${encodeURIComponent(id)}`, { responseType: 'blob', headers: { 'X-Silent': '1' } }),
   template: () => unwrappedRequest.get('/admin/portal-products/import/template', { responseType: 'blob' }),
   preview(excel: File, zip: File, signal?: AbortSignal, progress?: (percent: number) => void) {
     const body = new FormData()

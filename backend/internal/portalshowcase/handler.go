@@ -46,7 +46,6 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, s *Service,
 	admin.POST("/portal-showcases/:code/translation/review", h.review)
 	admin.PUT("/portal-showcases/:code/verification", h.verify)
 	admin.GET("/portal-industries", h.industryList)
-	admin.POST("/portal-industries", h.industrySave)
 	admin.GET("/portal-media", h.mediaList)
 	admin.POST("/portal-media", h.upload)
 	admin.GET("/portal-media/:id", h.metadata)
@@ -117,7 +116,7 @@ func (h handler) serve(c *gin.Context, path string) {
 	if c.Request.Method == "GET" {
 		switch {
 		case op == "portal-industries":
-			data, err = s.industries(ctx)
+			data = industryCatalog()
 		case strings.Contains(path, "portal-media"):
 			var rows []Asset
 			rows, err = s.media(ctx, id)
@@ -188,13 +187,6 @@ func (h handler) serve(c *gin.Context, path string) {
 				return
 			}
 			err = s.updateAsset(ctx, id, op, a)
-		case op == "portal-industries":
-			var i Industry
-			if c.ShouldBindJSON(&i) != nil {
-				response.BadRequest(c, "行业参数错误")
-				return
-			}
-			err = s.industry(ctx, i)
 		case op == "portal-showcases":
 			var e Entry
 			if c.ShouldBindJSON(&e) != nil {
@@ -344,13 +336,6 @@ func (h handler) verify(c *gin.Context) { h.serve(c, "/admin/portal-showcases/{c
 // @Success 200 {object} response.R{data=[]portalshowcase.Industry}
 // @Router /admin/portal-industries [get]
 func (h handler) industryList(c *gin.Context) { h.serve(c, "/admin/portal-industries") }
-
-// @Summary 官网内容 POST /admin/portal-industries
-// @Security BearerAuth
-// @Param body body portalshowcase.Industry true "请求"
-// @Success 200 {object} response.R
-// @Router /admin/portal-industries [post]
-func (h handler) industrySave(c *gin.Context) { h.serve(c, "/admin/portal-industries") }
 
 // @Summary 官网内容 GET /admin/portal-media
 // @Security BearerAuth
