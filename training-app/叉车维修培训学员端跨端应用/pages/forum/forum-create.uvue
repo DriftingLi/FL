@@ -12,8 +12,10 @@
                         <text class="feedback-done-icon">✓</text>
                         <text class="feedback-done-title">已提交</text>
                         <text class="feedback-done-sub">感谢你的反馈，我们会认真查看</text>
-                        <view class="feedback-done-btn" @click="onBack">
-                            <text class="feedback-done-btn-text">返回</text>
+                        <view class="feedback-done-btn-hit" :class="backPressClass" :hover-class="backHoverClass" @touchstart="backDown" @touchend="backUp" @touchcancel="backCancel" @click="onBack">
+                            <view class="feedback-done-btn">
+                                <text class="feedback-done-btn-text">返回</text>
+                            </view>
                         </view>
                     </view>
                     <template v-else>
@@ -29,8 +31,10 @@
                                 placeholder="手机 / 微信 / QQ，方便我们联系你" v-model="feedbackContact" />
                         </view>
                         <view class="submit-section submit-section-inline">
-                            <view class="submit-btn" :class="{ disabled: !canSubmitFeedback }" @click="onSubmitFeedback">
-                                <text class="submit-btn-text">{{ feedbackSubmitting ? '提交中...' : '提交' }}</text>
+                            <view class="submit-btn-hit" :class="fbSubmitPressClass" :hover-class="fbSubmitHoverClass" @touchstart="fbSubmitDown" @touchend="fbSubmitUp" @touchcancel="fbSubmitCancel" @click="onSubmitFeedback">
+                                <view class="submit-btn" :class="{ disabled: !canSubmitFeedback }">
+                                    <text class="submit-btn-text">{{ feedbackSubmitting ? '提交中...' : '提交' }}</text>
+                                </view>
                             </view>
                         </view>
                     </template>
@@ -40,10 +44,14 @@
                 <view v-else-if="!isResourceMode" class="post-card">
                     <!-- 模块 chips：收到标题上方一行（G-08：写侧只留「广场 / 知识问答」两值） -->
                     <view class="category-row">
-                        <view v-for="cat in categories" :key="cat.value" class="category-chip"
-                            :class="{ active: selectedCategory === cat.value }" @click="onSelectCategory(cat.value)">
-                            <text class="category-chip-text"
-                                :class="{ active: selectedCategory === cat.value }">{{ cat.label }}</text>
+                        <view v-for="cat in categories" :key="cat.value" class="category-chip-hit"
+                            :class="categoryPressClass" :hover-class="categoryHoverClass"
+                            @touchstart="categoryDown" @touchend="categoryUp" @touchcancel="categoryCancel"
+                            @click="onSelectCategory(cat.value)">
+                            <view class="category-chip" :class="{ active: selectedCategory === cat.value }">
+                                <text class="category-chip-text"
+                                    :class="{ active: selectedCategory === cat.value }">{{ cat.label }}</text>
+                            </view>
                         </view>
                     </view>
 
@@ -63,8 +71,10 @@
 
                     <!-- 底部只留一个主按钮（#2689 决策 1） -->
                     <view class="post-submit">
-                        <view class="submit-btn" :class="{ disabled: !canSubmit }" @click="onSubmit">
-                            <text class="submit-btn-text">{{ submitLabel }}</text>
+                        <view class="submit-btn-hit" :class="publishPressClass" :hover-class="publishHoverClass" @touchstart="publishDown" @touchend="publishUp" @touchcancel="publishCancel" @click="onSubmit">
+                            <view class="submit-btn" :class="{ disabled: !canSubmit }">
+                                <text class="submit-btn-text">{{ submitLabel }}</text>
+                            </view>
                         </view>
                     </view>
                 </view>
@@ -105,11 +115,17 @@
     import { useForumCreateForm } from './composables/useForumCreateForm'
     import ForumContributionForm from './components/forum-contribution-form.uvue'
     import ForumMarkdownInput from './components/forum-markdown-input.uvue'
+    import { usePressable } from '../../composables/usePressable'
 
     /** 发帖面的图片限额（`constants/app` 单点；组件不持缺省值，本页只报自己那一档） */
     const topicImageLimit : number = FORUM_MAX_TOPIC_IMAGES
 
     const windowHeight = uni.getSystemInfoSync().windowHeight
+
+    const { pressClass: backPressClass, hoverClass: backHoverClass, onDown: backDown, onUp: backUp, onCancel: backCancel } = usePressable()
+    const { pressClass: fbSubmitPressClass, hoverClass: fbSubmitHoverClass, onDown: fbSubmitDown, onUp: fbSubmitUp, onCancel: fbSubmitCancel } = usePressable()
+    const { pressClass: categoryPressClass, hoverClass: categoryHoverClass, onDown: categoryDown, onUp: categoryUp, onCancel: categoryCancel } = usePressable()
+    const { pressClass: publishPressClass, hoverClass: publishHoverClass, onDown: publishDown, onUp: publishUp, onCancel: publishCancel } = usePressable()
 
     // ===== 表单域整域归 composable（页面壳层零自持状态：不 import ref / computed）=====
     const form = useForumCreateForm()
@@ -215,6 +231,15 @@
         flex-wrap: wrap;
     }
 
+    .category-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 16rpx;
+        margin-bottom: 8rpx;
+    }
+
     .category-chip {
         min-height: 88rpx;
         padding: 0 24rpx;
@@ -223,8 +248,6 @@
         justify-content: center;
         background-color: $bg-color;
         border: 1rpx solid #e0e0e0;
-        margin-right: 16rpx;
-        margin-bottom: 8rpx;
     }
 
     .category-chip.active {
@@ -251,6 +274,14 @@
     /* 单卡内的主按钮：卡底一行，不再单独占一个区块 */
     .post-submit {
         margin-top: 24rpx;
+    }
+
+    .submit-btn-hit {
+        width: 100%;
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
     }
 
     .submit-btn {
@@ -313,8 +344,15 @@
         margin-top: 8rpx;
     }
 
-    .feedback-done-btn {
+    .feedback-done-btn-hit {
         margin-top: 32rpx;
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .feedback-done-btn {
         background-color: $primary-color;
         padding: 16rpx 32rpx;
         border-radius: 16rpx;
@@ -343,4 +381,6 @@
     .feedback-done-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #3240 豁免：.feedback-done-icon（96rpx）是「✓」字形图标，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
     /* #endif */
+
+    @import '../../styles/forum-press.scss';
 </style>
