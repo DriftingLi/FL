@@ -1,17 +1,32 @@
 <template>
-  <img v-if="source" :src="source" alt="产品图片预览" :class="full ? 'block h-auto w-full' : 'h-20 w-28 shrink-0 rounded-ctl object-contain'" />
+  <span v-if="!visible" ref="placeholder" class="block h-full w-full" aria-hidden="true" />
+  <img v-else-if="source" :src="source" alt="产品图片预览" :class="full ? 'block h-auto w-full' : 'h-20 w-28 shrink-0 rounded-ctl object-contain'" />
   <p v-else-if="failed" role="status" class="text-xs text-bad-strong">无法加载图片预览</p>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { acquirePortalImage } from './imageCache'
 
-const props = defineProps<{ cover: string; full?: boolean }>()
+const props = defineProps<{ cover: string; full?: boolean; lazy?: boolean }>()
+const placeholder = ref<HTMLElement>()
+const visible = ref(!props.lazy || typeof IntersectionObserver === 'undefined')
+let observer: IntersectionObserver | undefined
+onMounted(() => {
+  if (!placeholder.value) return
+  observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      visible.value = true
+      observer?.disconnect()
+    }
+  })
+  observer.observe(placeholder.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
 const source = ref('')
 const failed = ref(false)
 
-watch(() => props.cover, (cover, _, onCleanup) => {
+watch(() => visible.value ? props.cover : '', (cover, _, onCleanup) => {
   source.value = ''
   failed.value = false
   let active = true

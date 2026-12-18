@@ -20,7 +20,6 @@ export const showApi = {
   review: (e: Entry, field: string) =>
     http.post('/admin/portal-showcases/' + e.code + '/translation/review', { version: e.version, field }),
   industries: () => http.get<Industry[]>('/admin/portal-industries'),
-  industry: (i: Industry) => http.post('/admin/portal-industries', i),
   media: () => http.get<Asset[]>('/admin/portal-media'),
   file: (id: string, name: string) =>
     http.get('/admin/portal-media/' + id + '/' + name, { responseType: 'blob', timeout: 600000 }),

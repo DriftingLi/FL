@@ -6,14 +6,7 @@ import (
 )
 
 // Only accept a Latin brand when the corresponding name occurs in the source.
-var brands = []catalogTerm{
-	{"杭州叉车", "Hangcha", "Hangcha"}, {"龙工", "Lonking", "Lonking"},
-	{"中力", "EP Equipment", "EP Equipment"}, {"诺力", "Noblelift", "Noblelift"},
-	{"永恒力", "Jungheinrich", "Jungheinrich"}, {"台励福", "Tailift", "Tailift"},
-	{"力至优", "Nichiyu", "Nichiyu"}, {"柳工", "LiuGong", "LiuGong"},
-	{"三菱", "Mitsubishi", "Mitsubishi"}, {"西林", "Xilin", "Xilin"},
-	{"合力", "HELI", "HELI"}, {"杭叉", "Hangcha", "Hangcha"},
-}
+var brands = glossaryTerms(true)
 
 var epName = regexp.MustCompile(`(?i)\bEP Equipment\b`)
 var brandWords = regexp.MustCompile(`(?i)\bEP(?: Equipment)?\b|[a-z]+`)

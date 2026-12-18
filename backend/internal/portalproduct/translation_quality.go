@@ -6,21 +6,24 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"forklift-training/internal/portalglossary"
 )
 
 type catalogTerm struct{ chinese, english, russian string }
 
-var catalogTerms = append([]catalogTerm{
-	{"新昌", "Xinchang", "Синьчан"}, {"新柴", "Xinchai", "Синьчай"},
-	{"宝骊", "Baoli", "Baoli"}, {"比亚迪", "BYD", "BYD"},
-	{"林德", "Linde", "Linde"}, {"丰田", "Toyota", "Toyota"}, {"小松", "Komatsu", "Komatsu"},
-	{"洋马", "Yanmar", "Yanmar"}, {"道依茨", "Deutz", "Deutz"},
-	{"系列", "series", "серия"}, {"锂电叉车", "lithium battery forklift", "погрузчик с литиевой батареей"}, {"锂电池", "lithium battery", "литиевая батарея"},
-	{"适用于", "Suitable for", "Подходит для"}, {"电动叉车", "electric forklift", "электропогрузчик"},
-	{"叉车", "forklift", "вилочный погрузчик"}, {"门架", "mast", "мачта"}, {"侧移器", "side shifter", "каретка бокового смещения"},
-	{"三支点", "three-wheel", "трёхопорный"}, {"四支点", "four-wheel", "четырёхопорный"},
-	{"三轮", "three-wheel", "трёхколёсный"}, {"四轮", "four-wheel", "четырёхколёсный"},
-}, brands...)
+func glossaryTerms(brandsOnly bool) []catalogTerm {
+	var terms []catalogTerm
+	for _, entry := range portalglossary.Entries() {
+		if brandsOnly && (entry.Category != "brand" || entry.EN != entry.RU) {
+			continue
+		}
+		terms = append(terms, catalogTerm{entry.ZH, entry.EN, entry.RU})
+	}
+	return terms
+}
+
+var catalogTerms = glossaryTerms(false)
 
 var latinWord = regexp.MustCompile(`[a-zA-Z]+`)
 var mixedCode = regexp.MustCompile(`[A-Za-z0-9]+(?:[-./][A-Za-z0-9]+)*`)
@@ -174,16 +177,19 @@ func translationPrompt(lang string, input map[string]string, problems map[string
 	if lang == "ru" {
 		b.WriteString("Never use English or Latin pinyin for descriptive words. Translate EVERY Chinese character including suffixes attached to model codes. Use Cyrillic unless the glossary specifies an international brand. A Russian preposition followed by pinyin is invalid. ")
 	}
-	for _, term := range catalogTerms {
-		for _, source := range input {
-			if brandSource(source, term.chinese) {
-				target := term.russian
-				if lang == "en" {
-					target = term.english
-				}
-				fmt.Fprintf(&b, "%s → %s; ", term.chinese, target)
-				break
+	if problems["description_"+lang] == "chinese" {
+		b.WriteString("逐行核对简介末尾的质保、选配、价格和客服说明，包括括号内容。人民币元使用国际货币代码，不可保留中文。")
+	}
+	b.WriteString(" Use spaces between placeholders and words. Keep each ⟦G…⟧ placeholder exactly once in its original field and paragraph, in order. Do not translate or expand placeholders. Glossary terms may be inflected to fit grammar. ")
+	seen := map[string]bool{}
+	for _, field := range translationFieldLimits {
+		for _, hit := range portalglossary.Find(input[field.key]) {
+			term := hit.Term
+			if seen[term.ZH] || term.Strategy == "protect" || len(seen) >= 64 {
+				continue
 			}
+			seen[term.ZH] = true
+			fmt.Fprintf(&b, "%s → %s; ", term.ZH, term.Target(lang))
 		}
 	}
 	for _, field := range translationFieldLimits {

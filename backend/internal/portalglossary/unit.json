@@ -1,0 +1,20 @@
+[
+  {"zh":"安培","en":"A","ru":"A","strategy":"protect"},
+  {"zh":"安时","en":"Ah","ru":"Ah","strategy":"protect"},
+  {"zh":"吨","en":"T","ru":"T","strategy":"protect"},
+  {"zh":"分钟","en":"min","ru":"min","strategy":"protect"},
+  {"zh":"伏","en":"V","ru":"V","strategy":"protect","aliases":["伏特"]},
+  {"zh":"公里","en":"km","ru":"km","strategy":"protect"},
+  {"zh":"毫安时","en":"mAh","ru":"mAh","strategy":"protect"},
+  {"zh":"毫米","en":"mm","ru":"mm","strategy":"protect"},
+  {"zh":"赫兹","en":"Hz","ru":"Hz","strategy":"protect"},
+  {"zh":"厘米","en":"cm","ru":"cm","strategy":"protect"},
+  {"zh":"立方米","en":"m³","ru":"m³","strategy":"protect"},
+  {"zh":"米","en":"m","ru":"m","strategy":"protect"},
+  {"zh":"千克","en":"kg","ru":"kg","strategy":"protect","aliases":["公斤"]},
+  {"zh":"千瓦","en":"kW","ru":"kW","strategy":"protect"},
+  {"zh":"升","en":"L","ru":"L","strategy":"protect"},
+  {"zh":"瓦","en":"W","ru":"W","strategy":"protect"},
+  {"zh":"小时","en":"h","ru":"h","strategy":"protect"},
+  {"zh":"元","en":"CNY","ru":"CNY","strategy":"protect"}
+]

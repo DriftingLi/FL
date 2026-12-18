@@ -267,24 +267,3 @@ func (s *Service) entries(ctx context.Context, code string) ([]Entry, error) {
 	err := q.Order("updated_at desc,code").Find(&rows).Error
 	return rows, err
 }
-func (s *Service) industries(ctx context.Context) ([]Industry, error) {
-	var list []Industry
-	err := s.db.WithContext(ctx).Order("rank,id").Find(&list).Error
-	return list, err
-}
-func (s *Service) industry(ctx context.Context, i Industry) error {
-	if !slug.MatchString(i.ID) || i.Names["zh"] == "" {
-		return errInvalid
-	}
-	v := i.Version
-	i.Version++
-	tx := s.db.WithContext(ctx)
-	if v == 0 {
-		return tx.Create(&i).Error
-	}
-	r := tx.Model(&i).Where("version=?", v).Select("*").Updates(&i)
-	if r.RowsAffected != 1 {
-		return errConflict
-	}
-	return r.Error
-}
