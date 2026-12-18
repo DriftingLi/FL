@@ -44,6 +44,7 @@
             <!-- 回复列表 -->
             <ForumReplyList v-if="topic != null" :items="replyItems" :sort-field="replySortField"
                 :sort-order="replySortOrder" :is-topic-owner="isTopicOwner"
+                :accepting="accepting" :cancelling-accept="cancellingAccept"
                 :total-count="replyTotal" :has-more="hasMoreReplies"
                 :loading-more="loadingMore" :remaining="remainingReplies"
                 @sort-field-change="onReplySortFieldChange"
@@ -132,7 +133,7 @@ import { goBack } from '../../utils/navigation'
         replyTotal, hasMoreReplies, loadingMore, remainingReplies, loadMoreReplies,
         canDelete, canEdit, currentUserId, onToggleLike, onToggleFavorite, onDelete, onEditTopic,
         onReplySortFieldChange, onReplySortOrderChange, onDeleteReply, afterReplyPosted, loadDetail,
-        isTopicOwner, onAcceptReply, onCancelAccept, mentionCandidates,
+        isTopicOwner, onAcceptReply, onCancelAccept, accepting, cancellingAccept, mentionCandidates,
     } = detail
     /**
      * 「···」收纳盒的页级动作域（#3060）：实例句柄、唤起与菜单项推导。

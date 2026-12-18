@@ -84,7 +84,7 @@
                 <!-- #3308 §5.11：采纳/取消采纳原高约 55rpx；外层透明 hit 88×88rpx 居中，视觉胶囊内距/字号/描边不变 -->
                 <view class="reply-accept-hit" :class="acceptPressClass" :hover-class="acceptHoverClass" @touchstart="acceptDown" @touchend="acceptUp" @touchcancel="acceptCancel" @click="onAccept(item.id)">
                     <view class="reply-accept-btn">
-                        <text class="reply-accept-btn-text">采纳此回答</text>
+                        <text class="reply-accept-btn-text">{{ accepting ? '采纳中...' : '采纳此回答' }}</text>
                     </view>
                 </view>
             </view>
@@ -92,7 +92,7 @@
             <view v-else-if="isTopicOwner && item.isAccepted" class="reply-accept-row">
                 <view class="reply-cancel-accept-hit" :class="cancelAcceptPressClass" :hover-class="cancelAcceptHoverClass" @touchstart="cancelAcceptDown" @touchend="cancelAcceptUp" @touchcancel="cancelAcceptCancel" @click="onCancelAccept">
                     <view class="reply-cancel-accept-btn">
-                        <text class="reply-cancel-accept-btn-text">取消采纳</text>
+                        <text class="reply-cancel-accept-btn-text">{{ cancellingAccept ? '取消中...' : '取消采纳' }}</text>
                     </view>
                 </view>
             </view>
@@ -176,6 +176,10 @@
         totalCount? : number
         /** 尚未加载的回复条数（入口文案上的剩余量） */
         remaining? : number
+        /** 采纳请求进行中（#3311：按钮显示「采纳中...」，结束复位） */
+        accepting? : boolean
+        /** 取消采纳请求进行中（#3311：按钮显示「取消中...」，结束复位） */
+        cancellingAccept? : boolean
     }>(), {
         items: () => [] as ForumReplyDisplay[],
         sortField: 'latest',
@@ -185,6 +189,8 @@
         loadingMore: false,
         totalCount: 0,
         remaining: 0,
+        accepting: false,
+        cancellingAccept: false,
     })
 
     const emit = defineEmits(['sortFieldChange', 'sortOrderChange', 'deleteReply', 'reportReply', 'toggleReplyLike', 'replyToUser', 'acceptReply', 'cancelAccept', 'loadMore', 'mentionClick'])
@@ -224,10 +230,12 @@
     }
 
     function onAccept(id : number) : void {
+        if (props.accepting) return
         emit('acceptReply', id)
     }
 
     function onCancelAccept() : void {
+        if (props.cancellingAccept) return
         emit('cancelAccept')
     }
 

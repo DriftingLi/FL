@@ -432,8 +432,8 @@ const MODULES = {
       // #3164（适老化批 1）：calc 覆盖层 6 条 + page-meta 使详情页从 600 行到 611 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
       // 例外摆到表上；覆盖值钉在实况（611 行），再长一行就红。
       'pages/forum/forum-detail.uvue': {
-        budget: 620,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 补回复触发条两枚共享按压接线（+3）',
+        budget: 621,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 补回复触发条两枚共享按压接线（+3）；#3311 向回复列表传采纳/取消采纳 loading props（+1）',
         issue: '#3164',
       },
       // 同上：输入件 2 条 calc 覆盖（font-size + line-height）。
@@ -445,8 +445,8 @@ const MODULES = {
       // #3243（适老化 B4）：回复列表 / 回复浮层原有的裸 rpx 站批量转 calc 覆盖层，行数随字体站数线性增长撞上 600；
       // 同属 ADR-0023 ⑤「样式型超限」——不拆件、只把例外摆到表上，覆盖值钉在实况（610 / 613 行），再长一行就红。
       'pages/forum/components/forum-reply-list.uvue': {
-        budget: 709,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 13 枚可点件共享按压与透明 hit 盒接线（含 13 个独立实例、外层包裹）',
+        budget: 717,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 13 枚可点件共享按压与透明 hit 盒接线（含 13 个独立实例、外层包裹）；#3311 采纳/取消采纳 loading 文案 props 与重复点击早退守卫（+8）',
         issue: '#3243',
       },
       'pages/forum/components/forum-reply-panel.uvue': {
