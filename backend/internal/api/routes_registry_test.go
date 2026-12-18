@@ -79,4 +79,5 @@ func TestRouteRegistryCoverage(t *testing.T) {
 // 2026-12-15 官网产品删除端点 1 条（DELETE /api/admin/portal-products/{code}）→ 417。
 // 2026-12-17 官网产品译文检测与批量修复 2 条 → 419。
 // 2026-12-17 方案、案例及素材库增加 28 个端点。
-const expectedRouteCount = 450
+// 2026-12-18 精简官网行业管理，删除 POST /api/admin/portal-industries → 449。
+const expectedRouteCount = 449

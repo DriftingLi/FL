@@ -50,7 +50,7 @@ func TestPortalProductTranslationImportHTTP(t *testing.T) {
 				http.Error(w, "invalid translation fields", http.StatusBadRequest)
 				return
 			}
-			result := `{"name_en":"Electric forklift","name_ru":"Электропогрузчик","description_en":"Rated load 2.5 t, lift height 3 m.","description_ru":"Номинальная грузоподъёмность 2,5 т, высота подъёма 3 м."}`
+			result := `{"name_en":"Electric forklift","name_ru":"Электропогрузчик","description_en":"Rated load 2.5 ⟦G0⟧, lift height 3 ⟦G1⟧.","description_ru":"Номинальная грузоподъёмность 2,5 ⟦G0⟧, высота подъёма 3 ⟦G1⟧."}`
 			if strings.HasPrefix(fields["description_en"], "⟦p0⟧") || strings.HasPrefix(fields["description_ru"], "⟦p0⟧") {
 				result = `{"name_en":"Electric forklift","name_ru":"Электропогрузчик","description_en":"⟦p0⟧Rated load ⟦T1⟧ t, lift height ⟦T2⟧ m.","description_ru":"⟦p0⟧Номинальная грузоподъёмность ⟦T1⟧ т, высота подъёма ⟦T2⟧ м."}`
 			}

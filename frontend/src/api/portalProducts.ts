@@ -28,25 +28,30 @@ export interface PortalProductListQuery {
 }
 
 // Retry only safe reads. A write may have succeeded before the response reached us.
-async function readProduct<T>(url: string, params?: PortalProductListQuery): Promise<T> {
+async function readProduct<T>(first: () => Promise<T>, retry: () => Promise<T>): Promise<T> {
   try {
-    return await unwrappedRequest.get<T>(url, { params, headers: { 'X-Silent': '1' } })
+    return await first()
   } catch (error) {
     const response = (error as { response?: { status: number; headers?: Record<string, string> } })?.response
     if (response?.status !== 429) throw error
     const seconds = Number(response.headers?.['retry-after'])
     await new Promise(resolve => setTimeout(resolve, (Number.isFinite(seconds) ? Math.max(1, seconds) : 1) * 1000))
-    return unwrappedRequest.get<T>(url, { params })
+    return retry()
   }
 }
 
 export const portalProductsApi = {
-  workspace: (code: string) => readProduct<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code)),
+  workspace: (code: string) => readProduct(
+    () => unwrappedRequest.get<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code), { headers: { 'X-Silent': '1' } }),
+    () => unwrappedRequest.get<ProductWorkspace>('/admin/portal-products/' + encodeURIComponent(code)),
+  ),
   stats: () => unwrappedRequest.get<ProductStats>('/admin/portal-products/stats'),
   decide: (code: string, version: number, field: string, translate: boolean) =>
     unwrappedRequest.post('/admin/portal-products/' + encodeURIComponent(code) + '/translation/review', { version, field, translate }),
-  list: (params: PortalProductListQuery) =>
-    readProduct<AdminList>('/admin/portal-products', params),
+  list: (params: PortalProductListQuery) => readProduct(
+    () => unwrappedRequest.get<AdminList>('/admin/portal-products', { params, headers: { 'X-Silent': '1' } }),
+    () => unwrappedRequest.get<AdminList>('/admin/portal-products', { params }),
+  ),
   save: (data: Change & { draft: Fields }) => unwrappedRequest.post<Product>('/admin/portal-products', data),
   publication: (products: Change[], publish: boolean) =>
     unwrappedRequest.put('/admin/portal-products/publication', { products, publish }),
