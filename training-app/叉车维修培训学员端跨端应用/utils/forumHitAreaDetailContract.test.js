@@ -1,7 +1,10 @@
 /**
  * #3308 详情与回复面：共享按压逐点接线 + 88rpx 命区静态契约（同 #3307 逛帖面口径，独立扫描不削弱原 12/42/2/7）。
- * 覆盖本面 9 个文件（页面详情 + 回复/问答/提及/正文子件 + 回复浮层仍挂载的 WYSIWYG 输入/工具条/图片区）。
+ * 原 9 个文件（页面详情 + 回复/问答/提及/正文子件 + 回复浮层仍挂载的 WYSIWYG 输入/工具条/图片区）。
  * 非操作豁免：回复浮层遮罩/防冒泡、提及遮罩/防冒泡；#3310 将图片区的发帖态 image-empty / image-add 接通（各独立实例、外层 hit 盒），不再是豁免。
+ * #3310 补齐机检覆盖：把发帖/编辑面两件（pages/forum/forum-create.uvue、pages/forum/components/forum-markdown-input.uvue）并入同一 SURFACE；
+ *   11 个操作（页面 4 + 输入件 7：格式胶囊、编写/预览 tab、工具条五键共享的 v-for 模板各计 1 个）与旧 42 个并列扫描，逐件断言 88rpx×88rpx 命区；
+ *   新接的透明 hit 盒（min-width/min-height 或 width/height ≥88rpx）同样受注入负例保护。
  */
 const h = require('./contractHarness');
 
@@ -16,6 +19,9 @@ const SURFACE = [
   'components/forum-wysiwyg-input.uvue',
   'components/forum-wysiwyg-toolbar.uvue',
   'components/forum-wysiwyg-image-area.uvue',
+  // #3310 发帖 / 编辑面两件：工具条五键与其余 @click 统一由本表扫描。
+  'pages/forum/forum-create.uvue',
+  'pages/forum/components/forum-markdown-input.uvue',
 ];
 
 const INVENTORY = {
@@ -28,6 +34,9 @@ const INVENTORY = {
   'components/forum-wysiwyg-input.uvue': { handlers: ['onNoticeBandTap'], events: [], guards: [] },
   'components/forum-wysiwyg-toolbar.uvue': { handlers: ['onTogglePanel', 'onAction(act.id)', 'onTogglePanel', 'onAction(act.id)'], events: [], guards: [] },
   'components/forum-wysiwyg-image-area.uvue': { handlers: ['onAdd', 'onPreview(idx)', 'onRemove(idx)', 'onAdd'], events: [], guards: [] },
+  // #3310 新接通的操作（返回 / 反馈提交 / 类别 chip / 发布保存；回复浮层的编写/预览 tab 与工具条 v-for 模板各计 1）。
+  'pages/forum/forum-create.uvue': { handlers: ['onBack', 'onSubmitFeedback', 'onSelectCategory(cat.value)', 'onSubmit'], events: [], guards: [] },
+  'pages/forum/components/forum-markdown-input.uvue': { handlers: ['onSelectFormat(opt.value)', "onSelectView('edit')", "onSelectView('preview')", 'onToolbarTap(idx)', 'onPreviewImage(idx)', 'onRemoveImage(idx)', 'onAddImage'], events: [], guards: [] },
 };
 
 function stripComments(t) { return t.replace(/<!--[\s\S]*?-->/g, ''); }
@@ -193,12 +202,14 @@ function fileViolations(rel, src) {
   return out;
 }
 
-describe('#3308 详情与回复面：共享按压逐点接线 + 88rpx 命区静态契约', () => {
-  it('覆盖面恰为本面 9 件，清点总数与豁免数对账', () => {
+describe('#3308 详情与回复面 + #3310 发帖/编辑面：共享按压逐点接线 + 88rpx 命区静态契约', () => {
+  it('覆盖面恰为本面 11 件（含 #3310 两件），清点总数与豁免数对账', () => {
     let actions = 0; let guards = 0; let events = 0;
     for (const f of SURFACE) { actions += INVENTORY[f].handlers.length; guards += INVENTORY[f].guards.length; events += (INVENTORY[f].events || []).length; }
-    // 42 个本面操作 @click（#3310 把图片区发帖态 image-empty / image-add 两个并入操作）+ 4 个显式豁免（遮罩/防冒泡）+ 0 子组件 click 监听
-    expect([SURFACE.length, actions, guards, events]).toEqual([9, 42, 4, 0]);
+    // 原详情/回复面 9 件 42 个操作（图片区发帖态 image-empty / image-add 两个由 #3310 接入）+ #3310 发帖/编辑面 2 件 11 个操作
+    // + 4 个显式豁免（遮罩/防冒泡）+ 0 子组件 click 监听
+    expect([SURFACE.length, actions, guards, events]).toEqual([11, 53, 4, 0]);
+    expect(SURFACE).toEqual(expect.arrayContaining(['pages/forum/forum-create.uvue', 'pages/forum/components/forum-markdown-input.uvue']));
   });
 
   it.each(SURFACE)('%s：每个操作 @click 挂共享按压六件、命区 ≥88rpx×88rpx、共享类后置且唯一', (rel) => {
@@ -276,6 +287,37 @@ describe('#3308 详情与回复面：共享按压逐点接线 + 88rpx 命区静�
     expect(fileViolations('pages/forum/components/forum-reply-panel.uvue', maskPressed).length).toBeGreaterThan(0);
     const ml = h.read('pages/forum/components/forum-mention-list.uvue');
     expect(fileViolations('pages/forum/components/forum-mention-list.uvue', ml.replace('@click="onPick(c)"', '@click="onClose"')).length).toBeGreaterThan(0);
+  });
+
+  it('判别力注入：#3310 两件新纳入文件把 hit 盒削弱为 44rpx 必红', () => {
+    // [文件, 命中盒类, CSS 属性, 原值]：只改目标规则里的该属性一条，其余源码保持真实。
+    const cases = [
+      ['pages/forum/forum-create.uvue', 'category-chip-hit', 'min-width', '88rpx'],
+      ['pages/forum/forum-create.uvue', 'category-chip-hit', 'min-height', '88rpx'],
+      ['pages/forum/forum-create.uvue', 'feedback-done-btn-hit', 'min-width', '88rpx'],
+      ['pages/forum/forum-create.uvue', 'feedback-done-btn-hit', 'min-height', '88rpx'],
+      // .submit-btn-hit 是 width:100% 且有 min-width:88rpx，故只判纵向 min-height。
+      ['pages/forum/forum-create.uvue', 'submit-btn-hit', 'min-height', '88rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'view-tab-hit', 'min-width', '88rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'view-tab-hit', 'min-height', '88rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'toolbar-item', 'min-height', '88rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'image-thumb-hit', 'width', '160rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'image-thumb-hit', 'height', '160rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'image-remove-hit', 'width', '88rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'image-remove-hit', 'height', '88rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'image-add', 'width', '160rpx'],
+      ['pages/forum/components/forum-markdown-input.uvue', 'image-add', 'height', '160rpx'],
+    ];
+    for (const [rel, cls, prop, orig] of cases) {
+      const src = h.read(rel);
+      const re = new RegExp('(\\.' + cls + '\\s*\\{[^}]*?(?:^|[;\\s])' + prop + '\\s*:\\s*)' + orig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=\\s*;)');
+      const broken = src.replace(re, '$1' + '44rpx');
+      expect([rel, cls, prop, broken !== src]).toEqual([rel, cls, prop, true]);
+      const v = fileViolations(rel, broken);
+      expect([rel, cls, prop, v.some((m) => m.includes('命区不足 88rpx×88rpx'))]).toEqual([rel, cls, prop, true]);
+    }
+    expect(fileViolations('pages/forum/forum-create.uvue', h.read('pages/forum/forum-create.uvue'))).toEqual([]);
+    expect(fileViolations('pages/forum/components/forum-markdown-input.uvue', h.read('pages/forum/components/forum-markdown-input.uvue'))).toEqual([]);
   });
 
   it('无第二套按下实现：本面模板不含原生 :active / hover 时长 / 其他按压态类；共享类定义仍全仓唯一', () => {
