@@ -5,13 +5,13 @@
         <!-- Markdown 档：按**论坛子集**解析后的块；渲染分支在 forum-markdown-blocks，本组件不持 -->
         <ForumMarkdownBlocks v-else :blocks="blocks" />
         <!-- 单图（#2690）：原比例不裁切，宽占满正文区；浅底 16:9 起高缓解加载后下跳 -->
-        <view v-if="imageUrls.length == 1" class="img-single" @click="onPreview(0)">
+        <view v-if="imageUrls.length == 1" class="img-single" :class="singlePressClass" :hover-class="singleHoverClass" @touchstart="singleDown" @touchend="singleUp" @touchcancel="singleCancel" @click="onPreview(0)">
             <image class="img-single-thumb" :src="imageUrls[0]" mode="widthFix" :webp="true" />
         </view>
         <!-- 多图（#2690）：3 列 1:1 裁切，点开进原图预览（起始索引 = 点击位） -->
         <view v-else-if="imageUrls.length > 1" class="img-grid">
             <view v-for="(img, idx) in imageUrls" :key="idx" class="img-cell"
-                @click="onPreview(idx)">
+                :class="cellPressClass" :hover-class="cellHoverClass" @touchstart="cellDown" @touchend="cellUp" @touchcancel="cellCancel" @click="onPreview(idx)">
                 <image class="img-thumb" :src="img" mode="aspectFill" :webp="true" />
             </view>
         </view>
@@ -24,6 +24,11 @@
     import { forumContentBlocks, isMarkdownFormat } from '../../../utils/forumBody'
     import ForumMarkdownBlocks from './forum-markdown-blocks.uvue'
     import type { MarkdownBlock } from '../../../types/index'
+    import { usePressable } from '../../../composables/usePressable'
+
+    // #3308：单图与多图格各自接共享按压（命区已 ≥210rpx，视觉不变；v-for 格共用一实例）
+    const { pressClass: singlePressClass, hoverClass: singleHoverClass, onDown: singleDown, onUp: singleUp, onCancel: singleCancel } = usePressable()
+    const { pressClass: cellPressClass, hoverClass: cellHoverClass, onDown: cellDown, onUp: cellUp, onCancel: cellCancel } = usePressable()
 
     // imageUrls 由壳层预解析（resolveFileUrl 幂等，预览传已解析列表与原行为一致）
     const props = withDefaults(defineProps<{
@@ -63,6 +68,7 @@
     /* 单图（#2690）：widthFix 原比例；壳层浅底 16:9 起高，缓解加载后的一次下跳 */
     .img-single {
         margin-top: 24rpx;
+        width: 100%;
         border-radius: 12rpx;
         background-color: $border-color-light;
         min-height: 386rpx;
@@ -98,4 +104,6 @@
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .content-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

@@ -32,12 +32,16 @@
 
         <!-- 提示带（#2689 决策 4）：保真 / 粘贴 / 属地 / 边界合并成**一行**，多条用「；」连接；
              无提示时整行不渲染（不占位）。粘贴提示存在时整条可点，走「粘贴」按钮同一条路径。 -->
-        <view v-if="noticeBand.length > 0" class="notice-band"
-            :class="{ 'notice-band-tap': pasteHint.length > 0 }" @click="onNoticeBandTap">
-            <!-- #3096 验收③：提示带**不超过两行**。回复面固定拼上属地与边界两条说明，实测就是两行；
-                 再长（保真 / 粘贴提示一起出现时）由 lines="2" 裁掉尾部，不把工具区入口行挤出可视区。 -->
-            <text class="notice-band-text" lines="2"
-                :class="{ 'notice-band-text-tap': pasteHint.length > 0 }">{{ noticeBand }}</text>
+        <!-- #3308 §5.11：提示带外层透明 hit 盒（≥88rpx 高、满宽）承担共享按压与点击；内层 .notice-band 视觉/高亮态/两行截断原状不动 -->
+        <view v-if="noticeBand.length > 0" class="notice-band-hit"
+            :class="noticePressClass" :hover-class="noticeHoverClass" @touchstart="noticeDown" @touchend="noticeUp" @touchcancel="noticeCancel" @click="onNoticeBandTap">
+            <view v-if="noticeBand.length > 0" class="notice-band"
+                :class="{ 'notice-band-tap': pasteHint.length > 0 }">
+                <!-- #3096 验收③：提示带**不超过两行**。回复面固定拼上属地与边界两条说明，实测就是两行；
+                     再长（保真 / 粘贴提示一起出现时）由 lines="2" 裁掉尾部，不把工具区入口行挤出可视区。 -->
+                <text class="notice-band-text" lines="2"
+                    :class="{ 'notice-band-text-tap': pasteHint.length > 0 }">{{ noticeBand }}</text>
+            </view>
         </view>
     </view>
 </template>
@@ -48,6 +52,10 @@
     import { useWysiwygToolState } from '../composables/useWysiwygToolState'
     import { FORUM_MARKDOWN_BOUNDARY_NOTICE, FORUM_REGION_NOTICE } from '../utils/forumDisplay'
     import ForumWysiwygImageArea from './forum-wysiwyg-image-area.uvue'
+    import { usePressable } from '../composables/usePressable'
+
+    // #3308：整条提示带（仅粘贴提示存在时有效）接共享按压
+    const { pressClass: noticePressClass, hoverClass: noticeHoverClass, onDown: noticeDown, onUp: noticeUp, onCancel: noticeCancel } = usePressable()
     import {
         PASTE_HINT_AFTER_DROP,
         PASTE_HINT_MIN_FOCUS_MS,
@@ -571,6 +579,12 @@
         border: 1rpx solid #e4e7ed;
         min-height: 88rpx;
     }
+    /* #3308 §5.11：外层透明 hit 盒满宽（外层列方向 stretch，显式 width:100% 声明宽下限）；内层视觉不变 */
+    .notice-band-hit {
+        width: 100%;
+        min-height: 88rpx;
+        flex-direction: column;
+    }
 
     /* 粘贴提示在时整条可点：换成可点的暖色底 */
     .notice-band-tap {
@@ -601,4 +615,6 @@
     .notice-band-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .counter-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../styles/forum-press.scss';
 </style>

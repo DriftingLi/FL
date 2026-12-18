@@ -3,17 +3,26 @@
         <view class="replies-header">
             <text class="replies-title">全部回复（{{ countText }}）</text>
             <view class="replies-sort-bar">
-                <view class="reply-sort-chip" :class="{ active: sortField === 'latest' }" @click="onField('latest')">
-                    <text class="reply-sort-text" :class="{ active: sortField === 'latest' }">最新</text>
+                <!-- #3308 §5.11：四枚排序 chip 原高约 58rpx；外层透明 hit 88×88rpx 居中，内层胶囊内距 10×24 / 字号 24rpx 不变 -->
+                <view class="reply-sort-chip-hit" :class="latestPressClass" :hover-class="latestHoverClass" @touchstart="latestDown" @touchend="latestUp" @touchcancel="latestCancel" @click="onField('latest')">
+                    <view class="reply-sort-chip" :class="{ active: sortField === 'latest' }">
+                        <text class="reply-sort-text" :class="{ active: sortField === 'latest' }">最新</text>
+                    </view>
                 </view>
-                <view class="reply-sort-chip" :class="{ active: sortField === 'hot' }" @click="onField('hot')">
-                    <text class="reply-sort-text" :class="{ active: sortField === 'hot' }">热门</text>
+                <view class="reply-sort-chip-hit" :class="hotPressClass" :hover-class="hotHoverClass" @touchstart="hotDown" @touchend="hotUp" @touchcancel="hotCancel" @click="onField('hot')">
+                    <view class="reply-sort-chip" :class="{ active: sortField === 'hot' }">
+                        <text class="reply-sort-text" :class="{ active: sortField === 'hot' }">热门</text>
+                    </view>
                 </view>
-                <view class="reply-sort-chip" :class="{ active: sortOrder === 'desc' }" @click="onOrder('desc')">
-                    <text class="reply-sort-text" :class="{ active: sortOrder === 'desc' }">逆序</text>
+                <view class="reply-sort-chip-hit" :class="descPressClass" :hover-class="descHoverClass" @touchstart="descDown" @touchend="descUp" @touchcancel="descCancel" @click="onOrder('desc')">
+                    <view class="reply-sort-chip" :class="{ active: sortOrder === 'desc' }">
+                        <text class="reply-sort-text" :class="{ active: sortOrder === 'desc' }">逆序</text>
+                    </view>
                 </view>
-                <view class="reply-sort-chip" :class="{ active: sortOrder === 'asc' }" @click="onOrder('asc')">
-                    <text class="reply-sort-text" :class="{ active: sortOrder === 'asc' }">正序</text>
+                <view class="reply-sort-chip-hit" :class="ascPressClass" :hover-class="ascHoverClass" @touchstart="ascDown" @touchend="ascUp" @touchcancel="ascCancel" @click="onOrder('asc')">
+                    <view class="reply-sort-chip" :class="{ active: sortOrder === 'asc' }">
+                        <text class="reply-sort-text" :class="{ active: sortOrder === 'asc' }">正序</text>
+                    </view>
                 </view>
             </view>
         </view>
@@ -36,11 +45,16 @@
                     <text v-if="item.isAccepted" class="reply-accepted-badge">✓ 已采纳</text>
                     <text class="reply-time">{{ item.createdAtText }}</text>
                 </view>
-                <view v-if="item.canDelete" class="reply-delete" @click="onDelete(item.id)">
-                    <text class="reply-delete-text">删除</text>
+                <!-- #3308 §5.11：紧凑删除/举报原高约 52rpx；外层透明 hit 88×88rpx 居中，文字内距/字号/颜色不变 -->
+                <view v-if="item.canDelete" class="reply-delete-hit" :class="deletePressClass" :hover-class="deleteHoverClass" @touchstart="deleteDown" @touchend="deleteUp" @touchcancel="deleteCancel" @click="onDelete(item.id)">
+                    <view class="reply-delete">
+                        <text class="reply-delete-text">删除</text>
+                    </view>
                 </view>
-                <view v-else class="reply-more" @click="onReport(item.id)">
-                    <text class="reply-more-text">举报</text>
+                <view v-else class="reply-more-hit" :class="reportPressClass" :hover-class="reportHoverClass" @touchstart="reportDown" @touchend="reportUp" @touchcancel="reportCancel" @click="onReport(item.id)">
+                    <view class="reply-more">
+                        <text class="reply-more-text">举报</text>
+                    </view>
                 </view>
             </view>
             <!-- 正文：纯文本档直出原串；Markdown 档走**论坛子集**解析后的块（ADR-0025 P2）——
@@ -48,7 +62,9 @@
             <text v-if="!isMarkdownReply(item) && item.mentions.length == 0" class="reply-content">{{ item.content }}</text>
             <text v-else-if="!isMarkdownReply(item)" class="reply-content">
                 <text v-for="(seg, si) in onTextSegments(item)" :key="si"
-                    :class="seg.userId > 0 ? 'reply-mention' : 'reply-content-seg'"
+                    :class="seg.userId > 0 ? [mentionPressClass, 'reply-mention'] : 'reply-content-seg'"
+                    :hover-class="mentionHoverClass"
+                    @touchstart="mentionDown" @touchend="mentionUp" @touchcancel="mentionCancel"
                     @click="onSegmentTap(item.id, seg.userId)">{{ seg.text }}</text>
             </text>
             <view v-else class="reply-md-body">
@@ -59,20 +75,25 @@
             </view>
             <view v-if="item.imageUrls.length > 0" class="img-grid">
                 <view v-for="(img, i) in item.imageUrls" :key="i" class="img-cell small"
-                    @click="onPreview(item, i)">
+                    :class="imgPressClass" :hover-class="imgHoverClass" @touchstart="imgDown" @touchend="imgUp" @touchcancel="imgCancel" @click="onPreview(item, i)">
                     <image class="img-thumb img-thumb--small" :src="img" mode="aspectFill" :webp="true" />
                 </view>
             </view>
             <!-- 采纳按钮（问答帖 + 楼主 + 非自己回复 + 未采纳）；判定已由壳层下发，模板零求值 -->
             <view v-if="item.canAcceptReply" class="reply-accept-row">
-                <view class="reply-accept-btn" @click="onAccept(item.id)">
-                    <text class="reply-accept-btn-text">采纳此回答</text>
+                <!-- #3308 §5.11：采纳/取消采纳原高约 55rpx；外层透明 hit 88×88rpx 居中，视觉胶囊内距/字号/描边不变 -->
+                <view class="reply-accept-hit" :class="acceptPressClass" :hover-class="acceptHoverClass" @touchstart="acceptDown" @touchend="acceptUp" @touchcancel="acceptCancel" @click="onAccept(item.id)">
+                    <view class="reply-accept-btn">
+                        <text class="reply-accept-btn-text">采纳此回答</text>
+                    </view>
                 </view>
             </view>
             <!-- 取消采纳按钮（楼主 + 已采纳；已采纳帖必为问答帖，见迁移 000026 的 CHECK） -->
             <view v-else-if="isTopicOwner && item.isAccepted" class="reply-accept-row">
-                <view class="reply-cancel-accept-btn" @click="onCancelAccept">
-                    <text class="reply-cancel-accept-btn-text">取消采纳</text>
+                <view class="reply-cancel-accept-hit" :class="cancelAcceptPressClass" :hover-class="cancelAcceptHoverClass" @touchstart="cancelAcceptDown" @touchend="cancelAcceptUp" @touchcancel="cancelAcceptCancel" @click="onCancelAccept">
+                    <view class="reply-cancel-accept-btn">
+                        <text class="reply-cancel-accept-btn-text">取消采纳</text>
+                    </view>
                 </view>
             </view>
             <view class="reply-action-row">
@@ -83,12 +104,17 @@
                     <text v-if="item.regionText.length > 0" class="reply-region">· {{ item.regionText }}</text>
                 </view>
                 <view class="reply-action-right">
-                    <view :class="item.liked ? 'reply-like reply-like-liked' : 'reply-like'" @click="onLike(item.id)">
-                        <text :class="item.liked ? 'reply-like-icon reply-like-icon-liked' : 'reply-like-icon'">{{ item.liked ? '♥' : '♡' }}</text>
-                        <text :class="item.liked ? 'reply-like-count reply-like-count-liked' : 'reply-like-count'">{{ item.likesCount }}</text>
+                    <!-- #3308 §5.11：点赞/回复原高约 45–46rpx；外层透明 hit 88×88rpx，视觉胶囊/字形/字号不变 -->
+                    <view class="reply-like-hit" :class="likePressClass" :hover-class="likeHoverClass" @touchstart="likeDown" @touchend="likeUp" @touchcancel="likeCancel" @click="onLike(item.id)">
+                        <view :class="item.liked ? 'reply-like reply-like-liked' : 'reply-like'">
+                            <text :class="item.liked ? 'reply-like-icon reply-like-icon-liked' : 'reply-like-icon'">{{ item.liked ? '♥' : '♡' }}</text>
+                            <text :class="item.liked ? 'reply-like-count reply-like-count-liked' : 'reply-like-count'">{{ item.likesCount }}</text>
+                        </view>
                     </view>
-                    <view class="reply-action-btn" @click="onReplyTo(item.id)">
-                        <text class="reply-action-text"> 回复</text>
+                    <view class="reply-action-hit" :class="replyToPressClass" :hover-class="replyToHoverClass" @touchstart="replyToDown" @touchend="replyToUp" @touchcancel="replyToCancel" @click="onReplyTo(item.id)">
+                        <view class="reply-action-btn">
+                            <text class="reply-action-text"> 回复</text>
+                        </view>
                     </view>
                 </view>
             </view>
@@ -97,8 +123,10 @@
         <!-- 加载更多（ADR-0042 分页）：入口只在还有下一页时渲染，点击**追加**下一页而非替换；
              到底显示结束态，否则用户会把「按钮消失」读成加载失败。 -->
         <view v-if="items.length > 0 && hasMore" class="replies-more">
-            <view class="replies-more-btn" @click="onLoadMore">
-                <text class="replies-more-text">{{ loadMoreText }}</text>
+            <view class="replies-more-hit" :class="morePressClass" :hover-class="moreHoverClass" @touchstart="moreDown" @touchend="moreUp" @touchcancel="moreCancel" @click="onLoadMore">
+                <view class="replies-more-btn">
+                    <text class="replies-more-text">{{ loadMoreText }}</text>
+                </view>
             </view>
         </view>
         <view v-else-if="items.length > 0" class="replies-end">
@@ -116,6 +144,22 @@
     import type { ForumTextSegment } from '../../../utils/forumMention'
     import ForumMarkdownBlocks from './forum-markdown-blocks.uvue'
     import type { MarkdownBlock } from '../../../types/index'
+    import { usePressable } from '../../../composables/usePressable'
+
+    // #3308：本列表全部可点件各自独立按压状态（共享 #3306 原语；v-for 的内联提及/图片格按模板行共用一行状态）
+    const { pressClass: latestPressClass, hoverClass: latestHoverClass, onDown: latestDown, onUp: latestUp, onCancel: latestCancel } = usePressable()
+    const { pressClass: hotPressClass, hoverClass: hotHoverClass, onDown: hotDown, onUp: hotUp, onCancel: hotCancel } = usePressable()
+    const { pressClass: descPressClass, hoverClass: descHoverClass, onDown: descDown, onUp: descUp, onCancel: descCancel } = usePressable()
+    const { pressClass: ascPressClass, hoverClass: ascHoverClass, onDown: ascDown, onUp: ascUp, onCancel: ascCancel } = usePressable()
+    const { pressClass: deletePressClass, hoverClass: deleteHoverClass, onDown: deleteDown, onUp: deleteUp, onCancel: deleteCancel } = usePressable()
+    const { pressClass: reportPressClass, hoverClass: reportHoverClass, onDown: reportDown, onUp: reportUp, onCancel: reportCancel } = usePressable()
+    const { pressClass: mentionPressClass, hoverClass: mentionHoverClass, onDown: mentionDown, onUp: mentionUp, onCancel: mentionCancel } = usePressable()
+    const { pressClass: imgPressClass, hoverClass: imgHoverClass, onDown: imgDown, onUp: imgUp, onCancel: imgCancel } = usePressable()
+    const { pressClass: acceptPressClass, hoverClass: acceptHoverClass, onDown: acceptDown, onUp: acceptUp, onCancel: acceptCancel } = usePressable()
+    const { pressClass: cancelAcceptPressClass, hoverClass: cancelAcceptHoverClass, onDown: cancelAcceptDown, onUp: cancelAcceptUp, onCancel: cancelAcceptCancel } = usePressable()
+    const { pressClass: likePressClass, hoverClass: likeHoverClass, onDown: likeDown, onUp: likeUp, onCancel: likeCancel } = usePressable()
+    const { pressClass: replyToPressClass, hoverClass: replyToHoverClass, onDown: replyToDown, onUp: replyToUp, onCancel: replyToCancel } = usePressable()
+    const { pressClass: morePressClass, hoverClass: moreHoverClass, onDown: moreDown, onUp: moreUp, onCancel: moreCancel } = usePressable()
 
     // 展示模型数组由壳层映射（扁平下发：权限位/点赞态/URL 预解析全部完成于壳层）
     const props = withDefaults(defineProps<{
@@ -269,13 +313,20 @@
     }
 
     /* 票 2767：排序 chip 视觉与列表页三条筛选行统一（字号 24rpx / 内距 10×24 / 圆角 32rpx） */
+    /* #3308 §5.11：外层透明 hit 盒撑到 88×88rpx 并居中（原 chip 约 58rpx 高）；内层胶囊内距/字号/描边不变，行间距随外层靠右/向下保留 */
+    .reply-sort-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12rpx;
+        margin-bottom: 4rpx;
+    }
     .reply-sort-chip {
         padding: 10rpx 24rpx;
         border-radius: 32rpx;
         background-color: $bg-color;
         border: 2rpx solid transparent;
-        margin-right: 12rpx;
-        margin-bottom: 4rpx;
     }
 
     .reply-sort-chip.active {
@@ -350,6 +401,19 @@
 
     .reply-delete {
         padding: 8rpx 16rpx;
+    }
+    /* #3308 §5.11：紧凑删除/举报约 52rpx → 外层透明 hit 88×88rpx 居中，视觉文字 padding/字号/色不变 */
+    .reply-delete-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+    .reply-more-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
     }
 
     .reply-delete-text {
@@ -475,12 +539,25 @@
         border-radius: 24rpx;
         background-color: $bg-color;
         border: 1px solid #eeeeee;
-        margin-right: 12rpx;
     }
 
     .reply-like-liked {
         background-color: #f44336;
         border: 1px solid #f44336;
+    }
+    /* #3308 §5.11：点赞/回复约 45–46rpx → 外层透明 hit 88×88rpx 居中，视觉胶囊（内距 6×16 / 圆角 24 / 字号）不动 */
+    .reply-like-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12rpx;
+    }
+    .reply-action-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
     }
 
     .reply-like-icon {
@@ -518,6 +595,19 @@
     .reply-accept-row {
         padding-left: 72rpx;
         margin-top: 12rpx;
+    }
+    /* #3308 §5.11：采纳/取消采纳约 55rpx → 外层透明 hit 88×88rpx 居中，视觉胶囊内距 8×24 / 圆角 24 / 字号不动 */
+    .reply-accept-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+    .reply-cancel-accept-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
     }
 
     .reply-accept-btn {
@@ -565,6 +655,13 @@
         align-items: center;
         justify-content: center;
     }
+    /* #3308 §5.11：更多回复约 57rpx → 外层透明 hit 88×88rpx 居中，视觉胶囊内距 14×40 / 字号 26rpx 不动 */
+    .replies-more-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
 
     .replies-more-text {
         font-size: 26rpx;
@@ -606,4 +703,6 @@
     .replies-more-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .replies-end-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

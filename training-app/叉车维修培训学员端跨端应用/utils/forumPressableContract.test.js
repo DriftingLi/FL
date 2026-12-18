@@ -125,14 +125,22 @@ describe('共享按压原语：唯一视觉类与单点分端（#3306）', () =>
       'pages/forum/components/forum-topic-card.uvue', 'pages/forum/components/forum-topic-actions.uvue',
       'pages/forum/components/forum-resource-panel.uvue', 'pages/forum/components/forum-contribution-form.uvue',
       'pages/forum/components/forum-report-dialog.uvue', 'pages/forum/components/forum-checkin-card.uvue',
+      // #3308 详情与回复面：本票新接共享按压的 8 件（问答头/回复列表/回复浮层/@提及/正文图/共享 WYSIWYG 输入·工具条·图片区）
+      'pages/forum/components/forum-reply-list.uvue', 'pages/forum/components/forum-reply-panel.uvue',
+      'pages/forum/components/forum-qa-header.uvue', 'pages/forum/components/forum-mention-list.uvue',
+      'pages/forum/components/forum-topic-body.uvue', 'components/forum-wysiwyg-input.uvue',
+      'components/forum-wysiwyg-toolbar.uvue', 'components/forum-wysiwyg-image-area.uvue',
     ];
     const users = h.filesUnder('.', /\.uvue$/, true).filter((f) => !f.startsWith('uni_modules/') && h.read(f).includes('usePressable'));
     expect(users.sort()).toEqual(Array.from(new Set([CARD, DETAIL, MARKDOWN_INPUT].concat(SURFACE))).sort());
-    expect(users.length).toBe(14);
+    expect(users.length).toBe(22);
     for (const f of [DETAIL, CARD, MARKDOWN_INPUT].concat(SURFACE)) {
       const src = h.read(f);
       const tmpl = src.slice(0, src.indexOf('<script'));
-      expect(tmpl).not.toMatch(/#ifdef|#ifndef|#endif|hover-start-time|hover-stay-time/);
+      // 注释里提到 #ifdef / 既有编译期摘除注释（回复浮层 #2642）不是运行时条件分支；剥 HTML 注释后再判，
+      // 真指令仍在注释之外、必红（条件编译白名单另守实际指令行数）。
+      const tmplNoComments = tmpl.replace(/<!--[\s\S]*?-->/g, '');
+      expect(tmplNoComments).not.toMatch(/#ifdef|#ifndef|#endif|hover-start-time|hover-stay-time/);
     }
   });
 

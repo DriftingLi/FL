@@ -58,10 +58,10 @@
              opt-in」下唯一入口；tab / 工具栏 / 边界提示行只在 Markdown 档出现（⑥-5）。票 2767：视觉改为
              「内联输入框 + 蓝色发送」，两者都只是升起浮层的触发点，真正的编辑与提交仍在 forum-reply-panel。 -->
         <view v-if="topic != null" class="reply-bar">
-            <view class="reply-trigger" @click="onOpenReply">
+            <view class="reply-trigger" @click="onOpenReply" :class="triggerPressClass" :hover-class="triggerHoverClass" @touchstart="triggerDown" @touchend="triggerUp" @touchcancel="triggerCancel">
                 <text class="reply-trigger-ph">写下你的回复...</text>
             </view>
-            <view class="reply-send" @click="onOpenReply">
+            <view class="reply-send" @click="onOpenReply" :class="sendPressClass" :hover-class="sendHoverClass" @touchstart="sendDown" @touchend="sendUp" @touchcancel="sendCancel">
                 <text class="reply-send-text">发送</text>
             </view>
         </view>
@@ -142,6 +142,9 @@ import { goBack } from '../../utils/navigation'
     const { moreMenuRef, menuItems, onOpenMoreMenu } = useForumDetailActions(topic, canDelete, canEdit)
     // #3306 透明命中盒按压：视觉类与分端差异全在 usePressable / styles/forum-press.scss，@click 业务不动。
     const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
+    // #3308：底部常驻回复触发条（输入框视觉与「发送」各一枚独立按压实例；点击都只升起浮层 onOpenReply）
+    const { pressClass: triggerPressClass, hoverClass: triggerHoverClass, onDown: triggerDown, onUp: triggerUp, onCancel: triggerCancel } = usePressable()
+    const { pressClass: sendPressClass, hoverClass: sendHoverClass, onDown: sendDown, onUp: sendUp, onCancel: sendCancel } = usePressable()
     const composer = useReplyComposer()
     const {
         replyContent, replyImages, replyPreviewImages, uploadingReplyImage, submitting,
@@ -587,6 +590,7 @@ import { goBack } from '../../utils/navigation'
     /* 蓝色发送按钮（票 2767）：与输入框同高，同样只是升起浮层的触发点 */
     .reply-send {
         height: 88rpx;
+        min-width: 88rpx;
         padding: 0 32rpx;
         border-radius: 44rpx;
         background-color: $primary-color;

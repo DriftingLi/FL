@@ -11,9 +11,10 @@
         </view>
         <!-- 已选图态：缩略图行 + 末尾「继续添加」；选满后入口整体消失 -->
         <view v-else class="image-row" :class="{ 'image-row-band': isReply }">
-            <view v-for="(img, idx) in previewImages" :key="img" class="image-cell">
-                <image class="image-thumb" :src="img" mode="aspectFill" @click="onPreview(idx)" :webp="true" />
-                <view class="image-remove" @click.stop="onRemove(idx)">
+            <!-- #3308：回复态预览改由整格 .image-cell（160×160rpx ≥88）承载点击与共享按压；移除×独立实例 .stop 防冒泡 -->
+            <view v-for="(img, idx) in previewImages" :key="img" class="image-cell" :class="cellPressClass" :hover-class="cellHoverClass" @touchstart="cellDown" @touchend="cellUp" @touchcancel="cellCancel" @click="onPreview(idx)">
+                <image class="image-thumb" :src="img" mode="aspectFill" :webp="true" />
+                <view class="image-remove" :class="removePressClass" :hover-class="removeHoverClass" @touchstart.stop="removeDown" @touchend.stop="removeUp" @touchcancel.stop="removeCancel" @click.stop="onRemove(idx)">
                     <text class="image-remove-text">×</text>
                 </view>
             </view>
@@ -27,6 +28,11 @@
 
 <script setup lang="uts">
     import { computed } from 'vue'
+    import { usePressable } from '../composables/usePressable'
+
+    // #3308：回复态图片格预览与移除×各一独立共享按压实例（发帖态 image-empty/image-add 不动，归 #3310）
+    const { pressClass: cellPressClass, hoverClass: cellHoverClass, onDown: cellDown, onUp: cellUp, onCancel: cellCancel } = usePressable()
+    const { pressClass: removePressClass, hoverClass: removeHoverClass, onDown: removeDown, onUp: removeUp, onCancel: removeCancel } = usePressable()
 
     const props = withDefaults(defineProps<{
         /** 已上传图片的预览 URL（顺序即展示顺序） */
@@ -182,4 +188,6 @@
     .image-remove-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .image-add-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../styles/forum-press.scss';
 </style>
