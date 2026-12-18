@@ -520,4 +520,155 @@ describe('阅读刻度与版式契约（#2358）', () => {
       expect({ violations: linkColorViolationsOf(readText('uni.scss')) }).toEqual({ violations: [] })
     })
   })
+
+  /* ---------------- ⑦ 阅读刻度取值：#3313 正文刻度松一档（只翻数值，名字/结构不动） ---------------- */
+  describe('⑦ 阅读刻度取值（#3313）：行高 28px / 块距 +4px', () => {
+    // 期望值来自票面，不从这里反推 uni.scss。
+    const RPX = {
+      // 本票翻值
+      '$md-line-body': 56, '$md-line-quote': 56, '$md-line-list-text': 56, '$md-line-h3': 56,
+      '$md-space-16': 24, '$md-space-24': 32, '$md-space-40': 48, '$md-space-list-item': 20,
+      '$md-space-0': 0,
+      // 未改档：标题字号层级 / 正文档字号 / 行内码字号
+      '$md-size-h1': 40, '$md-size-h2': 34, '$md-size-h3': 30, '$md-size-h4': 26,
+      '$md-size-body': 30, '$md-size-quote': 30, '$md-size-list-text': 30,
+      '$md-size-code': 26, '$md-size-code-inline': 26, '$md-size-list-bullet': 30,
+      // 未改档：h1/h2/h4 行高与代码行高
+      '$md-line-h1': 56, '$md-line-h2': 48, '$md-line-h4': 40, '$md-line-code': 40
+    }
+    // 字体 / 字重 / 字色别名同样不动（色值单源由 ⑥ 另钉）
+    const RAW = {
+      '$md-weight-heading': '700', '$md-font-code': 'monospace',
+      '$md-color-text': '$text-color', '$md-color-heading': '$text-strong',
+      '$md-color-muted': '$text-color-secondary', '$md-color-link': '$color-link',
+      '$md-color-divider': '$border-color'
+    }
+    const NUM_RPX = /^(\d+(?:\.\d+)?)rpx$/
+    const NUM_PX = /^(\d+(?:\.\d+)?)px$/
+
+    /** 解析 `$token: value;` 定义行（行尾注释自然被第一个分号截掉） */
+    function scssTokenValues(scss) {
+      const out = new Map()
+      for (const line of String(scss).split('\n')) {
+        const m = /^\s*(\$[a-z0-9-]+)\s*:\s*([^;]+);/.exec(line)
+        if (m) out.set(m[1], m[2].trim())
+      }
+      return out
+    }
+
+    /** 判别函数：返回违规数组，空数组 = 当前值符合票面 */
+    function readingScaleViolationsOf(scss) {
+      const out = []
+      const tokens = scssTokenValues(scss)
+      for (const [name, want] of Object.entries(RPX)) {
+        const got = tokens.get(name)
+        if (got === undefined) { out.push('uni.scss 缺 ' + name + '：应为 ' + want + 'rpx'); continue }
+        const m = NUM_RPX.exec(got)
+        if (!m || Number(m[1]) !== want) out.push(name + ' 应为 ' + want + 'rpx，当前 ' + got)
+      }
+      for (const [name, want] of Object.entries(RAW)) {
+        const got = tokens.get(name)
+        if (got !== want) out.push(name + ' 应为 ' + want + '，当前 ' + (got === undefined ? '缺失' : got))
+      }
+      // 每个 `$md-*-px` 孪生都必须存在且恒等于同名 rpx 基座 ÷ 2
+      for (const [name, got] of tokens) {
+        if (!name.startsWith('$md-') || !name.endsWith('-px')) continue
+        const base = name.slice(0, -3)
+        const baseVal = tokens.get(base)
+        if (baseVal === undefined) continue
+        const bm = NUM_RPX.exec(baseVal)
+        if (!bm) { out.push(name + ' 的 rpx 基座 ' + base + '=' + baseVal + ' 不是 rpx 数值'); continue }
+        const want = Number(bm[1]) / 2
+        const tm = NUM_PX.exec(got === undefined ? '' : got)
+        if (!tm || Number(tm[1]) !== want) {
+          out.push(name + ' 应恒等 ' + base + ' ÷ 2 = ' + want + 'px，当前 ' + (got === undefined ? '缺失' : got))
+        }
+      }
+      return out
+    }
+
+    const uniScss = readText('uni.scss')
+
+    test('行高松一档：line-body / line-quote / line-list-text / line-h3 = 56rpx', () => {
+      const tokens = scssTokenValues(uniScss)
+      for (const name of ['$md-line-body', '$md-line-quote', '$md-line-list-text', '$md-line-h3']) {
+        expect([name, tokens.get(name)]).toEqual([name, '56rpx'])
+      }
+    })
+
+    test('行高 px 孪生同步：line-body-px / line-quote-px / line-list-text-px / line-h3-px = 28px，恒等 rpx÷2', () => {
+      const tokens = scssTokenValues(uniScss)
+      for (const name of ['$md-line-body-px', '$md-line-quote-px', '$md-line-list-text-px', '$md-line-h3-px']) {
+        expect([name, tokens.get(name)]).toEqual([name, '28px'])
+      }
+      expect(readingScaleViolationsOf(uniScss)).toEqual([])
+    })
+
+    test('块距：space-16 / space-24 / space-40 / space-list-item = 24 / 32 / 48 / 20rpx，space-0 仍 0', () => {
+      const tokens = scssTokenValues(uniScss)
+      expect(['$md-space-16', '$md-space-24', '$md-space-40', '$md-space-list-item', '$md-space-0']
+        .map((name) => tokens.get(name)))
+        .toEqual(['24rpx', '32rpx', '48rpx', '20rpx', '0rpx'])
+    })
+
+    test('未改档：标题字号层级 / 正文档字号 / 行内码字号 / 列表符号字号不变', () => {
+      const tokens = scssTokenValues(uniScss)
+      for (const name of ['$md-size-h1', '$md-size-h2', '$md-size-h3', '$md-size-h4',
+        '$md-size-body', '$md-size-quote', '$md-size-list-text', '$md-size-code',
+        '$md-size-code-inline', '$md-size-list-bullet']) {
+        expect({ name, value: tokens.get(name) }).toEqual({ name, value: RPX[name] + 'rpx' })
+      }
+    })
+
+    test('未改档：h1 / h2 / h4 行高与代码行高不变', () => {
+      const tokens = scssTokenValues(uniScss)
+      for (const name of ['$md-line-h1', '$md-line-h2', '$md-line-h4', '$md-line-code']) {
+        expect({ name, value: tokens.get(name) }).toEqual({ name, value: RPX[name] + 'rpx' })
+      }
+    })
+
+    test('整套字号 / 行高 px 孪生恒等 rpx ÷ 2；字体 / 字重 / 字色别名未动', () => {
+      const tokens = scssTokenValues(uniScss)
+      expect(Array.from(tokens.keys()).filter((name) => name.startsWith('$md-') && name.endsWith('-px')).length)
+        .toBeGreaterThanOrEqual(18)
+      expect(readingScaleViolationsOf(uniScss)).toEqual([])
+      expect(tokens.get('$md-weight-heading')).toBe('700')
+      expect(tokens.get('$md-font-code')).toBe('monospace')
+    })
+
+    test('变异：$md-line-body 写回 48rpx ⇒ 必红（不碰真文件）', () => {
+      const mutated = uniScss.replace('$md-line-body: 56rpx;', () => '$md-line-body: 48rpx;')
+      expect(mutated).not.toBe(uniScss)
+      expect(readingScaleViolationsOf(mutated).join('\n')).toMatch(/\$md-line-body 应为 56rpx，当前 48rpx/)
+    })
+
+    test('变异：$md-line-body-px 写回 24px ⇒ 必红（不碰真文件）', () => {
+      const mutated = uniScss.replace('$md-line-body-px: 28px;', () => '$md-line-body-px: 24px;')
+      expect(mutated).not.toBe(uniScss)
+      expect(readingScaleViolationsOf(mutated).join('\n')).toMatch(/\$md-line-body-px 应恒等 \$md-line-body ÷ 2 = 28px，当前 24px/)
+    })
+
+    test('变异：$md-space-16 写回 16rpx ⇒ 必红（不碰真文件）', () => {
+      const mutated = uniScss.replace('$md-space-16: 24rpx;', () => '$md-space-16: 16rpx;')
+      expect(mutated).not.toBe(uniScss)
+      expect(readingScaleViolationsOf(mutated).join('\n')).toMatch(/\$md-space-16 应为 24rpx，当前 16rpx/)
+    })
+  })
+
+  /* ---------------- ⑧ 论坛正文壳件：块渲染区不重写裸刻度（#3313 AC「全论坛正文走同一套 token」） ---------------- */
+  describe('⑧ 论坛正文壳件：块渲染区零裸刻度（#3313）', () => {
+    // 帖子正文 / 楼层回复 / 发帖预览三处壳件都经 forum-markdown-blocks 消费共用块渲染件；
+    // 这里补扫它们的块渲染区类，壳层自身布局（纯文本档、头像行、图墙）不在射程（#2358 D1）。
+    const FORUM_BODY_SHELLS = [
+      'pages/forum/components/forum-markdown-blocks.uvue',
+      'pages/forum/components/forum-topic-body.uvue',
+      'pages/forum/components/forum-reply-list.uvue',
+      'pages/forum/components/forum-markdown-input.uvue'
+    ]
+
+    test.each(FORUM_BODY_SHELLS)('%s 的块渲染区只引 $md-* 或 0', (rel) => {
+      expect({ rel, violations: typographyViolationsOf(readText(rel), { surface: blockSurface }) })
+        .toEqual({ rel, violations: [] })
+    })
+  })
 })

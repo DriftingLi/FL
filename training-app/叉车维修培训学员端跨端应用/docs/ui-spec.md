@@ -213,7 +213,7 @@
 
 | Token | 值 | 用途 |
 |---|---|---|
-| `$md-color-text` | `$text-color` | 正文（30/48，#333） |
+| `$md-color-text` | `$text-color` | 正文（30/56，#333） |
 | `$md-color-heading` | `$text-strong` | 标题 h1–h3（#1a1a1a） |
 | `$md-color-muted` | `$text-color-secondary` | 引用文字、列表符号（#666） |
 | `$md-color-link` | `$color-link` | 正文句中链接字色（#2338 裁定、#2383 翻值：引单源 token，值 `#1b6f9c`，白卡对比度 5.53；旧值 `#2979ff` 作文字不足 AA 4.5:1） |
@@ -224,26 +224,26 @@
 | `$md-size-h2` | `34rpx` | h2 字号 |
 | `$md-line-h2` | `48rpx` | h2 行高 |
 | `$md-size-h3` | `30rpx` | h3 字号（与正文同号是刻意的） |
-| `$md-line-h3` | `48rpx` | h3 行高 |
+| `$md-line-h3` | `56rpx` | h3 行高（#3313 松一档） |
 | `$md-size-h4` | `26rpx` | h4 / h5 / h6 字号（三档同款） |
 | `$md-line-h4` | `40rpx` | h4–h6 行高 |
 | `$md-size-body` | `30rpx` | 正文字号 |
-| `$md-line-body` | `48rpx` | 正文行高（倍率 1.6） |
+| `$md-line-body` | `56rpx` | 正文行高（#3313 松一档，30/56） |
 | `$md-size-quote` | `30rpx` | 引用字号（与正文同号） |
-| `$md-line-quote` | `48rpx` | 引用行高 |
+| `$md-line-quote` | `56rpx` | 引用行高 |
 | `$md-size-code` | `26rpx` | 代码块字号 |
 | `$md-line-code` | `40rpx` | 代码块行高 |
 | `$md-font-code` | `monospace` | 代码块等宽族（只写单一 `monospace`） |
 | `$md-size-code-inline` | `26rpx` | 行内码字号（块内子元素，不由档位函数产出） |
 | `$md-size-list-text` | `30rpx` | 列表项文字 |
-| `$md-line-list-text` | `48rpx` | 列表项行高 |
+| `$md-line-list-text` | `56rpx` | 列表项行高 |
 | `$md-size-list-bullet` | `30rpx` | 列表符号 |
 | `$md-gap-list-bullet` | `16rpx` | 符号右外边距 |
 | `$md-space-0` | `0rpx` | 间距档 `mt-0`：首块（即使它是分隔线） |
-| `$md-space-16` | `16rpx` | 间距档 `mt-16`：紧跟标题的块 / 分隔线自身与后继 |
-| `$md-space-24` | `24rpx` | 间距档 `mt-24`：标题紧跟标题 / 其余块 |
-| `$md-space-40` | `40rpx` | 间距档 `mt-40`：标题块自身 |
-| `$md-space-list-item` | `12rpx` | 列表项之间（spec「列表」条目：块间距 24、项间 12；不是四态的一档） |
+| `$md-space-16` | `24rpx` | 间距档 `mt-16`：紧跟标题的块 / 分隔线自身与后继 |
+| `$md-space-24` | `32rpx` | 间距档 `mt-24`：标题紧跟标题 / 其余块 |
+| `$md-space-40` | `48rpx` | 间距档 `mt-40`：标题块自身 |
+| `$md-space-list-item` | `20rpx` | 列表项之间（#3313：12 → 20rpx；不是四态的一档） |
 | `$md-quote-bar` | `8rpx` | 引用左竖线宽（不铺底色） |
 | `$md-quote-padding-left` | `24rpx` | 引用左内边距 |
 | `$md-code-bg` | `$bg-color` | 代码块底（#f8f8f8） |
@@ -282,18 +282,18 @@
 | `$md-size-h2-px` | `17px` | h2 字号基底 |
 | `$md-line-h2-px` | `24px` | h2 行高基底 |
 | `$md-size-h3-px` | `15px` | h3 字号基底 |
-| `$md-line-h3-px` | `24px` | h3 行高基底 |
+| `$md-line-h3-px` | `28px` | h3 行高基底 |
 | `$md-size-h4-px` | `13px` | h4–h6 字号基底 |
 | `$md-line-h4-px` | `20px` | h4–h6 行高基底 |
 | `$md-size-body-px` | `15px` | 正方字号基底 |
-| `$md-line-body-px` | `24px` | 正文行高基底 |
+| `$md-line-body-px` | `28px` | 正文行高基底 |
 | `$md-size-quote-px` | `15px` | 引用字号基底 |
-| `$md-line-quote-px` | `24px` | 引用行高基底 |
+| `$md-line-quote-px` | `28px` | 引用行高基底 |
 | `$md-size-code-px` | `13px` | 代码块字号基底 |
 | `$md-line-code-px` | `20px` | 代码块行高基底 |
 | `$md-size-code-inline-px` | `13px` | 行内码字号基底 |
 | `$md-size-list-text-px` | `15px` | 列表项文字基底 |
-| `$md-line-list-text-px` | `24px` | 列表项行高基底 |
+| `$md-line-list-text-px` | `28px` | 列表项行高基底 |
 | `$md-size-list-bullet-px` | `15px` | 列表符号基底 |
 
 ---
