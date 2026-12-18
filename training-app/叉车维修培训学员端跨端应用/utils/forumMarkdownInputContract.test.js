@@ -74,7 +74,7 @@ describe('形态只有一份：发帖表单与回复栏共用同一个输入区�
     expect(detailPage).not.toContain('.reply-bar-row {');
   });
 
-  it('工具栏（横滑行 / 长按提示）只在这一个文件里实现', () => {
+  it('五键工具栏（#3309：标题/列表/引用/代码/分割）只在这一个文件里实现', () => {
     expect(input).toContain('@longpress="onToolbarLongPress(idx)"');
     expect(input).toContain('@click="onToolbarTap(idx)"');
     for (const [rel, src] of [[CREATE_REL, createPage], [DETAIL_REL, detailPage]]) {
@@ -94,11 +94,54 @@ describe('纯文本档不出现 tab / 工具栏 / 边界提示行（ADR-0025 ⑥
     expect(input).toContain("onSelectView('preview')");
   });
 
-  it('工具栏由 `isMarkdown` 闸门把守，且是**可横滑**的一行', () => {
-    expect(input).toContain('<scroll-view v-if="isMarkdown" class="toolbar-scroll" scroll-x="true">');
-    // 溢出靠 flex + 子项 flex-shrink: 0 撑出（不写 white-space —— 它只在 <text> / <button> 上合法，
-    // 全仓口径由 `utils/uvueWhiteSpaceContract.test.js` 执法，本文件不重复一遍）
-    expect(input).toContain('flex-shrink: 0');
+  it('工具栏由 `isMarkdown` 闸门把守：五枚中文键固定单行，不横滑不折行（#3309）', () => {
+    expect(input).toContain('<view v-if="isMarkdown" class="toolbar-row">');
+    expect(input).not.toContain('toolbar-scroll');
+    expect(input).not.toContain('scroll-x="true"');
+    expect(input).toContain('v-for="(btn, idx) in toolbarButtons"');
+    expect(input).toContain('{{ btn.label }}');
+    expect(input).not.toContain('{{ btn.syntax }}');
+    // 五键规格：高 88rpx / 圆角 12rpx / 1px 边框 / 间距 16rpx / 字号 28rpx
+    expect(input).toMatch(/\.toolbar-row \{[\s\S]*?flex-direction: row;/);
+    expect(input).toMatch(/\.toolbar-row \{[\s\S]*?margin-top: 16rpx;/);
+    expect(input).toMatch(/\.toolbar-row \{[\s\S]*?\}/);
+    const rowBlock = input.match(/\.toolbar-row \{[\s\S]*?\}/)[0];
+    expect(rowBlock).not.toContain('flex-wrap');
+    expect(input).toMatch(/\.toolbar-cell \{[\s\S]*?flex: 1;[\s\S]*?padding-left: 16rpx;/);
+    expect(input).toMatch(/\.toolbar-cell-first \{[\s\S]*?padding-left: 0;/);
+    // 高 88rpx 走 min-height（uvueFixedHeightTextContract R1：定高文字容器会随字号跟随裁字）
+    expect(input).toMatch(/\.toolbar-item \{[\s\S]*?flex: 1;[\s\S]*?min-height: 88rpx;[\s\S]*?border-radius: 12rpx;[\s\S]*?border: 1px solid \$border-color;/);
+    const itemBlock = input.match(/\.toolbar-item \{[\s\S]*?\}/)[0];
+    expect(itemBlock).not.toMatch(/(?<!min-)height:/);
+    expect(input).toMatch(/\.toolbar-item-text \{[\s\S]*?font-size: 28rpx;/);
+    expect(input).not.toContain('font-family: monospace');
+  });
+
+  it('五键按固定顺序渲染中文文案（标题、列表、引用、代码、分割），不再是 ### - > ``` --- 记号壳', () => {
+    expect(input).toContain('label: toolbarLabel(members[i])');
+    expect(input).not.toContain('toolbarSyntax');
+    for (const label of ['标题', '列表', '引用', '代码', '分割']) {
+      // 模板不硬编码中文键名，文案单点在 utils/markdownToolbar.toolbarLabel（只查可见模板，注释里的说明不算：剥注释）
+      const tmplVisible = input.slice(0, input.indexOf('<script')).replace(/<!--[\s\S]*?-->/g, '');
+      expect([label, tmplVisible.includes(label)]).toEqual([label, false]);
+    }
+  });
+
+  it('五键复用 #3306 共享按压原语：模板挂 pressClass / hoverClass / 三触摸事件，共享类后置导入', () => {
+    expect(input).toContain("import { usePressable } from '../../../composables/usePressable'");
+    expect(input).toContain('const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()');
+    const tag = input.match(/<view class="toolbar-item"[\s\S]*?>/);
+    expect(tag).not.toBeNull();
+    for (const attr of [':class="pressClass"', ':hover-class="hoverClass"', '@touchstart="onDown"', '@touchend="onUp"', '@touchcancel="onCancel"']) {
+      expect([attr, tag[0].includes(attr)]).toEqual([attr, true]);
+    }
+    expect(tag[0]).not.toContain('FORUM_PRESS_CLASS');
+    // 共享视觉类必须在基础规则与 MP 覆盖层之后导入，才能覆盖 .toolbar-item 的底色
+    const style = input.slice(input.indexOf('<style'));
+    const imp = style.indexOf("@import '../../../styles/forum-press.scss';");
+    expect(imp).toBeGreaterThan(style.indexOf('.toolbar-item {'));
+    expect(imp).toBeGreaterThan(style.lastIndexOf('/* #endif */'));
+    expect(input).not.toContain('background-color: rgba(0, 0, 0, 0.06)');
   });
 
   it('能力提示行由 `isMarkdown` 闸门把守，且**只讲边界**（不提能力清单）', () => {

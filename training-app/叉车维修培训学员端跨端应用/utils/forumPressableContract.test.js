@@ -8,6 +8,7 @@ const SHARED_SCSS = 'styles/forum-press.scss';
 const COMPOSABLE = 'composables/usePressable.uts';
 const DETAIL = 'pages/forum/forum-detail.uvue';
 const CARD = 'pages/forum/components/forum-topic-card.uvue';
+const MARKDOWN_INPUT = 'pages/forum/components/forum-markdown-input.uvue';
 const PRESS_CLASS = 'forum-press--pressed';
 
 const flat = (s) => s.replace(/\s+/g, ' ');
@@ -74,10 +75,10 @@ describe('共享按压原语：唯一视觉类与单点分端（#3306）', () =>
     expect(comp).toContain("hoverClass = FORUM_PRESS_CLASS");
     expect(comp).toContain('pressClass.value = next ? FORUM_PRESS_CLASS : \'\'');
     expect(comp).not.toMatch(/setTimeout|setInterval|hover-start-time|hover-stay-time|<view/);
-    // 只有两个示范页用 usePressable；页面模板无任何条件编译（分端只此一处）。
+    // 示范两页 + #3309 的五键工具条（在 forum-markdown-input 内）；页面模板无任何条件编译（分端只此一处）。
     const users = h.filesUnder('.', /\.uvue$/, true).filter((f) => !f.startsWith('uni_modules/') && h.read(f).includes('usePressable'));
-    expect(users.sort()).toEqual([CARD, DETAIL].sort());
-    for (const f of [DETAIL, CARD]) {
+    expect(users.sort()).toEqual([CARD, DETAIL, MARKDOWN_INPUT].sort());
+    for (const f of [DETAIL, CARD, MARKDOWN_INPUT]) {
       const src = h.read(f);
       const tmpl = src.slice(0, src.indexOf('<script'));
       expect(tmpl).not.toMatch(/#ifdef|#ifndef|#endif|hover-start-time|hover-stay-time/);
@@ -107,6 +108,35 @@ describe('两个示范点接线（#3306）', () => {
     expect(src).toContain('@click.stop="onReplyClick"');
     expect(src.match(/@touchstart=/g)).toHaveLength(1);
     expect(src.match(/usePressable\(\)/g)).toHaveLength(1);
+  });
+});
+
+describe('五键工具条接线（#3309）：同一份共享按压类挂在每一枚中文键上', () => {
+  const keyTags = (src) => src.match(/<view\b[^>]*class="toolbar-item"[^>]*>/g) || [];
+
+  it('工具条的键是 v-for 单一模板：挂共享类动态稿、hover 稿、三触摸事件与业务点击，无第二套按压实现', () => {
+    const src = h.read(MARKDOWN_INPUT);
+    const hits = keyTags(src);
+    expect(hits.length).toBe(1);
+    const tag = hits[0];
+    for (const a of [':class="pressClass"', ':hover-class="hoverClass"', '@touchstart="onDown"',
+      '@touchend="onUp"', '@touchcancel="onCancel"', '@click="onToolbarTap(idx)"']) {
+      expect([a, tag.includes(a)]).toEqual([a, true]);
+    }
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(1);
+    const tmpl = src.slice(0, src.indexOf('<script'));
+    expect(tmpl).not.toMatch(/#ifdef|#ifndef|#endif|FORUM_PRESS_CLASS|forum-press--pressed/);
+  });
+
+  it('注入自检：删任一接线必被识别为缺失', () => {
+    const src = h.read(MARKDOWN_INPUT);
+    const required = [':class="pressClass"', ':hover-class="hoverClass"', '@touchstart="onDown"',
+      '@touchend="onUp"', '@touchcancel="onCancel"', '@click="onToolbarTap(idx)"'];
+    for (const a of required) {
+      const broken = src.replace(' ' + a, '');
+      const tag = keyTags(broken)[0];
+      expect([a, tag.includes(a)]).toEqual([a, false]);
+    }
   });
 });
 

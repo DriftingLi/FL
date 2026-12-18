@@ -4,9 +4,7 @@
         <app-nav-bar :title="headerTitle" variant="inverse" @left-click="onBack" />
 
         <scroll-view class="content-scroll" scroll-y="true">
-            <!-- 键盘弹起时给滚动区留出底部空间（#2641）：组件只报原始高度，偏移由宿主加，
-                 避免「组件加一次 + 系统 adjust-position 再加一次」的双重位移。 -->
-            <view class="scroll-body" :style="{ paddingBottom: keyboardHeight + 'px' }">
+            <view class="scroll-body">
                 <!-- ===== 反馈模式（G-09）：普通反馈提交 = 单向消息（POST /feedback）；提交后只显示「已提交」态，
                       不做列表、不做状态流转、不做回复线程，也不带 type / 工单号 / SLA ===== -->
                 <view v-if="isFeedbackMode" class="form-section">
@@ -54,24 +52,9 @@
                         v-model="title" />
                     <text class="post-title-counter">{{ title.length }}/100</text>
 
-                    <!-- 输入区形态（#2641 / ADR-0073）：能力端**唯一** WYSIWYG 形态，对外只吐序列化后的
-                         markdown 与保真检查结果；无 editor 的平台仍走记号工具栏组件 —— 同一份旧形态。
-                         保真 / 粘贴 / 属地 / 边界提示由组件合并成一条提示带（#2689 决策 4）。 -->
-                    <!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->
-                    <ForumWysiwygInput v-if="useRichEditor" ref="wysiwygRef" :preview-images="imagePreviewUrls"
-                        :image-count="images.length" :max-images="topicImageLimit"
-                        placeholder="请输入内容（1-10000 字）" :uploading="uploadingImage"
-                        @update:markdown="onMarkdownChange" @update:issues="onIssuesChange"
-                        @update:active-ids="onWysiwygActiveIds" @update:tool-open="onWysiwygToolOpen"
-                        @add-image="onAddImage" @remove-image="onRemoveImage"
-                        @preview-image="onPreviewImage" @keyboard-height="onKeyboardHeight" />
-                    <!-- 工具条（#2963）：从输入区里搬出来、由宿主受控渲染（整页形态 = full）；
-                         开合与点亮是输入区的投影，动作一律转发回输入区 expose（编辑器上下文只在那边）。 -->
-                    <ForumWysiwygToolbar v-if="useRichEditor" :active-ids="wysiwygActiveIds"
-                        :open="wysiwygToolOpen" toolbar-variant="full"
-                        @action="onWysiwygAction" @press="onWysiwygPress" @toggle="onWysiwygToggle" />
-                    <!-- #endif -->
-                    <ForumMarkdownInput v-if="!useRichEditor" :content="content"
+                    <!-- 输入区形态（#3309）：发帖与编辑共用同一个 Markdown 输入组件与同一排五枚中文键；
+                         不再挂完整 WYSIWYG 编辑器，所有端走同一条路径。 -->
+                    <ForumMarkdownInput :content="content"
                         :preview-images="imagePreviewUrls" :image-count="images.length" variant="topic"
                         :max-images="topicImageLimit" :maxlength="10000" placeholder="请输入内容（1-10000 字）"
                         :format="effectiveFormat" :show-format-switch="false" :uploading="uploadingImage"
@@ -122,10 +105,6 @@
     import { useForumCreateForm } from './composables/useForumCreateForm'
     import ForumContributionForm from './components/forum-contribution-form.uvue'
     import ForumMarkdownInput from './components/forum-markdown-input.uvue'
-    // #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
-    import ForumWysiwygInput from '../../components/forum-wysiwyg-input.uvue'
-    import ForumWysiwygToolbar from '../../components/forum-wysiwyg-toolbar.uvue'
-    // #endif
 
     /** 发帖面的图片限额（`constants/app` 单点；组件不持缺省值，本页只报自己那一档） */
     const topicImageLimit : number = FORUM_MAX_TOPIC_IMAGES
@@ -138,12 +117,10 @@
         categories, title, content, selectedCategory, images, imagePreviewUrls, uploadingImage,
         credentialId, credentialName, isResourceMode, isFeedbackMode, feedbackContent,
         feedbackContact, feedbackSubmitting, feedbackSubmitted, feedbackContentMax,
-        useRichEditor, effectiveFormat, keyboardHeight, headerTitle,
+        effectiveFormat, headerTitle,
         submitLabel, canSubmit, canSubmitFeedback, onSelectCategory, onContentChange,
-        onMarkdownChange, onIssuesChange, onKeyboardHeight, onAddImage, onRemoveImage,
+        onAddImage, onRemoveImage,
         onPreviewImage, onSubmit, onSubmitFeedback, onBack, initFromOptions, loadCredential,
-        wysiwygRef, wysiwygActiveIds, wysiwygToolOpen, onWysiwygActiveIds, onWysiwygToolOpen,
-        onWysiwygAction, onWysiwygPress, onWysiwygToggle,
     } = form
 
     onLoad((options : UTSJSONObject) => { initFromOptions(options) })

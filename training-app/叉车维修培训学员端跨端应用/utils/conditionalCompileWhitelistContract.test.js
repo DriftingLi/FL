@@ -39,6 +39,8 @@
  * #3288 岗位关键词搜索条拆件 ⇒ 新增 1 文件 / 2 行 ⇒ 147 文件 / 364 行。
  * #3306 共享按压原语：平台分叉只落在新件 composables/usePressable.uts（微信 hover-class／App 触摸三事件），
  * ⇒ 新增 1 文件 / 4 行 ⇒ 148 文件 / 368 行；两个示范点页面本票只加接线、指令行数不变。
+ * #3309 工具条统一：发帖/编辑所有端同走 ForumMarkdownInput（不再是能力端 WYSIWYG + 弱端例外），
+ * 发帖页与表单域的 editor 平台分叉删除：页面 6 → 2（仅留 calc 覆盖层）、表单域 2 → 0 ⇒ 147 文件 / 362 行。
  * 基线是**策略**不是**现值**：降到 0 的文件也留在表里（留在表里才挡得住它再长回来）。
  * 只减不增 ⇒ 删分叉的票可以顺手把对应数字下调，**不要**为了「测试绿」而整体重算基线。
  *
@@ -63,13 +65,12 @@ const BASE = {
   'composables/useBiometric.uts': 12,
   // #3306：微信端 hover-class 常量／App 端动态按压类（各 2 行），是按压原语唯一的分端处。
   'composables/usePressable.uts': 4,
-  // #2641（Parent #2631 AC⑤）：WYSIWYG 组件只在有 editor 端的平台存在，支付宝 / 百度 / 头条
-  // 小程序要在**编译期**把组件与脚本两侧一起摘掉（运行期 if 不解决「模块不存在」的编译错误）。
-  'pages/forum/composables/useForumCreateForm.uts': 2,
   // #3240：14 → 16（B2 给本件补 calc 覆盖层 +2 行，见文件末尾新增段）。
   'pages/forum/components/forum-contribution-form.uvue': 16,
   // #3164：4 → 6（适老化 calc 覆盖层 +2 行，见文件末尾新增段）。
-  'pages/forum/forum-create.uvue': 6,
+  // #3309：发帖页不再挂 WYSIWYG，旧的 #ifndef/#endif（6 行含 import 守卫）整条删除；
+  // 仅保留样式末尾的 MP-WEIXIN 适老化 calc 覆盖层 2 行（不是输入形态平台分叉）。
+  'pages/forum/forum-create.uvue': 2,
   // #2642（回复面，与 #2641 同一口径）：回复浮层与它的 composable 也要在编译期摘掉 WYSIWYG
   // （模板 + import 两处 => 4 行；composable 里 #ifdef/#endif 2 行）。
   'composables/useReplyComposer.uts': 2,
@@ -305,7 +306,7 @@ describe('条件编译白名单：#ifdef / #ifndef / #endif 只减不增（#2331
 
   it('基线与现值同量级（362 行基线不许悄悄翻倍）', () => {
     const base = Object.values(BASE).reduce((a, b) => a + b, 0);
-    expect(base).toBe(368);
+    expect(base).toBe(362);
   });
 });
 

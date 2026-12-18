@@ -7,14 +7,12 @@
  *   · 编辑旧帖按原 `content_format` 回填、PUT 不带 `content_format`（编辑不变式，P1 已落锁）；
  *   · 发布前保真检查（`fidelityNotice`）与「序列化结果空 / 纯空白 ⇒ 禁用提交」。
  *
- * 输入形态只有一种（能力端）：`useRichEditor` 为真时页面挂 WYSIWYG 组件；编辑态 / 资源投稿态 /
- * 无 editor 的平台（支付宝 / 百度 / 头条小程序，AC⑤）仍走记号工具栏组件 —— 那是**同一份**旧形态，
- * 不是第三种。
+ * 输入形态只有一种（#3309）：新建、编辑、资源投稿与各端都挂同一个 `ForumMarkdownInput`，
+ * 共用同一排五枚中文键与同一套 Markdown 插入语义（`utils/markdownToolbar`）。
  */
 import { ref, computed } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { FORMAT_MARKDOWN, FORMAT_TEXT } from '../../../utils/forumBody'
-import { richFidelityNotice } from '../../../utils/forumWysiwygInput'
 import { useForumImagePicker } from '../../../composables/useForumImagePicker'
 import { FORUM_MAX_TOPIC_IMAGES } from '../../../constants/app'
 import { createForumTopicApi, updateForumTopicApi, getForumTopicDetailApi } from '../../../api/forum'
@@ -24,17 +22,6 @@ import { goBack } from '../../../utils/navigation'
 
 /** 写侧模块选项（G-08 / ADR-0040：只留「广场 / 知识问答」两值） */
 export type ForumCategoryOption = { label : string, value : string }
-
-/**
- * 输入区 expose 的工具条面（#2963）：按钮集与动作解释都在输入组件里，宿主只转发 id / 开合。
- * 形态（full / entry）是工具条的事，故由页面上的 <ForumWysiwygToolbar> 直接给，不经本件。
- */
-export type WysiwygInputInstance = {
-    applyAction : (id : string) => void,
-    pasteFromClipboard : () => void,
-    notifyToolbarPress : () => void,
-    setToolOpen : (open : boolean) => void,
-}
 
 export type UseForumCreateFormResult = {
     categories : ForumCategoryOption[]
@@ -56,33 +43,17 @@ export type UseForumCreateFormResult = {
     feedbackSubmitting : Ref<boolean>
     feedbackSubmitted : Ref<boolean>
     feedbackContentMax : number
-    /** 能力端是否挂 WYSIWYG（编辑态 / 资源态 / 无 editor 平台为 false） */
-    useRichEditor : ComputedRef<boolean>
-    /** 记号工具栏组件实际生效的档位（编辑态 = 原格式；资源态 = 纯文本；新建 = markdown） */
+    /** 输入组件实际生效的档位（编辑态 = 原格式；资源态 = 纯文本；新建 = markdown） */
     effectiveFormat : ComputedRef<string>
-    /** 发布前保真检查的一行文案（空串 = 无落差，页面据此不渲染该行） */
-    fidelityNotice : ComputedRef<string>
-    keyboardHeight : Ref<number>
     headerTitle : ComputedRef<string>
     submitLabel : ComputedRef<string>
     canSubmit : ComputedRef<boolean>
     canSubmitFeedback : ComputedRef<boolean>
     onSelectCategory : (value : string) => void
     onContentChange : (value : string) => void
-    onMarkdownChange : (value : string) => void
-    onIssuesChange : (value : string[]) => void
-    onKeyboardHeight : (height : number) => void
     onAddImage : () => void
     onRemoveImage : (index : number) => void
     onPreviewImage : (index : number) => void
-    wysiwygRef : Ref<WysiwygInputInstance | null>
-    wysiwygActiveIds : Ref<string[]>
-    wysiwygToolOpen : Ref<boolean>
-    onWysiwygActiveIds : (ids : string[]) => void
-    onWysiwygToolOpen : (open : boolean) => void
-    onWysiwygAction : (id : string) => void
-    onWysiwygPress : () => void
-    onWysiwygToggle : (open : boolean) => void
     onSubmit : () => Promise<void>
     onSubmitFeedback : () => Promise<void>
     onBack : () => void
@@ -137,58 +108,9 @@ export function useForumCreateForm() : UseForumCreateFormResult {
         故编辑态不给档位控件，只按原格式决定给不给编写预览与工具栏 */
     const editFormat = ref<string>(FORMAT_TEXT)
 
-    // ===== WYSIWYG 输入区（#2641）=====
-    /** 序列化时被丢弃 / 降级的项（组件上抛；页面据此在提交按钮附近持续可见地列出） */
-    const richIssues = ref<string[]>([])
-    /** 键盘高度（px）：组件只报原始高度，本件直接落值，页面据此给滚动区留出底部空间 */
-    const keyboardHeight = ref<number>(0)
-
     /** 正文变更（记号工具栏组件上抛；工具栏插入也走这条回流，故草稿必须由本件持有） */
     function onContentChange(value : string) : void {
         content.value = value
-    }
-
-    /** WYSIWYG 序列化产物（#2641 AC①：提交的 content 就是它，不再有第二种输入形态） */
-    function onMarkdownChange(value : string) : void {
-        content.value = value
-    }
-
-    function onIssuesChange(value : string[]) : void {
-        richIssues.value = value
-    }
-
-    function onKeyboardHeight(height : number) : void {
-        keyboardHeight.value = height
-    }
-
-    // ===== 工具条承载面（#2963）=====
-    const wysiwygRef = ref<WysiwygInputInstance | null>(null)
-    /** 工具条受控面：开合与点亮都是输入区的**投影**（事实源在输入组件），本件只存镜像供宿主受控渲染 */
-    const wysiwygActiveIds = ref<string[]>([])
-    const wysiwygToolOpen = ref<boolean>(false)
-
-    function onWysiwygActiveIds(ids : string[]) : void {
-        wysiwygActiveIds.value = ids
-    }
-
-    function onWysiwygToolOpen(open : boolean) : void {
-        wysiwygToolOpen.value = open
-    }
-
-    /** 工具条动作 → 输入区 expose（本层不解释 id） */
-    function onWysiwygAction(id : string) : void {
-        const w = wysiwygRef.value
-        if (w != null) w.applyAction(id)
-    }
-
-    function onWysiwygPress() : void {
-        const w = wysiwygRef.value
-        if (w != null) w.notifyToolbarPress()
-    }
-
-    function onWysiwygToggle(open : boolean) : void {
-        const w = wysiwygRef.value
-        if (w != null) w.setToolOpen(open)
     }
 
     /** 资源投稿模式（#760）：由 URL scope=resource 进入；编辑态永不进资源（帖子无 resource 类别） */
@@ -199,25 +121,7 @@ export function useForumCreateForm() : UseForumCreateFormResult {
     /** 反馈提交模式（G-09）：由 URL scope=feedback 进入，走 POST /feedback 单向提交 */
     const isFeedbackMode = computed<boolean>(() : boolean => feedbackMode.value)
 
-    /**
-     * 平台例外（AC⑤）：支付宝 / 百度 / 头条小程序没有 editor 组件，发帖仍走现有记号工具栏。
-     * 用**编译期**条件编译而不是运行时探测：无 editor 的平台上 WYSIWYG 组件连 import 都不该进包
-     * （页面模板与 import 同用 `#ifndef` 守卫），否则该平台编译期就会因未知组件失败。
-     */
-    let richEditorSupported : boolean = true
-    // #ifdef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
-    richEditorSupported = false
-    // #endif
-
-    /** 能力端唯一 WYSIWYG 形态：编辑态（无 markdown→delta 反向解析，回填不了）与资源态都不挂 */
-    const useRichEditor = computed<boolean>(() : boolean => {
-        if (!richEditorSupported) return false
-        if (isEdit.value) return false
-        if (isResourceMode.value) return false
-        return true
-    })
-
-    // ⚠️ 下面几条**必须**排在 `isResourceMode` / `useRichEditor` 之后：UTS 编译到 Kotlin 后
+    // ⚠️ 下面几条**必须**排在 `isResourceMode` 之后：UTS 编译到 Kotlin 后
     // **没有变量提升**，在前面的初始化式里引用后面声明的 computed 会直接 `unresolved reference`
     // （④c 门实测，见移动端 `AGENTS.md` 的 UTS 限制表最后几行）。
     /** 记号工具栏组件实际生效的档位：资源投稿走投稿接口、**没有**格式契约 ⇒ 恒纯文本；
@@ -225,12 +129,6 @@ export function useForumCreateForm() : UseForumCreateFormResult {
     const effectiveFormat = computed<string>(() : string => {
         if (isResourceMode.value) return FORMAT_TEXT
         return isEdit.value ? editFormat.value : FORMAT_MARKDOWN
-    })
-
-    /** 发布前保真检查（AC③）：只在 WYSIWYG 形态下有意义，其余形态恒空串 */
-    const fidelityNotice = computed<string>(() : string => {
-        if (!useRichEditor.value) return ''
-        return richFidelityNotice(richIssues.value)
     })
 
     const headerTitle = computed<string>(() : string => {
@@ -461,30 +359,16 @@ export function useForumCreateForm() : UseForumCreateFormResult {
         feedbackSubmitting: feedbackSubmitting,
         feedbackSubmitted: feedbackSubmitted,
         feedbackContentMax: feedbackContentMax,
-        useRichEditor: useRichEditor,
         effectiveFormat: effectiveFormat,
-        fidelityNotice: fidelityNotice,
-        keyboardHeight: keyboardHeight,
         headerTitle: headerTitle,
         submitLabel: submitLabel,
         canSubmit: canSubmit,
         canSubmitFeedback: canSubmitFeedback,
         onSelectCategory: (value : string) => onSelectCategory(value),
         onContentChange: (value : string) => onContentChange(value),
-        onMarkdownChange: (value : string) => onMarkdownChange(value),
-        onIssuesChange: (value : string[]) => onIssuesChange(value),
-        onKeyboardHeight: (height : number) => onKeyboardHeight(height),
         onAddImage: () => onAddImage(),
         onRemoveImage: (index : number) => onRemoveImage(index),
         onPreviewImage: (index : number) => onPreviewImage(index),
-        wysiwygRef: wysiwygRef,
-        wysiwygActiveIds: wysiwygActiveIds,
-        wysiwygToolOpen: wysiwygToolOpen,
-        onWysiwygActiveIds: (ids : string[]) => onWysiwygActiveIds(ids),
-        onWysiwygToolOpen: (open : boolean) => onWysiwygToolOpen(open),
-        onWysiwygAction: (id : string) => onWysiwygAction(id),
-        onWysiwygPress: () => onWysiwygPress(),
-        onWysiwygToggle: (open : boolean) => onWysiwygToggle(open),
         onSubmit: () => onSubmit(),
         onSubmitFeedback: () => onSubmitFeedback(),
         onBack: () => onBack(),

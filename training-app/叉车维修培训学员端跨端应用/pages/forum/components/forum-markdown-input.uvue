@@ -48,16 +48,18 @@
                 :placeholder="placeholder" @input="onContentInput"
                 :adjust-position="!isReply" />
 
-            <!-- 视图档位为「编写」时的工具栏：一排可横滑的语法记号，**长按出中文提示**
-                 （手机没有 hover，长按是最接近的既有手势且不占版面 —— ADR-0025 决策⑥）。 -->
-            <scroll-view v-if="isMarkdown" class="toolbar-scroll" scroll-x="true">
-                <view class="toolbar-row">
-                    <view v-for="(btn, idx) in toolbarButtons" :key="btn.member" class="toolbar-item"
+            <!-- #3309：发帖与编辑共用同一排五枚中文键（文案单点在 toolbarLabel），
+                 不再显示语法记号。固定一行、不横滑不折行；按压走 #3306 共享原语。 -->
+            <view v-if="isMarkdown" class="toolbar-row">
+                <view v-for="(btn, idx) in toolbarButtons" :key="btn.member" class="toolbar-cell"
+                    :class="{ 'toolbar-cell-first': idx == 0 }">
+                    <view class="toolbar-item" :class="pressClass" :hover-class="hoverClass"
+                        @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel"
                         @click="onToolbarTap(idx)" @longpress="onToolbarLongPress(idx)">
-                        <text class="toolbar-item-text">{{ btn.syntax }}</text>
+                        <text class="toolbar-item-text">{{ btn.label }}</text>
                     </view>
                 </view>
-            </scroll-view>
+            </view>
         </view>
 
         <!-- 字数计数：发帖与回复两面都显示（回复面原先是隐藏的；浮层里作者更需要知道还剩多少） -->
@@ -90,7 +92,8 @@
 
 <script setup lang="uts">
     import { ref, computed } from 'vue'
-    import { applyToolbarInsert, forumToolbarMembers, toolbarLabel, toolbarSyntax } from '../../../utils/markdownToolbar'
+    import { applyToolbarInsert, forumToolbarMembers, toolbarLabel } from '../../../utils/markdownToolbar'
+    import { usePressable } from '../../../composables/usePressable'
     import { FORMAT_MARKDOWN, FORMAT_TEXT, forumContentBlocks, isMarkdownFormat } from '../../../utils/forumBody'
     import { FORUM_MARKDOWN_BOUNDARY_NOTICE, FORUM_REGION_NOTICE } from '../../../utils/forumDisplay'
     import type { MarkdownBlock } from '../../../types/index'
@@ -155,8 +158,8 @@
         { label: 'Markdown', value: FORMAT_MARKDOWN },
     ]
 
-    /** 工具栏按钮（成员 / 长按文案 / 语法记号）—— 三项都取自 `utils/markdownToolbar` 的唯一实现 */
-    type ToolbarButton = { member : string, label : string, syntax : string }
+    /** #3309 五键：成员与中文文案取自 `utils/markdownToolbar` 的唯一实现 */
+    type ToolbarButton = { member : string, label : string }
 
     /**
      * 本档该出现的按钮：`forumToolbarMembers()` 与**成员声明表**求交的结果
@@ -171,12 +174,14 @@
             out.push({
                 member: members[i],
                 label: toolbarLabel(members[i]),
-                syntax: toolbarSyntax(members[i]),
             } as ToolbarButton)
         }
         return out
     }
     const toolbarButtons : ToolbarButton[] = buildToolbarButtons()
+
+    // #3309：五键共用 #3306 按压原语（视觉类与分端差异只在 usePressable / forum-press.scss）。
+    const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
 
     /** 视图档位（内部状态：编写 / 预览是临时视图，与持久化的数据档位分开） */
     const viewMode = ref<string>('edit')
@@ -359,25 +364,29 @@
         margin-top: 8rpx;
     }
 
-    /* ===== 工具栏（可横滑；溢出靠 flex-direction: row + 子项 flex-shrink: 0 撑出，
-           不写 white-space —— 它只在 <text> / <button> 上合法）===== */
-    .toolbar-scroll {
-        flex-direction: row;
-        margin-top: 16rpx;
-    }
-
+    /* ===== 工具栏（#3309：五枚中文键一行排满；间距由格子的左内距给出，首格为 0）===== */
     .toolbar-row {
         flex-direction: row;
         align-items: center;
+        margin-top: 16rpx;
+    }
+
+    .toolbar-cell {
+        flex: 1;
+        padding-left: 16rpx;
+    }
+
+    .toolbar-cell-first {
+        padding-left: 0;
     }
 
     .toolbar-item {
-        flex-shrink: 0;
-        padding: 12rpx 28rpx;
-        margin-right: 16rpx;
-        border-radius: 8rpx;
+        flex: 1;
+        /* #3309 键高 88rpx；用 min-height 而非定高：微信字号跟随时文字行盒可长（uvueFixedHeightTextContract R1）。 */
+        min-height: 88rpx;
+        border-radius: 12rpx;
+        border: 1px solid $border-color;
         background-color: $bg-color;
-        border: 1rpx solid $border-color;
         align-items: center;
         justify-content: center;
     }
@@ -385,7 +394,6 @@
     .toolbar-item-text {
         font-size: 28rpx;
         color: $primary-color;
-        font-family: monospace;
     }
 
     /* ===== 功能提示（两条都是 ui-conventions 的明确例外，别当装饰删）===== */
@@ -505,4 +513,6 @@
     .image-add-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* .image-remove-text / .image-add-icon 保持基座 rpx（字形图标豁免，见上两行注释）：字号即图标尺寸，放大会溢出写死的徽标/选图框。 */
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>
