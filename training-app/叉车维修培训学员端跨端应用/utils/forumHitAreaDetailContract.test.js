@@ -1,7 +1,7 @@
 /**
  * #3308 详情与回复面：共享按压逐点接线 + 88rpx 命区静态契约（同 #3307 逛帖面口径，独立扫描不削弱原 12/42/2/7）。
  * 覆盖本面 9 个文件（页面详情 + 回复/问答/提及/正文子件 + 回复浮层仍挂载的 WYSIWYG 输入/工具条/图片区）。
- * 非操作豁免：回复浮层遮罩/防冒泡、提及遮罩/防冒泡；图片区的发帖态 image-empty / image-add 归 #3310，显式豁免不改。
+ * 非操作豁免：回复浮层遮罩/防冒泡、提及遮罩/防冒泡；#3310 将图片区的发帖态 image-empty / image-add 接通（各独立实例、外层 hit 盒），不再是豁免。
  */
 const h = require('./contractHarness');
 
@@ -27,7 +27,7 @@ const INVENTORY = {
   'pages/forum/components/forum-topic-body.uvue': { handlers: ['onPreview(0)', 'onPreview(idx)'], events: [], guards: [] },
   'components/forum-wysiwyg-input.uvue': { handlers: ['onNoticeBandTap'], events: [], guards: [] },
   'components/forum-wysiwyg-toolbar.uvue': { handlers: ['onTogglePanel', 'onAction(act.id)', 'onTogglePanel', 'onAction(act.id)'], events: [], guards: [] },
-  'components/forum-wysiwyg-image-area.uvue': { handlers: ['onPreview(idx)', 'onRemove(idx)'], events: [], guards: [{ cls: 'image-empty', handler: 'onAdd' }, { cls: 'image-add', handler: 'onAdd' }] },
+  'components/forum-wysiwyg-image-area.uvue': { handlers: ['onAdd', 'onPreview(idx)', 'onRemove(idx)', 'onAdd'], events: [], guards: [] },
 };
 
 function stripComments(t) { return t.replace(/<!--[\s\S]*?-->/g, ''); }
@@ -197,8 +197,8 @@ describe('#3308 详情与回复面：共享按压逐点接线 + 88rpx 命区静�
   it('覆盖面恰为本面 9 件，清点总数与豁免数对账', () => {
     let actions = 0; let guards = 0; let events = 0;
     for (const f of SURFACE) { actions += INVENTORY[f].handlers.length; guards += INVENTORY[f].guards.length; events += (INVENTORY[f].events || []).length; }
-    // 40 个本面操作 @click + 6 个显式豁免（遮罩/防冒泡 4 + 图片区发帖态归 #3310 的 2）+ 0 子组件 click 监听
-    expect([SURFACE.length, actions, guards, events]).toEqual([9, 40, 6, 0]);
+    // 42 个本面操作 @click（#3310 把图片区发帖态 image-empty / image-add 两个并入操作）+ 4 个显式豁免（遮罩/防冒泡）+ 0 子组件 click 监听
+    expect([SURFACE.length, actions, guards, events]).toEqual([9, 42, 4, 0]);
   });
 
   it.each(SURFACE)('%s：每个操作 @click 挂共享按压六件、命区 ≥88rpx×88rpx、共享类后置且唯一', (rel) => {
@@ -240,6 +240,12 @@ describe('#3308 详情与回复面：共享按压逐点接线 + 88rpx 命区静�
     const ia = h.read('components/forum-wysiwyg-image-area.uvue');
     expect(classBody(ia, 'image-cell')).toMatch(/width:\s*160rpx;[\s\S]*?height:\s*160rpx;/);
     expect(classBody(ia, 'image-remove')).toMatch(/width:\s*88rpx;[\s\S]*?height:\s*88rpx;/);
+    expect(classBody(ia, 'image-thumb')).toMatch(/width:\s*160rpx;[\s\S]*?height:\s*160rpx;/);
+    expect(classBody(ia, 'image-add')).toMatch(/width:\s*160rpx;[\s\S]*?height:\s*160rpx;/);
+    // #3310：发帖态两处只加透明 hit 盒，视觉卡片内距/边框/圆角不随命区放大
+    expect(classBody(ia, 'image-empty-hit')).toMatch(/min-width:\s*88rpx;[\s\S]*?min-height:\s*88rpx;/);
+    expect(classBody(ia, 'image-empty')).toMatch(/padding:\s*32rpx;/);
+    expect(classBody(ia, 'image-empty')).not.toMatch(/margin-top:/);
     const inp = h.read('components/forum-wysiwyg-input.uvue');
     expect(classBody(inp, 'notice-band')).toMatch(/min-height:\s*88rpx;/);
     expect(classBody(inp, 'notice-band')).toMatch(/padding:\s*8rpx 16rpx;/);

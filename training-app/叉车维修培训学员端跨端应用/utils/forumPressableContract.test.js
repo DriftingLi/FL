@@ -83,7 +83,8 @@ function pressAttrViolations(src, classNeedle, clickExpr) {
     else {
       // 共享类必须排在基础规则之后：同特异性下后写者胜，否则 .topic-card 的白底会盖掉按压底色。
       const importAt = style.search(/@import\s+'((?:\.\.\/)+)styles\/forum-press\.scss';/);
-      const baseAt = style.indexOf('.' + classNeedle + ' {');
+      // classNeedle 可带多个类名（如 "view-tab-hit ml-32"）：基础规则取其中主类那段。
+      const baseAt = style.indexOf('.' + classNeedle.split(/\s+/)[0] + ' {');
       if (baseAt < 0 || importAt < baseAt) out.push('共享 scss 须在 .' + classNeedle + ' 基础规则之后导入（按压类后置才能覆盖底色）');
     }
     if (!src.includes('lang="scss"')) out.push('style 非 scss');
@@ -130,10 +131,11 @@ describe('共享按压原语：唯一视觉类与单点分端（#3306）', () =>
       'pages/forum/components/forum-qa-header.uvue', 'pages/forum/components/forum-mention-list.uvue',
       'pages/forum/components/forum-topic-body.uvue', 'components/forum-wysiwyg-input.uvue',
       'components/forum-wysiwyg-toolbar.uvue', 'components/forum-wysiwyg-image-area.uvue',
+      'pages/forum/forum-create.uvue',
     ];
     const users = h.filesUnder('.', /\.uvue$/, true).filter((f) => !f.startsWith('uni_modules/') && h.read(f).includes('usePressable'));
     expect(users.sort()).toEqual(Array.from(new Set([CARD, DETAIL, MARKDOWN_INPUT].concat(SURFACE))).sort());
-    expect(users.length).toBe(22);
+    expect(users.length).toBe(23);
     for (const f of [DETAIL, CARD, MARKDOWN_INPUT].concat(SURFACE)) {
       const src = h.read(f);
       const tmpl = src.slice(0, src.indexOf('<script'));
@@ -190,7 +192,7 @@ describe('五键工具条接线（#3309）：同一份共享按压类挂在每�
       '@touchend="onUp"', '@touchcancel="onCancel"', '@click="onToolbarTap(idx)"']) {
       expect([a, tag.includes(a)]).toEqual([a, true]);
     }
-    expect(src.match(/usePressable\(\)/g)).toHaveLength(1);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(7);
     const tmpl = src.slice(0, src.indexOf('<script'));
     expect(tmpl).not.toMatch(/#ifdef|#ifndef|#endif|FORUM_PRESS_CLASS|forum-press--pressed/);
   });
@@ -204,6 +206,75 @@ describe('五键工具条接线（#3309）：同一份共享按压类挂在每�
       const tag = keyTags(broken)[0];
       expect([a, tag.includes(a)]).toEqual([a, false]);
     }
+  });
+});
+
+describe('发帖/编辑面剩余控件（#3310）：工具条之外逐点独立实例，旧组件两处发帖态转正', () => {
+  const CREATE = 'pages/forum/forum-create.uvue';
+  const IMAGE_AREA = 'components/forum-wysiwyg-image-area.uvue';
+
+  it('forum-create 四类可点控件各一独立实例：返回 / 反馈提交 / 类别 chip / 发布保存全接共享六件', () => {
+    const src = h.read(CREATE);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(4);
+    expect(pressAttrViolations(src, 'feedback-done-btn-hit', 'onBack')).toEqual([]);
+    expect(pressAttrViolations(src, 'category-chip-hit', 'onSelectCategory(cat.value)')).toEqual([]);
+    const submits = src.match(/<view class="submit-btn-hit"[^>]*>/g) || [];
+    expect(submits).toHaveLength(2);
+    for (const [tag, handler, prefix] of [[submits[0], 'onSubmitFeedback', 'fbSubmit'], [submits[1], 'onSubmit', 'publish']]) {
+      for (const a of [':class="' + prefix + 'PressClass"', ':hover-class="' + prefix + 'HoverClass"', '@touchstart="' + prefix + 'Down"', '@touchend="' + prefix + 'Up"', '@touchcancel="' + prefix + 'Cancel"', '@click="' + handler + '"']) {
+        expect([a, tag.includes(a)]).toEqual([a, true]);
+      }
+    }
+    // 注入：缺 hover / 错绑 handler / 删取消均必红
+    expect(pressAttrViolations(src.replace(':hover-class="backHoverClass" ', ''), 'feedback-done-btn-hit', 'onBack')).toEqual(['缺少 :hover-class="hoverClass"']);
+    expect(pressAttrViolations(src.replace('@click="onBack"', '@click="onSubmit"'), 'feedback-done-btn-hit', 'onBack')).toEqual(['缺少 @click="onBack"']);
+    expect(pressAttrViolations(src.replace(' @touchcancel="categoryCancel"', ''), 'category-chip-hit', 'onSelectCategory(cat.value)')).toEqual(['缺少 @touchcancel="onCancel"']);
+  });
+
+  it('forum-markdown-input 七实例：五键工具条之外，格式胶囊 / 编辑·预览 tab / 缩略图预览 / 移除 / 添加 各自独立状态', () => {
+    const src = h.read(MARKDOWN_INPUT);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(7);
+    const lines = src.match(/const\s*\{[^}]*\}\s*=\s*usePressable\(\)/g) || [];
+    expect(lines).toHaveLength(7);
+    const pressVars = lines.map((l) => (l.match(/pressClass\s*:\s*(\w+)/) || [])[1] || 'pressClass');
+    expect(new Set(pressVars).size).toBe(7);
+    expect(src).toContain('const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()');
+    expect(pressAttrViolations(src, 'format-chip-hit', 'onSelectFormat(opt.value)')).toEqual([]);
+    expect(pressAttrViolations(src, 'view-tab-hit', "onSelectView('edit')")).toEqual([]);
+    expect(pressAttrViolations(src, 'view-tab-hit ml-32', "onSelectView('preview')")).toEqual([]);
+    expect(pressAttrViolations(src, 'image-thumb-hit', 'onPreviewImage(idx)')).toEqual([]);
+    expect(pressAttrViolations(src, 'image-add', 'onAddImage')).toEqual([]);
+    const removeTagOf = (x) => (x.match(/<view\b[^>]*class="image-remove-hit"[^>]*>/) || [''])[0];
+    const remove = removeTagOf(src);
+    const removeNeed = [':class="removePressClass"', ':hover-class="removeHoverClass"', '@touchstart.stop="removeDown"', '@touchend.stop="removeUp"', '@touchcancel.stop="removeCancel"', '@click.stop="onRemoveImage(idx)"'];
+    for (const a of removeNeed) expect([a, remove.includes(a)]).toEqual([a, true]);
+    // 注入：预览盒缺 hover / 添加缺取消 / 移除丢任一 .stop（含去掉 .stop 但保留原 handler）均必红
+    const thumbBroken = src.replace(':hover-class="thumbHoverClass"', '');
+    expect(thumbBroken).not.toBe(src);
+    expect(pressAttrViolations(thumbBroken, 'image-thumb-hit', 'onPreviewImage(idx)')).toEqual(['缺少 :hover-class="hoverClass"']);
+    const addBroken = src.replace(' @touchcancel="addCancel"', '');
+    expect(addBroken).not.toBe(src);
+    expect(pressAttrViolations(addBroken, 'image-add', 'onAddImage')).toEqual(['缺少 @touchcancel="onCancel"']);
+    for (const a of removeNeed.filter((x) => /\.stop=/.test(x))) {
+      const brokenText = a.replace('.stop=', '=');
+      const noStop = src.replace(a, brokenText);
+      expect([a, noStop !== src]).toEqual([a, true]);
+      expect([a, removeTagOf(noStop).includes(a)]).toEqual([a, false]);
+    }
+  });
+
+  it('旧 WYSIWYG 图片区发帖态两处转正：image-empty 外层 hit 盒 / image-add 各一独立实例，四实例互不复用', () => {
+    const src = h.read(IMAGE_AREA);
+    expect(src.match(/usePressable\(\)/g)).toHaveLength(4);
+    expect(pressAttrViolations(src, 'image-empty-hit', 'onAdd')).toEqual([]);
+    expect(pressAttrViolations(src, 'image-add', 'onAdd')).toEqual([]);
+    const lines = src.match(/const\s*\{[^}]*\}\s*=\s*usePressable\(\)/g) || [];
+    const pressVars = lines.map((l) => (l.match(/pressClass\s*:\s*(\w+)/) || [])[1]);
+    expect(new Set(pressVars).size).toBe(4);
+    // 注入：缺 hover / 错绑返回卡片预览 / 缺 touchend 必红
+    expect(pressAttrViolations(src.replace(':hover-class="emptyHoverClass" ', ''), 'image-empty-hit', 'onAdd')).toEqual(['缺少 :hover-class="hoverClass"']);
+    expect(pressAttrViolations(src.replace('@click="onAdd"', '@click="onPreview(idx)"'), 'image-empty-hit', 'onAdd')).toEqual(['缺少 @click="onAdd"']);
+    expect(pressAttrViolations(src.replace(' @touchend="addUp"', ''), 'image-add', 'onAdd')).toEqual(['缺少 @touchend="onUp"']);
   });
 });
 

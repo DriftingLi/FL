@@ -5,9 +5,11 @@
          浮层底部「＋ 添加图片」按钮 —— 故回复面不再渲染空态卡与末尾「＋」方块。 -->
     <view v-if="visible" class="image-area" :class="{ 'image-band': isReply }">
         <!-- 未选图态：整宽浅底卡片，一个入口 + 一句限额说明（仅发帖面；回复面的入口在底部按钮） -->
-        <view v-if="imageCount == 0 && !isReply" class="image-empty" @click="onAdd">
-            <text class="image-empty-title">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
-            <text class="image-empty-hint">支持添加图片，最多 {{ maxImages }} 张</text>
+        <view v-if="imageCount == 0 && !isReply" class="image-empty-hit" :class="emptyPressClass" :hover-class="emptyHoverClass" @touchstart="emptyDown" @touchend="emptyUp" @touchcancel="emptyCancel" @click="onAdd">
+            <view class="image-empty">
+                <text class="image-empty-title">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
+                <text class="image-empty-hint">支持添加图片，最多 {{ maxImages }} 张</text>
+            </view>
         </view>
         <!-- 已选图态：缩略图行 + 末尾「继续添加」；选满后入口整体消失 -->
         <view v-else class="image-row" :class="{ 'image-row-band': isReply }">
@@ -18,7 +20,7 @@
                     <text class="image-remove-text">×</text>
                 </view>
             </view>
-            <view v-if="!isReply && imageCount < maxImages" class="image-add" @click="onAdd">
+            <view v-if="!isReply && imageCount < maxImages" class="image-add" :class="addPressClass" :hover-class="addHoverClass" @touchstart="addDown" @touchend="addUp" @touchcancel="addCancel" @click="onAdd">
                 <text class="image-add-icon">{{ uploading ? '…' : '＋' }}</text>
                 <text v-if="!isReply" class="image-add-text">{{ uploading ? '上传中' : '继续添加' }}</text>
             </view>
@@ -30,9 +32,11 @@
     import { computed } from 'vue'
     import { usePressable } from '../composables/usePressable'
 
-    // #3308：回复态图片格预览与移除×各一独立共享按压实例（发帖态 image-empty/image-add 不动，归 #3310）
+    // #3308：回复态图片格预览与移除×各一独立共享按压实例；#3310 发帖态 image-empty（外层 hit 盒）与 image-add 各一独立实例
     const { pressClass: cellPressClass, hoverClass: cellHoverClass, onDown: cellDown, onUp: cellUp, onCancel: cellCancel } = usePressable()
     const { pressClass: removePressClass, hoverClass: removeHoverClass, onDown: removeDown, onUp: removeUp, onCancel: removeCancel } = usePressable()
+    const { pressClass: emptyPressClass, hoverClass: emptyHoverClass, onDown: emptyDown, onUp: emptyUp, onCancel: emptyCancel } = usePressable()
+    const { pressClass: addPressClass, hoverClass: addHoverClass, onDown: addDown, onUp: addUp, onCancel: addCancel } = usePressable()
 
     const props = withDefaults(defineProps<{
         /** 已上传图片的预览 URL（顺序即展示顺序） */
@@ -84,9 +88,16 @@
         flex-direction: column;
     }
 
+    /* #3310：未选图态外层透明 hit 盒 ≥88rpx；内层视觉卡片的内距/边框/字号不变，上边距挪到 hit 盒避免双倍 */
+    .image-empty-hit {
+        margin-top: 16rpx;
+        min-width: 88rpx;
+        min-height: 88rpx;
+        flex-direction: column;
+    }
+
     /* 未选图态（#2689 决策 3）：整宽浅底卡片，一个入口 + 一句限额说明 */
     .image-empty {
-        margin-top: 16rpx;
         padding: 32rpx;
         border: 2rpx dashed #c0c4cc;
         border-radius: 12rpx;

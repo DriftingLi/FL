@@ -11,21 +11,32 @@
         <!-- 数据档位（胶囊）。编辑态**不渲染**：PUT 载荷按编辑不变式不带 `content_format`（P1 已落锁），
              控件留在那里就是承诺一件做不到的事 —— 与工具栏「按钮必须真能渲染」同一条纪律。 -->
         <view v-if="showFormatSwitch" class="format-row">
-            <view v-for="(opt, idx) in formatOptions" :key="opt.value" class="format-chip"
-                :class="{ active: format == opt.value, 'ml-16': idx > 0 }"
+            <view v-for="(opt, idx) in formatOptions" :key="opt.value" class="format-chip-hit"
+                :class="fmtPressClass" :hover-class="fmtHoverClass"
+                @touchstart="fmtDown" @touchend="fmtUp" @touchcancel="fmtCancel"
                 @click="onSelectFormat(opt.value)">
-                <text class="format-chip-text" :class="{ active: format == opt.value }">{{ opt.label }}</text>
+                <view class="format-chip" :class="{ active: format == opt.value, 'ml-16': idx > 0 }">
+                    <text class="format-chip-text" :class="{ active: format == opt.value }">{{ opt.label }}</text>
+                </view>
             </view>
         </view>
 
         <!-- 视图档位（下划线 tab）。与数据档位**形态必须不同**：同卡片并排两组同款胶囊，
              用户分不清哪组会永久保存（根 ADR-0052 决策②）。 -->
         <view v-if="isMarkdown" class="view-tabs">
-            <view class="view-tab" :class="{ active: isEditView }" @click="onSelectView('edit')">
-                <text class="view-tab-text" :class="{ active: isEditView }">编写</text>
+            <view class="view-tab-hit" :class="editPressClass" :hover-class="editHoverClass"
+                @touchstart="editDown" @touchend="editUp" @touchcancel="editCancel"
+                @click="onSelectView('edit')">
+                <view class="view-tab" :class="{ active: isEditView }">
+                    <text class="view-tab-text" :class="{ active: isEditView }">编写</text>
+                </view>
             </view>
-            <view class="view-tab ml-32" :class="{ active: !isEditView }" @click="onSelectView('preview')">
-                <text class="view-tab-text" :class="{ active: !isEditView }">预览</text>
+            <view class="view-tab-hit ml-32" :class="previewPressClass" :hover-class="previewHoverClass"
+                @touchstart="previewDown" @touchend="previewUp" @touchcancel="previewCancel"
+                @click="onSelectView('preview')">
+                <view class="view-tab" :class="{ active: !isEditView }">
+                    <text class="view-tab-text" :class="{ active: !isEditView }">预览</text>
+                </view>
             </view>
         </view>
 
@@ -75,14 +86,21 @@
              同形状先例 `pages/resume/resume-detail.uvue` 的 photos 列表）。 -->
         <view v-if="showImages" class="image-row">
             <view v-for="(img, idx) in previewImages" :key="img" class="image-cell">
-                <image class="image-thumb" :src="img" mode="aspectFill" @click="onPreviewImage(idx)" :webp="true" />
-                <view class="image-remove-hit" @click.stop="onRemoveImage(idx)">
+                <view class="image-thumb-hit" :class="thumbPressClass" :hover-class="thumbHoverClass"
+                    @touchstart="thumbDown" @touchend="thumbUp" @touchcancel="thumbCancel"
+                    @click="onPreviewImage(idx)">
+                    <image class="image-thumb" :src="img" mode="aspectFill" :webp="true" />
+                </view>
+                <view class="image-remove-hit" :class="removePressClass" :hover-class="removeHoverClass"
+                    @touchstart.stop="removeDown" @touchend.stop="removeUp" @touchcancel.stop="removeCancel"
+                    @click.stop="onRemoveImage(idx)">
                     <view class="image-remove">
                         <text class="image-remove-text">×</text>
                     </view>
                 </view>
             </view>
-            <view v-if="imageCount < maxImages" class="image-add" @click="onAddImage">
+            <view v-if="imageCount < maxImages" class="image-add" :class="addPressClass" :hover-class="addHoverClass"
+                @touchstart="addDown" @touchend="addUp" @touchcancel="addCancel" @click="onAddImage">
                 <text class="image-add-icon">{{ uploading ? '…' : '＋' }}</text>
                 <text v-if="variant != 'reply'" class="image-add-text">{{ uploading ? '上传中' : imageCounter }}</text>
             </view>
@@ -182,6 +200,13 @@
 
     // #3309：五键共用 #3306 按压原语（视觉类与分端差异只在 usePressable / forum-press.scss）。
     const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
+    // #3310：工具条之外的格式胶囊 / 编写·预览 tab / 图片预览·移除·添加，各一独立实例（外层透明 hit 盒承担 88rpx）。
+    const { pressClass: fmtPressClass, hoverClass: fmtHoverClass, onDown: fmtDown, onUp: fmtUp, onCancel: fmtCancel } = usePressable()
+    const { pressClass: editPressClass, hoverClass: editHoverClass, onDown: editDown, onUp: editUp, onCancel: editCancel } = usePressable()
+    const { pressClass: previewPressClass, hoverClass: previewHoverClass, onDown: previewDown, onUp: previewUp, onCancel: previewCancel } = usePressable()
+    const { pressClass: thumbPressClass, hoverClass: thumbHoverClass, onDown: thumbDown, onUp: thumbUp, onCancel: thumbCancel } = usePressable()
+    const { pressClass: removePressClass, hoverClass: removeHoverClass, onDown: removeDown, onUp: removeUp, onCancel: removeCancel } = usePressable()
+    const { pressClass: addPressClass, hoverClass: addHoverClass, onDown: addDown, onUp: addUp, onCancel: addCancel } = usePressable()
 
     /** 视图档位（内部状态：编写 / 预览是临时视图，与持久化的数据档位分开） */
     const viewMode = ref<string>('edit')
@@ -268,6 +293,14 @@
         margin-bottom: 16rpx;
     }
 
+    /* #3310：外层透明 hit 盒撑到 88rpx，视觉胶囊内距/圆角/字号原样不变 */
+    .format-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+    }
+
     .format-chip {
         padding: 8rpx 24rpx;
         border-radius: 28rpx;
@@ -304,6 +337,14 @@
         align-items: center;
         border-bottom: 1rpx solid #eeeeee;
         margin-bottom: 16rpx;
+    }
+
+    /* #3310：外层透明 hit 盒 88×88rpx，下划线 tab 的 padding / border / 字号不变 */
+    .view-tab-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
     }
 
     .view-tab {
@@ -436,6 +477,12 @@
         margin-right: 16rpx;
         margin-bottom: 16rpx;
         position: relative;
+    }
+
+    /* #3310：缩略图预览的外层透明 hit 盒（160×160rpx，与原图同框）；图本身尺寸/圆角不变 */
+    .image-thumb-hit {
+        width: 160rpx;
+        height: 160rpx;
     }
 
     .image-thumb {
