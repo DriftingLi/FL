@@ -85,6 +85,104 @@ func TestRichModelLineBreaks(t *testing.T) {
 	}
 }
 
+// 编辑器里的空段落（连按回车、末尾空行、只含换行的段落）没有可译内容：不发给模型，解码后按原文补回。
+func TestRichEmptyBlocksNotMarked(t *testing.T) {
+	doc := &RichDocument{Type: "doc", Content: []RichNode{
+		{Type: "paragraph"},
+		{Type: "heading", Attrs: map[string]int{"level": 3}, Content: []RichNode{{Type: "text", Text: "特点"}}},
+		{Type: "paragraph", Content: []RichNode{{Type: "hardBreak"}}},
+		{Type: "bulletList", Content: []RichNode{{Type: "listItem", Content: []RichNode{{Type: "paragraph", Content: []RichNode{{Type: "text", Text: "动力80V"}}}}}}},
+		{Type: "paragraph", Content: []RichNode{{Type: "text", Text: " "}}},
+	}}
+	if source := richSource(doc); source != "⟦p0⟧特点⟦p1⟧动力⟦T1⟧" {
+		t.Fatalf("empty blocks were marked: %q", source)
+	}
+	got, text := decodeRich(doc, "⟦p0⟧Features\n⟦p1⟧Power ⟦T1⟧")
+	if got == nil || text != "Features\n\n\nPower 80V" {
+		t.Fatalf("%v %q", got != nil, text)
+	}
+	blocks, _ := got.blocks()
+	if len(blocks) != 5 || len(blocks[0].Content) != 0 || blocks[1].Type != "heading" || blocks[1].Content[0].Text != "Features" ||
+		blocks[2].Content[0].Type != "hardBreak" || got.Content[3].Type != "bulletList" || blocks[4].Content[0].Text != " " {
+		t.Fatalf("empty blocks were not restored: %+v", got.Content)
+	}
+	for _, bad := range []string{
+		"⟦p0⟧⟦p1⟧Power ⟦T1⟧",
+		"⟦p0⟧Features⟦p1⟧Power ⟦T1⟧⟦p2⟧",
+		"⟦p0⟧Features Power ⟦T1⟧",
+	} {
+		if got, _ := decodeRich(doc, bad); got != nil {
+			t.Fatal("accepted malformed translation", bad)
+		}
+	}
+}
+
+func TestRichEmptyParagraphSurvivesTranslation(t *testing.T) {
+	draft := Fields{Description: "杭叉叉车\n\n动力80V"}
+	draft.Rich = paragraphs(draft.Description)
+	input := map[string]string{"description_en": richSource(draft.Rich)}
+	if input["description_en"] != "⟦p0⟧杭叉叉车⟦p1⟧动力⟦T1⟧" {
+		t.Fatalf("empty paragraph was sent to the model: %v", input)
+	}
+	out, err := translateFields(t.Context(), translationFake(func() (string, error) {
+		return `{"description_en":"⟦p0⟧⟦G0⟧ forklift\n⟦p1⟧Power ⟦T1⟧"}`, nil
+	}), input, draft, nil, map[string]string{})
+	job := translationJob{Generated: map[string]bool{}}
+	if err != nil || !job.mergeTranslations(&draft, input, out) || draft.DescriptionEN != "Hangcha forklift\n\nPower 80V" {
+		t.Fatalf("%v %q %+v", err, draft.DescriptionEN, out)
+	}
+	if len(draft.RichEN.Content) != 3 || len(draft.RichEN.Content[1].Content) != 0 {
+		t.Fatalf("empty paragraph was not restored in the translation: %+v", draft.RichEN.Content)
+	}
+}
+
+// 同一份回答走富文本路径和纯文本路径要报同一个原因，重试提示才指得到真正的问题。
+func TestRichTranslationReportsRealReasons(t *testing.T) {
+	for _, tc := range []struct{ name, zh, en, want string }{
+		{"parameters", "三节门架，整机质保五年", "3-stage mast, 5-year warranty", "parameters"},
+		{"length", strings.Repeat("采用优质钢材，结构坚固耐用。", 60), strings.Repeat("word ", 480), "length"},
+	} {
+		draft := Fields{Description: tc.zh, Rich: paragraphs(tc.zh)}
+		problems := map[string]string{}
+		_, _ = translateFields(t.Context(), translationFake(func() (string, error) {
+			return `{"description_en":"⟦p0⟧` + tc.en + `"}`, nil
+		}), map[string]string{"description_en": richSource(draft.Rich)}, draft, nil, problems)
+		if problems["description_en"] != tc.want {
+			t.Fatalf("%s: got %q, want %q", tc.name, problems["description_en"], tc.want)
+		}
+	}
+}
+
+// decodeRich 不再查数字和长度，落库前这道门自己查。
+func TestMergeStillRejectsBadNumbersAndLength(t *testing.T) {
+	for _, tc := range []struct{ zh, en, violation string }{
+		{"质保五年", "5-year warranty", "numbers"},
+		{"质保一年", strings.Repeat("word ", 480), "length"},
+	} {
+		draft := Fields{Description: tc.zh, Rich: paragraphs(tc.zh)}
+		input := map[string]string{"description_en": richSource(draft.Rich)}
+		job := translationJob{Generated: map[string]bool{}}
+		if job.mergeTranslations(&draft, input, map[string]string{"description_en": "⟦p0⟧" + tc.en}) || draft.DescriptionEN != "" {
+			t.Fatalf("merged a translation failing on %s", tc.violation)
+		}
+	}
+}
+
+// 译文正确但把品牌占位符展开：报占位符而不是排版，重试提示才指向真正的问题。
+func TestExpandedPlaceholderReportsPlaceholder(t *testing.T) {
+	draft := Fields{Description: "杭叉A30", Rich: paragraphs("杭叉A30")}
+	problems := map[string]string{}
+	_, _ = translateFields(t.Context(), translationFake(func() (string, error) {
+		return `{"description_en":"⟦p0⟧Hangcha ⟦T1⟧"}`, nil
+	}), map[string]string{"description_en": richSource(draft.Rich)}, draft, nil, problems)
+	if problems["description_en"] != "placeholder" {
+		t.Fatalf("got %v", problems)
+	}
+	if hint := translationPrompt("en", map[string]string{"description_en": "⟦p0⟧x"}, problems); !strings.Contains(hint, "⟦G…⟧ 必须逐个原样保留") {
+		t.Fatalf("retry hint does not name the placeholder: %q", hint)
+	}
+}
+
 func TestRichFormatIssueRequeued(t *testing.T) {
 	doc := paragraphs("电动叉车 80V")
 	draft := Fields{Description: "电动叉车 80V", Rich: doc, DescriptionEN: "Electric forklift 80V", DescriptionRU: "Электропогрузчик 80V"}

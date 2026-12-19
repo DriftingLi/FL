@@ -7,13 +7,17 @@ func TestProtection(t *testing.T) {
 	if masked != "使用⟦G0⟧电动叉车，500⟦G1⟧" {
 		t.Fatal(masked)
 	}
-	if s, ok := restore("Использование⟦G0⟧техники, 500⟦G1⟧"); !ok || s != "Использование EP Equipment техники, 500 CNY" {
+	if s, issue := restore("Использование⟦G0⟧техники, 500⟦G1⟧"); issue != "" || s != "Использование EP Equipment техники, 500 CNY" {
 		t.Fatal(s)
 	}
-	for _, bad := range []string{"⟦G1⟧⟦G0⟧", "⟦G0⟧", "⟦G0⟧⟦G0⟧⟦G1⟧"} {
-		if _, ok := restore(bad); ok {
-			t.Fatal(bad)
+	// 译文里的术语是对的，只是把占位符展开或写乱了：这是占位符问题，不是排版问题。
+	for _, bad := range []string{"⟦G1⟧⟦G0⟧", "⟦G0⟧", "⟦G0⟧⟦G0⟧⟦G1⟧", "Использование EP Equipment техники, 500 CNY", "Использование⟦G0⟧техники, 500 CNY"} {
+		if _, issue := restore(bad); issue != "placeholder" {
+			t.Fatal(bad, issue)
 		}
+	}
+	if _, issue := restore("Использование⟦G0⟧техники⟦T1⟧, 500⟦G1⟧"); issue != "format" {
+		t.Fatal("moved technical marker reported as", issue)
 	}
 	if s, _ := Protect("集中力和电子元件", "en"); s != "集中力和电子元件" {
 		t.Fatal(s)

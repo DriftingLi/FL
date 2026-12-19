@@ -42,6 +42,7 @@ export const reasons: Record<string, string> = {
   language: '语言异常',
   parameters: '参数不符',
   format: '排版异常',
+  placeholder: '术语占位符丢失或错位',
   review: '原文已更新',
 }
 /** 只有判断型提示可「确认核对」；硬错误（chinese/missing/length/language/duplicate）只能改译或重译。 */
