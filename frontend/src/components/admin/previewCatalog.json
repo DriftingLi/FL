@@ -830,6 +830,91 @@
       "en": "Motor Graders",
       "ru": "Автогрейдеры"
     },
+    "single-drum-rollers": {
+      "zh": "单钢轮压路机",
+      "en": "Single-Drum Rollers",
+      "ru": "Одновальцовые катки"
+    },
+    "tandem-rollers": {
+      "zh": "双钢轮压路机",
+      "en": "Tandem Rollers",
+      "ru": "Двухвальцовые катки"
+    },
+    "pneumatic-rollers": {
+      "zh": "轮胎压路机",
+      "en": "Pneumatic Tire Rollers",
+      "ru": "Пневмоколёсные катки"
+    },
+    "compact-rollers": {
+      "zh": "小型压路机",
+      "en": "Compact Rollers",
+      "ru": "Малогабаритные катки"
+    },
+    "road-rollers": {
+      "zh": "压路机",
+      "en": "Road Rollers",
+      "ru": "Дорожные катки"
+    },
+    "asphalt-pavers": {
+      "zh": "沥青摊铺机",
+      "en": "Asphalt Pavers",
+      "ru": "Асфальтоукладчики"
+    },
+    "stabilized-soil-pavers": {
+      "zh": "稳定土摊铺机",
+      "en": "Stabilized Soil Pavers",
+      "ru": "Укладчики стабилизированного грунта"
+    },
+    "multipurpose-pavers": {
+      "zh": "多功能摊铺机",
+      "en": "Multipurpose Pavers",
+      "ru": "Универсальные укладчики"
+    },
+    "pavers": {
+      "zh": "摊铺机",
+      "en": "Pavers",
+      "ru": "Асфальтоукладчики"
+    },
+    "small-cold-planers": {
+      "zh": "小型铣刨机",
+      "en": "Small Cold Planers",
+      "ru": "Малые дорожные фрезы"
+    },
+    "medium-cold-planers": {
+      "zh": "中型铣刨机",
+      "en": "Medium Cold Planers",
+      "ru": "Средние дорожные фрезы"
+    },
+    "large-cold-planers": {
+      "zh": "大型铣刨机",
+      "en": "Large Cold Planers",
+      "ru": "Большие дорожные фрезы"
+    },
+    "cold-planers": {
+      "zh": "铣刨机",
+      "en": "Cold Planers",
+      "ru": "Дорожные фрезы"
+    },
+    "asphalt-mixing-plants": {
+      "zh": "沥青拌合站",
+      "en": "Asphalt Mixing Plants",
+      "ru": "Асфальтобетонные заводы"
+    },
+    "concrete-batching-plants": {
+      "zh": "混凝土搅拌站",
+      "en": "Concrete Batching Plants",
+      "ru": "Бетонные заводы"
+    },
+    "stabilized-soil-mixing-plants": {
+      "zh": "稳定土拌合站",
+      "en": "Stabilized Soil Mixing Plants",
+      "ru": "Установки для приготовления стабилизированного грунта"
+    },
+    "mixing-plants": {
+      "zh": "拌合站",
+      "en": "Mixing Plants",
+      "ru": "Смесительные установки"
+    },
     "specialty-trucks": {
       "zh": "专用车辆",
       "en": "Specialty Trucks",
