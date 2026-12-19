@@ -298,6 +298,7 @@ function collectUvue(dir, acc = []) {
     return acc;
   }
   for (const e of entries) {
+    if (e.name.startsWith('.')) continue; // 与 contractHarness.filesUnder 同口径：点开头是仓外草稿/本地快照，不进源码扫描
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
       if (e.name === 'unpackage' || e.name === 'node_modules' || e.name === 'uni_modules') continue;

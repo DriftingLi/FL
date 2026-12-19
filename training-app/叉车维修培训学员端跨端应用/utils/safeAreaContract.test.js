@@ -14,7 +14,7 @@ const ROOT = join(__dirname, '..');
 function walk(dir, ext, out) {
     if (out === undefined) out = [];
     for (const name of readdirSync(dir)) {
-        if (name === 'node_modules' || name === '.git' || name === 'unpackage') continue;
+        if (name === 'node_modules' || name === '.git' || name === 'unpackage' || name.startsWith('.')) continue; // 点开头不进源码扫描（同 contractHarness）
         const p = join(dir, name);
         const st = statSync(p);
         if (st.isDirectory()) {

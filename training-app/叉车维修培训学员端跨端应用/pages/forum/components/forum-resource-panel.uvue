@@ -11,32 +11,35 @@
                     <text class="res-coin-value">{{ coinText }}</text>
                 </view>
             </view>
-            <view class="res-coin-right">
-                <text class="res-coin-detail-text" @click="onPointsTodetail">查看明细</text>
+            <!-- #3307 §5.11：查看明细原为无命区 text（约 36rpx 高）；外层透明命中盒 88rpx，文字 26rpx 不变 -->
+            <view class="res-coin-detail-hit" :class="pointsPressClass" :hover-class="pointsHoverClass" @touchstart="pointsDown" @touchend="pointsUp" @touchcancel="pointsCancel" @click="onPointsTodetail">
+                <view class="res-coin-right">
+                    <text class="res-coin-detail-text">查看明细</text>
+                </view>
             </view>
         </view>
         <!-- 2x2 功能卡片 -->
         <view class="res-feature-grid">
-            <view class="res-feature-card" @click="onResourceClick('course-mall')">
+            <view class="res-feature-card" :class="coursePressClass" :hover-class="courseHoverClass" @touchstart="courseDown" @touchend="courseUp" @touchcancel="courseCancel" @click="onResourceClick('course-mall')">
                 <view class="res-feature-card-icon-wrap res-card-bg-red">
                     <image class="res-feature-card-icon" src="/static/icons/forum/resource-course.png" mode="aspectFit"></image>
                 </view>
                 <!-- #2620：「课程商城」收为旧名（词表），这格落点是课程列表 ⇒ 文案改「课程」、图标同步换课程字形 -->
                 <text class="res-feature-card-title res-title-red">课程</text>
             </view>
-            <view class="res-feature-card" @click="onResourceClick('my-purchases')">
+            <view class="res-feature-card" :class="purchasesPressClass" :hover-class="purchasesHoverClass" @touchstart="purchasesDown" @touchend="purchasesUp" @touchcancel="purchasesCancel" @click="onResourceClick('my-purchases')">
                 <view class="res-feature-card-icon-wrap res-card-bg-blue">
                     <image class="res-feature-card-icon" src="/static/icons/forum/resource-purchased.png" mode="aspectFit"></image>
                 </view>
                 <text class="res-feature-card-title res-title-blue">我的已购</text>
             </view>
-            <view class="res-feature-card" @click="onResourceClick('my-uploads')">
+            <view class="res-feature-card" :class="uploadsPressClass" :hover-class="uploadsHoverClass" @touchstart="uploadsDown" @touchend="uploadsUp" @touchcancel="uploadsCancel" @click="onResourceClick('my-uploads')">
                 <view class="res-feature-card-icon-wrap res-card-bg-green">
                     <image class="res-feature-card-icon" src="/static/icons/forum/resource-uploaded.png" mode="aspectFit"></image>
                 </view>
                 <text class="res-feature-card-title res-title-green">我的上传</text>
             </view>
-            <view class="res-feature-card" @click="onResourceClick('upload-resource')">
+            <view class="res-feature-card" :class="uploadPressClass" :hover-class="uploadHoverClass" @touchstart="uploadDown" @touchend="uploadUp" @touchcancel="uploadCancel" @click="onResourceClick('upload-resource')">
                 <view class="res-feature-card-icon-wrap res-card-bg-sky">
                     <image class="res-feature-card-icon" src="/static/icons/forum/resource-upload.png" mode="aspectFit"></image>
                 </view>
@@ -49,11 +52,19 @@
 <script setup lang="uts">
     import { computed, onMounted } from 'vue'
     import { useResourcePoints } from '../../../composables/useResourcePoints'
+    import { usePressable } from '../../../composables/usePressable'
     import { formatCountCompact } from '../../../utils/format'
     import { UNAVAILABLE_TOAST } from '../../../constants/app'
 
     // 资源区数据自持（谁消费谁持有）；挂载即拉 profile，与术后壳层 onSwitchTab('resource') 行为等价
     const { coinBalance, loadProfile } = useResourcePoints()
+
+    // #3307 积分明细入口与四张资源卡各自独立按压（共享 #3306 原语）
+    const { pressClass: pointsPressClass, hoverClass: pointsHoverClass, onDown: pointsDown, onUp: pointsUp, onCancel: pointsCancel } = usePressable()
+    const { pressClass: coursePressClass, hoverClass: courseHoverClass, onDown: courseDown, onUp: courseUp, onCancel: courseCancel } = usePressable()
+    const { pressClass: purchasesPressClass, hoverClass: purchasesHoverClass, onDown: purchasesDown, onUp: purchasesUp, onCancel: purchasesCancel } = usePressable()
+    const { pressClass: uploadsPressClass, hoverClass: uploadsHoverClass, onDown: uploadsDown, onUp: uploadsUp, onCancel: uploadsCancel } = usePressable()
+    const { pressClass: uploadPressClass, hoverClass: uploadHoverClass, onDown: uploadDown, onUp: uploadUp, onCancel: uploadCancel } = usePressable()
 
     const coinText = computed<string>(() : string => formatCountCompact(coinBalance.value))
 
@@ -140,6 +151,15 @@
         align-items: center;
     }
 
+    /* #3307 §5.11：积分明细入口透明命中盒 ≥88×88rpx，文字不放大 */
+    .res-coin-detail-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        border-radius: 16rpx;
+    }
+
     .res-coin-detail-text {
         font-size: 26rpx;
         color: $text-color-inverse;
@@ -151,11 +171,14 @@
         padding: 0 24rpx;
     }
 
+    /* 资源功能卡本体已是 100%×≥88 的整卡命中区（padding + 180 图标区 + 标题约 267rpx 高），不另包 hit 层 */
     .res-feature-card {
         width: 50%;
+        min-height: 88rpx;
         padding: 16rpx;
         flex-direction: column;
         align-items: center;
+        border-radius: 16rpx;
     }
 
     .res-feature-card-icon-wrap {
@@ -205,4 +228,6 @@
     .res-coin-detail-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .res-feature-card-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

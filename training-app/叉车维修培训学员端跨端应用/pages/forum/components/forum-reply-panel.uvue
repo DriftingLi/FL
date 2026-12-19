@@ -15,8 +15,8 @@
             <!-- 头部（#2691）：有 @ 时「回复 @昵称」，右上 X 关闭 -->
             <view class="reply-panel-header">
                 <text class="reply-panel-title">{{ headerText }}</text>
-                <view class="reply-panel-close" @click="onCollapse">
-                    <text class="reply-panel-close-text">×</text>
+                <view class="reply-panel-close" :class="closePressClass" :hover-class="closeHoverClass" @touchstart="closeDown" @touchend="closeUp" @touchcancel="closeCancel" @click="onCollapse">
+                    <image class="reply-panel-close-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                 </view>
             </view>
             <!-- 原讨论内容引文（摘录与截断在 utils/forumReplyQuote；无引文整块不渲染）。
@@ -25,8 +25,11 @@
             <view v-if="quoteText.length > 0 && toolOpen" class="reply-quote-compact">
                 <text class="reply-quote-compact-text" lines="1">{{ quoteCompactText }}</text>
                 <text class="reply-quote-compact-sep">·</text>
-                <view class="reply-quote-link reply-quote-compact-link" @click="onViewOriginal">
-                    <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                <!-- #3308 §5.11：紧凑态原 link 高 80rpx；外层透明 hit 88×88rpx 居中并上下各 -4rpx 负外边距，行高仍按 80rpx 记账、视觉不变 -->
+                <view class="reply-quote-link-hit reply-quote-compact-hit" :class="compactPressClass" :hover-class="compactHoverClass" @touchstart="compactDown" @touchend="compactUp" @touchcancel="compactCancel" @click="onViewOriginal">
+                    <view class="reply-quote-link reply-quote-compact-link">
+                        <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                    </view>
                 </view>
             </view>
             <!-- 主体（输入区 + 提示带）**自己滚**，两态各由一方定高（#2963 第三段）：工具态本块不定高、
@@ -35,8 +38,10 @@
                 <view v-if="quoteText.length > 0 && !toolOpen" class="reply-quote">
                     <text class="reply-quote-label">{{ quoteLabel }}</text>
                     <text class="reply-quote-text">{{ quoteText }}</text>
-                    <view class="reply-quote-link" @click="onViewOriginal">
-                        <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                    <view class="reply-quote-link-hit" :class="fullPressClass" :hover-class="fullHoverClass" @touchstart="fullDown" @touchend="fullUp" @touchcancel="fullCancel" @click="onViewOriginal">
+                        <view class="reply-quote-link">
+                            <text class="reply-quote-link-text">{{ viewOriginalLabel }}</text>
+                        </view>
                     </view>
                 </view>
                 <!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->
@@ -69,26 +74,34 @@
                 :selected-ids="mentionedIds" :hint-text="mentionHintText"
                 :panel-max-height="toolOpen ? expandedMaxHeight : panelMaxHeight"
                 @pick="onPickMention" @close="onCloseMention" />
-            <!-- 底部操作区（#2691）：左「＋ 添加图片」、右「发送回复」主按钮。
+            <!-- 底部操作区（#2691）：左「添加图片」（#3312 图标改 PNG）、右「发送回复」主按钮。
                  它**在滚动区之外** —— 主体滚到哪，发送键都在面板内可见（P0 可达）。
                  弱端输入区自带添加入口，故左侧按钮只在能力端出现，避免两个入口。 -->
             <view class="reply-actions">
                 <view class="reply-actions-left">
                     <!-- @入口（#2973）：touchstart 早于 editor 的 blur —— 先告诉输入区「作者在操作」，
                          否则正文还空着点它会被判成「粘贴被丢弃」弹出提示行（现场约束二）。 -->
-                    <view v-if="mentionCandidates.length > 0" class="reply-add-image"
-                        @touchstart="onMentionPress" @click="onToggleMention">
-                        <text class="reply-add-image-text">{{ mentionEntryText }}</text>
+                    <!-- #3308：外层 hit 接共享按压六件与 @click；内层保留 #2973 业务时序 @touchstart="onMentionPress"（冒泡先告知输入区，不被误判粘贴丢弃） -->
+                    <view v-if="mentionCandidates.length > 0" class="reply-add-image-hit" :class="mentionPressClass" :hover-class="mentionHoverClass" @touchstart="mentionDown" @touchend="mentionUp" @touchcancel="mentionCancel" @click="onToggleMention">
+                        <view class="reply-add-image" @touchstart="onMentionPress">
+                            <text class="reply-add-image-text">{{ mentionEntryText }}</text>
+                        </view>
                     </view>
-                    <view v-if="showAddImage" class="reply-add-image" @click="onAddImage">
-                        <text class="reply-add-image-text">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
+                    <view v-if="showAddImage" class="reply-add-image-hit" :class="addPressClass" :hover-class="addHoverClass" @touchstart="addDown" @touchend="addUp" @touchcancel="addCancel" @click="onAddImage">
+                        <view class="reply-add-image">
+                            <image v-if="!uploading" class="reply-add-image-icon" src="/static/icons/forum/add-image.png" mode="aspectFit"></image>
+                            <text class="reply-add-image-text">{{ uploading ? '上传中' : '添加图片' }}</text>
+                        </view>
                     </view>
                 </view>
                 <!-- 发送三态（#2969）：发送中不算禁用，故 disabled 绑 !canSubmit && !submitting；
                      分组理由与旋转指示见 .reply-btn 段注释。 -->
-                <view class="reply-btn" :class="{ disabled: !canSubmit && !submitting }" @click="onSubmit">
-                    <view v-if="submitting" class="reply-btn-spinner" :style="spinnerStyle"></view>
-                    <text class="reply-btn-text">{{ submitting ? '发送中' : '发送回复' }}</text>
+                <!-- #3308：外层透明 hit 接共享按压（覆盖 88 盒、仅触发一次）；内层视觉 .reply-btn 及其 disabled 原类不动 -->
+                <view class="reply-btn-hit" :class="submitPressClass" :hover-class="submitHoverClass" @touchstart="submitDown" @touchend="submitUp" @touchcancel="submitCancel" @click="onSubmit">
+                    <view class="reply-btn" :class="{ disabled: !canSubmit && !submitting }">
+                        <view v-if="submitting" class="reply-btn-spinner" :style="spinnerStyle"></view>
+                        <text class="reply-btn-text">{{ submitting ? '发送中' : '发送回复' }}</text>
+                    </view>
                 </view>
             </view>
         </view>
@@ -104,6 +117,7 @@
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
     import { replyBodyHeightPx, replyToolZoneMinHeightPx } from '../../../utils/replyPanelLayout'
     import { useMentionPanelTrigger } from '../../../composables/useMentionPanelTrigger'
+    import { usePressable } from '../../../composables/usePressable'
     // 工具条只用 view / text / image、平台无关 —— 放无条件区（#2963 第二段；条件编译棘轮只减不增）
     import ForumWysiwygToolbar from '../../../components/forum-wysiwyg-toolbar.uvue'
     // #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO
@@ -152,7 +166,7 @@
         canSubmit?: boolean,
         /** 本载体图片上限（回复 3，由宿主从 constants 取） */
         maxImages: number,
-        /** 底部「＋ 添加图片」是否出现（能力端且未选满） */
+        /** 底部「添加图片」入口是否出现（能力端且未选满） */
         showAddImage?: boolean,
         /** 「@ 提及」候选集（#2973）：空数组时入口整块不出现（候选 = 楼主 + 已加载回复页） */
         mentionCandidates?: ForumMentionCandidate[],
@@ -190,6 +204,14 @@
         (e: 'view-original'): void
     }>()
 
+    // #3308：关闭、紧凑/完整引文、@入口、添加图片、发送各一独立共享按压实例（#3306 原语）
+    const { pressClass: closePressClass, hoverClass: closeHoverClass, onDown: closeDown, onUp: closeUp, onCancel: closeCancel } = usePressable()
+    const { pressClass: compactPressClass, hoverClass: compactHoverClass, onDown: compactDown, onUp: compactUp, onCancel: compactCancel } = usePressable()
+    const { pressClass: fullPressClass, hoverClass: fullHoverClass, onDown: fullDown, onUp: fullUp, onCancel: fullCancel } = usePressable()
+    const { pressClass: mentionPressClass, hoverClass: mentionHoverClass, onDown: mentionDown, onUp: mentionUp, onCancel: mentionCancel } = usePressable()
+    const { pressClass: addPressClass, hoverClass: addHoverClass, onDown: addDown, onUp: addUp, onCancel: addCancel } = usePressable()
+    const { pressClass: submitPressClass, hoverClass: submitHoverClass, onDown: submitDown, onUp: submitUp, onCancel: submitCancel } = usePressable()
+
     /** 引文块两条文案单点在 utils/forumReplyQuote（模板不硬编码中文） */
     const quoteLabel : string = REPLY_QUOTE_LABEL
     const viewOriginalLabel : string = REPLY_VIEW_ORIGINAL
@@ -204,7 +226,7 @@
     const mentionPanel = useMentionPanelTrigger(props.content)
     const mentionOpen = mentionPanel.open
     watch((): string => props.content, (next : string) : void => { mentionPanel.sync(next) })
-    /** 入口文案单点在 utils/forumMention（与「＋ 添加图片」同档，模板不硬编码中文） */
+    /** 入口文案单点在 utils/forumMention（与「添加图片」同档，模板不硬编码中文） */
     const mentionEntryText : string = MENTION_ENTRY_TEXT
 
     /** 正文里**真实 @ 到**的人（#2973）：候选行置灰与提交时的 mentioned_user_ids 同一条判据 ——
@@ -451,10 +473,9 @@
         justify-content: center;
     }
 
-    .reply-panel-close-text {
-        font-size: $font-size-2xl;
-        color: $text-color-secondary;
-        line-height: 1;
+    .reply-panel-close-icon {
+        width: 40rpx;
+        height: 40rpx;
     }
 
     /* 原讨论内容引文块：一行小标题 + 一行引文 + 跳转文字。
@@ -482,6 +503,13 @@
 
     /* 「查看原帖」：整行高 88rpx 的可点区（触摸目标 R2），文字左对齐不居中 */
     .reply-quote-link {
+        min-height: 88rpx;
+        flex-direction: row;
+        align-items: center;
+    }
+    /* #3308 §5.11：完整引文行由外层透明 hit 盒承担按压与点击（≥88×88），内层视觉左对齐与 min-height 不动 */
+    .reply-quote-link-hit {
+        min-width: 88rpx;
         min-height: 88rpx;
         flex-direction: row;
         align-items: center;
@@ -521,6 +549,13 @@
         flex-shrink: 0;
         min-height: 80rpx;
     }
+    /* #3308 §5.11：紧凑态外层 hit 88×88rpx 居中，负外边距抵掉上下各多出的 4rpx ⇒ 整条引文仍按 80rpx 高记账（视觉不变） */
+    .reply-quote-compact-hit {
+        flex-shrink: 0;
+        justify-content: center;
+        margin-top: -4rpx;
+        margin-bottom: -4rpx;
+    }
 
     /* 主体滚动区（#2963 第三段两态分工）：flex: 0 1 auto —— 基准取内容高、允许被工具区压缩；
        工具态不定高（面板已定高，余量归工具区），输入态由 :style 的 bodyHeight 给确定高度。
@@ -557,6 +592,20 @@
     .reply-add-image {
         min-height: 88rpx;
         padding: 0 8rpx;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .reply-add-image-icon {
+        width: 28rpx;
+        height: 28rpx;
+        margin-right: 6rpx;
+    }
+    /* #3308 §5.11：添加图片/@入口外包装透明 hit 盒 min 88×88（文字 28rpx / 内距 0 8rpx 视觉不动） */
+    .reply-add-image-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
         align-items: center;
         justify-content: center;
     }
@@ -576,6 +625,14 @@
         flex-direction: row;
         align-items: center;
         justify-content: center;
+    }
+    /* #3308 §5.11：发送钮外层透明 hit 盒 ≥88×88（保留内层 .reply-btn 的禁用/主色/旋转指示视觉不动） */
+    .reply-btn-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-end;
     }
 
     .reply-btn.disabled {
@@ -601,7 +658,6 @@
     /* #ifdef MP-WEIXIN */
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .reply-panel-title { font-size: calc(15px + 0.5 * (1rem - 16px)); }
-    .reply-panel-close-text { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
     .reply-quote-label { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .reply-quote-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .reply-quote-link-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
@@ -610,4 +666,6 @@
     .reply-add-image-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .reply-btn-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

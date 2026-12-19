@@ -2,7 +2,7 @@
     <view>
         <view class="attach-card">
             <text class="attach-label">选择上传的文件方式</text>
-            <view class="method-row method-row-line" @click="onPickWechatDoc">
+            <view class="method-row method-row-line" :class="wechatPressClass" :hover-class="wechatHoverClass" @touchstart="wechatDown" @touchend="wechatUp" @touchcancel="wechatCancel" @click="onPickWechatDoc">
                 <view class="method-icon-box method-icon-green"><text class="method-icon">💬</text></view>
                 <view class="method-info">
                     <text class="method-title">微信聊天文档</text>
@@ -10,7 +10,7 @@
                 </view>
                 <image class="method-arrow" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
             </view>
-            <view class="method-row method-row-line" @click="onPickLocalFile">
+            <view class="method-row method-row-line" :class="localPressClass" :hover-class="localHoverClass" @touchstart="localDown" @touchend="localUp" @touchcancel="localCancel" @click="onPickLocalFile">
                 <view class="method-icon-box method-icon-yellow"><text class="method-icon">📁</text></view>
                 <view class="method-info">
                     <text class="method-title">本地文件上传</text>
@@ -18,7 +18,7 @@
                 </view>
                 <image class="method-arrow" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
             </view>
-            <view class="method-row" @click="onPickZip">
+            <view class="method-row" :class="zipPressClass" :hover-class="zipHoverClass" @touchstart="zipDown" @touchend="zipUp" @touchcancel="zipCancel" @click="onPickZip">
                 <view class="method-icon-box method-icon-red"><text class="method-icon">📦</text></view>
                 <view class="method-info">
                     <text class="method-title">选择压缩文件</text>
@@ -32,7 +32,10 @@
                         <text class="file-item-name">{{ item.name }}</text>
                         <text class="file-item-size">{{ fmtSize(item.size) }}</text>
                     </view>
-                    <text class="file-item-remove" @click="onRemoveFile(idx)">移除</text>
+                    <!-- #3307 §5.11：移除原为无命区 text（约 52rpx 高）；外层透明命中盒 88×88rpx，文字 26rpx 不变 -->
+                    <view class="file-item-remove-hit" :class="removePressClass" :hover-class="removeHoverClass" @touchstart="removeDown" @touchend="removeUp" @touchcancel="removeCancel" @click="onRemoveFile(idx)">
+                        <text class="file-item-remove">移除</text>
+                    </view>
                 </view>
                 <text class="upload-total">共 {{ files.length }} 个文件，合计 {{ fmtSize(totalSize) }}</text>
             </view>
@@ -46,7 +49,7 @@
             <view v-if="errorText.length > 0" class="submit-error-box">
                 <text class="submit-error-text">{{ errorText }}</text>
             </view>
-            <view class="submit-btn" :class="{ disabled: submitting }" @click="onSubmit">
+            <view class="submit-btn" :class="[submitPressClass, { disabled: submitting }]" :hover-class="submitHoverClass" @touchstart="submitDown" @touchend="submitUp" @touchcancel="submitCancel" @click="onSubmit">
                 <text class="submit-btn-text">{{ submitText }}</text>
             </view>
         </view>
@@ -56,9 +59,17 @@
 <script setup lang="uts">
     import { ref, computed } from 'vue'
     import { goBack } from '../../../utils/navigation'
+    import { usePressable } from '../../../composables/usePressable'
     import { errMsg } from '../../../api/helpers'
     import { uploadContributionFileApi, createContributionApi } from '../../../api/contribution'
     import type { ContributionFileItem } from '../../../api/contribution'
+
+    // #3307 三行选文件、逐项移除、提交各自独立按压状态（共享 #3306 原语；提交中 guard 仍由 onSubmit 负责）
+    const { pressClass: wechatPressClass, hoverClass: wechatHoverClass, onDown: wechatDown, onUp: wechatUp, onCancel: wechatCancel } = usePressable()
+    const { pressClass: localPressClass, hoverClass: localHoverClass, onDown: localDown, onUp: localUp, onCancel: localCancel } = usePressable()
+    const { pressClass: zipPressClass, hoverClass: zipHoverClass, onDown: zipDown, onUp: zipUp, onCancel: zipCancel } = usePressable()
+    const { pressClass: removePressClass, hoverClass: removeHoverClass, onDown: removeDown, onUp: removeUp, onCancel: removeCancel } = usePressable()
+    const { pressClass: submitPressClass, hoverClass: submitHoverClass, onDown: submitDown, onUp: submitUp, onCancel: submitCancel } = usePressable()
 
     // 投稿表单（#760）：forum-create 资源 tab 的私有组件，状态自持；
     // 标题/简介/证件由壳层单向下发（primitive props，uvue 跨组件 v-model 属风险区）
@@ -272,7 +283,8 @@
 <style lang="scss">
     .attach-card { background-color: $card-bg; border-radius: 16rpx; padding: 32rpx; margin-bottom: 24rpx; flex-direction: column; }
     .attach-label { font-size: 28rpx; font-weight: bold; color: $text-color; margin-bottom: 16rpx; }
-    .method-row { flex-direction: row; align-items: center; padding: 24rpx 0; }
+    /* #3307 §5.11：整行高约 120rpx 已达标；补显式 88rpx 下限并设圆角，按下底色不外溢 */
+    .method-row { min-height: 88rpx; min-width: 88rpx; flex-direction: row; align-items: center; padding: 24rpx 0; border-radius: 12rpx; }
     .method-row-line { border-bottom: 1rpx solid $border-color-light; }
     .method-icon-box { width: 72rpx; height: 72rpx; border-radius: 36rpx; align-items: center; justify-content: center; margin-right: 20rpx; }
     .method-icon { font-size: 36rpx; }
@@ -288,7 +300,8 @@
     .file-item-info { flex: 1; flex-direction: column; }
     .file-item-name { font-size: 26rpx; color: $text-color; }
     .file-item-size { font-size: 22rpx; color: $text-color-placeholder; margin-top: 4rpx; }
-    .file-item-remove { font-size: 26rpx; color: #e5484d; padding: 8rpx 0 8rpx 24rpx; }
+    .file-item-remove { font-size: 26rpx; color: #e5484d; }
+    .file-item-remove-hit { min-width: 88rpx; min-height: 88rpx; align-items: center; justify-content: center; margin-left: 16rpx; border-radius: 12rpx; }
     .upload-total { font-size: 24rpx; color: $text-color-placeholder; margin-top: 4rpx; }
     .credential-row { margin-top: 24rpx; flex-direction: row; align-items: center; justify-content: space-between; }
     .credential-label { font-size: 28rpx; font-weight: bold; color: $text-color; }
@@ -297,7 +310,7 @@
     /* #816：失败原因常驻页内（不再只写 console） */
     .submit-error-box { width: 100%; background-color: $danger-tint; border-radius: 12rpx; padding: 16rpx 20rpx; margin-bottom: 20rpx; }
     .submit-error-text { font-size: 24rpx; color: #e5484d; }
-    .submit-btn { width: 100%; height: 88rpx; border-radius: 44rpx; background-color: $primary-color; align-items: center; justify-content: center; }
+    .submit-btn { width: 100%; min-height: 88rpx; height: 88rpx; border-radius: 44rpx; background-color: $primary-color; align-items: center; justify-content: center; }
     .submit-btn.disabled { background-color: $text-disabled; }
     .submit-btn-text { font-size: 32rpx; color: $text-color-inverse; font-weight: bold; }
 
@@ -316,4 +329,6 @@
     .submit-btn-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     /* #3240 豁免：.method-icon（36rpx）是 💬/📁/📦 emoji 字形，非正文；登记见 docs/design/20261212-字号px化豁免登记-3238.md §1①。 */
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

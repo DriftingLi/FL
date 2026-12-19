@@ -8,7 +8,7 @@
                 <text class="reminder-label">每日签到</text>
                 <view class="reminder-right">
                     <text class="reminder-text">签到提醒</text>
-                    <view class="switch-hit" @click="onToggleReminder">
+                    <view class="switch-hit" :class="switchPressClass" :hover-class="switchHoverClass" @touchstart="switchDown" @touchend="switchUp" @touchcancel="switchCancel" @click="onToggleReminder">
                         <view class="switch" :class="reminderOn ? 'switch-on' : ''">
                             <view class="switch-knob"></view>
                         </view>
@@ -19,8 +19,11 @@
             <!-- #1607 §8③：加载失败显式化——失败态隐藏数据区与打卡入口，展示错误与重试 -->
             <view v-if="loadError" class="error-state">
                 <text class="error-state-text">签到数据加载失败，请检查网络后重试</text>
-                <view class="error-retry-btn" @click="onRetryLoad">
-                    <text class="error-retry-text">重试</text>
+                <!-- #3307 §5.11：重试按钮原实测约 72rpx 高；外层透明命中盒撑到 88rpx，胶囊内距与字号不变 -->
+                <view class="error-retry-btn-hit" :class="retryPressClass" :hover-class="retryHoverClass" @touchstart="retryDown" @touchend="retryUp" @touchcancel="retryCancel" @click="onRetryLoad">
+                    <view class="error-retry-btn">
+                        <text class="error-retry-text">重试</text>
+                    </view>
                 </view>
             </view>
 
@@ -35,8 +38,11 @@
                         <text class="banner-desc"> 天</text>
                     </view>
                 </view>
-                <view v-if="isViewingCurrentMonth" class="banner-btn" @click="onCheckIn">
-                    <text class="banner-btn-text">{{ todayChecked ? '已打卡' : '开始打卡' }}</text>
+                <!-- #3307 §5.11：签到按钮原实测约 72rpx 高；外层透明命中盒撑到 88rpx，视觉胶囊尺寸/字号不变 -->
+                <view v-if="isViewingCurrentMonth" class="banner-btn-hit" :class="checkinPressClass" :hover-class="checkinHoverClass" @touchstart="checkinDown" @touchend="checkinUp" @touchcancel="checkinCancel" @click="onCheckIn">
+                    <view class="banner-btn">
+                        <text class="banner-btn-text">{{ todayChecked ? '已打卡' : '开始打卡' }}</text>
+                    </view>
                 </view>
             </view>
 
@@ -60,7 +66,7 @@
                         <text class="cell-num" :class="getCellNumClass(cell)">{{ cellLabel(cell) }}</text>
                         <!-- 打卡完成 / 连续签到：蓝底白对勾 -->
                         <view v-if="cell.checked" class="badge badge-check">
-                            <text class="badge-check-text">✓</text>
+                            <image class="badge-check-icon" src="/static/icons/forum/check-success.png" mode="aspectFit"></image>
                         </view>
                         <!-- 逾期未打卡：灰瓦片 + 灰金币；未到打卡日期：白瓦片 + 淡金币 -->
                         <view v-else-if="cell.isMissed" class="badge badge-coin-missed">
@@ -85,11 +91,17 @@
     import { onLoad } from '@dcloudio/uni-app'
     import appNavBar from '../../components/app-nav-bar/app-nav-bar.uvue'
 import { goBack } from '../../utils/navigation'
+    import { usePressable } from '../../composables/usePressable'
     import { checkInApi, getCheckInCalendarApi } from '../../api/checkin'
     import { businessDate, businessTodayKey, businessMonthKey } from '../../utils/businessTime'
     import type { CheckInCalendarDay } from '../../types/index'
 
     const windowHeight = uni.getSystemInfoSync().windowHeight
+
+    // #3307 开关/重试/签到三枚可点件独立按压（共享 #3306 原语）；月份箭头由 app-icon-button 共享件自带按压与 88 盒
+    const { pressClass: switchPressClass, hoverClass: switchHoverClass, onDown: switchDown, onUp: switchUp, onCancel: switchCancel } = usePressable()
+    const { pressClass: retryPressClass, hoverClass: retryHoverClass, onDown: retryDown, onUp: retryUp, onCancel: retryCancel } = usePressable()
+    const { pressClass: checkinPressClass, hoverClass: checkinHoverClass, onDown: checkinDown, onUp: checkinUp, onCancel: checkinCancel } = usePressable()
 
     const weekDays : string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
@@ -366,6 +378,8 @@ import { goBack } from '../../utils/navigation'
     .banner-desc-row { flex-direction: row; flex-wrap: wrap; align-items: center; }
     .banner-desc { font-size: 22rpx; color: rgba(255, 255, 255, 0.85); }
     .banner-desc-num { font-size: 26rpx; font-weight: bold; color: $text-color-inverse; }
+    /* #3307 §5.11：外层透明命中盒 88rpx（签到按钮原实测约 72rpx 高）；视觉胶囊与字号不变 */
+    .banner-btn-hit { min-width: 88rpx; min-height: 88rpx; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 32rpx; }
     .banner-btn { background-color: $text-color-inverse; padding: 16rpx 32rpx; border-radius: 32rpx; flex-shrink: 0; }
     .banner-btn-text { font-size: 28rpx; font-weight: bold; color: $primary-color; }
     .reminder-row { margin: 24rpx 24rpx 0 24rpx; flex-direction: row; align-items: center; justify-content: space-between; }
@@ -373,7 +387,7 @@ import { goBack } from '../../utils/navigation'
     .reminder-right { flex-direction: row; align-items: center; }
     .reminder-text { font-size: 24rpx; color: $text-color-placeholder; margin-right: 12rpx; }
     /* 票 2730 第 1 项：开关本体仍是 84×48rpx，命中区由外层 88rpx 盒撑开（§5.11）。 */
-    .switch-hit { width: 88rpx; height: 88rpx; align-items: center; justify-content: center; }
+    .switch-hit { width: 88rpx; height: 88rpx; align-items: center; justify-content: center; border-radius: 24rpx; }
     .switch { width: 84rpx; height: 48rpx; border-radius: 24rpx; background-color: $border-color; justify-content: center; padding: 0 4rpx; }
     .switch-on { background-color: $primary-color; justify-content: flex-end; }
     .switch-knob { width: 40rpx; height: 40rpx; border-radius: 20rpx; background-color: $text-color-inverse; }
@@ -408,7 +422,7 @@ import { goBack } from '../../utils/navigation'
     .badge { width: 34rpx; height: 34rpx; border-radius: 17rpx; align-items: center; justify-content: center; margin-top: 8rpx; }
     /* 打卡完成 / 连续签到：蓝底白对勾 */
     .badge-check { background-color: $primary-color; }
-    .badge-check-text { font-size: 20rpx; color: $text-color-inverse; line-height: 22rpx; font-weight: bold; }
+    .badge-check-icon { width: 20rpx; height: 20rpx; }
     /* 当月默认：金色金币 */
     .badge-coin { background-color: #f6b93e; }
     .badge-coin-text { font-size: 20rpx; color: $text-color-inverse; font-weight: bold; line-height: 22rpx; }
@@ -421,6 +435,8 @@ import { goBack } from '../../utils/navigation'
     /* #1607 §8③ 失败态：错误提示 + 重试钮（色值走既有告警语义白瓦片族，不引新 token） */
     .error-state { align-items: center; padding: 80rpx 24rpx; }
     .error-state-text { font-size: 26rpx; color: $text-color-placeholder; margin-bottom: 24rpx; }
+    /* #3307 §5.11：外层透明命中盒 88rpx（重试按钮原实测约 72rpx 高）；视觉胶囊与字号不变 */
+    .error-retry-btn-hit { min-width: 88rpx; min-height: 88rpx; align-items: center; justify-content: center; border-radius: 32rpx; }
     .error-retry-btn { background-color: $primary-color; padding: 16rpx $spacing-xl; border-radius: 32rpx; }
     .error-retry-text { font-size: 28rpx; color: $text-color-inverse; font-weight: bold; }
 
@@ -435,11 +451,12 @@ import { goBack } from '../../utils/navigation'
     .month-text { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     .week-item { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .cell-num { font-size: calc(13px + 0.5 * (1rem - 16px)); line-height: calc(30rpx + 0.5 * (1rem - 16px)); }
-    .badge-check-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .badge-coin-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .badge-coin-missed-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .badge-coin-faded-text { font-size: calc(10px + 0.5 * (1rem - 16px)); line-height: calc(22rpx + 0.5 * (1rem - 16px)); }
     .error-state-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .error-retry-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../styles/forum-press.scss';
 </style>

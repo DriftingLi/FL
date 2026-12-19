@@ -6,12 +6,12 @@
                 v-model="reason" />
             <text class="report-counter">{{ reason.length }}/500</text>
             <view class="report-actions">
-                <view class="report-btn-hit report-btn-hit--left" @click="onClose">
+                <view class="report-btn-hit report-btn-hit--left" :class="cancelPressClass" :hover-class="cancelHoverClass" @touchstart="cancelDown" @touchend="cancelUp" @touchcancel="cancelCancel" @click="onClose">
                     <view class="report-cancel">
                         <text class="report-cancel-text">取消</text>
                     </view>
                 </view>
-                <view class="report-btn-hit" @click="onSubmit">
+                <view class="report-btn-hit" :class="confirmPressClass" :hover-class="confirmHoverClass" @touchstart="confirmDown" @touchend="confirmUp" @touchcancel="confirmCancel" @click="onSubmit">
                     <view class="report-confirm" :class="{ disabled: reason.length < 1 || submitting }">
                         <text class="report-confirm-text">{{ submitting ? '提交中...' : '提交' }}</text>
                     </view>
@@ -23,6 +23,7 @@
 
 <script setup lang="uts">
     import { ref } from 'vue'
+    import { usePressable } from '../../../composables/usePressable'
 
     // reason 归弹窗自持：壳层 v-if 打开即重挂载，天然等价于原「打开时清空」语义
     const props = withDefaults(defineProps<{
@@ -36,6 +37,10 @@
     const reason = ref<string>('')
 
     const emit = defineEmits(['close', 'submit'])
+
+    // #3307 两枚按钮各自独立按压（共享 #3306 原语）；遮罩关闭与 .stop 防冒泡是事件语义，不是按钮，不挂按压
+    const { pressClass: cancelPressClass, hoverClass: cancelHoverClass, onDown: cancelDown, onUp: cancelUp, onCancel: cancelCancel } = usePressable()
+    const { pressClass: confirmPressClass, hoverClass: confirmHoverClass, onDown: confirmDown, onUp: confirmUp, onCancel: confirmCancel } = usePressable()
 
     function onClose() : void {
         emit('close')
@@ -102,7 +107,9 @@
     /* 票 2730 第 1 项：按钮本体仍是 80rpx 高，命中区由外层 88rpx 盒撑开（§5.11）。 */
     .report-btn-hit {
         flex: 1;
-        height: 88rpx;
+        min-width: 88rpx;
+        min-height: 88rpx;
+        border-radius: 40rpx;
         align-items: center;
         justify-content: center;
     }
@@ -151,4 +158,6 @@
     .report-cancel-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .report-confirm-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

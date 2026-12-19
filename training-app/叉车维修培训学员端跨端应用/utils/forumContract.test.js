@@ -321,14 +321,18 @@ describe('精选筛选契约（#742 批次三：三 Tab 通用精选筛选 + 列
 
   it('筛选条组件：全部帖 / ★ 精选 双 chip（选项与 Web 一致），点击 emit featuredChange', () => {
     expect(bar).toContain('全部帖');
-    expect(bar).toContain('★ 精选');
+    expect(bar).toContain('/static/icons/forum/star-featured.png');
+    expect(bar).toContain('精选');
+    expect(bar).not.toContain('★');
     expect(bar).toContain("emit('featuredChange', val)");
   });
 
   it('列表标识：卡片 is_featured 由壳层扁平下发（R2 默认 false 零 diff），精选徽章文案与 Web 一致', () => {
     expect(page).toContain(':is-featured="item.is_featured"');
     expect(card).toContain('v-if="isFeatured"');
-    expect(card).toContain('★ 精选');
+    expect(card).toContain('/static/icons/forum/star-featured.png');
+    expect(card).toContain('精选');
+    expect(card).not.toContain('★');
   });
 });
 
@@ -600,7 +604,9 @@ describe('行为保持契约（源码接线侧：跳转/时序/乐观更新的�
     expect(replyPanel).toContain('class="reply-panel-close"');
     // 底部：左「＋ 添加图片」、右「回复」主按钮（原「收起」按钮已删）
     expect(replyPanel).toContain('class="reply-add-image"');
-    expect(replyPanel).toContain("'＋ 添加图片'");
+    expect(replyPanel).toContain('/static/icons/forum/add-image.png');
+    expect(replyPanel).toContain("'添加图片'");
+    expect(replyPanel).not.toContain('＋');
     expect(replyPanel).not.toContain('class="reply-collapse"');
     // 收起不卸载：首次打开后常驻挂载，收起只切 display:none（不挡点击、不响应事件）
     expect(detailPage).toContain('v-if="replyMounted"');
