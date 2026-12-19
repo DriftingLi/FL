@@ -18,8 +18,6 @@ import UiTag from '@/components/ui/UiTag.vue'
 const route = useRoute()
 const router = useRouter()
 const { confirm } = useConfirm()
-const kind = computed(() => (route.path.endsWith('cases') ? 'case' : 'solution'))
-const isCase = computed(() => kind.value === 'case')
 const list = ref<Entry[]>([])
 const industries = ref<Industry[]>([])
 const selected = ref<string[]>([])
@@ -27,7 +25,7 @@ const loading = ref(true)
 const error = ref('')
 const notice = ref('')
 const busyAction = ref('')
-const rows = computed(() => list.value.filter(e => e.kind === kind.value))
+const rows = computed(() => list.value.filter(e => e.kind === 'case'))
 const status = { all: '全部', live: '已发布', draft: '待发布', pending: '待核实' } as const
 type StateKey = keyof typeof status
 interface ListFilter { q: string; type: string; industry: string; country: string; state: StateKey; translation: string; page: number }
@@ -72,7 +70,6 @@ function restore() {
   }
   selected.value = []
 }
-watch(kind, restore)
 watch(pageCount, n => { if (filter.page > n) filter.page = n })
 async function load(message = '') {
   error.value = ''
@@ -164,11 +161,11 @@ async function batch(action: 'translate' | 'publish' | 'offline') {
 </script>
 <template>
   <div class="grid min-w-0 gap-4">
-    <UiPageHeader :title="isCase ? '客户案例' : '解决方案'">
+    <UiPageHeader :title="'客户案例'">
       <template #actions>
         <UiButton :loading="busyAction === 'translate'" :disabled="!!busyAction" @click="batch('translate')">补译</UiButton>
         <UiButton @click="review()">进入审核</UiButton>
-        <UiButton variant="primary" @click="go('new')">新增{{ isCase ? '案例' : '解决方案' }}</UiButton>
+        <UiButton variant="primary" @click="go('new')">新增{{ '案例' }}</UiButton>
       </template>
     </UiPageHeader>
 
@@ -177,7 +174,7 @@ async function batch(action: 'translate' | 'publish' | 'offline') {
     </UiAlert>
     <UiAlert v-if="notice" type="success" :title="notice" :closable="false" show-icon />
 
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-4" role="group" :aria-label="isCase ? '案例状态筛选' : '方案状态筛选'">
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-4" role="group" :aria-label="'案例状态筛选'">
       <button
         v-for="(label, k) in status"
         :key="k"
@@ -195,7 +192,7 @@ async function batch(action: 'translate' | 'publish' | 'offline') {
     <UiCard padding="base" class="grid gap-3">
       <div class="flex flex-wrap items-end gap-3">
         <UiInput v-model="filter.q" class="w-full sm:w-64" clearable placeholder="搜索标题、编号或关联产品" aria-label="搜索官网展示内容" @input="filter.page = 1" />
-        <UiSelect v-if="isCase" v-model="filter.type" class="w-full sm:w-40" clearable placeholder="全部类型" aria-label="案例类型" :options="typeOptions" @change="filter.page = 1" />
+        <UiSelect v-model="filter.type" class="w-full sm:w-40" clearable placeholder="全部类型" aria-label="案例类型" :options="typeOptions" @change="filter.page = 1" />
         <UiSelect v-model="filter.industry" class="w-full sm:w-44" clearable placeholder="全部行业" aria-label="筛选行业" :options="industryOptions" @change="filter.page = 1" />
         <UiInput v-model="filter.country" class="w-28" clearable :maxlength="2" placeholder="国家代码" aria-label="国家代码" @input="filter.page = 1" />
         <UiSelect v-model="filter.translation" class="w-36" clearable placeholder="翻译状态" aria-label="翻译状态" :options="translationOptions" @change="filter.page = 1" />
@@ -218,9 +215,9 @@ async function batch(action: 'translate' | 'publish' | 'offline') {
       <UiEmptyState
         v-if="!rows.length"
         icon="file-text"
-        :title="isCase ? '还没有客户案例' : '还没有解决方案'"
-        :description="isCase ? '创建第一条客户案例，展示设备交付、配件供应或行业应用。' : '创建第一条解决方案，整理行业需求、选型方案与关联产品。'"
-        :action-text="isCase ? '新增客户案例' : '新增解决方案'"
+        :title="'还没有客户案例'"
+        :description="'创建第一条客户案例，展示设备交付、配件供应或行业应用。'"
+        :action-text="'新增客户案例'"
         @action="go('new')"
       />
       <UiEmptyState v-else icon="file-text" title="没有符合条件的内容" description="试试更换关键词、行业或状态筛选。" action-text="清空筛选" @action="clearFilters" />

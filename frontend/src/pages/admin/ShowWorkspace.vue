@@ -31,9 +31,7 @@ const route = useRoute()
 const router = useRouter()
 const { confirm, confirmDanger } = useConfirm()
 const root = computed(() => route.path.split('/').slice(0, 3).join('/'))
-const kind = computed(() => (root.value.endsWith('cases') ? 'case' : 'solution'))
-const isCase = computed(() => kind.value === 'case')
-const kindLabel = computed(() => (isCase.value ? '客户案例' : '解决方案'))
+const kindLabel = '客户案例'
 const reviewing = computed(() => route.path.includes('/review'))
 const lang = ref<Lang>('zh')
 const row = ref<Entry>()
@@ -61,7 +59,7 @@ const index = computed(() => queue.value.indexOf(row.value?.code || ''))
 const dirty = computed(() => !!row.value && stable(row.value) !== original.value)
 const pageTitle = computed(() => {
   const action = reviewing.value ? '审核' : row.value?.code ? '编辑' : '新增'
-  return action + kindLabel.value + (row.value?.code ? ' · ' + row.value.code : '')
+  return action + kindLabel + (row.value?.code ? ' · ' + row.value.code : '')
 })
 const languageOptions = Object.entries(languages).map(([value, label]) => ({ value, label }))
 const typeOptions = Object.entries(types).map(([value, label]) => ({ value, label }))
@@ -111,9 +109,7 @@ async function applyTemplate() {
   if (d.value.blocks.length && !(await ask('替换现有正文区块？当前正文区块将被重置。', '应用内容模板'))) return
   d.value.blocks = []
   for (const l of Object.values(d.value.languages)) l.blocks = {}
-  for (const title of kind.value === 'solution'
-    ? ['行业需求与挑战', '解决方案']
-    : d.value.type === 'application'
+  for (const title of d.value.type === 'application'
       ? ['客户需求', '选型方案', '实际作业情况']
       : d.value.type === 'parts'
         ? ['项目概述', '配件型号及规格', '包装与发货']
@@ -143,12 +139,12 @@ async function load() {
   live.value = false
   const [rows, m, i] = await Promise.all([showApi.list(), showApi.media(), showApi.industries()])
   if (path !== route.path) return
-  entries.value = rows
+  entries.value = rows.filter(e => e.kind === 'case')
   media.value = m
   industries.value = i
   const code = String(route.params.code || '')
   const stored: string[] = JSON.parse(sessionStorage.getItem(root.value + '-queue') || '[]')
-  const available = rows.filter(e => e.kind === kind.value)
+  const available = entries.value
   queue.value = stored.includes(code) ? stored.filter(c => available.some(e => e.code === c)) : available.map(e => e.code)
   if (!code && reviewing.value) {
     if (queue.value.length) {
@@ -169,8 +165,8 @@ async function load() {
     assign(JSON.parse(JSON.stringify(r)))
   } else {
     assign({
-      code: '', version: 0, live: null, publishedAt: null, updatedAt: '', kind: kind.value, verified: false, status: {}, notes: '',
-      draft: { slug: '', type: kind.value === 'case' ? 'delivery' : '', cover: '', banner: '', gallery: [], products: [], categories: [], industries: [], related: [], languages: {}, blocks: [], rank: 0, featured: false, country: '', quantity: '', date: '' },
+      code: '', version: 0, live: null, publishedAt: null, updatedAt: '', kind: 'case', verified: false, status: {}, notes: '',
+      draft: { slug: '', type: 'delivery', cover: '', banner: '', gallery: [], products: [], categories: [], industries: [], related: [], languages: {}, blocks: [], rank: 0, featured: false, country: '', quantity: '', date: '' },
     } as Entry)
   }
 }
@@ -380,7 +376,7 @@ function removeProduct(code: string) { d.value.products = d.value.products.filte
         </UiCard>
 
         <div id="show-review-panel" role="tabpanel" :aria-labelledby="'show-review-panel-tab-' + tab">
-          <ShowPreview v-if="tab === 'preview'" :d="live && row.live ? row.live : d" :media="media" :kind="kind" :industries="industries" :products="products" />
+          <ShowPreview v-if="tab === 'preview'" :d="live && row.live ? row.live : d" :media="media" :industries="industries" :products="products" />
           <ShowCompare v-else-if="tab === 'diff'" :live="row.live" :draft="d" />
           <template v-else-if="tab === 'languages'">
             <div class="grid gap-4 xl:grid-cols-3">
@@ -454,7 +450,7 @@ function removeProduct(code: string) { d.value.products = d.value.products.filte
                   <UiFormField label="网址标识" for-id="show-slug" required>
                     <UiInput id="show-slug" v-model="d.slug" :disabled="!!row.publishedAt" placeholder="小写英文、数字、连字符" />
                   </UiFormField>
-                  <UiFormField v-if="isCase" label="案例类型" for-id="show-type">
+                  <UiFormField label="案例类型" for-id="show-type">
                     <UiSelect id="show-type" v-model="d.type" :options="typeOptions" aria-label="案例类型" />
                   </UiFormField>
                   <UiFormField label="国家代码" for-id="show-country"><UiInput id="show-country" v-model="d.country" :maxlength="2" placeholder="如 RU" /></UiFormField>
@@ -462,7 +458,7 @@ function removeProduct(code: string) { d.value.products = d.value.products.filte
                   <UiFormField label="数量" for-id="show-quantity"><UiInput id="show-quantity" v-model="d.quantity" placeholder="如 3 台" /></UiFormField>
                   <UiFormField label="排序（数值小的在前）" for-id="show-rank"><UiInput id="show-rank" :model-value="d.rank" type="number" min="0" @update:model-value="setRank" /></UiFormField>
                   <UiFormField label="首页推荐" for-id="show-featured">
-                    <div class="flex min-h-9 items-center gap-2"><UiSwitch id="show-featured" v-model="d.featured" :aria-label="isCase ? '首页推荐该案例' : '首页推荐该方案'" /><span class="text-sm text-ink-2">{{ d.featured ? '推荐到官网首页' : '不推荐' }}</span></div>
+                    <div class="flex min-h-9 items-center gap-2"><UiSwitch id="show-featured" v-model="d.featured" :aria-label="'首页推荐该案例'" /><span class="text-sm text-ink-2">{{ d.featured ? '推荐到官网首页' : '不推荐' }}</span></div>
                   </UiFormField>
                 </div>
                 <UiFormField label="内部备注（仅管理端可见）" for-id="show-notes"><UiInput id="show-notes" v-model="row.notes" type="textarea" :rows="3" placeholder="记录素材授权、客户沟通或发布注意事项" /></UiFormField>
@@ -576,7 +572,7 @@ function removeProduct(code: string) { d.value.products = d.value.products.filte
                   </div>
                   <p v-else-if="productQuery" class="text-xs text-ink-3">没有找到匹配的产品，试试其它型号或名称。</p>
                 </section>
-                <UiFormField label="关联方案及案例" for-id="show-related">
+                <UiFormField label="关联案例" for-id="show-related">
                   <UiCheckboxGroup id="show-related" v-model="d.related" class="flex flex-wrap gap-x-4 gap-y-2">
                     <UiCheckbox v-for="e in entries.filter(e => e.code !== row?.code)" :key="e.code" :value="e.code" :label="e.draft.languages.zh?.title || e.code" />
                     <span v-if="entries.filter(e => e.code !== row?.code).length === 0" class="text-xs text-ink-3">暂无可关联的其它内容。</span>
@@ -586,7 +582,7 @@ function removeProduct(code: string) { d.value.products = d.value.products.filte
             </div>
           </UiCard>
           <div :class="preview ? 'min-w-0' : 'hidden min-w-0 xl:block'">
-            <ShowPreview :d="d" :media="media" :kind="kind" :industries="industries" :products="products" />
+            <ShowPreview :d="d" :media="media" :industries="industries" :products="products" />
           </div>
         </div>
       </template>

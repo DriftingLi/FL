@@ -120,7 +120,7 @@ func (s *Service) Translate(ctx context.Context, m portalproduct.TranslationMode
 	var job Translation
 	db := s.db.WithContext(ctx)
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		r := tx.Clauses(lock).Where("until < ?", time.Now()).Order("until").Limit(1).Find(&job)
+		r := tx.Clauses(lock).Where("until < ? AND code IN (?)", time.Now(), tx.Model(&Entry{}).Select("code").Where("kind = ?", "case")).Order("until").Limit(1).Find(&job)
 		if r.Error != nil || r.RowsAffected == 0 {
 			return r.Error
 		}
@@ -132,7 +132,7 @@ func (s *Service) Translate(ctx context.Context, m portalproduct.TranslationMode
 		return err
 	}
 	var e Entry
-	if err := db.First(&e, "code=?", job.Code).Error; err != nil {
+	if err := db.First(&e, "kind='case' AND code=?", job.Code).Error; err != nil {
 		return err
 	}
 	lang, key, _ := strings.Cut(job.Field, ":")
@@ -143,7 +143,7 @@ func (s *Service) Translate(ctx context.Context, m portalproduct.TranslationMode
 	val, doc, failed := portalproduct.TranslateBlock(sub, m, lang, l.Title, src.Value, src.Doc)
 	return db.Transaction(func(tx *gorm.DB) error {
 		var row Entry
-		if err := tx.Clauses(lock).First(&row, "code=?", job.Code).Error; err != nil {
+		if err := tx.Clauses(lock).First(&row, "kind='case' AND code=?", job.Code).Error; err != nil {
 			return err
 		}
 		r := tx.Where("id=? AND lease=?", job.ID, job.Lease).Delete(&Translation{})

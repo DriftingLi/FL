@@ -18104,38 +18104,6 @@ paths:
                   $ref: '#/definitions/portalshowcase.Collection'
               type: object
       summary: 官网内容 GET /portal/showcase-featured
-  /portal/solutions:
-    get:
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.R'
-            - properties:
-                data:
-                  $ref: '#/definitions/portalshowcase.Collection'
-              type: object
-      summary: 官网内容 GET /portal/solutions
-  /portal/solutions/{slug}:
-    get:
-      parameters:
-      - description: 标识
-        in: path
-        name: slug
-        required: true
-        type: string
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.R'
-            - properties:
-                data:
-                  $ref: '#/definitions/portalshowcase.Collection'
-              type: object
-      summary: 官网内容 GET /portal/solutions/{slug}
   /positions:
     get:
       description: 学员端/招聘端可用的岗位字典（仅启用项）

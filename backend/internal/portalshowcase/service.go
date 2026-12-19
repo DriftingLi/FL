@@ -36,13 +36,13 @@ func refs(d Content) []string {
 }
 func validate(e Entry, release bool) error {
 	d := e.Draft
-	if (e.Kind != "case" && e.Kind != "solution") || len(d.Slug) > 120 || !slug.MatchString(d.Slug) || len(d.Blocks) > 40 || len(d.Products) > 20 || len(d.Gallery) > 24 || d.Country != "" && !country.MatchString(d.Country) {
+	if e.Kind != "case" || len(d.Slug) > 120 || !slug.MatchString(d.Slug) || len(d.Blocks) > 40 || len(d.Products) > 20 || len(d.Gallery) > 24 || d.Country != "" && !country.MatchString(d.Country) {
 		return errInvalid
 	}
-	if e.Kind == "case" && !slices.Contains([]string{"delivery", "parts", "application"}, d.Type) {
+	if !slices.Contains([]string{"delivery", "parts", "application"}, d.Type) {
 		return errInvalid
 	}
-	if release && (!e.Verified || d.Cover == "" || strings.TrimSpace(d.Languages["zh"].Title) == "" || len(d.Blocks) == 0 || e.Kind == "solution" && (len(d.Industries) == 0 || d.Languages["zh"].Summary == "")) {
+	if release && (!e.Verified || d.Cover == "" || strings.TrimSpace(d.Languages["zh"].Title) == "" || len(d.Blocks) == 0) {
 		return errors.New("请先核实项目并补齐标题、封面、行业、简介及正文")
 	}
 	seen := map[string]bool{}
@@ -192,7 +192,7 @@ func (s *Service) act(ctx context.Context, op string, a Action) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, item := range a.Items {
 			var e Entry
-			if tx.Clauses(lock).First(&e, "code=?", item.Code).Error != nil || item.Version != e.Version {
+			if tx.Clauses(lock).First(&e, "kind='case' AND code=?", item.Code).Error != nil || item.Version != e.Version {
 				return errConflict
 			}
 			switch op {
@@ -260,7 +260,7 @@ func (s *Service) act(ctx context.Context, op string, a Action) error {
 }
 func (s *Service) entries(ctx context.Context, code string) ([]Entry, error) {
 	var rows []Entry
-	q := s.db.WithContext(ctx)
+	q := s.db.WithContext(ctx).Where("kind = ?", "case")
 	if code != "" {
 		q = q.Where("code=?", code)
 	}

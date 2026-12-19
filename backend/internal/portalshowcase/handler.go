@@ -28,8 +28,6 @@ type Stats struct {
 func RegisterRoutes(api *gin.RouterGroup, session *security.Session, s *Service, log *zap.Logger) {
 	h := handler{s, log}
 	admin := api.Group("/admin", middleware.JWTAuth(session), middleware.CapabilityRequired(authz.CapPortalProduct))
-	api.GET("/portal/solutions", h.solutions)
-	api.GET("/portal/solutions/:slug", h.solution)
 	api.GET("/portal/cases", h.cases)
 	api.GET("/portal/cases/:slug", h.caseDetail)
 	api.GET("/portal/industries", h.industries)
@@ -81,7 +79,7 @@ func (h handler) serve(c *gin.Context, path string) {
 	if strings.HasPrefix(path, "/portal/") {
 		kind := ""
 		q := c.Request.URL.Query()
-		if op != "solutions" {
+		if op != "cases" {
 			q.Del("related")
 			q.Del("sitemap")
 		}
@@ -90,8 +88,6 @@ func (h handler) serve(c *gin.Context, path string) {
 		}
 		if strings.Contains(path, "/cases") {
 			kind = "case"
-		} else if strings.Contains(path, "/solutions") {
-			kind = "solution"
 		}
 		if op == "showcase-featured" {
 			q.Set("featured", "1")
@@ -221,17 +217,6 @@ func (h handler) serve(c *gin.Context, path string) {
 	}
 	response.Success(c, data)
 }
-
-// @Summary 官网内容 GET /portal/solutions
-// @Success 200 {object} response.R{data=portalshowcase.Collection}
-// @Router /portal/solutions [get]
-func (h handler) solutions(c *gin.Context) { h.serve(c, "/portal/solutions") }
-
-// @Summary 官网内容 GET /portal/solutions/{slug}
-// @Param slug path string true "标识"
-// @Success 200 {object} response.R{data=portalshowcase.Collection}
-// @Router /portal/solutions/{slug} [get]
-func (h handler) solution(c *gin.Context) { h.serve(c, "/portal/solutions/{slug}") }
 
 // @Summary 官网内容 GET /portal/cases
 // @Success 200 {object} response.R{data=portalshowcase.Collection}

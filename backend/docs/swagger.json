@@ -18526,65 +18526,6 @@
                 }
             }
         },
-        "/portal/solutions": {
-            "get": {
-                "summary": "官网内容 GET /portal/solutions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.R"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/portalshowcase.Collection"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
-        "/portal/solutions/{slug}": {
-            "get": {
-                "summary": "官网内容 GET /portal/solutions/{slug}",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "标识",
-                        "name": "slug",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.R"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/portalshowcase.Collection"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
         "/positions": {
             "get": {
                 "security": [

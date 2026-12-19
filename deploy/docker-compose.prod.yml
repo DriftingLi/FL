@@ -206,7 +206,6 @@ services:
       # 例：https://www.example.com,https://training.example.com,https://ai.example.com,https://mentor.example.com,https://manage.example.com,https://recruit.example.com
       CORS_ORIGINS: ${CORS_ORIGINS}
       PORTAL_CASES: ${PORTAL_CASES:-on}
-      PORTAL_SOLUTIONS: ${PORTAL_SOLUTIONS:-on}
       UPLOAD_FOLDER: /data/uploads
       VOLUME_MOUNT_PATH: /data
       MAX_CONTENT_LENGTH_MB: "250"
