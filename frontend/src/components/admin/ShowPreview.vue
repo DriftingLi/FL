@@ -4,13 +4,13 @@ import type { Content, Asset, Industry } from '@/api/generated/portalshowcase'
 import type { AdminProduct } from '@/api/generated/portalproduct'
 import PortalProductCover from './portalProducts/PortalProductCover.vue'
 import ShowCardPreview from './ShowCardPreview.vue'
-import { previewTile, categoryName, caseTypes } from './previewCatalogData'
+import { categoryName, caseTypes } from './previewCatalogData'
 import ShowFile from './ShowFile.vue'
 import RichDescription from './portalProducts/RichDescription.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { languages, type Lang } from './portalProducts/rich'
-const props = defineProps<{ d: Content; media: Asset[]; kind: string; industries?: Industry[]; products?: AdminProduct[] }>()
+const props = defineProps<{ d: Content; media: Asset[]; industries?: Industry[]; products?: AdminProduct[] }>()
 const lang = ref<Lang>('zh')
 const device = ref<'desktop' | 'phone'>('desktop')
 const layout = ref<'detail' | 'card'>('detail')
@@ -27,7 +27,7 @@ const current = computed(() => slides.value[slide.value] || slides.value[0])
 const video = (id: string) => !!props.media.find(m => m.id === id)?.video
 const phone = computed(() => device.value === 'phone')
 const card = computed(() => layout.value === 'card')
-const heroImage = computed(() => asset(card.value ? props.d.cover : props.d.banner || props.d.cover))
+const heroImage = computed(() => asset(props.d.cover))
 const title = computed(() => tr.value?.title || zh.value?.title || '内容标题')
 const summary = computed(() => tr.value?.summary || zh.value?.summary || '')
 const region = computed(() => {
@@ -35,14 +35,11 @@ const region = computed(() => {
   return new Intl.DisplayNames([lang.value], {type:'region'}).of(props.d.country) || props.d.country
 })
 const projectLabel = computed(() => ({zh:'项目信息',en:'Project details',ru:'О проекте'})[lang.value])
-const contactLabel = computed(() => (props.kind==='case'
-  ? {zh:'咨询同类产品',en:'Ask about similar products',ru:'Подобрать аналог'}
-  : {zh:'获取解决方案',en:'Request a solution',ru:'Обсудить решение'})[lang.value])
-const tile = computed(()=>props.kind==='solution' ? previewTile(props.d.industries?.[0]) : undefined)
+const contactLabel = computed(() => ({zh:'咨询同类产品',en:'Ask about similar products',ru:'Подобрать аналог'})[lang.value])
 const typeLabel = computed(()=>caseTypes[props.d.type]?.[lang.value] || '')
 const industryNames = computed(()=>(props.d.industries || []).map(id=>{
   const names=props.industries?.find(i=>i.id===id)?.names
-  return names?.[lang.value] || names?.zh || previewTile(id)?.names[lang.value] || id
+  return names?.[lang.value] || names?.zh || id
 }).join(' · '))
 const related = computed(() => (props.d.products || []).map(code => {
   const row = props.products?.find(p => p.code === code)
@@ -75,7 +72,7 @@ watch(stage,(node,_,cleanup)=>{
     observer.disconnect()
   })
 })
-const viewport=computed(()=>phone.value?390:card.value?(tile.value?.size==='wide'?920:450):1440)
+const viewport=computed(()=>phone.value?390:card.value?450:1440)
 const facts = computed(() => [
   { label:{zh:'产品分类',en:'Equipment',ru:'Категория'}, value:props.d.categories?.map(k=>categoryName(k,lang.value)).join(' · ') },
   { label:{zh:'应用行业',en:'Industry',ru:'Отрасль'}, value:industryNames.value },
@@ -107,20 +104,9 @@ function hasMedia(id?: string) { return !!id }
     <div ref="stage" class="stage flex-1" :class="{ 'stage-full': full }">
       <div class="preview-page" :class="{ phone, card }" :style="{width:viewport+'px',zoom:Math.min(1,width/viewport)||1}">
         <div v-if="lang !== 'zh'" class="translation-tip text-xs">缺失译文显示中文，未指定专属素材时使用通用版本</div>
-        <ShowCardPreview v-if="card" :d="d" :lang="lang" :solution="kind==='solution'" :phone="phone"
+        <ShowCardPreview v-if="card" :d="d" :lang="lang"
           :title="title" :cover="heroImage" :region="region" :type="typeLabel" :industries="industryNames"
           :models="models" :video="firstVideo" />
-        <div v-else-if="kind === 'solution'" class="hero solution">
-          <img v-if="tile" :src="tile.cover" alt="" class="hero-media" />
-          <ShowFile v-else-if="hasMedia(heroImage)" :id="heroImage" class="hero-media" />
-          <div v-else class="empty-media">暂无封面图片</div>
-          <div class="hero-copy">
-            <span class="eyebrow">SOLUTIONS</span>
-            <h2>{{ title }}</h2>
-            <p v-if="summary" class="hero-summary">{{ summary }}</p>
-            <span class="cta-btn">{{ contactLabel }}</span>
-          </div>
-        </div>
         <div v-else class="case-hero grid gap-5">
           <h2 class="case-title text-2xl font-bold text-center">{{title}}</h2>
           <div class="grid content-start gap-3">

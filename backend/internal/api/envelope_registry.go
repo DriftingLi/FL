@@ -203,7 +203,7 @@ var envelopeRegistry = []EnvelopeSpec{
 		Sample: feedback.FeedbackListResult{}},
 	// 官网产品管理端列表：分页元数据与 categories / translations 同信封（一个响应带三样），
 	// 键序 = AdminList 的字段声明序，故 products 在前、total 不在最后一行。
-	{Result: "portalshowcase.Collection", Endpoints: []string{"GET /portal/solutions", "GET /portal/solutions/{slug}", "GET /portal/cases", "GET /portal/cases/{slug}", "GET /portal/industries", "GET /portal/case-filters", "GET /portal/showcase-featured", "GET /portal/products/{code}/related"}, Keys: []string{"items", "industries", "total", "filters"}, Dialect: paging.DialectNone, Sample: portalshowcase.Collection{}},
+	{Result: "portalshowcase.Collection", Endpoints: []string{"GET /portal/cases", "GET /portal/cases/{slug}", "GET /portal/industries", "GET /portal/case-filters", "GET /portal/showcase-featured", "GET /portal/products/{code}/related"}, Keys: []string{"items", "industries", "total", "filters"}, Dialect: paging.DialectNone, Sample: portalshowcase.Collection{}},
 	{Result: "portalproduct.AdminList", Endpoints: []string{"GET /admin/portal-products"},
 		Keys:    []string{"products", "page", "page_size", "total", "categories", "translations", "translation_pending"},
 		Dialect: paging.DialectPageSize,

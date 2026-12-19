@@ -1068,9 +1068,7 @@ var Domains = []Domain{
 		},
 	},
 
-	{Name: "portalshowcase", Title: "官网方案与案例", Roots: []string{"portalshowcase.Entry", "portalshowcase.Industry", "portalshowcase.Asset", "portalshowcase.Stats", "portalshowcase.Collection"}, Endpoints: []Endpoint{
-		{Method: "GET", Path: "/portal/solutions"},
-		{Method: "GET", Path: "/portal/solutions/{slug}"},
+	{Name: "portalshowcase", Title: "官网客户案例", Roots: []string{"portalshowcase.Entry", "portalshowcase.Industry", "portalshowcase.Asset", "portalshowcase.Stats", "portalshowcase.Collection"}, Endpoints: []Endpoint{
 		{Method: "GET", Path: "/portal/cases"},
 		{Method: "GET", Path: "/portal/cases/{slug}"},
 		{Method: "GET", Path: "/portal/industries"},

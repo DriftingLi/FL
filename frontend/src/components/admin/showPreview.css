@@ -42,19 +42,7 @@
 .preview-page.phone { gap: 32px; font-size: var(--fs-legacy-15, 16px)}
 .preview-page.card { padding:0; gap:0 }
 .translation-tip { padding:10px 16px; background:var(--show-warn-bg); color:var(--show-warn-text) }
-.preview-page > .hero { position:relative; isolation:isolate; background:#0c372c; color:white }
-.hero .hero-media,.hero .empty-media,.hero:after {
-  position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2;
-}
-.hero:after { content:''; z-index:-1; background:linear-gradient(100deg,#041c17ed,#0b211c48) }
-.hero-copy { display:grid; align-content:center; justify-items:start; gap:20px; min-height:460px; padding:60px 5% }
-.hero-copy h2 { font-size: var(--fs-legacy-16, 58px); font-weight:800; color:white }
-.hero-summary { font-size: var(--fs-legacy-17, 22px); max-width:750px }
-.eyebrow { font-size: var(--fs-legacy-18, 14px); font-weight:700; letter-spacing:.12em }
-.hero .eyebrow:before,.project-info h3:after { content:''; display:inline-block; width:48px; height:3px; background:#57db9d; vertical-align:middle; margin-right:16px }
-.phone .hero-copy { min-height:250px; padding:36px 18px; gap:12px }
-.phone .hero-copy h2 { font-size: var(--fs-legacy-19, 32px)}
-.phone .hero-summary { font-size: var(--fs-legacy-20, 16px)}
+.project-info h3:after { content:''; display:inline-block; width:48px; height:3px; background:#57db9d; vertical-align:middle; margin-right:16px }
 .cta-btn { display:inline-flex; justify-content:center; padding:10px 22px; border-radius:4px; background:var(--show-brand); color:white; font-size: var(--fs-legacy-21, 16px); font-weight:600 }
 .preview-page > section,.case-hero { margin-inline:auto; width:92% }
 .case-hero { grid-template-columns:minmax(0,62fr) minmax(0,38fr); gap:32px; align-items:start }

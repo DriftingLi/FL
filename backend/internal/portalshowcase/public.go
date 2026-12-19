@@ -34,16 +34,12 @@ type Collection struct {
 	Filters    map[string][]string `json:"filters"`
 }
 
-func enabled(k string) bool { return os.Getenv("PORTAL_"+strings.ToUpper(k)+"S") != "off" }
 func (s *Service) visible(db *gorm.DB) *gorm.DB {
-	kinds := []string{}
-	for _, k := range []string{"case", "solution"} {
-		if enabled(k) {
-			kinds = append(kinds, k)
-		}
+	if os.Getenv("PORTAL_CASES") == "off" {
+		return db.Model(&Entry{}).Where("1=0")
 	}
 	bad := db.Model(&Relation{}).Select("code").Joins("LEFT JOIN portal_media m ON m.id=target").Where("kind='media' AND (m.id IS NULL OR m.auth <> 'public' OR m.state <> 'ready')")
-	return db.Model(&Entry{}).Where("live IS NOT NULL AND kind IN ? AND code NOT IN (?)", kinds, bad)
+	return db.Model(&Entry{}).Where("live IS NOT NULL AND kind = ? AND code NOT IN (?)", "case", bad)
 }
 func (s *Service) public(ctx context.Context, kind, detail, product string, q url.Values) (Collection, error) {
 	out := Collection{Items: []Public{}, Industries: []Industry{}, Filters: map[string][]string{}}
@@ -102,11 +98,6 @@ func (s *Service) public(ctx context.Context, kind, detail, product string, q ur
 			continue
 		}
 		add("kinds", r.Kind)
-		if r.Kind == "solution" {
-			for _, i := range d.Industries {
-				add("solutions", i)
-			}
-		}
 		for _, i := range d.Industries {
 			used[i] = true
 		}
@@ -197,15 +188,7 @@ func (s *Service) public(ctx context.Context, kind, detail, product string, q ur
 		sort.SliceStable(out.Items, func(i, j int) bool { return direct(out.Items[i]) && !direct(out.Items[j]) })
 	}
 	if q.Get("featured") == "1" || product != "" || q.Get("related") != "" {
-		count := map[string]int{}
-		out.Items = slices.DeleteFunc(out.Items, func(item Public) bool {
-			limit := 3
-			if q.Get("featured") == "1" && item.Kind == "solution" {
-				limit = 6
-			}
-			count[item.Kind]++
-			return count[item.Kind] > limit
-		})
+		out.Items = out.Items[:min(len(out.Items), 3)]
 	}
 	out.Total = len(out.Items)
 	if kind == "case" && detail == "" {
@@ -233,7 +216,7 @@ func (s *Service) Inquiry(ctx context.Context, kind, code, lang string) string {
 		}
 		return ""
 	}
-	if kind != "case" && kind != "solution" {
+	if kind != "case" {
 		return ""
 	}
 	list, err := s.public(ctx, "", "", "", nil)

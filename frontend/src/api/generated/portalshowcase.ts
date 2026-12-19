@@ -1,12 +1,10 @@
 // 生成文件，勿手改（ADR-0019 契约 codegen 专项 / ADR-0048 按域解冻；spec #940 片五③、#952 片一）。
-// 域：官网方案与案例
+// 域：官网客户案例
 // 唯一事实源：后端注解 → backend/docs/swagger.json（CI 有新鲜度锁：backend-lint 的 swagger 步骤）。
 // 再生成：cd backend && go run ./cmd/gen-apitypes
 // 同步契约：backend/internal/apitypes/codegen_test.go 把本文件与注解渲染结果全等比对。
 //
 // 覆盖端点：
-//   GET  /portal/solutions
-//   GET  /portal/solutions/{slug}
 //   GET  /portal/cases
 //   GET  /portal/cases/{slug}
 //   GET  /portal/industries

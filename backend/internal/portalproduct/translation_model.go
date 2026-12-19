@@ -109,7 +109,7 @@ func (job *translationJob) mergeTranslations(draft *Fields, input, output map[st
 			if strings.HasPrefix(field.key, "description_") {
 				if draft.Rich != nil {
 					doc, text := decodeRich(draft.Rich, value)
-					if doc == nil || text == "" || wrongLanguage(field.key, draft.Description, text) {
+					if doc == nil || text == "" || checkTranslation(field.key, draft.Description, text, field.limit) != "" || wrongLanguage(field.key, draft.Description, text) {
 						continue
 					}
 					*draft.rich(field.key) = doc
@@ -238,7 +238,7 @@ func translateLanguage(ctx context.Context, model translationModel, input map[st
 		return nil, err
 	}
 	masked := map[string]string{}
-	restore := map[string]func(string) (string, bool){}
+	restore := map[string]func(string) (string, string){}
 	for key, src := range input {
 		masked[key], restore[key] = portalglossary.Protect(src, lang)
 	}
@@ -277,9 +277,9 @@ func translateLanguage(ctx context.Context, model translationModel, input map[st
 			problems[field.key] = "missing"
 			continue
 		}
-		value, ok := restore[field.key](strings.TrimSpace(value))
-		if !ok {
-			problems[field.key] = "format"
+		value, issue := restore[field.key](strings.TrimSpace(value))
+		if issue != "" {
+			problems[field.key] = issue
 			continue
 		}
 		text := value

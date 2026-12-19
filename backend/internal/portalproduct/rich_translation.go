@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 var technical = regexp.MustCompile(`[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9.-]*|[A-Z]{2,}|[0-9]+(?:[.,×][0-9]+)*(?:[A-Za-z%]+(?:/[0-9]+[A-Za-z]+)?)?`)
@@ -30,7 +29,7 @@ func richSource(doc *RichDocument) string {
 	}
 	var buf strings.Builder
 	n := 0
-	for i, b := range blocks {
+	for i, b := range textBlocks(blocks) {
 		fmt.Fprintf(&buf, "⟦p%d⟧", i)
 		for _, t := range b.Content {
 			if t.Type == "hardBreak" {
@@ -47,6 +46,18 @@ func richSource(doc *RichDocument) string {
 		}
 	}
 	return buf.String()
+}
+
+// textBlocks keeps the blocks that carry visible text. A block without text has nothing to
+// translate: it gets no marker and is restored from the source when the translation decodes.
+func textBlocks(blocks []*RichNode) []*RichNode {
+	var out []*RichNode
+	for _, b := range blocks {
+		if hasVisibleText(b.Content) {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 func markerShape(value string) []string {
@@ -78,7 +89,6 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 	if err != nil {
 		return nil, ""
 	}
-	plain, _ := doc.plain()
 	var params []string
 	for _, b := range blocks {
 		for _, t := range b.Content {
@@ -92,7 +102,7 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 	if !strings.HasPrefix(value, "⟦p0⟧") {
 		return nil, ""
 	}
-	for i, b := range blocks {
+	for i, b := range textBlocks(blocks) {
 		prefix := fmt.Sprintf("⟦p%d⟧", i)
 		if !strings.HasPrefix(value, prefix) {
 			return nil, ""
@@ -104,7 +114,6 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 		} else {
 			value = rest
 		}
-		original := b.Content
 		b.Content = nil
 		bold := false
 		startBold := 0
@@ -155,12 +164,14 @@ func decodeRich(doc *RichDocument, value string) (*RichDocument, string) {
 				part = params[idx-1] + part
 			}
 		}
-		if bold || hasVisibleText(original) != hasVisibleText(b.Content) {
+		if bold || !hasVisibleText(b.Content) {
 			return nil, ""
 		}
 	}
+	// Numbers and length are judged by the caller's checkTranslation, so the reason matches
+	// what a plain-text translation of the same answer would report.
 	text, err := out.plain()
-	if err != nil || utf8.RuneCountInString(text) > 2000 || !numberMatch(plain, text) {
+	if err != nil {
 		return nil, ""
 	}
 	return out, text

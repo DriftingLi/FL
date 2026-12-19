@@ -254,7 +254,7 @@ async function original(m: Asset) {
 
     <UiCard v-if="loading" padding="lg" class="text-center text-sm text-ink-3">正在加载素材库…</UiCard>
     <UiCard v-else-if="!visible.length" padding="lg">
-      <UiEmptyState v-if="!rows.length" icon="upload-cloud" title="素材库还是空的" description="先上传一张产品、交付或作业现场图片，之后即可在解决方案和客户案例中引用。" action-text="选择文件" @action="pick" />
+      <UiEmptyState v-if="!rows.length" icon="upload-cloud" title="素材库还是空的" description="先上传一张产品、交付或作业现场图片，之后即可在客户案例中引用。" action-text="选择文件" @action="pick" />
       <UiEmptyState v-else icon="upload-cloud" title="没有符合条件的素材" description="试试更换关键词或素材状态。" action-text="清空筛选" @action="q = ''; filter = ''" />
     </UiCard>
     <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

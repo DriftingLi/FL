@@ -127,9 +127,11 @@ func Find(s string) []Match {
 }
 
 var boundaries = regexp.MustCompile("⟦(?:G[0-9]+|p[0-9]+|T[0-9]+|br)⟧")
+var placeholders = regexp.MustCompile("⟦G[0-9]+⟧")
 
-// Mask only immutable terms. Validate marker count before restoring each field.
-func Protect(s, lang string) (string, func(string) (string, bool)) {
+// Mask only immutable terms. The restore function reports "placeholder" when a ⟦G…⟧ was
+// dropped, repeated or expanded, and "format" when the remaining markers moved.
+func Protect(s, lang string) (string, func(string) (string, string)) {
 	var b strings.Builder
 	var replacements []Entry
 	pos := 0
@@ -145,19 +147,19 @@ func Protect(s, lang string) (string, func(string) (string, bool)) {
 		}
 	}
 	b.WriteString(s[pos:])
-	return b.String(), func(value string) (string, bool) {
-		if len(replacements) == 0 {
-			return value, !strings.Contains(value, "⟦G") || strings.Contains(s, "⟦G")
+	return b.String(), func(value string) (string, string) {
+		if strings.Contains(s, "⟦G") {
+			return value, ""
 		}
-		if !slices.Equal(boundaries.FindAllString(b.String(), -1), boundaries.FindAllString(value, -1)) {
-			return "", false
+		if strings.Count(value, "⟦G") != len(replacements) || !slices.Equal(placeholders.FindAllString(b.String(), -1), placeholders.FindAllString(value, -1)) {
+			return "", "placeholder"
+		}
+		if len(replacements) > 0 && !slices.Equal(boundaries.FindAllString(b.String(), -1), boundaries.FindAllString(value, -1)) {
+			return "", "format"
 		}
 		for i, term := range replacements {
 			target := term.Target(lang)
 			token := fmt.Sprintf("⟦G%d⟧", i)
-			if strings.Count(value, token) != 1 {
-				return "", false
-			}
 			left, right, _ := strings.Cut(value, token)
 			// Models can attach markers to surrounding words, including across a bold boundary.
 			before := strings.TrimSuffix(strings.TrimSuffix(left, "⟦B⟧"), "⟦/B⟧")
@@ -172,6 +174,6 @@ func Protect(s, lang string) (string, func(string) (string, bool)) {
 			}
 			value = left + target + right
 		}
-		return value, !strings.Contains(value, "⟦G")
+		return value, ""
 	}
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildNavigation, tabOwnerOf } from '../navigation'
 
 describe('官网展示独立侧栏分组', () => {
-  it('官网产品留在内容运营，三个页面在独立的官网展示分组', () => {
+  it('官网产品留在内容运营，案例和素材库在独立的官网展示分组', () => {
     const nav = buildNavigation('manage')
     const content = nav.find(item => item.key === 'content')
     const showcase = nav.find(item => item.key === 'showcase')
@@ -11,15 +11,12 @@ describe('官网展示独立侧栏分组', () => {
     expect(content?.children?.map(item => item.routeName)).not.toContain('AdminPortalSolutions')
     expect(showcase?.label).toBe('官网展示')
     expect(showcase?.icon).toBe('building-2')
-    expect(showcase?.children?.map(item => item.label)).toEqual(['解决方案', '客户案例', '素材库'])
-    expect(showcase?.children?.map(item => item.routeName)).toEqual(['AdminPortalSolutions', 'AdminPortalCases', 'AdminPortalMedia'])
+    expect(showcase?.children?.map(item => item.label)).toEqual(['客户案例', '素材库'])
+    expect(showcase?.children?.map(item => item.routeName)).toEqual(['AdminPortalCases', 'AdminPortalMedia'])
     expect(nav.findIndex(item => item.key === 'showcase')).toBe(nav.findIndex(item => item.key === 'content') + 1)
   })
 
   it('新增、编辑、审核子路由归属对应列表，不落入官网产品', () => {
-    for (const name of ['AdminPortalSolutionsNew', 'AdminPortalSolutionsEdit', 'AdminPortalSolutionsReview', 'AdminPortalSolutionsReviewItem']) {
-      expect(tabOwnerOf(name)).toBe('AdminPortalSolutions')
-    }
     for (const name of ['AdminPortalCasesNew', 'AdminPortalCasesEdit', 'AdminPortalCasesReview', 'AdminPortalCasesReviewItem']) {
       expect(tabOwnerOf(name)).toBe('AdminPortalCases')
     }

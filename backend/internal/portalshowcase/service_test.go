@@ -10,6 +10,30 @@ import (
 	"time"
 )
 
+func TestRetiredSolutions(t *testing.T) {
+	db := testutil.NewMemoryDB(t)
+	if err := db.AutoMigrate(&Entry{}, &Relation{}, &Asset{}); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db, nil, t.TempDir())
+	ctx := t.Context()
+	d := Content{Slug: "roads", Type: "delivery"}
+	if err := validate(Entry{Kind: "solution", Draft: d}, false); err == nil {
+		t.Fatal("accepted solution")
+	}
+	now := time.Now()
+	old := Entry{Kind: "solution", Code: "legacy", Draft: d, Live: &d, PublishedAt: &now}
+	if err := db.Create(&old).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.entries(ctx, ""); err != nil || len(rows) != 0 {
+		t.Fatalf("admin rows %v, error %v", rows, err)
+	}
+	if rows, err := s.public(ctx, "", "", "", nil); err != nil || len(rows.Items) != 0 {
+		t.Fatalf("public rows %v, error %v", rows, err)
+	}
+}
+
 func TestLifecycle(t *testing.T) {
 	db := testutil.NewMemoryDB(t)
 	ctx := t.Context()
