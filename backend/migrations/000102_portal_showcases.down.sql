@@ -1,0 +1,1 @@
+DROP TABLE portal_showcase_translation_jobs, portal_media_jobs, portal_media_variants, portal_media, portal_showcase_relations, portal_showcases, portal_industries;

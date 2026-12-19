@@ -47,6 +47,7 @@ FROM alpine:3.24
 RUN apk add --no-cache \
         ca-certificates \
         tzdata \
+        ffmpeg \
         su-exec \
         wget && \
     cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
@@ -59,9 +60,10 @@ RUN addgroup -S app && adduser -S app -G app
 # /data 在镜像层预设属主，named volume 首次挂载会继承此权限（app 可写）
 # bind mount 场景需在宿主机设置目录权限，或通过 compose user: root override 由 entrypoint 修正
 RUN mkdir -p /app/bin /app/static/uploads/chapters /app/static/uploads/slides \
-        /data/uploads /data/reports /data/backups && \
+        /data/uploads /data/reports /data/backups /data/private-showcase && \
     chown -R app:app /app /data
 
+ENV PORTAL_MEDIA_DIR=/data/private-showcase
 WORKDIR /app
 
 # 从 builder 复制编译产物

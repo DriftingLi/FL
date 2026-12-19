@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,11 +30,14 @@ var (
 )
 
 type portalInquiryInput struct {
-	Name     string `json:"name"`
-	Contact  string `json:"contact"`
-	Message  string `json:"message"`
-	Country  string `json:"country"`
-	Industry string `json:"industry"`
+	SourceType string `json:"source_type"`
+	SourceCode string `json:"source_code"`
+	Locale     string `json:"locale"`
+	Name       string `json:"name"`
+	Contact    string `json:"contact"`
+	Message    string `json:"message"`
+	Country    string `json:"country"`
+	Industry   string `json:"industry"`
 }
 
 func validPortalInquiryContact(contact string) bool {
@@ -45,7 +49,7 @@ func validPortalInquiryContact(contact string) bool {
 		(!strings.HasPrefix(contact, "+") || !strings.HasPrefix(digits, "0"))
 }
 
-func registerPortalInquiry(api *gin.RouterGroup, mailer core.MailSender, logger *zap.Logger) {
+func registerPortalInquiry(api *gin.RouterGroup, mailer core.MailSender, logger *zap.Logger, resolve ...func(context.Context, string, string, string) string) {
 	allowIP := middleware.NewIPRateLimiter(float64(rate.Every(time.Minute)), 3, logger)
 	overall := rate.NewLimiter(rate.Every(10*time.Second), 10)
 	api.POST("/portal/inquiries", func(c *gin.Context) {
@@ -101,6 +105,9 @@ func registerPortalInquiry(api *gin.RouterGroup, mailer core.MailSender, logger 
 		}
 
 		message := fmt.Sprintf("称呼：%s\n联系方式：%s\n", input.Name, input.Contact)
+		if len(resolve) > 0 && input.SourceCode != "" {
+			message += resolve[0](c.Request.Context(), input.SourceType, input.SourceCode, input.Locale)
+		}
 		if input.Country != "" {
 			message += "国家：" + input.Country + "\n"
 		}

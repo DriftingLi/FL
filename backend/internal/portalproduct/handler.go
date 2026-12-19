@@ -55,6 +55,9 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 
 	admin := api.Group("/admin/portal-products", middleware.JWTAuth(session), middleware.CapabilityRequired(authz.CapPortalProduct))
 	admin.GET("", h.list)
+	admin.GET("/stats", h.stats)
+	admin.GET("/:code", h.workspace)
+	admin.POST("/:code/translation/review", h.decision)
 	admin.POST("", h.save)
 	admin.PUT("/publication", h.publication)
 	admin.POST("/images", h.upload)
@@ -64,6 +67,7 @@ func RegisterRoutes(api *gin.RouterGroup, session *security.Session, service *Se
 	admin.POST("/import/confirm", h.confirm)
 	admin.GET("/translation-audit", h.translationAudit)
 	admin.POST("/translation-repairs", h.repairTranslations)
+	admin.POST("/translation-confirmations", h.confirmTranslations)
 	admin.POST("/:code/translation", h.queueTranslation)
 	admin.POST("/:code/translation/retry", h.retryTranslation)
 	admin.DELETE("/:code", h.remove)
@@ -137,15 +141,21 @@ func (h handler) counts(c *gin.Context) {
 // @Param status query string false "状态 draft|online|pending|offline（省略或 all = 全部）"
 // @Success 200 {object} response.R{data=portalproduct.AdminList}
 // @Failure 400 {object} response.R "状态筛选值无效"
+// @Param translation query string false "翻译状态"
+// @Param codes query string false "指定审核产品编号，逗号分隔"
+// @Param queue query string false "待审核队列"
 // @Router /admin/portal-products [get]
 func (h handler) list(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	page, err := h.service.adminSnapshot(c.Request.Context(), AdminListQuery{
-		Page:     httpx.QueryIntDefault(c, "page", 1),
-		PageSize: httpx.QueryIntDefault(c, "page_size", adminListDefaultPageSize),
-		Keyword:  c.Query("keyword"),
-		Category: c.Query("category"),
-		Status:   c.Query("status"),
+		Page:        httpx.QueryIntDefault(c, "page", 1),
+		PageSize:    httpx.QueryIntDefault(c, "page_size", adminListDefaultPageSize),
+		Keyword:     c.Query("keyword"),
+		Category:    c.Query("category"),
+		Status:      c.Query("status"),
+		Translation: c.Query("translation"),
+		Queue:       c.Query("queue") == "1",
+		Codes:       c.Query("codes"),
 	})
 	if err != nil {
 		h.fail(c, err)
@@ -164,7 +174,7 @@ func codesOf(products []AdminProduct) []string {
 }
 
 func bindJSON(c *gin.Context, data any) bool {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 	if err := c.ShouldBindJSON(data); err != nil {
 		response.BadRequest(c, "请求数据不正确")
 		return false

@@ -113,6 +113,8 @@ const route = useRoute()
  */
 function routeKey(r: { name?: unknown; fullPath: string }): string {
   const name = typeof r.name === 'string' ? r.name : ''
+  // The review workspace watches the product code; retain its queue and scroll position.
+  if (name === 'AdminPortalProductReview' || name === 'AdminPortalProductReviewItem') return 'AdminPortalProductReview'
   return name && props.keepAliveNames.includes(name) ? name : r.fullPath
 }
 

@@ -1,34 +1,55 @@
 <template>
-  <img v-if="source" :src="source" alt="产品图片预览" :class="full ? 'h-auto w-full' : 'h-20 w-28 shrink-0 object-contain'" />
-  <p v-else-if="failed" role="status">无法加载图片预览</p>
+  <span v-if="!visible" ref="placeholder" class="block h-full w-full" aria-hidden="true" />
+  <img v-else-if="source" :src="source" alt="产品图片预览" :class="full ? 'block h-auto w-full' : 'h-20 w-28 shrink-0 rounded-ctl object-contain'" />
+  <p v-else-if="failed" role="status" class="text-xs text-bad-strong">无法加载图片预览</p>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { portalProductsApi } from '@/api/portalProducts'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { acquirePortalImage } from './imageCache'
 
-const props = defineProps<{ cover: string, full?: boolean }>()
+const props = defineProps<{ cover: string; full?: boolean; lazy?: boolean }>()
+const placeholder = ref<HTMLElement>()
+const visible = ref(!props.lazy || typeof IntersectionObserver === 'undefined')
+let observer: IntersectionObserver | undefined
+onMounted(() => {
+  if (!placeholder.value) return
+  observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      visible.value = true
+      observer?.disconnect()
+    }
+  })
+  observer.observe(placeholder.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
 const source = ref('')
 const failed = ref(false)
 
-watch(() => props.cover, async (cover, _, onCleanup) => {
+watch(() => visible.value ? props.cover : '', (cover, _, onCleanup) => {
   source.value = ''
   failed.value = false
+  let active = true
+  let release: (() => void) | undefined
   if (!cover) return
   if (cover.startsWith('/images/equipment/')) {
     source.value = 'https://www.hrwai.cn' + cover
     return
   }
-  let current = true
-  onCleanup(() => {
-    current = false
-    if (source.value.startsWith('blob:')) URL.revokeObjectURL(source.value)
+  void acquirePortalImage(cover).then((lease) => {
+    if (!active) {
+      lease.release()
+      return
+    }
+    release = lease.release
+    source.value = lease.url
+  }).catch(() => {
+    if (active) failed.value = true
   })
-  try {
-    const image = await portalProductsApi.image(cover)
-    if (current) source.value = URL.createObjectURL(image)
-  } catch {
-    if (current) failed.value = true
-  }
+  onCleanup(() => {
+    active = false
+    release?.()
+    release = undefined
+  })
 }, { immediate: true })
 </script>

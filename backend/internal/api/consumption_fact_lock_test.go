@@ -61,9 +61,9 @@ func TestFactScanDirsCoverTheContractUniverse(t *testing.T) {
 	// #2070 新增 internal/feedback 域包 ⇒ 34→35。
 	// #2494 新增 internal/tutorfile 域包 ⇒ 35→36。
 	// #2799 新增 internal/publicscope 共享契约包 ⇒ 36→37。
-	// 官网产品加入公开和管理契约 ⇒ 37→38。
-	if n := len(dirs); n != 38 {
-		t.Fatalf("fact 扫描面应是 38 个包目录，实际 %d 个：%v —— 少一枚就是漏扫（同前缀的目录之间绊线分不开），"+
+	// 官网产品加入公开和管理契约 ⇒ 37→38；官网案例与方案加入 ⇒ 38→39。
+	if n := len(dirs); n != 39 {
+		t.Fatalf("fact 扫描面应是 39 个包目录，实际 %d 个：%v —— 少一枚就是漏扫（同前缀的目录之间绊线分不开），"+
 			"多一枚就回来把这条数与注释一起改。", n, dirs)
 	}
 	defs := factDescriptions(t)

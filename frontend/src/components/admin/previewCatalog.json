@@ -1,0 +1,1017 @@
+{
+  "tiles": {
+    "roads": {
+      "names": {
+        "zh": "道路建设",
+        "en": "Road Construction",
+        "ru": "Дорожное строительство"
+      },
+      "cover": "/images/solutions/roads.webp",
+      "categories": [
+        "motor-graders",
+        "bulldozers",
+        "excavators",
+        "loaders",
+        "specialty-trucks"
+      ],
+      "tone": "green"
+    },
+    "warehousing": {
+      "names": {
+        "zh": "仓储物流",
+        "en": "Warehousing & Logistics",
+        "ru": "Складская логистика"
+      },
+      "cover": "/images/solutions/warehousing.webp",
+      "categories": [
+        "large-forklifts",
+        "small-forklifts",
+        "feeding-conveying",
+        "forklift-parts"
+      ],
+      "tone": "scene",
+      "size": "tall",
+      "position": "50% 50%"
+    },
+    "construction": {
+      "names": {
+        "zh": "建筑施工",
+        "en": "Construction",
+        "ru": "Строительство"
+      },
+      "cover": "/images/solutions/construction.webp",
+      "categories": [
+        "excavators",
+        "loaders",
+        "bulldozers",
+        "motor-graders",
+        "specialty-trucks"
+      ],
+      "tone": "light"
+    },
+    "ports": {
+      "names": {
+        "zh": "港口码头",
+        "en": "Ports & Terminals",
+        "ru": "Порты и терминалы"
+      },
+      "cover": "/images/solutions/ports.webp",
+      "categories": [
+        "loaders",
+        "large-forklifts",
+        "specialty-trucks",
+        "feeding-conveying"
+      ],
+      "tone": "scene",
+      "size": "tall",
+      "position": "55% 50%"
+    },
+    "mining": {
+      "names": {
+        "zh": "矿山开采",
+        "en": "Mining",
+        "ru": "Горные работы"
+      },
+      "cover": "/images/solutions/mining.webp",
+      "categories": [
+        "drill-rigs",
+        "mining-trucks",
+        "excavators",
+        "loaders",
+        "crushing-screening",
+        "feeding-conveying",
+        "mineral-processing",
+        "mining-pumps"
+      ],
+      "tone": "dark"
+    },
+    "agriculture": {
+      "names": {
+        "zh": "农林作业",
+        "en": "Agriculture & Forestry",
+        "ru": "Сельское и лесное хозяйство"
+      },
+      "cover": "/images/solutions/agriculture.webp",
+      "categories": [
+        "loaders",
+        "excavators",
+        "small-forklifts"
+      ],
+      "tone": "light"
+    },
+    "manufacturing": {
+      "names": {
+        "zh": "工业制造",
+        "en": "Industrial Manufacturing",
+        "ru": "Промышленное производство"
+      },
+      "cover": "/images/solutions/manufacturing.webp",
+      "categories": [
+        "large-forklifts",
+        "small-forklifts",
+        "feeding-conveying",
+        "power-air"
+      ],
+      "tone": "scene",
+      "size": "tall",
+      "position": "50% 50%"
+    },
+    "parts": {
+      "names": {
+        "zh": "设备维修与配件供应",
+        "en": "Parts & Maintenance",
+        "ru": "Запчасти и обслуживание"
+      },
+      "cover": "/images/solutions/parts.webp",
+      "categories": [
+        "forklift-parts",
+        "attachments-accessories",
+        "tools-consumables"
+      ],
+      "tone": "green",
+      "size": "wide"
+    }
+  },
+  "names": {
+    "forklifts": {
+      "zh": "叉车与仓储搬运",
+      "en": "Forklifts & Warehouse Equipment",
+      "ru": "Вилочные погрузчики и складская техника"
+    },
+    "large-forklifts": {
+      "zh": "大型叉车",
+      "en": "Large Forklifts",
+      "ru": "Крупногабаритные вилочные погрузчики"
+    },
+    "mall-c10": {
+      "zh": "电动叉车（I）",
+      "en": "Electric Forklifts (I)",
+      "ru": "Электропогрузчики (I)"
+    },
+    "mall-c17": {
+      "zh": "平衡重",
+      "en": "Counterbalance",
+      "ru": "С противовесом"
+    },
+    "mall-c19": {
+      "zh": "前移式",
+      "en": "Reach Trucks",
+      "ru": "Ричтраки"
+    },
+    "mall-c9": {
+      "zh": "内燃叉车（IV+V）",
+      "en": "Internal Combustion Forklifts (IV+V)",
+      "ru": "Погрузчики с ДВС (IV+V)"
+    },
+    "mall-c14": {
+      "zh": "平衡重式",
+      "en": "Counterbalance Forklifts",
+      "ru": "Погрузчики с противовесом"
+    },
+    "small-forklifts": {
+      "zh": "小型仓储搬运设备",
+      "en": "Compact Warehouse Equipment",
+      "ru": "Компактная складская техника"
+    },
+    "mall-c30": {
+      "zh": "手动搬运",
+      "en": "Manual Handling",
+      "ru": "Ручная складская техника"
+    },
+    "mall-c34": {
+      "zh": "手动地牛",
+      "en": "Manual Pallet Trucks",
+      "ru": "Ручные гидравлические тележки"
+    },
+    "mall-c35": {
+      "zh": "手动堆高车",
+      "en": "Manual Stackers",
+      "ru": "Ручные штабелёры"
+    },
+    "mall-c37": {
+      "zh": "油桶车",
+      "en": "Drum Trucks",
+      "ru": "Тележки для бочек"
+    },
+    "mall-c31": {
+      "zh": "电动步行式（III）",
+      "en": "Electric Walkie Equipment (III)",
+      "ru": "Самоходная техника с пешим оператором (III)"
+    },
+    "mall-c40": {
+      "zh": "电动地牛",
+      "en": "Electric Pallet Trucks",
+      "ru": "Электрические тележки для поддонов"
+    },
+    "mall-c42": {
+      "zh": "全电动堆高",
+      "en": "Fully Electric Stackers",
+      "ru": "Полностью электрические штабелёры"
+    },
+    "mall-c41": {
+      "zh": "半电动堆高",
+      "en": "Semi-Electric Stackers",
+      "ru": "Полуэлектрические штабелёры"
+    },
+    "mall-c43": {
+      "zh": "其他",
+      "en": "Other",
+      "ru": "Прочее"
+    },
+    "mall-c44": {
+      "zh": "小型防爆搬运车",
+      "en": "Compact Explosion-Proof Trucks",
+      "ru": "Компактные взрывозащищённые тележки"
+    },
+    "parts-tools": {
+      "zh": "叉车配件、属具与工具",
+      "en": "Forklift Parts, Attachments & Tools",
+      "ru": "Запчасти, навесное оборудование и инструменты"
+    },
+    "forklift-parts": {
+      "zh": "叉车配件",
+      "en": "Forklift Parts",
+      "ru": "Запчасти для вилочных погрузчиков"
+    },
+    "mall-c57": {
+      "zh": "发动机/电机系统",
+      "en": "Engine & Motor Systems",
+      "ru": "Двигатели и электромоторы"
+    },
+    "mall-c68": {
+      "zh": "四配套",
+      "en": "Cylinder and Piston Kits",
+      "ru": "Цилиндропоршневые комплекты"
+    },
+    "mall-c70": {
+      "zh": "曲轴",
+      "en": "Crankshafts",
+      "ru": "Коленчатые валы"
+    },
+    "mall-c71": {
+      "zh": "连杆",
+      "en": "Connecting Rods",
+      "ru": "Шатуны"
+    },
+    "mall-c74": {
+      "zh": "皮带",
+      "en": "Belts",
+      "ru": "Ремни"
+    },
+    "mall-c75": {
+      "zh": "启动马达",
+      "en": "Starter Motors",
+      "ru": "Стартеры"
+    },
+    "mall-c76": {
+      "zh": "排气管",
+      "en": "Exhaust Pipes",
+      "ru": "Выхлопные трубы"
+    },
+    "mall-c77": {
+      "zh": "消音器总成",
+      "en": "Muffler Assemblies",
+      "ru": "Глушители в сборе"
+    },
+    "mall-c174": {
+      "zh": "其他附件",
+      "en": "Other Accessories",
+      "ru": "Прочие принадлежности"
+    },
+    "mall-c226": {
+      "zh": "电子泵",
+      "en": "Electric Pumps",
+      "ru": "Электрические насосы"
+    },
+    "mall-c235": {
+      "zh": "散热风扇",
+      "en": "Cooling Fans",
+      "ru": "Вентиляторы охлаждения"
+    },
+    "mall-c243": {
+      "zh": "喷油泵",
+      "en": "Fuel Injection Pumps",
+      "ru": "Топливные насосы высокого давления"
+    },
+    "mall-c246": {
+      "zh": "发动机总成",
+      "en": "Engine Assemblies",
+      "ru": "Двигатели в сборе"
+    },
+    "mall-c59": {
+      "zh": "传动系统",
+      "en": "Drivetrain",
+      "ru": "Трансмиссия"
+    },
+    "mall-c84": {
+      "zh": "变速箱",
+      "en": "Gearboxes",
+      "ru": "Коробки передач"
+    },
+    "mall-c86": {
+      "zh": "驱动桥",
+      "en": "Drive Axles",
+      "ru": "Ведущие мосты"
+    },
+    "mall-c87": {
+      "zh": "转向桥",
+      "en": "Steering Axles",
+      "ru": "Управляемые мосты"
+    },
+    "mall-c88": {
+      "zh": "半轴",
+      "en": "Axle Shafts",
+      "ru": "Полуоси"
+    },
+    "mall-c89": {
+      "zh": "差速器",
+      "en": "Differentials",
+      "ru": "Дифференциалы"
+    },
+    "mall-c90": {
+      "zh": "行星轮",
+      "en": "Planet Gears",
+      "ru": "Сателлиты планетарных передач"
+    },
+    "mall-c176": {
+      "zh": "传动其他附件",
+      "en": "Other Drivetrain Parts",
+      "ru": "Прочие детали трансмиссии"
+    },
+    "mall-c60": {
+      "zh": "制动系统",
+      "en": "Braking Systems",
+      "ru": "Тормозные системы"
+    },
+    "mall-c91": {
+      "zh": "制动总泵",
+      "en": "Brake Master Cylinders",
+      "ru": "Главные тормозные цилиндры"
+    },
+    "mall-c92": {
+      "zh": "制动分泵",
+      "en": "Brake Wheel Cylinders",
+      "ru": "Колёсные тормозные цилиндры"
+    },
+    "mall-c93": {
+      "zh": "刹车片",
+      "en": "Brake Pads",
+      "ru": "Тормозные колодки дисковых тормозов"
+    },
+    "mall-c94": {
+      "zh": "刹车蹄",
+      "en": "Brake Shoes",
+      "ru": "Тормозные колодки барабанных тормозов"
+    },
+    "mall-c95": {
+      "zh": "制动鼓",
+      "en": "Brake Drums",
+      "ru": "Тормозные барабаны"
+    },
+    "mall-c96": {
+      "zh": "手刹线",
+      "en": "Parking Brake Cables",
+      "ru": "Тросы стояночного тормоза"
+    },
+    "mall-c177": {
+      "zh": "制动其他附件",
+      "en": "Other Brake Parts",
+      "ru": "Прочие детали тормозов"
+    },
+    "mall-c225": {
+      "zh": "刹车盘",
+      "en": "Brake Discs",
+      "ru": "Тормозные диски"
+    },
+    "mall-c239": {
+      "zh": "制动手柄",
+      "en": "Brake Levers",
+      "ru": "Тормозные рычаги"
+    },
+    "mall-c61": {
+      "zh": "转向系统",
+      "en": "Steering Systems",
+      "ru": "Рулевое управление"
+    },
+    "mall-c98": {
+      "zh": "方向机",
+      "en": "Steering Gears",
+      "ru": "Рулевые механизмы"
+    },
+    "mall-c99": {
+      "zh": "转向节",
+      "en": "Steering Knuckles",
+      "ru": "Поворотные кулаки"
+    },
+    "mall-c100": {
+      "zh": "转向油缸",
+      "en": "Steering Cylinders",
+      "ru": "Гидроцилиндры рулевого управления"
+    },
+    "mall-c101": {
+      "zh": "横直拉杆",
+      "en": "Steering Link Rods",
+      "ru": "Рулевые тяги"
+    },
+    "mall-c102": {
+      "zh": "主销修理包",
+      "en": "Kingpin Repair Kits",
+      "ru": "Комплекты ремонта шкворней"
+    },
+    "mall-c178": {
+      "zh": "转向其他附件",
+      "en": "Other Steering Parts",
+      "ru": "Прочие детали рулевого управления"
+    },
+    "mall-c229": {
+      "zh": "方向盘",
+      "en": "Steering Wheels",
+      "ru": "Рулевые колёса"
+    },
+    "mall-c238": {
+      "zh": "转向桥总成",
+      "en": "Steering Axle Assemblies",
+      "ru": "Управляемые мосты в сборе"
+    },
+    "mall-c62": {
+      "zh": "门架系统",
+      "en": "Mast Systems",
+      "ru": "Грузоподъёмные мачты"
+    },
+    "mall-c103": {
+      "zh": "货叉",
+      "en": "Forks",
+      "ru": "Вилы"
+    },
+    "mall-c106": {
+      "zh": "滚轮",
+      "en": "Rollers",
+      "ru": "Ролики"
+    },
+    "mall-c107": {
+      "zh": "链条",
+      "en": "Chains",
+      "ru": "Цепи"
+    },
+    "mall-c108": {
+      "zh": "升降油缸",
+      "en": "Lift Cylinders",
+      "ru": "Гидроцилиндры подъёма"
+    },
+    "mall-c179": {
+      "zh": "门架其他附件",
+      "en": "Other Mast Parts",
+      "ru": "Прочие детали мачт"
+    },
+    "mall-c63": {
+      "zh": "电控电气系统",
+      "en": "Electrical & Control Systems",
+      "ru": "Электрооборудование и управление"
+    },
+    "mall-c109": {
+      "zh": "控制器",
+      "en": "Controllers",
+      "ru": "Контроллеры"
+    },
+    "mall-c110": {
+      "zh": "电机",
+      "en": "Electric Motors",
+      "ru": "Электродвигатели"
+    },
+    "mall-c111": {
+      "zh": "电瓶",
+      "en": "Batteries",
+      "ru": "Аккумуляторы"
+    },
+    "mall-c112": {
+      "zh": "线束",
+      "en": "Wiring Harnesses",
+      "ru": "Жгуты проводов"
+    },
+    "mall-c113": {
+      "zh": "仪表",
+      "en": "Instruments",
+      "ru": "Приборы"
+    },
+    "mall-c114": {
+      "zh": "传感器",
+      "en": "Sensors",
+      "ru": "Датчики"
+    },
+    "mall-c115": {
+      "zh": "开关",
+      "en": "Switches",
+      "ru": "Выключатели"
+    },
+    "mall-c180": {
+      "zh": "电控其他附件",
+      "en": "Other Electrical Parts",
+      "ru": "Прочие детали электрооборудования"
+    },
+    "mall-c221": {
+      "zh": "手柄",
+      "en": "Control Handles",
+      "ru": "Рукоятки управления"
+    },
+    "mall-c222": {
+      "zh": "充电器",
+      "en": "Chargers",
+      "ru": "Зарядные устройства"
+    },
+    "mall-c223": {
+      "zh": "喇叭",
+      "en": "Horns",
+      "ru": "Звуковые сигналы"
+    },
+    "mall-c234": {
+      "zh": "线路板",
+      "en": "Circuit Boards",
+      "ru": "Печатные платы"
+    },
+    "mall-c240": {
+      "zh": "变压器",
+      "en": "Transformers",
+      "ru": "Трансформаторы"
+    },
+    "mall-c64": {
+      "zh": "车身结构",
+      "en": "Body & Chassis",
+      "ru": "Кузов и шасси"
+    },
+    "mall-c118": {
+      "zh": "座椅",
+      "en": "Seats",
+      "ru": "Сиденья"
+    },
+    "mall-c119": {
+      "zh": "脚踏板",
+      "en": "Pedals",
+      "ru": "Педали"
+    },
+    "mall-c120": {
+      "zh": "机罩",
+      "en": "Hoods",
+      "ru": "Капоты"
+    },
+    "mall-c121": {
+      "zh": "气弹簧",
+      "en": "Gas Springs",
+      "ru": "Газовые пружины"
+    },
+    "mall-c124": {
+      "zh": "车灯",
+      "en": "Vehicle Lights",
+      "ru": "Фары и фонари"
+    },
+    "mall-c125": {
+      "zh": "后视镜",
+      "en": "Rear-View Mirrors",
+      "ru": "Зеркала заднего вида"
+    },
+    "mall-c126": {
+      "zh": "拉手",
+      "en": "Handles",
+      "ru": "Ручки"
+    },
+    "mall-c181": {
+      "zh": "车身结构其他",
+      "en": "Other Body Parts",
+      "ru": "Прочие детали кузова"
+    },
+    "mall-c227": {
+      "zh": "安全带",
+      "en": "Seat Belts",
+      "ru": "Ремни безопасности"
+    },
+    "mall-c65": {
+      "zh": "易损件/油品",
+      "en": "Wear Parts & Fluids",
+      "ru": "Расходные детали и технические жидкости"
+    },
+    "mall-c127": {
+      "zh": "滤芯",
+      "en": "Filter Elements",
+      "ru": "Фильтрующие элементы"
+    },
+    "mall-c128": {
+      "zh": "密封件",
+      "en": "Seals",
+      "ru": "Уплотнения"
+    },
+    "mall-c129": {
+      "zh": "轴承",
+      "en": "Bearings",
+      "ru": "Подшипники"
+    },
+    "mall-c130": {
+      "zh": "液压油",
+      "en": "Hydraulic Oil",
+      "ru": "Гидравлическое масло"
+    },
+    "mall-c131": {
+      "zh": "机油",
+      "en": "Engine Oil",
+      "ru": "Моторное масло"
+    },
+    "mall-c132": {
+      "zh": "齿轮油",
+      "en": "Gear Oil",
+      "ru": "Трансмиссионное масло"
+    },
+    "mall-c133": {
+      "zh": "刹车油",
+      "en": "Brake Fluid",
+      "ru": "Тормозная жидкость"
+    },
+    "mall-c242": {
+      "zh": "防冻液",
+      "en": "Antifreeze",
+      "ru": "Антифриз"
+    },
+    "mall-c245": {
+      "zh": "油漆/车漆",
+      "en": "Paint & Vehicle Coatings",
+      "ru": "Краски и покрытия кузова"
+    },
+    "mall-c247": {
+      "zh": "保养套装",
+      "en": "Maintenance Kits",
+      "ru": "Комплекты для обслуживания"
+    },
+    "mall-c66": {
+      "zh": "轮胎/车轮",
+      "en": "Tyres & Wheels",
+      "ru": "Шины и колёса"
+    },
+    "mall-c134": {
+      "zh": "实心胎",
+      "en": "Solid Tyres",
+      "ru": "Цельнолитые шины"
+    },
+    "mall-c136": {
+      "zh": "PU轮",
+      "en": "Polyurethane Wheels",
+      "ru": "Полиуретановые колёса"
+    },
+    "mall-c137": {
+      "zh": "尼龙轮",
+      "en": "Nylon Wheels",
+      "ru": "Нейлоновые колёса"
+    },
+    "mall-c138": {
+      "zh": "轮毂",
+      "en": "Wheel Hubs",
+      "ru": "Ступицы колёс"
+    },
+    "mall-c139": {
+      "zh": "轮辋",
+      "en": "Wheel Rims",
+      "ru": "Колёсные ободья"
+    },
+    "mall-c140": {
+      "zh": "轮辋螺栓",
+      "en": "Rim Bolts",
+      "ru": "Болты колёсных ободьев"
+    },
+    "mall-c224": {
+      "zh": "轮架总成",
+      "en": "Wheel Bracket Assemblies",
+      "ru": "Кронштейны колёс в сборе"
+    },
+    "mall-c228": {
+      "zh": "轮架",
+      "en": "Wheel Brackets",
+      "ru": "Кронштейны колёс"
+    },
+    "mall-c241": {
+      "zh": "轮子其他",
+      "en": "Other Wheel Parts",
+      "ru": "Прочие детали колёс"
+    },
+    "mall-c58": {
+      "zh": "液压系统",
+      "en": "Hydraulic Systems",
+      "ru": "Гидравлические системы"
+    },
+    "mall-c78": {
+      "zh": "液压泵",
+      "en": "Hydraulic Pumps",
+      "ru": "Гидравлические насосы"
+    },
+    "mall-c79": {
+      "zh": "多路阀",
+      "en": "Directional Control Valves",
+      "ru": "Гидрораспределители"
+    },
+    "mall-c80": {
+      "zh": "油缸",
+      "en": "Hydraulic Cylinders",
+      "ru": "Гидроцилиндры"
+    },
+    "mall-c81": {
+      "zh": "油管",
+      "en": "Hydraulic Hoses",
+      "ru": "Гидравлические шланги"
+    },
+    "mall-c82": {
+      "zh": "油封",
+      "en": "Oil Seals",
+      "ru": "Сальники"
+    },
+    "mall-c83": {
+      "zh": "齿轮泵",
+      "en": "Gear Pumps",
+      "ru": "Шестерённые насосы"
+    },
+    "mall-c175": {
+      "zh": "液压其他附件",
+      "en": "Other Hydraulic Parts",
+      "ru": "Прочие детали гидравлики"
+    },
+    "mall-c67": {
+      "zh": "其他",
+      "en": "Other",
+      "ru": "Прочее"
+    },
+    "attachments-accessories": {
+      "zh": "属具及附件",
+      "en": "Attachments & Accessories",
+      "ru": "Навесное оборудование и аксессуары"
+    },
+    "mall-c141": {
+      "zh": "夹类",
+      "en": "Clamps",
+      "ru": "Захваты"
+    },
+    "mall-c145": {
+      "zh": "纸卷夹",
+      "en": "Paper Roll Clamps",
+      "ru": "Захваты для рулонов бумаги"
+    },
+    "mall-c146": {
+      "zh": "软包夹",
+      "en": "Bale Clamps",
+      "ru": "Захваты для кип"
+    },
+    "mall-c147": {
+      "zh": "桶夹",
+      "en": "Drum Clamps",
+      "ru": "Захваты для бочек"
+    },
+    "mall-c148": {
+      "zh": "冰箱夹",
+      "en": "Appliance Clamps",
+      "ru": "Захваты для бытовой техники"
+    },
+    "mall-c149": {
+      "zh": "砖块夹",
+      "en": "Block Clamps",
+      "ru": "Захваты для блоков"
+    },
+    "mall-c244": {
+      "zh": "鹰嘴夹",
+      "en": "Beak Drum Grabs",
+      "ru": "Клювовые захваты для бочек"
+    },
+    "mall-c142": {
+      "zh": "叉类",
+      "en": "Fork Attachments",
+      "ru": "Вилочное навесное оборудование"
+    },
+    "mall-c151": {
+      "zh": "侧移调距叉",
+      "en": "Side Shift Fork Positioners",
+      "ru": "Позиционеры вил с боковым смещением"
+    },
+    "mall-c154": {
+      "zh": "倾翻叉",
+      "en": "Tilting Forks",
+      "ru": "Наклонные вилы"
+    },
+    "mall-c155": {
+      "zh": "旋转器",
+      "en": "Rotators",
+      "ru": "Ротаторы"
+    },
+    "mall-c214": {
+      "zh": "前伸叉",
+      "en": "Reach Forks",
+      "ru": "Выдвижные вилы"
+    },
+    "mall-c215": {
+      "zh": "叉套",
+      "en": "Fork Extensions",
+      "ru": "Удлинители вил"
+    },
+    "mall-c143": {
+      "zh": "其他",
+      "en": "Other",
+      "ru": "Прочее"
+    },
+    "mall-c156": {
+      "zh": "起重臂",
+      "en": "Lifting Booms",
+      "ru": "Подъёмные стрелы"
+    },
+    "mall-c157": {
+      "zh": "吊臂",
+      "en": "Crane Jibs",
+      "ru": "Крановые стрелы"
+    },
+    "mall-c161": {
+      "zh": "液压铲斗",
+      "en": "Hydraulic Buckets",
+      "ru": "Гидравлические ковши"
+    },
+    "mall-c230": {
+      "zh": "起重装卸吨包架",
+      "en": "Bulk Bag Lifting Frames",
+      "ru": "Рамы для подъёма биг-бэгов"
+    },
+    "mall-c231": {
+      "zh": "串杆",
+      "en": "Carpet Poles",
+      "ru": "Штыревые захваты для рулонов"
+    },
+    "mall-c237": {
+      "zh": "挡货架",
+      "en": "Load Backrests",
+      "ru": "Защитные решётки груза"
+    },
+    "mall-c144": {
+      "zh": "配件",
+      "en": "Attachment Parts",
+      "ru": "Детали навесного оборудования"
+    },
+    "mall-c162": {
+      "zh": "属具油缸",
+      "en": "Attachment Cylinders",
+      "ru": "Гидроцилиндры навесного оборудования"
+    },
+    "mall-c219": {
+      "zh": "阀块",
+      "en": "Valve Blocks",
+      "ru": "Блоки клапанов"
+    },
+    "mall-c232": {
+      "zh": "其他附件",
+      "en": "Other Accessories",
+      "ru": "Прочие принадлежности"
+    },
+    "tools-consumables": {
+      "zh": "工具耗材",
+      "en": "Tools & Consumables",
+      "ru": "Инструменты и расходные материалы"
+    },
+    "mall-c163": {
+      "zh": "维修工具",
+      "en": "Repair Tools",
+      "ru": "Инструменты для ремонта"
+    },
+    "mall-c164": {
+      "zh": "清洁防护",
+      "en": "Cleaning & Protection",
+      "ru": "Чистящие и защитные средства"
+    },
+    "construction": {
+      "zh": "工程机械",
+      "en": "Construction Machinery",
+      "ru": "Строительная техника"
+    },
+    "excavators": {
+      "zh": "挖掘机",
+      "en": "Excavators",
+      "ru": "Экскаваторы"
+    },
+    "mall-c256": {
+      "zh": "电动中挖",
+      "en": "Electric Medium Excavators",
+      "ru": "Средние электрические экскаваторы"
+    },
+    "mall-c257": {
+      "zh": "燃油大挖",
+      "en": "Diesel Large Excavators",
+      "ru": "Большие дизельные экскаваторы"
+    },
+    "mall-c258": {
+      "zh": "燃油矿挖",
+      "en": "Diesel Mining Excavators",
+      "ru": "Карьерные дизельные экскаваторы"
+    },
+    "mall-c259": {
+      "zh": "电动矿挖",
+      "en": "Electric Mining Excavators",
+      "ru": "Карьерные электрические экскаваторы"
+    },
+    "mall-c260": {
+      "zh": "轮式挖掘机",
+      "en": "Wheeled Excavators",
+      "ru": "Колёсные экскаваторы"
+    },
+    "mall-c261": {
+      "zh": "特种挖机",
+      "en": "Specialty Excavators",
+      "ru": "Специальные экскаваторы"
+    },
+    "mall-c251": {
+      "zh": "燃油微挖",
+      "en": "Diesel Micro Excavators",
+      "ru": "Дизельные микроэкскаваторы"
+    },
+    "mall-c252": {
+      "zh": "电动微挖",
+      "en": "Electric Micro Excavators",
+      "ru": "Электрические микроэкскаваторы"
+    },
+    "mall-c253": {
+      "zh": "燃油小挖",
+      "en": "Diesel Mini Excavators",
+      "ru": "Дизельные мини-экскаваторы"
+    },
+    "mall-c254": {
+      "zh": "电动小挖",
+      "en": "Electric Mini Excavators",
+      "ru": "Электрические мини-экскаваторы"
+    },
+    "mall-c255": {
+      "zh": "燃油中挖",
+      "en": "Diesel Medium Excavators",
+      "ru": "Средние дизельные экскаваторы"
+    },
+    "loaders": {
+      "zh": "装载机",
+      "en": "Wheel Loaders",
+      "ru": "Колёсные погрузчики"
+    },
+    "mall-c250": {
+      "zh": "电动装载机",
+      "en": "Electric Loaders",
+      "ru": "Электрические погрузчики"
+    },
+    "mall-c262": {
+      "zh": "燃油装载机",
+      "en": "Diesel Loaders",
+      "ru": "Дизельные погрузчики"
+    },
+    "bulldozers": {
+      "zh": "推土机",
+      "en": "Bulldozers",
+      "ru": "Бульдозеры"
+    },
+    "motor-graders": {
+      "zh": "平地机",
+      "en": "Motor Graders",
+      "ru": "Автогрейдеры"
+    },
+    "specialty-trucks": {
+      "zh": "专用车辆",
+      "en": "Specialty Trucks",
+      "ru": "Спецавтомобили"
+    },
+    "mining-trucks": {
+      "zh": "矿用自卸车",
+      "en": "Mining Trucks",
+      "ru": "Карьерные самосвалы"
+    },
+    "mining": {
+      "zh": "矿山设备",
+      "en": "Mining Equipment",
+      "ru": "Горное оборудование"
+    },
+    "drill-rigs": {
+      "zh": "钻机",
+      "en": "Drill Rigs",
+      "ru": "Буровые установки"
+    },
+    "crushing-screening": {
+      "zh": "破碎筛分设备",
+      "en": "Crushing & Screening",
+      "ru": "Дробление и грохочение"
+    },
+    "feeding-conveying": {
+      "zh": "给料输送设备",
+      "en": "Feeding & Conveying",
+      "ru": "Питатели и конвейеры"
+    },
+    "mineral-processing": {
+      "zh": "选矿设备",
+      "en": "Mineral Processing",
+      "ru": "Обогатительное оборудование"
+    },
+    "dewatering-drying": {
+      "zh": "脱水干燥设备",
+      "en": "Dewatering & Drying",
+      "ru": "Обезвоживание и сушка"
+    },
+    "power-air": {
+      "zh": "动力与气源设备",
+      "en": "Power & Compressed Air",
+      "ru": "Энергоснабжение и сжатый воздух"
+    },
+    "mining-pumps": {
+      "zh": "矿用泵",
+      "en": "Mining Pumps",
+      "ru": "Шахтные насосы"
+    }
+  }
+}

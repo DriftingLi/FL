@@ -1,184 +1,157 @@
 <template>
-  <UiDialog
-    v-model="open" :title="product ? '编辑产品' : '新增产品'" width="680px" center
-    confirm-text="保存草稿" :confirm-loading="saving" :confirm-disabled="uploading"
-    :close-on-click-modal="false" @confirm="save"
-  >
-    <UiAlert
-      v-if="product?.published" class="mb-3" type="info" :closable="false" show-icon
-      title="保存后生成待发布修改，发布确认后官网才会更新。"
-    />
-    <div class="grid gap-3 sm:grid-cols-2">
-      <p v-if="product" class="text-sm text-ink-3">产品编号 {{ product.code }}</p>
+  <div class="grid gap-6">
+    <nav class="flex flex-wrap items-center gap-2 text-sm" aria-label="编辑分区">
+      <UiButton v-for="(label, i) in sections" :key="label" variant="ghost" size="small" @click="jump(i)">{{ label }}</UiButton>
+    </nav>
+    <section ref="basic" class="grid gap-3 sm:grid-cols-2">
       <UiFormField label="分类" required class="sm:col-span-2">
         <div class="grid gap-2 sm:grid-cols-2">
           <UiSelect
-            v-for="level in categoryLevels" :key="level.parent"
-            :model-value="level.value" :options="level.options" :aria-label="level.label"
-            :placeholder="level.label" @update:model-value="selectCategory(String($event ?? ''))"
+            v-for="level in categoryLevels"
+            :key="level.parent"
+            :model-value="level.value"
+            :options="level.options"
+            :aria-label="level.label"
+            :placeholder="level.label"
+            @update:model-value="selectCategory"
           />
         </div>
       </UiFormField>
       <UiFormField label="中文名" for-id="portal-product-name-zh">
-        <UiInput id="portal-product-name-zh" v-model="draft.name_zh" :maxlength="160" />
+        <UiInput id="portal-product-name-zh" v-model="draft.name_zh" :maxlength="160" placeholder="输入产品中文名称" />
       </UiFormField>
       <UiFormField label="中文型号" for-id="portal-product-model">
-        <UiInput id="portal-product-model" v-model="draft.model" :maxlength="100" />
+        <UiInput id="portal-product-model" v-model="draft.model" :maxlength="100" placeholder="输入产品型号" />
       </UiFormField>
-      <UiFormField label="英文名" for-id="portal-product-name-en">
-        <UiInput id="portal-product-name-en" v-model="draft.name_en" :maxlength="160" />
+      <UiFormField label="排序（数值小的排在前面）" for-id="portal-product-sort">
+        <UiInput id="portal-product-sort" v-model="draft.sort_order" type="number" min="0" max="1000000" />
       </UiFormField>
-      <UiFormField label="俄文名" for-id="portal-product-name-ru">
-        <UiInput id="portal-product-name-ru" v-model="draft.name_ru" :maxlength="160" />
-      </UiFormField>
-      <UiFormField label="排序（数值小的排在前面）" for-id="portal-product-sort-order">
-        <UiInput id="portal-product-sort-order" v-model="sortOrder" type="number" min="0" max="1000000" />
-      </UiFormField>
-      <UiFormField label="中文简介" for-id="portal-product-description" class="sm:col-span-2">
-        <UiInput id="portal-product-description" v-model="draft.description" type="textarea" :rows="3" :maxlength="2000" />
-      </UiFormField>
-      <fieldset class="grid gap-3 sm:col-span-2">
-        <legend class="text-sm font-medium text-ink-2">英文和俄文型号、简介</legend>
-        <p class="text-xs text-ink-3">新增产品、修改中文名称、含中文的型号或简介，或清空对应译文后，保存会自动翻译。保留的人工译文不会被覆盖。翻译完成后请核对并发布。</p>
-        <div class="grid gap-3 sm:grid-cols-2">
+      <details class="sm:col-span-2 rounded-ctl border border-line bg-canvas p-3">
+        <summary class="cursor-pointer text-sm font-medium text-ink-2">英文和俄文名称、型号</summary>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <UiFormField label="英文名" for-id="portal-product-name-en">
+            <UiInput id="portal-product-name-en" v-model="draft.name_en" :maxlength="160" />
+          </UiFormField>
+          <UiFormField label="俄文名" for-id="portal-product-name-ru">
+            <UiInput id="portal-product-name-ru" v-model="draft.name_ru" :maxlength="160" />
+          </UiFormField>
           <UiFormField label="英文型号" for-id="portal-product-model-en">
             <UiInput id="portal-product-model-en" v-model="draft.model_en" :maxlength="100" />
           </UiFormField>
           <UiFormField label="俄文型号" for-id="portal-product-model-ru">
             <UiInput id="portal-product-model-ru" v-model="draft.model_ru" :maxlength="100" />
           </UiFormField>
-          <UiFormField label="英文简介" for-id="portal-product-description-en">
-            <UiInput id="portal-product-description-en" v-model="draft.description_en" type="textarea" :rows="3" :maxlength="2000" />
-          </UiFormField>
-          <UiFormField label="俄文简介" for-id="portal-product-description-ru">
-            <UiInput id="portal-product-description-ru" v-model="draft.description_ru" type="textarea" :rows="3" :maxlength="2000" />
-          </UiFormField>
         </div>
-      </fieldset>
-      <div class="grid gap-2 sm:col-span-2">
-        <p class="text-sm text-ink-3">产品轮播图：每款产品 1–3 张图片，首张为封面。支持 JPEG、PNG，每张不超过 8 MB。</p>
-        <div v-for="(slot, index) in photoSlots.slice(0, photoCount + 1)" :key="slot"
-          class="flex flex-wrap items-center gap-2">
-          <PortalProductCover v-if="draft[slot]" :cover="draft[slot] || ''" />
-          <UiUpload :show-file-list="false" :http-request="(option: UploadRequestOptions) => uploadPhoto(option, slot)"
-            accept="image/jpeg,image/png" :disabled="uploading || saving">
-            <UiButton :loading="uploadingSlot === slot">
-              {{ draft[slot] ? '重新上传' : '选择' }}{{ index ? '附图' + index : '封面' }}
-            </UiButton>
-          </UiUpload>
-          <UiButton v-if="draft[slot]" variant="text" :disabled="uploading || saving" @click="removePhoto(index)">
-            移除{{ index ? '附图' + index : '封面' }}
-          </UiButton>
-        </div>
+      </details>
+      <PortalDetailImages gallery v-model="gallery" v-model:busy="galleryBusy" :disabled="detailBusy" />
+    </section>
+    <section ref="intro" class="grid gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-semibold text-ink">产品简介</h3>
+        <UiSegmentTabs :model-value="lang" :options="languageOptions" @update:model-value="setLang" />
       </div>
-      <PortalDetailImages v-model="draft.detail_images" v-model:busy="detailBusy" :disabled="saving || !!uploadingSlot" />
-    </div>
-    <UiAlert v-if="error" class="mt-3" type="error" :closable="false" show-icon :title="error" />
-  </UiDialog>
+      <template v-if="lang !== 'zh'">
+        <div class="flex flex-wrap items-center gap-2">
+          <UiTag :tone="translationTone" size="small">{{ translationLabel }}</UiTag>
+          <UiButton
+            size="small"
+            :disabled="locked || !draft.description"
+            :loading="translating"
+            @click="emit('translate', keys[lang][0])"
+          >重新翻译当前简介</UiButton>
+        </div>
+        <details v-if="draft.description" class="rounded-ctl border border-line bg-canvas p-3">
+          <summary class="cursor-pointer text-sm font-medium text-ink-2">查看中文原文</summary>
+          <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">{{ draft.description }}</p>
+        </details>
+      </template>
+      <RichEditor :key="lang" :draft="draft" :lang="lang" />
+      <p class="text-xs leading-relaxed text-ink-3">保存后自动翻译缺失或需更新的机器译文，人工译文将保留。修改后请先保存再重新翻译。</p>
+    </section>
+    <section ref="details" class="grid gap-3">
+      <PortalDetailImages v-model="draft.detail_images" v-model:busy="detailBusy" :disabled="galleryBusy" />
+    </section>
+  </div>
 </template>
-
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { isAxiosError } from 'axios'
-import type { UploadRequestOptions } from 'element-plus'
-import { portalProductsApi, type Category, type Fields, type Product } from '@/api/portalProducts'
-import UiAlert from '@/components/ui/UiAlert.vue'
+import { computed, ref, watch } from 'vue'
+import type { Fields, Category, AdminProduct } from '@/api/portalProducts'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiDialog from '@/components/ui/UiDialog.vue'
 import UiFormField from '@/components/ui/UiFormField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiSegmentTabs from '@/components/ui/UiSegmentTabs.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import UiUpload from '@/components/ui/UiUpload.vue'
+import UiTag, { type UiTagTone } from '@/components/ui/UiTag.vue'
 import PortalDetailImages from './PortalDetailImages.vue'
-import PortalProductCover from './PortalProductCover.vue'
-import { portalCategoryPath } from '@/utils/portalProductCategories'
+import RichEditor from './RichEditor.vue'
+import { keys, languages, type Lang } from './rich'
+import { indexPortalCategories } from '@/utils/portalProductCategories'
 
-const props = defineProps<{ product?: Product, categories: Category[] }>()
-const emit = defineEmits<{ saved: [] }>()
-const open = defineModel<boolean>({ required: true })
-
-const draft = reactive<Fields>(props.product ? { ...props.product.draft } : {
-  category: '', name_zh: '', name_en: '', name_ru: '', model: '', description: '', cover: '', sort_order: 0
-})
-const sortOrder = ref(draft.sort_order)
-const saving = ref(false)
-const photoSlots = ['cover', 'image2', 'image3'] as const
-type PhotoSlot = typeof photoSlots[number]
-const photoCount = computed(() => photoSlots.filter(slot => draft[slot]).length)
-const uploadingSlot = ref<PhotoSlot>()
+const props = defineProps<{ product?: AdminProduct; categories: Category[]; draft: Fields; locked: boolean; translating?: boolean }>()
+const emit = defineEmits<{ translate: [field: string] }>()
+const busy = defineModel<boolean>('busy')
+const lang = ref<Lang>('zh')
+const sections = ['基本信息', '产品简介', '详情图片']
+const languageOptions = Object.entries(languages).map(([value, label]) => ({ value, label }))
+const galleryBusy = ref(false)
 const detailBusy = ref(false)
-const uploads = new AbortController()
-onBeforeUnmount(() => uploads.abort())
-const uploading = computed(() => detailBusy.value || !!uploadingSlot.value)
-
-function removePhoto(index: number) {
-  const photos = photoSlots.map(slot => draft[slot])
-  photos.splice(index, 1)
-  draft.cover = photos[0] || ''
-  draft.image2 = photos[1]
-  draft.image3 = photos[2]
+watch([galleryBusy, detailBusy], () => {
+  busy.value = galleryBusy.value || detailBusy.value
+})
+const basic = ref<HTMLElement>()
+const intro = ref<HTMLElement>()
+const details = ref<HTMLElement>()
+function jump(i: number) {
+  ;[basic, intro, details][i]?.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
-
-const error = ref('')
-const categoryKey = ref(draft.category)
+function setLang(value: string) {
+  lang.value = value as Lang
+}
+const translationLabel = computed(() => {
+  const key = keys[lang.value][0]
+  if (!props.draft[key]) return '未翻译'
+  return props.product?.generated?.[key] ? '机器翻译' : '人工维护或历史译文'
+})
+const translationTone = computed<UiTagTone>(() => {
+  if (!props.draft[keys[lang.value][0]]) return 'warning'
+  return props.product?.generated?.[keys[lang.value][0]] ? 'info' : 'neutral'
+})
+const gallery = computed({
+  get: () =>
+    ({
+      common: [props.draft.cover, props.draft.image2, props.draft.image3].filter((id): id is string => !!id),
+    }) as Record<string, string[]>,
+  set: (v: Record<string, string[]> | undefined) => {
+    const [first = '', second, third] = v?.common || []
+    props.draft.cover = first
+    props.draft.image2 = second
+    props.draft.image3 = third
+  },
+})
+const categoryKey = ref(props.draft.category)
+const categoryIndex = computed(() => indexPortalCategories(props.categories))
 const categoryLevels = computed(() => {
-  const path = portalCategoryPath(props.categories, categoryKey.value)
-  return ['', ...path.map(category => category.key)].flatMap((parent, index) => {
-    const options = props.categories.filter(category => category.parent === parent)
-      .sort((left, right) => left.order - right.order)
-      .map(category => ({ value: category.key, label: category.name }))
+  const index = categoryIndex.value
+  const path = index.pathOf(categoryKey.value)
+  return ['', ...path.map((category) => category.key)].flatMap((parent, level) => {
+    const options = (index.children.get(parent) ?? []).map((category) => ({ value: category.key, label: category.name }))
     if (!options.length) return []
-    if (index > 1) options.unshift({ value: parent, label: '归入上一级' })
-    return [{
-      parent,
-      value: path[index]?.key ?? (index > 1 ? parent : ''),
-      label: index === 0 ? '请选择大分类' : `请选择第 ${index} 级细分类`,
-      options
-    }]
+    const selected = path[level]?.key ?? (level > 1 ? parent : '')
+    if (level > 1) options.unshift({ value: parent, label: '归入上一级' })
+    return [
+      {
+        parent,
+        value: selected,
+        label: level === 0 ? '请选择大分类' : `请选择第 ${level} 级细分类`,
+        options,
+      },
+    ]
   })
 })
-
-function selectCategory(key: string) {
+function selectCategory(value: unknown) {
+  const key = String(value ?? '')
   categoryKey.value = key
-  const selection = props.categories.find(category => category.key === key)
-  draft.category = selection?.parent ? selection.key : ''
-}
-
-async function uploadPhoto(option: UploadRequestOptions, slot: PhotoSlot) {
-  const file = option.file as File
-  if (!file || uploading.value) return
-  uploadingSlot.value = slot
-  error.value = ''
-  try {
-    draft[slot] = (await portalProductsApi.upload(file, uploads.signal)).id
-  } catch {
-    error.value = '图片上传失败，请检查格式和文件大小。'
-  } finally {
-    uploadingSlot.value = undefined
-  }
-}
-
-async function save() {
-  if (saving.value || uploading.value) return
-  if (!draft.category) {
-    error.value = '请选择分类。'
-    return
-  }
-  saving.value = true
-  error.value = ''
-  try {
-    await portalProductsApi.save({
-      code: props.product?.code ?? '', version: props.product?.version ?? 0,
-      draft: { ...draft, sort_order: Number(sortOrder.value) }
-    })
-    open.value = false
-    emit('saved')
-  } catch (cause) {
-    error.value = isAxiosError(cause) && cause.response?.status === 409
-      ? '草稿未保存。产品已更新，可能刚完成翻译。请先复制本次修改，刷新列表后重新编辑。'
-      : '草稿未保存，请检查资料或重新打开最新版本后重试。'
-  } finally {
-    saving.value = false
-  }
+  const selection = categoryIndex.value.byKey.get(key)
+  props.draft.category = selection?.parent ? selection.key : ''
 }
 </script>

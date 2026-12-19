@@ -40,7 +40,9 @@ const adminStateCases = "CASE " +
 // AdminProduct 管理端列表的一行：Product 原样嵌入（响应形状纯增量），外加服务端算好的状态。
 type AdminProduct struct {
 	Product
-	State string `json:"state"`
+	State     string             `json:"state"`
+	Generated map[string]bool    `gorm:"-" json:"generated,omitempty" extensions:"x-optional"`
+	Issues    []TranslationIssue `gorm:"-" json:"issues,omitempty" extensions:"x-optional"`
 }
 
 func (s *Service) adminSnapshot(ctx context.Context, query AdminListQuery) (AdminList, error) {
@@ -73,7 +75,9 @@ type AdminListQuery struct {
 	// Category 分类 key：命中它**及其子孙**，与前端原来的「自身或任一祖先」判据等价。
 	Category string
 	// Status 状态筛选；空 = 全部，非法值报 InputError（不静默当「全部」）。
-	Status string
+	Status                   string
+	Code, Translation, Codes string
+	Queue                    bool
 }
 
 // AdminListPage 管理端列表的一页。
@@ -107,6 +111,14 @@ func normalizeAdminStatus(status string) (string, error) {
 // 走 pkg/paging.QueryWithMax（与 feedback / audit 同一条样板）：参数钳制、count 与 find 同作用域、
 // DB 错误一律上抛（ADR-0056 §1）。超过 maxPageSize 的页大小回退默认值而不是截断——ClampMax 的口径。
 func (s *Service) ListPaged(ctx context.Context, query AdminListQuery) (AdminListPage, error) {
+	if strings.Count(query.Codes, ",") >= 100 {
+		return AdminListPage{}, InputError("每次最多查询 100 款产品")
+	}
+	switch query.Translation {
+	case "", "issues", translationDone, translationFailed, translationQueued, translationRunning, translationReview:
+	default:
+		return AdminListPage{}, InputError("翻译状态无效")
+	}
 	status, err := normalizeAdminStatus(query.Status)
 	if err != nil {
 		return AdminListPage{}, err
@@ -115,6 +127,16 @@ func (s *Service) ListPaged(ctx context.Context, query AdminListQuery) (AdminLis
 	keyword := strings.TrimSpace(query.Keyword)
 
 	build := func(q *gorm.DB) *gorm.DB {
+		if query.Codes != "" {
+			q = q.Where("code IN ?", strings.Split(query.Codes, ","))
+		}
+		if query.Code != "" {
+			q = q.Where("code = ?", query.Code)
+		}
+		if query.Queue {
+			q = q.Where(adminStateCases+" IN ?", []string{StateDraft, StatePending})
+		}
+		q = translationFilter(q, query.Translation)
 		if keyword != "" {
 			pattern := textx.LikePattern(keyword)
 			q = q.Where(adminKeywordHit, pattern, pattern, pattern, pattern, pattern, pattern, pattern)

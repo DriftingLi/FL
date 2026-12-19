@@ -212,6 +212,7 @@ func (s *Service) Preview(ctx context.Context, actor int, sheet []byte, archive 
 			Category: category, NameZH: cells[2], NameEN: cells[4], NameRU: cells[5],
 			Model: cells[6], Description: cells[7], ModelEN: cells[9], ModelRU: cells[10],
 			DescriptionEN: cells[11], DescriptionRU: cells[12],
+			Rich: paragraphs(cells[7]), RichEN: paragraphs(cells[11]), RichRU: paragraphs(cells[12]),
 		}
 		if cells[8] != "" {
 			fields.Order, err = strconv.Atoi(cells[8])

@@ -49,7 +49,6 @@
     "forklift-training/internal/material": 1.5,
     "forklift-training/internal/captcha": 1.3,
     "forklift-training/internal/deploy": 1.3,
-    "forklift-training/cmd/import-reference-content": 1.1,
     "forklift-training/internal/geolocation": 1.1,
     "forklift-training/pkg/httpx": 1.1,
     "forklift-training/cmd/gen-deploy": 1,

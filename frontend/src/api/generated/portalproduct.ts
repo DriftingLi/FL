@@ -10,6 +10,9 @@
 //   GET  /portal/product-counts
 //   GET  /portal/product-images/{id}
 //   GET  /admin/portal-products
+//   GET  /admin/portal-products/{code}
+//   GET  /admin/portal-products/stats
+//   POST /admin/portal-products/{code}/translation/review
 //   POST /admin/portal-products
 //   PUT  /admin/portal-products/publication
 //   POST /admin/portal-products/images
@@ -19,11 +22,12 @@
 //   POST /admin/portal-products/import/confirm
 //   GET  /admin/portal-products/translation-audit
 //   POST /admin/portal-products/translation-repairs
+//   POST /admin/portal-products/translation-confirmations
 //   POST /admin/portal-products/{code}/translation
 //   POST /admin/portal-products/{code}/translation/retry
 //   DELETE /admin/portal-products/{code}
 //
-// 覆盖的 Go 类型：AdminList / AdminProduct / Category / Fields / ImageUpload / Preview / Product / PublicProduct / RowIssue / TranslationAudit / TranslationAuditRow / TranslationIssue / TranslationStatus
+// 覆盖的 Go 类型：AdminList / AdminProduct / Category / Fields / ImageUpload / Preview / Product / ProductStats / ProductWorkspace / PublicProduct / RichDocument / RichMark / RichNode / RowIssue / TranslationAudit / TranslationAuditRow / TranslationIssue / TranslationStatus
 //
 // 可空性 / 缺省态由**注解层**表达，生成器只如实转写（Go 结构体 tag）：
 //   - extensions:"x-nullable" → 字段渲染 'T | null'：键一定在，值为 null（Go 指针且无 omitempty）；
@@ -49,6 +53,8 @@ export interface AdminProduct {
   code: string
   created_at: string
   draft: Fields
+  generated?: Record<string, boolean>
+  issues?: TranslationIssue[]
   live: Fields
   published: boolean
   state: string
@@ -72,6 +78,9 @@ export interface Fields {
   cover: string
   description: string
   description_en?: string
+  description_rich?: RichDocument
+  description_rich_en?: RichDocument
+  description_rich_ru?: RichDocument
   description_ru?: string
   detail_images?: Record<string, string[]>
   image2?: string
@@ -107,10 +116,23 @@ export interface Product {
   version: number
 }
 
+export interface ProductStats {
+  counts: Record<string, number>
+}
+
+export interface ProductWorkspace {
+  generated: Record<string, boolean>
+  issues: TranslationIssue[]
+  product: AdminProduct
+  status: TranslationStatus
+}
+
 export interface PublicProduct {
   category: string
   description: string
   description_i18n: Record<string, string>
+  description_rich?: RichDocument
+  description_rich_i18n?: Record<string, RichDocument>
   detail_images?: Record<string, string[]>
   id: string
   image: string
@@ -118,6 +140,23 @@ export interface PublicProduct {
   model: string
   model_i18n: Record<string, string>
   name: Record<string, string>
+}
+
+export interface RichDocument {
+  content: RichNode[]
+  type: string
+}
+
+export interface RichMark {
+  type: string
+}
+
+export interface RichNode {
+  attrs?: Record<string, number>
+  content?: RichNode[]
+  marks?: RichMark[]
+  text?: string
+  type: string
 }
 
 export interface RowIssue {
@@ -149,6 +188,7 @@ export interface TranslationIssue {
 }
 
 export interface TranslationStatus {
+  problems?: Record<string, string>
   reason: string
   status: string
 }

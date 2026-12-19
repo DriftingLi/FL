@@ -51,6 +51,7 @@ const opsRole = {
     'ai_config.manage',
     'content.generate',
     'featured.manage',
+    'portal_product.manage',
     'audit.read',
     'export.run',
     'points.admin',
@@ -99,6 +100,7 @@ describe('角色权限页的分组', () => {
     expect(keysOf(w, '用户与招聘').sort()).toEqual(['hrwai_user.manage', 'tutor.manage'])
     expect(keysOf(w, '教学管理').sort()).toEqual(['course.manage', 'credential.manage', 'position.manage'])
     expect(keysOf(w, '内容运营').sort()).toEqual(['content.generate', 'featured.manage'])
+    expect(keysOf(w, '官网展示')).toEqual(['portal_product.manage'])
     expect(keysOf(w, '系统与数据').sort()).toEqual(['ai_config.manage', 'audit.read'])
   })
 

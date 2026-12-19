@@ -61,6 +61,24 @@ func (s *Service) Detail(ctx context.Context, code string) (PublicProduct, error
 	if !ok {
 		return PublicProduct{}, ErrNotFound
 	}
+	item.Rich = product.Live.Rich
+	if item.Rich != nil {
+		if product.Live.DescriptionEN == "" {
+			item.DescriptionI18n["en"] = ""
+		}
+		if product.Live.DescriptionRU == "" {
+			item.DescriptionI18n["ru"] = ""
+		}
+	}
+	if product.Live.RichEN != nil || product.Live.RichRU != nil {
+		item.RichI18n = map[string]*RichDocument{}
+		if product.Live.RichEN != nil {
+			item.RichI18n["en"] = product.Live.RichEN
+		}
+		if product.Live.RichRU != nil {
+			item.RichI18n["ru"] = product.Live.RichRU
+		}
+	}
 	item.DetailImages = make(map[string][]string)
 	for key, ids := range product.Live.DetailImages {
 		for _, id := range ids {

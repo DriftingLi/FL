@@ -6306,6 +6306,349 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-industries": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-industries",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/portalshowcase.Industry"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-media": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-media",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/portalshowcase.Asset"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 POST /admin/portal-media",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "素材",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Asset"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-media/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-media/{id}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Asset"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 PUT /admin/portal-media/{id}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Asset"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 DELETE /admin/portal-media/{id}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-media/{id}/authorization": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 PUT /admin/portal-media/{id}/authorization",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Asset"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-media/{id}/poster": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 POST /admin/portal-media/{id}/poster",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Asset"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-media/{id}/retry": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 POST /admin/portal-media/{id}/retry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Asset"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-media/{id}/{variant}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-media/{id}/{variant}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "variant",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products": {
             "get": {
                 "security": [
@@ -6343,6 +6686,24 @@ const docTemplate = `{
                         "type": "string",
                         "description": "状态 draft|online|pending|offline（省略或 all = 全部）",
                         "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "翻译状态",
+                        "name": "translation",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "指定审核产品编号，逗号分隔",
+                        "name": "codes",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "待审核队列",
+                        "name": "queue",
                         "in": "query"
                     }
                 ],
@@ -6616,6 +6977,36 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-products/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "统计产品状态",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.ProductStats"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/translation-audit": {
             "get": {
                 "security": [
@@ -6654,6 +7045,35 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/portal-products/translation-confirmations": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "批量确认官网产品现有译文",
+                "parameters": [
+                    {
+                        "description": "确认字段",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.TranslationConfirmRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/portal-products/translation-repairs": {
             "post": {
                 "security": [
@@ -6684,6 +7104,43 @@ const docTemplate = `{
             }
         },
         "/admin/portal-products/{code}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "获取编辑或审核中的产品",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalproduct.ProductWorkspace"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
@@ -6760,6 +7217,320 @@ const docTemplate = `{
                         "name": "code",
                         "in": "path",
                         "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-products/{code}/translation/review": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "核对或重译指定字段",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "产品编号",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "核对决定",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalproduct.TranslationDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-showcases",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/portalshowcase.Entry"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 POST /admin/portal-showcases",
+                "parameters": [
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Entry"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Entry"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases/publication": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 PUT /admin/portal-showcases/publication",
+                "parameters": [
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Action"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-showcases/stats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Stats"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases/{code}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 GET /admin/portal-showcases/{code}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Entry"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases/{code}/translation": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 POST /admin/portal-showcases/{code}/translation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Action"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases/{code}/translation/review": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 POST /admin/portal-showcases/{code}/translation/review",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Action"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/portal-showcases/{code}/verification": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "官网内容 PUT /admin/portal-showcases/{code}/verification",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/portalshowcase.Action"
+                        }
                     }
                 ],
                 "responses": {
@@ -17439,6 +18210,144 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/case-filters": {
+            "get": {
+                "summary": "官网内容 GET /portal/case-filters",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/cases": {
+            "get": {
+                "summary": "官网内容 GET /portal/cases",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/cases/{slug}": {
+            "get": {
+                "summary": "官网内容 GET /portal/cases/{slug}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/industries": {
+            "get": {
+                "summary": "官网内容 GET /portal/industries",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/media/{id}/{variant}": {
+            "get": {
+                "summary": "官网内容 GET /portal/media/{id}/{variant}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "variant",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.R"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/product-counts": {
             "get": {
                 "summary": "读取官网各分类已上架产品数量",
@@ -17556,6 +18465,124 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/portalproduct.PublicProduct"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/products/{code}/related": {
+            "get": {
+                "summary": "官网内容 GET /portal/products/{code}/related",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/showcase-featured": {
+            "get": {
+                "summary": "官网内容 GET /portal/showcase-featured",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/solutions": {
+            "get": {
+                "summary": "官网内容 GET /portal/solutions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/solutions/{slug}": {
+            "get": {
+                "summary": "官网内容 GET /portal/solutions/{slug}",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "标识",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.R"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/portalshowcase.Collection"
                                         }
                                     }
                                 }
@@ -35163,6 +36190,20 @@ const docTemplate = `{
                 "draft": {
                     "$ref": "#/definitions/portalproduct.Fields"
                 },
+                "generated": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    },
+                    "x-optional": true
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    },
+                    "x-optional": true
+                },
                 "live": {
                     "$ref": "#/definitions/portalproduct.Fields"
                 },
@@ -35248,6 +36289,30 @@ const docTemplate = `{
                 },
                 "description_en": {
                     "type": "string",
+                    "x-optional": true
+                },
+                "description_rich": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_en": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_ru": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
                     "x-optional": true
                 },
                 "description_ru": {
@@ -35361,6 +36426,40 @@ const docTemplate = `{
                 }
             }
         },
+        "portalproduct.ProductStats": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "portalproduct.ProductWorkspace": {
+            "type": "object",
+            "properties": {
+                "generated": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                },
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationIssue"
+                    }
+                },
+                "product": {
+                    "$ref": "#/definitions/portalproduct.AdminProduct"
+                },
+                "status": {
+                    "$ref": "#/definitions/portalproduct.TranslationStatus"
+                }
+            }
+        },
         "portalproduct.PublicProduct": {
             "type": "object",
             "properties": {
@@ -35375,6 +36474,21 @@ const docTemplate = `{
                     "additionalProperties": {
                         "type": "string"
                     }
+                },
+                "description_rich": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
+                },
+                "description_rich_i18n": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalproduct.RichDocument"
+                    },
+                    "x-optional": true
                 },
                 "detail_images": {
                     "type": "object",
@@ -35441,6 +36555,61 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/portalproduct.TranslationRepair"
                     }
+                }
+            }
+        },
+        "portalproduct.RichDocument": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichNode"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.RichMark": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalproduct.RichNode": {
+            "type": "object",
+            "properties": {
+                "attrs": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    },
+                    "x-optional": true
+                },
+                "content": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichNode"
+                    },
+                    "x-optional": true
+                },
+                "marks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.RichMark"
+                    },
+                    "x-optional": true
+                },
+                "text": {
+                    "type": "string",
+                    "x-optional": true
+                },
+                "type": {
+                    "type": "string"
                 }
             }
         },
@@ -35520,6 +36689,48 @@ const docTemplate = `{
                 }
             }
         },
+        "portalproduct.TranslationConfirmRequest": {
+            "type": "object",
+            "properties": {
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.TranslationConfirmation"
+                    }
+                }
+            }
+        },
+        "portalproduct.TranslationConfirmation": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalproduct.TranslationDecision": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "translate": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "portalproduct.TranslationIssue": {
             "type": "object",
             "properties": {
@@ -35566,11 +36777,433 @@ const docTemplate = `{
         "portalproduct.TranslationStatus": {
             "type": "object",
             "properties": {
+                "problems": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "x-optional": true
+                },
                 "reason": {
                     "type": "string"
                 },
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "portalshowcase.Action": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "confirm": {
+                    "type": "boolean"
+                },
+                "field": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalshowcase.Change"
+                    }
+                },
+                "publish": {
+                    "type": "boolean"
+                },
+                "verified": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Asset": {
+            "type": "object",
+            "properties": {
+                "audio": {
+                    "type": "boolean"
+                },
+                "auth": {
+                    "type": "string"
+                },
+                "bytes": {
+                    "type": "integer"
+                },
+                "codec": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "duration": {
+                    "type": "number"
+                },
+                "focus": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "original": {
+                    "type": "string"
+                },
+                "poster": {
+                    "type": "number"
+                },
+                "refs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "subtitle": {
+                    "type": "boolean"
+                },
+                "tags": {
+                    "type": "string"
+                },
+                "taken": {
+                    "type": "string"
+                },
+                "uploader": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                },
+                "video": {
+                    "type": "boolean"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Block": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "layout": {
+                    "type": "string"
+                },
+                "media": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalshowcase.Change": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Collection": {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "industries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalshowcase.Industry"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalshowcase.Public"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Content": {
+            "type": "object",
+            "properties": {
+                "banner": {
+                    "type": "string"
+                },
+                "blocks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalshowcase.Block"
+                    }
+                },
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "country": {
+                    "type": "string"
+                },
+                "cover": {
+                    "type": "string"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "featured": {
+                    "type": "boolean"
+                },
+                "gallery": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "industries": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "languages": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalshowcase.Language"
+                    }
+                },
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "quantity": {
+                    "type": "string"
+                },
+                "rank": {
+                    "type": "integer"
+                },
+                "related": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalshowcase.Entry": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "draft": {
+                    "$ref": "#/definitions/portalshowcase.Content"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "live": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalshowcase.Content"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "publishedAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "status": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "verified": {
+                    "type": "boolean"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Industry": {
+            "type": "object",
+            "properties": {
+                "cover": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "names": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "rank": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Language": {
+            "type": "object",
+            "properties": {
+                "blocks": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalshowcase.Text"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "overrides": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "seo": {
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalshowcase.Preview": {
+            "type": "object",
+            "properties": {
+                "duration": {
+                    "type": "number"
+                },
+                "focus": {
+                    "type": "integer"
+                },
+                "video": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "portalshowcase.Public": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "data": {
+                    "$ref": "#/definitions/portalshowcase.Content"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "media": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/portalshowcase.Preview"
+                    }
+                },
+                "models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/portalproduct.PublicProduct"
+                    }
+                },
+                "publishedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "portalshowcase.Stats": {
+            "type": "object",
+            "properties": {
+                "pending": {
+                    "type": "integer"
+                },
+                "published": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "portalshowcase.Text": {
+            "type": "object",
+            "properties": {
+                "caption": {
+                    "type": "string"
+                },
+                "doc": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/portalproduct.RichDocument"
+                        }
+                    ],
+                    "x-optional": true
                 }
             }
         },

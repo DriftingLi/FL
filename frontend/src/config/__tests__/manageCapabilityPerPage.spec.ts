@@ -23,7 +23,12 @@ describe('管理端一页一键', () => {
       byCapability.set(key, [...(byCapability.get(key) ?? []), page.name])
     }
     const shared = [...byCapability.entries()].filter(([, names]) => names.length > 1)
-    expect(shared).toEqual([])
+    // 官网展示是一个整体模块：页面各自成侧栏项，但后端目前只有 portal_product.manage 一个管理能力位。
+    // 仅放行这一组已知共享，且成员必须精确匹配，防止未来新增页面顺手复用别的键。
+    const showcaseModule = ['AdminPortalSolutions', 'AdminPortalCases', 'AdminPortalMedia', 'AdminPortalProducts']
+    const unexpected = shared.filter(([key, names]) => key !== 'portal_product.manage' || JSON.stringify(names) !== JSON.stringify(showcaseModule))
+    expect(unexpected).toEqual([])
+    expect(shared).toEqual([['portal_product.manage', showcaseModule]])
   })
 
   it('被列表页收编的详情页与列表页共享能力位（不该各自占一个键）', () => {
