@@ -1,5 +1,6 @@
 /**
- * 发帖载体接入 WYSIWYG 契约（#2641）。
+ * 发帖载体契约（#2641 立， #3309 改到统一输入组件）：发帖与编辑同一排五个中文键，
+ * 新建不再挂 WYSIWYG；WYSIWYG 组件/工具条只继续服务回复浮层的 entry 形态。
  *
  * 全部是**源码接线锁**（.uvue / .uts 不可 jest import，沿用仓内同款缝）；它不构成 ③ 门证据，
  * 只守「实现面不回潮」——真判据是票面 AC 与真机（#2644）。
@@ -36,16 +37,24 @@ describe('AC① 新发帖：一律 markdown 落库，输入形态只剩一种', 
     }
     // 模块本体与它的存储键一起下线（#2643）：谁把记忆位加回来，这条先红
     expect(fs.existsSync(path.join(ROOT, 'utils', 'forumFormatPreference.uts'))).toBe(false)
-    // 档位胶囊不再出现（旧组件仍收该 prop，但恒传 false）
-    expect(page).toContain(':show-format-switch="false"')
+    // #3312：档位死胶囊连同 prop 一并删除（两个调用点不再传 show-format-switch）
+    expect(page).not.toContain('show-format-switch')
     expect(page).not.toContain('showFormatSwitch')
   })
 
-  it('能力端接的是 WYSIWYG 组件，且只经 update:markdown / update:issues 收结果', () => {
-    expect(page).toContain("import ForumWysiwygInput from '../../components/forum-wysiwyg-input.uvue'")
-    expect(page).toContain('@update:markdown="onMarkdownChange"')
-    expect(page).toContain('@update:issues="onIssuesChange"')
-    expect(page).toContain('v-if="useRichEditor"')
+  it('#3309 能力端新建不再挂 WYSIWYG；与编辑态同一个 ForumMarkdownInput，只经 update:content 收结果', () => {
+    expect(page).not.toContain('ForumWysiwygInput')
+    expect(page).not.toContain('ForumWysiwygToolbar')
+    expect(page).not.toContain('useRichEditor')
+    expect(page).toContain('<ForumMarkdownInput :content="content"')
+    expect(page).toContain('@update:content="onContentChange"')
+    expect(page).toContain('@add-image="onAddImage"')
+    expect(page).toContain('@remove-image="onRemoveImage"')
+    expect(page).toContain('@preview-image="onPreviewImage"')
+    // 只有一个发帖/编辑输入实例（资源投稿分支另算），没有条件分支留第二种形态
+    const card = page.slice(page.indexOf('class="post-card"'), page.indexOf('class="post-submit"'))
+    expect(card.match(/<ForumMarkdownInput/g)).toHaveLength(1)
+    expect(card).not.toContain('ForumWysiwygInput')
   })
 })
 
@@ -64,7 +73,7 @@ describe('AC② 编辑旧帖：按原格式回填，PUT 不带 content_format', 
   })
 })
 
-describe('AC③ 发布前保真检查：并进组件提示带（#2689 决策 4）+ 空正文禁用', () => {
+describe('AC③ 空正文禁用 + 回复浮层保真提示仍在（#3309：发帖改为普通 Markdown 输入，无序列化降级项）', () => {
   it('保真提示由组件提示带渲染，页面不再单独渲染一行', () => {
     // #2689：保真 / 粘贴 / 属地 / 边界合并成一条提示带，页面级 .fidelity-notice 已退场
     expect(page).not.toContain('class="fidelity-notice"')
@@ -73,9 +82,9 @@ describe('AC③ 发布前保真检查：并进组件提示带（#2689 决策 4�
     expect(wysiwyg).toContain('richFidelityNotice(issues.value)')
   })
 
-  it('提示带在提交按钮之前（同一张卡内，正文下方）', () => {
+  it('输入区在提交按钮之前（同一张卡内，正文下方）', () => {
     const card = page.slice(page.indexOf('class="post-card"'))
-    const input = card.indexOf('<ForumWysiwygInput')
+    const input = card.indexOf('<ForumMarkdownInput')
     const button = card.indexOf('class="submit-btn"')
     expect(input).toBeGreaterThan(-1)
     expect(button).toBeGreaterThan(input)
@@ -86,23 +95,30 @@ describe('AC③ 发布前保真检查：并进组件提示带（#2689 决策 4�
     expect(page).toContain(':class="{ disabled: !canSubmit }"')
   })
 
-  it('保真提示来自序列化器的 issues（不是页面自己猜）', () => {
-    expect(form).toContain('richFidelityNotice(richIssues.value)')
-    expect(form).toContain('richIssues.value = value')
+  it('发帖表单域不再持 WYSIWYG 的序列化 issues / 工具态转发（回复浮层仍用组件内保真提示）', () => {
+    expect(form).not.toContain('richIssues')
+    expect(form).not.toContain('richFidelityNotice')
+    expect(form).not.toContain('wysiwygRef')
+    expect(wysiwyg).toContain('richFidelityNotice(issues.value)')
   })
 })
 
-describe('AC⑤ 平台例外：无 editor 端仍走记号工具栏', () => {
-  it('页面用编译期 #ifndef 摘掉 WYSIWYG 分支，旧组件兜底', () => {
-    expect(page).toContain('<!-- #ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO -->')
-    expect(page).toContain('<!-- #endif -->')
-    expect(page).toContain('<ForumMarkdownInput v-if="!useRichEditor"')
+describe('AC⑤ 平台分支只保留在回复浮层（#3309 发帖/编辑所有端同一条路径）', () => {
+  it('发帖页与表单域不再有 editor 平台 #ifdef/#ifndef；回复浮层仍编译期摘掉 WYSIWYG', () => {
+    expect(page).not.toContain('#ifndef')
+    // 页面仍保留样式的 MP-WEIXIN 适老化 calc 覆盖层（不是输入形态分端）；不得再有 MP-ALIPAY/BAIDU/TOUTIAO 分支。
+    expect(page).not.toContain('MP-ALIPAY')
+    expect(page).not.toContain('<!-- #ifndef')
+    expect(form).not.toContain('#ifdef')
+    expect(form).not.toContain('#endif')
+    expect(page).toContain('v-else-if="!isResourceMode" class="post-card"')
+    const reply = read('pages/forum/components/forum-reply-panel.uvue')
+    expect(reply).toContain('#ifndef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO')
   })
 
-  it('能力判定落在 composable 的 #ifdef 块里', () => {
-    expect(form).toContain('// #ifdef MP-ALIPAY || MP-BAIDU || MP-TOUTIAO')
-    expect(form).toContain('richEditorSupported = false')
-    expect(form).toMatch(/const useRichEditor = computed<boolean>/)
+  it('发帖表单域不再持 richEditorSupported / useRichEditor 判定', () => {
+    expect(form).not.toContain('richEditorSupported')
+    expect(form).not.toContain('useRichEditor')
   })
 })
 

@@ -25,7 +25,8 @@ const SKIP_DIRS = new Set(['unpackage', 'node_modules', 'uni_modules']);
 
 function collectUvue(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(e.name)) continue;
+    // 与 contractHarness.filesUnder 同一口径：点开头的目录/文件是仓外草稿或本地工具产物（如 .scratch 快照），不是本工程源码。
+    if (SKIP_DIRS.has(e.name) || e.name.startsWith('.')) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) collectUvue(p, out);
     else if (e.name.endsWith('.uvue')) out.push(p);

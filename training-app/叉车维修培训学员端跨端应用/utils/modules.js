@@ -374,6 +374,10 @@ const MODULES = {
       // 'composables/useMentionPanelTrigger.uts' —— #3076：@ 面板的输入触发接线（全文 diff 判据的宿主）。
       // 判据本体在 utils/forumMention（共享件）；本件是 forum 私有的有状态接线，浮层已贴 600 预算故拆出。
       'composables/useMentionPanelTrigger.uts',
+      // 'composables/usePressable.uts' —— #3306：共享按压原语薄壳（视觉类唯一、平台分叉只在此处）。
+      // 跨 forum 列表卡与详情页，但现消费方均属 forum 模块，且后续 #3307–#3311 仍在此域接线，
+      // 故按 forum 私有有状态接线登记（判据本体在 utils/forumPressState，属 utils/** 基础设施）。
+      'composables/usePressable.uts',
       'composables/useReplyComposer.uts',
       'composables/useReport.uts',
       'composables/useResourcePoints.uts',
@@ -423,29 +427,31 @@ const MODULES = {
      */
     budget: BUDGET,
     budgetOverrides: {
+      // #3306：详情页 +5 行（usePressable 导入 1 行、共享 scss 导入 + 空行 2 行、按压展开 2 行含注释），611 → 616 行，
+      // 仍是样式/接线型超限（导入共享按压规则不另抄类定义）；覆盖值钉在实况，再长一行就红。
       // #3164（适老化批 1）：calc 覆盖层 6 条 + page-meta 使详情页从 600 行到 611 行，属 ADR-0023 ⑤ 说的「样式型超限」——不拆页、只把
       // 例外摆到表上；覆盖值钉在实况（611 行），再长一行就红。
       'pages/forum/forum-detail.uvue': {
-        budget: 611,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size/line-height 处数线性增长',
+        budget: 621,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 补回复触发条两枚共享按压接线（+3）；#3311 向回复列表传采纳/取消采纳 loading props（+1）',
         issue: '#3164',
       },
       // 同上：输入件 2 条 calc 覆盖（font-size + line-height）。
       'components/forum-wysiwyg-input.uvue': {
-        budget: 604,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后',
+        budget: 621,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 提示带外层透明 hit 盒接共享按压（+16）',
         issue: '#3164',
       },
       // #3243（适老化 B4）：回复列表 / 回复浮层原有的裸 rpx 站批量转 calc 覆盖层，行数随字体站数线性增长撞上 600；
       // 同属 ADR-0023 ⑤「样式型超限」——不拆件、只把例外摆到表上，覆盖值钉在实况（610 / 613 行），再长一行就红。
       'pages/forum/components/forum-reply-list.uvue': {
-        budget: 610,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size 处数线性增长',
+        budget: 741,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 13 枚可点件共享按压与透明 hit 盒接线（含 13 个独立实例、外层包裹）；#3311 采纳/取消采纳 loading 文案 props 与重复点击早退守卫（+8）；#3312 采纳徽章 ✓ 换 PNG 与文字拆行（+14）；#3305 评审修正：v-for 的提及/图片格改按 key 组绑定（+10，每行只亮被按项）',
         issue: '#3243',
       },
       'pages/forum/components/forum-reply-panel.uvue': {
-        budget: 613,
-        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后，行数随本页 font-size 处数线性增长',
+        budget: 672,
+        reason: '适老化 calc 覆盖层（MP-only 段）叠加在既有样式块之后；#3308 回复浮层可点件共享按压与透明 hit 盒接线（+52）；#3312 关闭 × 与添加图片 icon 换 PNG（+6）',
         issue: '#3243',
       },
     },

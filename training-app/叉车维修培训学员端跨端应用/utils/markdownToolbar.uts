@@ -106,15 +106,15 @@ export function toolbarSyntax(member : string) : string {
 }
 
 /**
- * 长按提示的中文文案 —— **单点**（ADR-0025 决策⑥：手机没有 hover，长按是最接近的既有手势）。
+ * 五键中文文案 —— **单点**（#3309：标题 / 列表 / 引用 / 代码 / 分割，发帖与编辑同一排键）。
  * 组件里不许再抄一份中文；`markdownToolbarBehavior.test.js` 钉住「非空且互不相同」。
  */
 export function toolbarLabel(member : string) : string {
     if (member == MEMBER_HEADING) return '标题'
     if (member == MEMBER_LIST) return '列表'
     if (member == MEMBER_QUOTE) return '引用'
-    if (member == MEMBER_CODE) return '代码块'
-    if (member == MEMBER_DIVIDER) return '分隔线'
+    if (member == MEMBER_CODE) return '代码'
+    if (member == MEMBER_DIVIDER) return '分割'
     return ''
 }
 

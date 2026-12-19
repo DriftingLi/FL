@@ -90,7 +90,9 @@ describe('常驻四键由数据驱动（按钮集是单点，不是模板硬编�
         // #2963：工具条整块搬到宿主 —— 输入区不再渲染它，只经 update: 投影开合与点亮
         expect(input).not.toContain('<ForumWysiwygToolbar');
         expect(replyPanel).toContain('<ForumWysiwygToolbar :active-ids="activeIds" :open="toolOpen"');
-        expect(createPage).toContain('<ForumWysiwygToolbar v-if="useRichEditor" :active-ids="wysiwygActiveIds"');
+        // #3309：发帖页不再挂旧工具条（发帖与编辑统一走 ForumMarkdownInput 的五中文键）；回复浮层 entry 保留。
+        expect(createPage).not.toContain('<ForumWysiwygToolbar');
+        expect(createPage).not.toContain('<ForumWysiwygInput');
         // #2967：粘贴与格式动作同一条 action 通道，单独的 paste 事件已退役
         expect(input).not.toContain('@paste="onPasteTap"');
         expect(toolbar).not.toContain("emit('paste')");
@@ -102,11 +104,12 @@ describe('常驻四键由数据驱动（按钮集是单点，不是模板硬编�
         expect(replyPanel).toContain('w.notifyToolbarPress()');
     });
 
-    it('#2967 两处调用点显式给形态：回复浮层 entry、发帖页 full（缺省不隐含形态）', () => {
+    it('#2967 回复浮层显式给 entry 形态；#3309 发帖页不再挂旧工具条 full（缺省不隐含形态）', () => {
         // #2963：形态从输入区挪到工具条本身 —— 仍是两处调用点各给一次，缺省不隐含
         expect(replyPanel).toContain('variant="reply"');
         expect(replyPanel).toContain('toolbar-variant="entry"');
-        expect(createPage).toContain('toolbar-variant="full"');
+        expect(createPage).not.toContain('toolbar-variant="full"');
+        expect(createPage).not.toContain('<ForumWysiwygToolbar');
         // 输入区彻底不管形态（比「给中性缺省」更强：prop 连同缺省一起退场）
         expect(input).not.toContain('toolbarVariant');
         expect(input).not.toContain('toolbar-variant');
@@ -152,11 +155,13 @@ describe('常驻四键由数据驱动（按钮集是单点，不是模板硬编�
         // uvue 不支持 text-decoration ⇒ 删除线用绝对定位细线模拟
         expect(toolbar).toContain('.strike-line {');
         expect(toolbar).toContain('position: absolute;');
-        // 字形不是图片：**full 的常驻行**里没有 <image>（方向箭头是切片图标，见 DESIGN.md；
-        // #2967 起箭头落在 entry 入口行里，那是「开合控件」不是格式键）
+        // 字形不是图片：**full 的常驻行**里只有「更多」键用 PNG（#3312），B/I/S 仍是真字形；
+        // 方向箭头是切片图标，见 DESIGN.md；#2967 起箭头落在 entry 入口行里，那是「开合控件」不是格式键
         const primaryRow = toolbar.slice(toolbar.indexOf('class="primary-row"'), toolbar.indexOf('class="panel"'))
         expect(primaryRow.length).toBeGreaterThan(0);
-        expect(primaryRow).not.toContain('<image');
+        const primaryImages = primaryRow.match(/<image\b[^>]*>/g) || []
+        expect(primaryImages).toHaveLength(1)
+        expect(primaryImages[0]).toContain('/static/icons/forum/more.png')
     });
 
     it('模板里不出现中文按钮名（文案单点在 utils/forumWysiwygInput）', () => {
@@ -220,10 +225,12 @@ describe('编辑器侧无图片插入入口：正文不产出 ![alt](url)（R3�
         expect(input).toContain(':show-img-resize="false"');
     });
 
-    it('图片只有一个入口：下方 ＋ 方块 → emit add-image', () => {
+    it('图片只有一个入口：下方加号 PNG → emit add-image', () => {
         expect(imageArea).toContain('@click="onAdd"');
         expect(imageArea).toContain("emit('add-image')");
-        expect(imageArea).toContain("'＋'");
+        expect(imageArea).toContain('/static/icons/forum/add-image.png');
+        expect(imageArea).toContain("'添加图片'");
+        expect(imageArea).not.toContain("'＋'");
         // 输入区只把动作原样转出去，自己不画入口
         expect(input).toContain('@add-image="onAddImage"');
         expect(input).toContain("emit('add-image')");
@@ -259,12 +266,17 @@ describe('编辑器侧无图片插入入口：正文不产出 ![alt](url)（R3�
         expect(imageAt).toBeGreaterThan(counterAt);
         expect(input).toContain("markdownLength.value.toString() + '/' + props.maxlength.toString()");
         // #2963：DOM 顺序与搬家前一致 —— 工具条仍紧接输入区之后（同一个 scroll-view 内），只是换了渲染宿主
-        for (const [name, host] of [['reply-panel', replyPanel], ['forum-create', createPage]]) {
+        for (const [name, host] of [['reply-panel', replyPanel]]) {
             const inputAt = host.indexOf('<ForumWysiwygInput');
             const toolbarAt = host.indexOf('<ForumWysiwygToolbar');
             expect([name, inputAt > -1]).toEqual([name, true]);
             expect([name, toolbarAt > inputAt]).toEqual([name, true]);
         }
+        // #3309：发帖页与编辑态同一个 ForumMarkdownInput（五中文键）；不再有 WYSIWYG 输入/工具条。
+        expect(createPage).not.toContain('<ForumWysiwygInput');
+        expect(createPage).not.toContain('<ForumWysiwygToolbar');
+        expect(createPage).toContain('<ForumMarkdownInput :content="content"');
+        expect(createPage).toContain('@update:content="onContentChange"');
     });
 
     it('丢弃提示并进提示带：**持续可见**的一行，不是 toast（#2689 决策 4）', () => {
@@ -523,11 +535,13 @@ describe('宿主写入通道（#2642 @某人）：组件暴露 insertMention，�
         // 宿主的四条接线：动作/按下/开合都经 expose 回到输入区
         expect(replyPanel).toContain('w.applyAction(id)');
         expect(replyPanel).toContain('w.setToolOpen(open)');
-        // 发帖页壳层零自持状态：处理器在表单域 composable，页面只把事件名接上
-        expect(createPage).toContain('@action="onWysiwygAction"');
-        expect(createPage).toContain('@toggle="onWysiwygToggle"');
-        expect(createForm).toContain('w.applyAction(id)');
-        expect(createForm).toContain('w.setToolOpen(open)');
+        // #3309 发帖页撤掉 WYSIWYG：页面不再转发 @action/@toggle，表单域也不再持编辑器 expose 转发。
+        expect(createPage).not.toContain('@action="onWysiwygAction"');
+        expect(createPage).not.toContain('@toggle="onWysiwygToggle"');
+        expect(createForm).not.toContain('w.applyAction(id)');
+        expect(createForm).not.toContain('w.setToolOpen(open)');
+        expect(createForm).not.toContain('onWysiwygAction');
+        expect(createForm).not.toContain('onWysiwygToggle');
         expect(input).toContain('function insertMention(');
         // 写入路径与记号同源：insertText + refreshFromEditor（不是另起一套 setContent）
         expect(input).toContain('ctx.insertText({');

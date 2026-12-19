@@ -15,7 +15,8 @@
         <!-- entry：整行 88rpx 的「格式 ›」入口（#2967）。为什么不沿用 ⋯ 方键：
              88rpx 方键放不下「格式」两字 + 箭头；120rpx 又会让面板头另起一行、开合时几何跳变。
              箭头上/下用 CSS 旋转表达（素材朝左）：收起 -90° = 朝下（点开），展开 +90° = 朝上（点收）。 -->
-        <view v-if="isEntry" class="entry-row" @click="onTogglePanel">
+        <!-- #3308：entry 入口行整行接共享按压（高 88rpx 已达标，补 min-width 声明宽下限；视觉不动） -->
+        <view v-if="isEntry" class="entry-row" :class="entryPressClass" :hover-class="entryHoverClass" @touchstart="entryP" @touchend="entryUp" @touchcancel="entryCancel" @click="onTogglePanel">
             <text class="entry-label">{{ primaryActions[0].label }}</text>
             <image class="entry-arrow" :class="{ 'entry-arrow-open': open }"
                 src="/static/icons/ai-chat/chevron-model.png" mode="aspectFit" />
@@ -24,12 +25,12 @@
              字形是**文字**不是图片：B 真加粗、I 真斜体、S 真删除线（text-decoration-line: line-through）、≡ 列表。 -->
         <view v-else class="primary-row">
             <view v-for="(act, idx) in primaryActions" :key="act.id" class="tool-btn"
-                :class="{ active: isActive(act.id), 'ml-16': idx > 0 }" @click="onAction(act.id)">
+                :class="[primaryPressClass, { active: isActive(act.id), 'ml-16': idx > 0 }]" :hover-class="primaryHoverClass" @touchstart="primaryDown" @touchend="primaryUp" @touchcancel="primaryCancel" @click="onAction(act.id)">
                 <text class="tool-glyph"
                     :class="{ 'tool-glyph-bold': act.glyphStyle == 'bold', 'tool-glyph-italic': act.glyphStyle == 'italic', 'tool-glyph-strike': act.glyphStyle == 'strike', active: isActive(act.id) }">{{ act.glyph }}</text>
             </view>
-            <view class="tool-btn tool-btn-more ml-16" :class="{ active: open }" @click="onTogglePanel">
-                <text class="tool-glyph" :class="{ active: open }">⋯</text>
+            <view class="tool-btn tool-btn-more ml-16" :class="[morePressClass, { active: open }]" :hover-class="moreHoverClass" @touchstart="moreDown" @touchend="moreUp" @touchcancel="moreCancel" @click="onTogglePanel">
+                <image class="tool-glyph-more" :class="{ active: open }" src="/static/icons/forum/more.png" mode="aspectFit"></image>
             </view>
         </view>
 
@@ -46,7 +47,7 @@
                     <text class="panel-group-title">{{ group.label }}</text>
                     <view class="panel-row">
                         <view v-for="act in group.actions" :key="act.id" class="panel-btn"
-                            :class="{ active: isActive(act.id) }" @click="onAction(act.id)">
+                            :class="[panelPressClass, { active: isActive(act.id) }]" :hover-class="panelHoverClass" @touchstart="panelDown" @touchend="panelUp" @touchcancel="panelCancel" @click="onAction(act.id)">
                             <text class="panel-btn-icon">{{ act.icon }}</text>
                             <text class="panel-btn-text" :class="{ active: isActive(act.id) }">{{ act.label }}</text>
                         </view>
@@ -70,6 +71,7 @@
     import { RICH_VARIANT_ENTRY, richPanelGroups, richPrimaryActions } from '../utils/forumWysiwygInput'
     import type { RichAction, RichPanelGroup } from '../utils/forumWysiwygInput'
     import { nextPeekDirection } from '../utils/replyPanelLayout'
+    import { usePressable } from '../composables/usePressable'
 
     const props = withDefaults(defineProps<{
         /** 点亮集合（**一律由输入区从 getContents 的 delta 推导**后传进来；工具条不自己判事实） */
@@ -99,6 +101,12 @@
         /** 面板开合请求（受控组件不自己翻状态，#2962）：输入区据此进出「工具态」 */
         (e: 'toggle', open: boolean): void
     }>()
+
+    // #3308：entry 入口、full 常驻键、更多键、面板项各一独立共享按压实例（入口/常驻/面板均为模板单一实例）
+    const { pressClass: entryPressClass, hoverClass: entryHoverClass, onDown: entryP, onUp: entryUp, onCancel: entryCancel } = usePressable()
+    const { pressClass: primaryPressClass, hoverClass: primaryHoverClass, onDown: primaryDown, onUp: primaryUp, onCancel: primaryCancel } = usePressable()
+    const { pressClass: morePressClass, hoverClass: moreHoverClass, onDown: moreDown, onUp: moreUp, onCancel: moreCancel } = usePressable()
+    const { pressClass: panelPressClass, hoverClass: panelHoverClass, onDown: panelDown, onUp: panelUp, onCancel: panelCancel } = usePressable()
 
     /** 按钮集是数据、不是模板硬编码：常驻行与面板全部取自 utils/forumWysiwygInput 的唯一实现。 */
     const isEntry : boolean = props.toolbarVariant == RICH_VARIANT_ENTRY
@@ -150,6 +158,7 @@
     /* ===== entry 形态：整行「格式 ›」入口（#2967）。列方向父容器里 align-items 默认 stretch ⇒ 自动撑满工具行 ===== */
     .entry-row {
         height: 88rpx;
+        min-width: 88rpx;
         margin-top: 16rpx;
         padding: 0 24rpx;
         border-radius: 12rpx;
@@ -212,6 +221,11 @@
 
     .tool-glyph.active {
         color: $primary-color;
+    }
+
+    .tool-glyph-more {
+        width: 32rpx;
+        height: 32rpx;
     }
 
     .tool-glyph-bold {
@@ -369,4 +383,6 @@
     .panel-group-title { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .panel-btn-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../styles/forum-press.scss';
 </style>

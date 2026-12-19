@@ -2,25 +2,34 @@
     <!-- 排序栏（广场 Tab） -->
     <view class="sort-bar">
         <view class="sort-left">
-            <view class="sort-chip" :class="{ active: sortField === 'latest' }" @click="onField('latest')">
+            <view class="sort-chip-hit" :class="latestPressClass" :hover-class="latestHoverClass" @touchstart="latestDown" @touchend="latestUp" @touchcancel="latestCancel" @click="onField('latest')">
+                <view class="sort-chip" :class="{ active: sortField === 'latest' }">
                 <text class="sort-chip-text" :class="{ active: sortField === 'latest' }">最新</text>
+                </view>
             </view>
-            <view class="sort-chip" :class="{ active: sortField === 'hot' }" @click="onField('hot')">
+            <view class="sort-chip-hit" :class="hotPressClass" :hover-class="hotHoverClass" @touchstart="hotDown" @touchend="hotUp" @touchcancel="hotCancel" @click="onField('hot')">
+                <view class="sort-chip" :class="{ active: sortField === 'hot' }">
                 <text class="sort-chip-text" :class="{ active: sortField === 'hot' }">热门</text>
+                </view>
             </view>
         </view>
         <view class="sort-right">
-            <view class="sort-chip" :class="{ active: sortOrder === 'desc' }" @click="onOrder('desc')">
+            <view class="sort-chip-hit" :class="descPressClass" :hover-class="descHoverClass" @touchstart="descDown" @touchend="descUp" @touchcancel="descCancel" @click="onOrder('desc')">
+                <view class="sort-chip" :class="{ active: sortOrder === 'desc' }">
                 <text class="sort-chip-text" :class="{ active: sortOrder === 'desc' }">逆序</text>
+                </view>
             </view>
-            <view class="sort-chip" :class="{ active: sortOrder === 'asc' }" @click="onOrder('asc')">
+            <view class="sort-chip-hit" :class="ascPressClass" :hover-class="ascHoverClass" @touchstart="ascDown" @touchend="ascUp" @touchcancel="ascCancel" @click="onOrder('asc')">
+                <view class="sort-chip" :class="{ active: sortOrder === 'asc' }">
                 <text class="sort-chip-text" :class="{ active: sortOrder === 'asc' }">正序</text>
+                </view>
             </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
+    import { usePressable } from '../../../composables/usePressable'
     withDefaults(defineProps<{
         sortField? : string
         sortOrder? : string
@@ -30,6 +39,12 @@
     })
 
     const emit = defineEmits(['fieldChange', 'orderChange'])
+
+    // #3307 每枚 chip 独立按压状态；命中区由外层 sort-chip-hit 承担，视觉不变
+    const { pressClass: latestPressClass, hoverClass: latestHoverClass, onDown: latestDown, onUp: latestUp, onCancel: latestCancel } = usePressable()
+    const { pressClass: hotPressClass, hoverClass: hotHoverClass, onDown: hotDown, onUp: hotUp, onCancel: hotCancel } = usePressable()
+    const { pressClass: descPressClass, hoverClass: descHoverClass, onDown: descDown, onUp: descUp, onCancel: descCancel } = usePressable()
+    const { pressClass: ascPressClass, hoverClass: ascHoverClass, onDown: ascDown, onUp: ascUp, onCancel: ascCancel } = usePressable()
 
     function onField(field : string) : void {
         emit('fieldChange', field)
@@ -62,12 +77,21 @@
     }
 
     /* 票 2767：chip 视觉与精选筛选行、备考经验筛选行统一（字号 24rpx / 内距 10×24 / 圆角 32rpx） */
+    /* #3307 §5.11：外层透明命中盒 ≥88rpx（原 chip 实测约 58rpx），视觉胶囊尺寸/字号不变 */
+    .sort-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12rpx;
+        border-radius: 32rpx;
+    }
+
     .sort-chip {
         padding: 10rpx 24rpx;
         border-radius: 32rpx;
         background-color: $bg-color;
         border: 2rpx solid transparent;
-        margin-right: 12rpx;
     }
 
     .sort-chip.active {
@@ -89,4 +113,6 @@
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .sort-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

@@ -74,7 +74,7 @@ describe('形态只有一份：发帖表单与回复栏共用同一个输入区�
     expect(detailPage).not.toContain('.reply-bar-row {');
   });
 
-  it('工具栏（横滑行 / 长按提示）只在这一个文件里实现', () => {
+  it('五键工具栏（#3309：标题/列表/引用/代码/分割）只在这一个文件里实现', () => {
     expect(input).toContain('@longpress="onToolbarLongPress(idx)"');
     expect(input).toContain('@click="onToolbarTap(idx)"');
     for (const [rel, src] of [[CREATE_REL, createPage], [DETAIL_REL, detailPage]]) {
@@ -94,11 +94,54 @@ describe('纯文本档不出现 tab / 工具栏 / 边界提示行（ADR-0025 ⑥
     expect(input).toContain("onSelectView('preview')");
   });
 
-  it('工具栏由 `isMarkdown` 闸门把守，且是**可横滑**的一行', () => {
-    expect(input).toContain('<scroll-view v-if="isMarkdown" class="toolbar-scroll" scroll-x="true">');
-    // 溢出靠 flex + 子项 flex-shrink: 0 撑出（不写 white-space —— 它只在 <text> / <button> 上合法，
-    // 全仓口径由 `utils/uvueWhiteSpaceContract.test.js` 执法，本文件不重复一遍）
-    expect(input).toContain('flex-shrink: 0');
+  it('工具栏由 `isMarkdown` 闸门把守：五枚中文键固定单行，不横滑不折行（#3309）', () => {
+    expect(input).toContain('<view v-if="isMarkdown" class="toolbar-row">');
+    expect(input).not.toContain('toolbar-scroll');
+    expect(input).not.toContain('scroll-x="true"');
+    expect(input).toContain('v-for="(btn, idx) in toolbarButtons"');
+    expect(input).toContain('{{ btn.label }}');
+    expect(input).not.toContain('{{ btn.syntax }}');
+    // 五键规格：高 88rpx / 圆角 12rpx / 1px 边框 / 间距 16rpx / 字号 28rpx
+    expect(input).toMatch(/\.toolbar-row \{[\s\S]*?flex-direction: row;/);
+    expect(input).toMatch(/\.toolbar-row \{[\s\S]*?margin-top: 16rpx;/);
+    expect(input).toMatch(/\.toolbar-row \{[\s\S]*?\}/);
+    const rowBlock = input.match(/\.toolbar-row \{[\s\S]*?\}/)[0];
+    expect(rowBlock).not.toContain('flex-wrap');
+    expect(input).toMatch(/\.toolbar-cell \{[\s\S]*?flex: 1;[\s\S]*?padding-left: 16rpx;/);
+    expect(input).toMatch(/\.toolbar-cell-first \{[\s\S]*?padding-left: 0;/);
+    // 高 88rpx 走 min-height（uvueFixedHeightTextContract R1：定高文字容器会随字号跟随裁字）
+    expect(input).toMatch(/\.toolbar-item \{[\s\S]*?flex: 1;[\s\S]*?min-height: 88rpx;[\s\S]*?border-radius: 12rpx;[\s\S]*?border: 1px solid \$border-color;/);
+    const itemBlock = input.match(/\.toolbar-item \{[\s\S]*?\}/)[0];
+    expect(itemBlock).not.toMatch(/(?<!min-)height:/);
+    expect(input).toMatch(/\.toolbar-item-text \{[\s\S]*?font-size: 28rpx;/);
+    expect(input).not.toContain('font-family: monospace');
+  });
+
+  it('五键按固定顺序渲染中文文案（标题、列表、引用、代码、分割），不再是 ### - > ``` --- 记号壳', () => {
+    expect(input).toContain('label: toolbarLabel(members[i])');
+    expect(input).not.toContain('toolbarSyntax');
+    for (const label of ['标题', '列表', '引用', '代码', '分割']) {
+      // 模板不硬编码中文键名，文案单点在 utils/markdownToolbar.toolbarLabel（只查可见模板，注释里的说明不算：剥注释）
+      const tmplVisible = input.slice(0, input.indexOf('<script')).replace(/<!--[\s\S]*?-->/g, '');
+      expect([label, tmplVisible.includes(label)]).toEqual([label, false]);
+    }
+  });
+
+  it('五键复用 #3306 共享按压原语：模板挂 pressClass / hoverClass / 三触摸事件，共享类后置导入', () => {
+    expect(input).toContain("import { usePressable } from '../../../composables/usePressable'");
+    expect(input).toContain('const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()');
+    const tag = input.match(/<view class="toolbar-item"[\s\S]*?>/);
+    expect(tag).not.toBeNull();
+    for (const attr of [':class="pressClass"', ':hover-class="hoverClass"', '@touchstart="onDown"', '@touchend="onUp"', '@touchcancel="onCancel"']) {
+      expect([attr, tag[0].includes(attr)]).toEqual([attr, true]);
+    }
+    expect(tag[0]).not.toContain('FORUM_PRESS_CLASS');
+    // 共享视觉类必须在基础规则与 MP 覆盖层之后导入，才能覆盖 .toolbar-item 的底色
+    const style = input.slice(input.indexOf('<style'));
+    const imp = style.indexOf("@import '../../../styles/forum-press.scss';");
+    expect(imp).toBeGreaterThan(style.indexOf('.toolbar-item {'));
+    expect(imp).toBeGreaterThan(style.lastIndexOf('/* #endif */'));
+    expect(input).not.toContain('background-color: rgba(0, 0, 0, 0.06)');
   });
 
   it('能力提示行由 `isMarkdown` 闸门把守，且**只讲边界**（不提能力清单）', () => {
@@ -115,22 +158,22 @@ describe('纯文本档不出现 tab / 工具栏 / 边界提示行（ADR-0025 ⑥
 
 // ===== ③ 两组档位形态必须不同（根 ADR-0052 决策②）=====
 
-describe('数据档位与视图档位**形态不同**：前者胶囊（永久保存）、后者下划线（临时）', () => {
-  it('数据档位 = 胶囊分段控件（圆角胶囊）', () => {
-    expect(input).toContain('class="format-row"');
-    expect(input).toContain('class="format-chip"');
-    expect(input).toMatch(/\.format-chip \{[\s\S]*?border-radius: 28rpx/);
-    // 两个取值都在（纯文本 / Markdown 是作者的声明位）
-    expect(input).toContain('{ label: \'纯文本\', value: FORMAT_TEXT }');
-    expect(input).toContain("{ label: 'Markdown', value: FORMAT_MARKDOWN }");
+describe('数据档位死胶囊已删（#3312）：视图下划线 tab 保留', () => {
+  it('「纯文本｜Markdown」胶囊整个退出：模板 / 数据 / 按压实例 / 事件 / 样式 / 档位常量 import 都不在', () => {
+    for (const dead of ['format-row', 'format-chip', 'format-chip-hit', 'format-chip-text', 'formatOptions',
+      'FORMAT_TEXT', 'FORMAT_MARKDOWN', 'onSelectFormat', 'showFormatSwitch', 'show-format-switch',
+      'fmtPressClass', 'fmtHoverClass', 'fmtDown', 'fmtUp', 'fmtCancel', 'update:format', '.ml-16']) {
+      expect([dead, input.includes(dead)]).toEqual([dead, false]);
+    }
+    expect(input).not.toContain('纯文本');
+    expect(input).not.toContain('Markdown</text>');
   });
 
-  it('视图档位 = 下划线 tab（靠 border-bottom 表达选中，不是第二个胶囊）', () => {
+  it('视图档位 = 下划线 tab（靠 border-bottom 表达选中），不是第二个胶囊', () => {
     // #2536（规格 #2493 批 B+C）：旧主色 #2979ff 清退后，下划线改走 $primary-color
     expect(input).toMatch(/\.view-tab\.active \{[\s\S]*?border-bottom: 4rpx solid \$primary-color/);
-    // 两组不共用样式类 —— 共用就是「用户分不清哪组会永久保存」
-    const formatClasses = ['format-row', 'format-chip', 'format-chip-text'];
-    for (const cls of formatClasses) {
+    // 两类不共用样式类
+    for (const cls of ['format-row', 'format-chip', 'format-chip-text']) {
       expect([cls, input.includes('view-tab ' + cls)]).toEqual([cls, false]);
     }
   });
@@ -138,7 +181,7 @@ describe('数据档位与视图档位**形态不同**：前者胶囊（永久保
 
 // ===== ④ 图片：单一入口 → 系统选择器（ADR-0025 ⑨，2026-09-22 取代 ⑦ 的双入口）=====
 
-describe('图片走**单一入口**：一个 `＋` 方块弹系统选择器（相册 / 相机由系统给）', () => {
+describe('图片走**单一入口**：一个 add-image PNG 方块弹系统选择器（相册 / 相机由系统给）', () => {
   it('组件只渲染一个入口，事件里不再带来源（双入口形态已退场）', () => {
     expect(input).toContain('@click="onAddImage"');
     expect(input).toContain("emit('add-image')");
@@ -147,8 +190,9 @@ describe('图片走**单一入口**：一个 `＋` 方块弹系统选择器（�
     expect(input).not.toContain("onAddImage('album')");
     expect(input).not.toContain("'拍照'");
     expect(input).not.toContain("'相册'");
-    // 方块上是回退前的形态：`＋` + 计数；回复侧沿用旧形态不出计数（`variant` 闸门）
-    expect(input).toContain("'＋'");
+    // #3312：方块上的功能图标换成统一 PNG（uploading 时的截断省略号仍是字符）；回复侧仍不出计数（`variant` 闸门）
+    expect(input).not.toContain('＋');
+    expect(input).toContain('/static/icons/forum/add-image.png');
     expect(input).toContain('imageCounter');
     expect(input).toContain("variant != 'reply'");
   });
@@ -182,10 +226,10 @@ describe('图片走**单一入口**：一个 `＋` 方块弹系统选择器（�
 // ===== ⑤ 编辑态：不出现档位控件，按帖子原格式呈现（Q5 裁定）=====
 
 describe('编辑态不给档位控件，只按帖子**原格式**决定形态（编辑不变式的形态侧）', () => {
-  it('档位控件已整体退出（#2641：作者格式偏好不再存在，输入形态只剩一种）', () => {
-    // 旧组件仍收这个 prop（平台例外 / 编辑态 / 资源态还在用它），但发帖页恒传 false
-    expect(createPage).toContain(':show-format-switch="false"');
+  it('档位控件已整体退出（#2641 偏好不再存在；#3312 两个调用点的死 prop 与组件侧 prop 一并删除）', () => {
     expect(createPage).not.toContain('showFormatSwitch');
+    expect(createPage).not.toContain('show-format-switch');
+    expect(input).not.toContain('showFormatSwitch');
     expect(form).not.toContain('authorFormat');
   });
 

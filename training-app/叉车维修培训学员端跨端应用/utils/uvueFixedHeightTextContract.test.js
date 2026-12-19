@@ -7,7 +7,7 @@
  *
  * 判定式、白名单三类（E1 / E2 / native-nav）、基线的来路都在 utils/uvueFixedHeightTextScan.js
  * 的文件头（那是本契约的唯一真源，注释不在此复述，免得两处漂移）。本文件只做三件事：
- *   ① 扫全仓，把读数与基线 301 对账（等号，不是 ≤）；
+ *   ① 扫全仓，把读数与基线 289 对账（等号，不是 ≤）；
  *   ② 白名单 liveness + 三类校验；
  *   ③ R6 页头锚点与「逐页棘轮」两条按 #3163 原文落在同一份契约里。
  * 判据自检（注入样本必红/必绿）在 uvueFixedHeightTextSelfCheck.test.js。
@@ -212,7 +212,7 @@ function uncoveredFontSizeSites(file, source) {
 
 /* ---------------------------------------------------------------- 真实扫描 */
 
-describe('全仓真实扫描：基线 301（只减不增）', () => {
+describe('全仓真实扫描：基线 289（只减不增）', () => {
   const scanned = FILES.map((file) => ({ file, ...scanFixedHeightText(file, readSource(file), FIXED_HEIGHT_TEXT_ALLOWED) }));
   const all = scanned.flatMap((s) => s.occurrences);
   const violations = scanned.flatMap((s) => s.violations);

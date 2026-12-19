@@ -5,20 +5,27 @@
          浮层底部「＋ 添加图片」按钮 —— 故回复面不再渲染空态卡与末尾「＋」方块。 -->
     <view v-if="visible" class="image-area" :class="{ 'image-band': isReply }">
         <!-- 未选图态：整宽浅底卡片，一个入口 + 一句限额说明（仅发帖面；回复面的入口在底部按钮） -->
-        <view v-if="imageCount == 0 && !isReply" class="image-empty" @click="onAdd">
-            <text class="image-empty-title">{{ uploading ? '上传中' : '＋ 添加图片' }}</text>
-            <text class="image-empty-hint">支持添加图片，最多 {{ maxImages }} 张</text>
+        <view v-if="imageCount == 0 && !isReply" class="image-empty-hit" :class="emptyPressClass" :hover-class="emptyHoverClass" @touchstart="emptyDown" @touchend="emptyUp" @touchcancel="emptyCancel" @click="onAdd">
+            <view class="image-empty">
+                <view class="image-empty-title-row">
+                    <image v-if="!uploading" class="image-empty-title-icon" src="/static/icons/forum/add-image.png" mode="aspectFit"></image>
+                    <text class="image-empty-title">{{ uploading ? '上传中' : '添加图片' }}</text>
+                </view>
+                <text class="image-empty-hint">支持添加图片，最多 {{ maxImages }} 张</text>
+            </view>
         </view>
         <!-- 已选图态：缩略图行 + 末尾「继续添加」；选满后入口整体消失 -->
         <view v-else class="image-row" :class="{ 'image-row-band': isReply }">
-            <view v-for="(img, idx) in previewImages" :key="img" class="image-cell">
-                <image class="image-thumb" :src="img" mode="aspectFill" @click="onPreview(idx)" :webp="true" />
-                <view class="image-remove" @click.stop="onRemove(idx)">
-                    <text class="image-remove-text">×</text>
+            <!-- #3308：回复态预览改由整格 .image-cell（160×160rpx ≥88）承载点击与共享按压；移除×独立实例 .stop 防冒泡 -->
+            <view v-for="(img, idx) in previewImages" :key="img" class="image-cell" :class="cellPressClass" :hover-class="cellHoverClass" @touchstart="cellDown" @touchend="cellUp" @touchcancel="cellCancel" @click="onPreview(idx)">
+                <image class="image-thumb" :src="img" mode="aspectFill" :webp="true" />
+                <view class="image-remove" :class="removePressClass" :hover-class="removeHoverClass" @touchstart.stop="removeDown" @touchend.stop="removeUp" @touchcancel.stop="removeCancel" @click.stop="onRemove(idx)">
+                    <image class="image-remove-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                 </view>
             </view>
-            <view v-if="!isReply && imageCount < maxImages" class="image-add" @click="onAdd">
-                <text class="image-add-icon">{{ uploading ? '…' : '＋' }}</text>
+            <view v-if="!isReply && imageCount < maxImages" class="image-add" :class="addPressClass" :hover-class="addHoverClass" @touchstart="addDown" @touchend="addUp" @touchcancel="addCancel" @click="onAdd">
+                <text v-if="uploading" class="image-add-icon">…</text>
+                <image v-else class="image-add-icon-img" src="/static/icons/forum/add-image.png" mode="aspectFit"></image>
                 <text v-if="!isReply" class="image-add-text">{{ uploading ? '上传中' : '继续添加' }}</text>
             </view>
         </view>
@@ -27,6 +34,13 @@
 
 <script setup lang="uts">
     import { computed } from 'vue'
+    import { usePressable } from '../composables/usePressable'
+
+    // #3308：回复态图片格预览与移除×各一独立共享按压实例；#3310 发帖态 image-empty（外层 hit 盒）与 image-add 各一独立实例
+    const { pressClass: cellPressClass, hoverClass: cellHoverClass, onDown: cellDown, onUp: cellUp, onCancel: cellCancel } = usePressable()
+    const { pressClass: removePressClass, hoverClass: removeHoverClass, onDown: removeDown, onUp: removeUp, onCancel: removeCancel } = usePressable()
+    const { pressClass: emptyPressClass, hoverClass: emptyHoverClass, onDown: emptyDown, onUp: emptyUp, onCancel: emptyCancel } = usePressable()
+    const { pressClass: addPressClass, hoverClass: addHoverClass, onDown: addDown, onUp: addUp, onCancel: addCancel } = usePressable()
 
     const props = withDefaults(defineProps<{
         /** 已上传图片的预览 URL（顺序即展示顺序） */
@@ -78,9 +92,16 @@
         flex-direction: column;
     }
 
+    /* #3310：未选图态外层透明 hit 盒 ≥88rpx；内层视觉卡片的内距/边框/字号不变，上边距挪到 hit 盒避免双倍 */
+    .image-empty-hit {
+        margin-top: 16rpx;
+        min-width: 88rpx;
+        min-height: 88rpx;
+        flex-direction: column;
+    }
+
     /* 未选图态（#2689 决策 3）：整宽浅底卡片，一个入口 + 一句限额说明 */
     .image-empty {
-        margin-top: 16rpx;
         padding: 32rpx;
         border: 2rpx dashed #c0c4cc;
         border-radius: 12rpx;
@@ -91,6 +112,17 @@
     .image-empty-title {
         font-size: 28rpx;
         color: #606266;
+    }
+
+    .image-empty-title-row {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .image-empty-title-icon {
+        width: 28rpx;
+        height: 28rpx;
+        margin-right: 8rpx;
     }
 
     .image-empty-hint {
@@ -146,10 +178,9 @@
         justify-content: center;
     }
 
-    .image-remove-text {
-        font-size: 28rpx;
-        color: #ffffff;
-        line-height: 1;
+    .image-remove-icon {
+        width: 28rpx;
+        height: 28rpx;
     }
 
     .image-add {
@@ -169,6 +200,11 @@
         color: #909399;
     }
 
+    .image-add-icon-img {
+        width: 44rpx;
+        height: 44rpx;
+    }
+
     .image-add-text {
         font-size: 22rpx;
         color: #909399;
@@ -179,7 +215,8 @@
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .image-empty-title { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .image-empty-hint { font-size: calc(11px + 0.5 * (1rem - 16px)); }
-    .image-remove-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .image-add-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../styles/forum-press.scss';
 </style>

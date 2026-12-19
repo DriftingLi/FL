@@ -21,6 +21,7 @@ import {
 import { checkFavoriteApi, addFavoriteApi, removeFavoriteApi } from '../api/favorite'
 import type { ForumTopicDetail, ForumReply } from '../types/index'
 import { buildMentionCandidates } from '../utils/forumMention'
+import { createForumWriteGuard } from '../utils/forumWriteGuard'
 import type { ForumMentionCandidate } from '../utils/forumMention'
 
 export type UseTopicDetailResult = {
@@ -60,6 +61,10 @@ export type UseTopicDetailResult = {
     onDeleteReply : (replyId : number) => void
     afterReplyPosted : (reply : ForumReply) => void
     isTopicOwner : ComputedRef<boolean>
+    /** 采纳写操作请求期间（#3311 loading；自首次接受至请求结束） */
+    accepting : Ref<boolean>
+    /** 取消采纳写操作请求期间（#3311 loading；与采纳共用同一 tappable 窗口） */
+    cancellingAccept : Ref<boolean>
     onAcceptReply : (replyId : number) => Promise<void>
     onCancelAccept : () => Promise<void>
 }
@@ -82,6 +87,10 @@ export function useTopicDetail() : UseTopicDetailResult {
     const replyTotal = ref<number>(0)
     const loadingMore = ref<boolean>(false)
     const topicFavoriteId = ref<number>(0)
+    // #3311：采纳 / 取消采纳属同一采纳域写操作，共用一个 300ms 去抖 + in-flight 守卫
+    const acceptGuard = createForumWriteGuard()
+    const accepting = ref<boolean>(false)
+    const cancellingAccept = ref<boolean>(false)
 
     /** 是否还有未加载的回复页：以响应 pages 为唯一判据（不读 topic.replies_count，
      *  那是列表页消费的反范式列，两者漂移会让「剩余 N 条」与翻页行为自相矛盾） */
@@ -407,6 +416,8 @@ export function useTopicDetail() : UseTopicDetailResult {
     async function onAcceptReply(replyId : number) : Promise<void> {
         const t = topic.value
         if (t == null) return
+        if (!acceptGuard.tryStart(Date.now())) return
+        accepting.value = true
         // 乐观更新：立即标记该回复为已采纳
         const oldReplies = replies.value.slice()
         for (let i = 0; i < replies.value.length; i++) {
@@ -436,12 +447,17 @@ export function useTopicDetail() : UseTopicDetailResult {
                 if (m != null && m.length > 0) msg = m
             }
             uni.showToast({ title: msg, icon: 'none' })
+        } finally {
+            accepting.value = false
+            acceptGuard.finish()
         }
     }
 
     async function onCancelAccept() : Promise<void> {
         const t = topic.value
         if (t == null) return
+        if (!acceptGuard.tryStart(Date.now())) return
+        cancellingAccept.value = true
         // 乐观更新
         const oldReplies = replies.value.slice()
         const oldStatus = t.status
@@ -461,6 +477,9 @@ export function useTopicDetail() : UseTopicDetailResult {
             t.status = oldStatus
             console.error('[forum-detail] cancel accept failed:', e)
             uni.showToast({ title: '操作失败', icon: 'none' })
+        } finally {
+            cancellingAccept.value = false
+            acceptGuard.finish()
         }
     }
 
@@ -509,6 +528,8 @@ export function useTopicDetail() : UseTopicDetailResult {
         onDeleteReply: (replyId : number) => onDeleteReply(replyId),
         afterReplyPosted: (reply : ForumReply) => afterReplyPosted(reply),
         isTopicOwner: isTopicOwner,
+        accepting: accepting,
+        cancellingAccept: cancellingAccept,
         onAcceptReply: (replyId : number) => onAcceptReply(replyId),
         onCancelAccept: () => onCancelAccept(),
     } as UseTopicDetailResult

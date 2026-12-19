@@ -23,6 +23,7 @@ const { loadUts, readText } = require('./utsHarness');
 const { forumDisplayModule } = require('./forumChainHarness');
 
 const PICKER_UTS = path.join(__dirname, '..', 'composables', 'useForumImagePicker.uts');
+const GUARD_UTS = path.join(__dirname, 'forumWriteGuard.uts');
 const DETAIL_DISPLAY_UTS = path.join(__dirname, 'forumDetailDisplay.uts');
 
 /**
@@ -70,6 +71,8 @@ function harness(opts = {}) {
     uploadForumImageApi: (p) => { rec.upload.push(p); return uploadFn(p); },
     previewImages: detailDisplay.previewImages,
     resolveFileUrl: display.resolveFileUrl,
+    // #3311：写守卫用真件
+    createForumWriteGuard: loadUts(GUARD_UTS, {}).createForumWriteGuard,
     uni,
   });
   return { api: picker.useForumImagePicker(opts.maxImages == null ? 9 : opts.maxImages), rec };
@@ -87,13 +90,18 @@ describe('选图单一入口：一个 `＋` 方块弹系统选择器，相册与
     expect(rec.choose[0].sizeType).toEqual(['compressed']);
   });
 
-  it('已选若干张后 count 只剩剩余额度', () => {
-    const { api, rec } = harness({ maxImages: 3, pick: ['a.png'], upload: () => Promise.resolve('u1') });
-    api.onAddImage();
-    return flush().then(() => {
+  it('已选若干张后 count 只剩剩余额度（#3311：第二次点击在 300ms 窗口外）', async () => {
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      const { api, rec } = harness({ maxImages: 3, pick: ['a.png'], upload: () => Promise.resolve('u1') });
+      api.onAddImage();
+      await flush();
+      nowSpy.mockReturnValue(1300);
       api.onAddImage();
       expect(rec.choose[1].count).toBe(2);
-    });
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });
 
@@ -221,6 +229,7 @@ function loadMutated(replacements, opts = {}) {
     uploadForumImageApi: (p) => { rec.upload.push(p); return Promise.resolve('u-' + p); },
     previewImages: detailDisplay.previewImages,
     resolveFileUrl: display.resolveFileUrl,
+    createForumWriteGuard: loadUts(GUARD_UTS, {}).createForumWriteGuard,
     uni,
   });
   return { api: m.useForumImagePicker(opts.maxImages == null ? 9 : opts.maxImages), rec };

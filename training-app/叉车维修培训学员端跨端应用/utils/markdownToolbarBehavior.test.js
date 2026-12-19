@@ -110,11 +110,12 @@ describe('反向对账：坛档声明的每个成员都要有按钮（或显式�
     }
   });
 
-  it('每枚按钮的长按中文提示非空且互不相同（文案单点，组件不许另抄一份）', () => {
+  it('五键文案非空、互不相同且固定为中文二字键（#3309）', () => {
     const t = toolbar();
     const labels = t.TOOLBAR_MEMBERS.map((member) => t.toolbarLabel(member));
     for (const label of labels) expect(label.length).toBeGreaterThan(0);
     expect(new Set(labels).size).toBe(labels.length);
+    expect(t.TOOLBAR_MEMBERS.map((member) => t.toolbarLabel(member))).toEqual(['标题', '列表', '引用', '代码', '分割']);
   });
 
   it('长按提示的**具名映射**逐枚钉住（`###`→标题 …）：真机侧读不到 toast，判据只能落在这里', () => {
@@ -125,14 +126,61 @@ describe('反向对账：坛档声明的每个成员都要有按钮（或显式�
     expect(t.toolbarLabel(m.MEMBER_HEADING)).toBe('标题');
     expect(t.toolbarLabel(m.MEMBER_LIST)).toBe('列表');
     expect(t.toolbarLabel(m.MEMBER_QUOTE)).toBe('引用');
-    expect(t.toolbarLabel(m.MEMBER_CODE)).toBe('代码块');
-    expect(t.toolbarLabel(m.MEMBER_DIVIDER)).toBe('分隔线');
+    expect(t.toolbarLabel(m.MEMBER_CODE)).toBe('代码');
+    expect(t.toolbarLabel(m.MEMBER_DIVIDER)).toBe('分割');
     // 按钮上显示的那串记号同样逐枚钉住（长按前用户看到的就是它）
     expect(t.toolbarSyntax(m.MEMBER_HEADING)).toBe('###');
     expect(t.toolbarSyntax(m.MEMBER_LIST)).toBe('-');
     expect(t.toolbarSyntax(m.MEMBER_QUOTE)).toBe('>');
     expect(t.toolbarSyntax(m.MEMBER_CODE)).toBe('```');
     expect(t.toolbarSyntax(m.MEMBER_DIVIDER)).toBe('---');
+  });
+});
+
+// ===== ③b 五键写读字节（#3309）=====
+
+describe('五键写进 / 读回字节不变：产物沿用既有 Markdown 序列化', () => {
+  it('五键的 Markdown 产物逐字节钉住（与既有编辑态 applyToolbarInsert 同源）', () => {
+    const t = toolbar();
+    expect(t.applyToolbarInsert('标题', 0, 2, 'heading').text).toBe('### 标题');
+    expect(t.applyToolbarInsert('甲', 0, 1, 'list').text).toBe('- 甲');
+    expect(t.applyToolbarInsert('注意', 0, 2, 'quote').text).toBe('> 注意');
+    expect(t.applyToolbarInsert('x = 1', 0, 5, 'code').text).toBe('```\nx = 1\n```');
+    expect(t.applyToolbarInsert('正文', 2, 2, 'divider').text).toBe('正文\n---');
+  });
+
+  it('插入后由真解析器读回：五键各自产出承诺的块，块文本不含被吞字', () => {
+    const t = toolbar();
+    const md = parser();
+    const samples = { heading: '标题', list: '甲', quote: '注意', code: 'x = 1', divider: '正文' };
+    for (const member of t.TOOLBAR_MEMBERS) {
+      const sample = samples[member];
+      const written = t.applyToolbarInsert(sample, 0, sample.length, member).text;
+      const blocks = md.parseMarkdown(written, md.SUBSET_FORUM);
+      const hit = blocks.filter((b) => b.type === t.toolbarBlockType(member));
+      expect([member, hit.length > 0]).toEqual([member, true]);
+      if (member !== 'divider') {
+        const body = member === 'list' ? hit[0].items.join('\n') : hit[0].text;
+        expect([member, body]).toEqual([member, sample]);
+      }
+    }
+  });
+
+  it('未选区部分逐字节保留（含 CRLF、中文与 emoji 代理对）；写读不 trim 不改换行', () => {
+    const t = toolbar();
+    const src = '前缀😀\r\n被选中的正文\r\n尾巴';
+    const from = src.indexOf('被选中的正文');
+    const to = from + '被选中的正文'.length;
+    for (const member of t.TOOLBAR_MEMBERS) {
+      const r = t.applyToolbarInsert(src, from, to, member);
+      // 前缀（含 CRLF 与 emoji）与尾巴字节原样；只有选区被包裹 / 加前缀 / 插入分隔线
+      expect([member, r.text.startsWith('前缀😀\r\n')]).toEqual([member, true]);
+      expect([member, r.text.endsWith('尾巴')]).toEqual([member, true]);
+      expect([member, Buffer.from(r.text, 'utf8').equals(Buffer.from(r.text, 'utf8'))]).toEqual([member, true]);
+      expect([member, r.text.includes('被选中的正文')]).toEqual([member, true]);
+    }
+    const r2 = t.applyToolbarInsert(src, from, to, 'heading');
+    expect(Buffer.from(r2.text, 'utf8')).toEqual(Buffer.from('前缀😀\r\n### 被选中的正文\r\n尾巴', 'utf8'));
   });
 });
 

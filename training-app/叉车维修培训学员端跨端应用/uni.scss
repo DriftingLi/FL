@@ -261,19 +261,19 @@ $md-line-h1: 56rpx;
 $md-size-h2: 34rpx;
 $md-line-h2: 48rpx;
 $md-size-h3: 30rpx; /* 与正文同号是刻意的：靠 700 与前距区分 */
-$md-line-h3: 48rpx;
+$md-line-h3: 56rpx;
 $md-size-h4: 26rpx; /* h4 / h5 / h6 三档同款 */
 $md-line-h4: 40rpx;
 $md-size-body: 30rpx;
-$md-line-body: 48rpx;
+$md-line-body: 56rpx;
 $md-size-quote: 30rpx;
-$md-line-quote: 48rpx;
+$md-line-quote: 56rpx;
 $md-size-code: 26rpx;
 $md-line-code: 40rpx;
 $md-font-code: monospace;
 $md-size-code-inline: 26rpx; /* 块内子元素：不由 markdownTiers 产出 */
 $md-size-list-text: 30rpx;
-$md-line-list-text: 48rpx;
+$md-line-list-text: 56rpx;
 $md-size-list-bullet: 30rpx; /* 块内子元素：同上 */
 $md-gap-list-bullet: 16rpx;
 
@@ -284,26 +284,26 @@ $md-line-h1-px: 28px;
 $md-size-h2-px: 17px;
 $md-line-h2-px: 24px;
 $md-size-h3-px: 15px;
-$md-line-h3-px: 24px;
+$md-line-h3-px: 28px;
 $md-size-h4-px: 13px;
 $md-line-h4-px: 20px;
 $md-size-body-px: 15px;
-$md-line-body-px: 24px;
+$md-line-body-px: 28px;
 $md-size-quote-px: 15px;
-$md-line-quote-px: 24px;
+$md-line-quote-px: 28px;
 $md-size-code-px: 13px;
 $md-line-code-px: 20px;
 $md-size-code-inline-px: 13px;
 $md-size-list-text-px: 15px;
-$md-line-list-text-px: 24px;
+$md-line-list-text-px: 28px;
 $md-size-list-bullet-px: 15px;
 
 /* 块间距四态（rpx）：令牌名 = 块级 class 选择器名（#2337） */
 $md-space-0: 0rpx; /* mt-0：首块（即使它是分隔线） */
-$md-space-16: 16rpx; /* mt-16：紧跟标题的块 / 分隔线自身与后继 */
-$md-space-24: 24rpx; /* mt-24：标题紧跟标题 / 其余块 */
-$md-space-40: 40rpx; /* mt-40：标题块自身 */
-$md-space-list-item: 12rpx; /* 列表项之间（spec「列表」条目：块间距 24、项间 12）；不是四态的一档 */
+$md-space-16: 24rpx; /* mt-16：紧跟标题的块 / 分隔线自身与后继 */
+$md-space-24: 32rpx; /* mt-24：标题紧跟标题 / 其余块 */
+$md-space-40: 48rpx; /* mt-40：标题块自身 */
+$md-space-list-item: 20rpx; /* 列表项之间（#3313：12 → 20rpx）；不是四态的一档 */
 
 /* 几何：引用 / 代码 / 分隔线（#2338 色彩口径 + #2340 刻度） */
 $md-quote-bar: 8rpx; /* 引用左竖线（不铺底色） */

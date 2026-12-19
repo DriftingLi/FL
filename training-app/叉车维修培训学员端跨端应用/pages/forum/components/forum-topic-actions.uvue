@@ -10,14 +10,19 @@
             <image class="stat-icon" src="/static/icons/forum/comment.png" mode="aspectFit"></image>
             <text class="stat-text">{{ repliesCount }} 评论</text>
         </view>
-        <view class="stat-item" @click="onLike">
-            <image class="stat-icon" src="/static/icons/forum/like.png" mode="aspectFit"></image>
-            <text :class="liked ? 'stat-text stat-text-liked' : 'stat-text'">{{ likesCount }} 点赞</text>
+        <!-- #3307：仅点赞可点（透明命中盒 88rpx，视觉不变）；浏览/评论为纯展示 -->
+        <view class="stat-item-hit" :class="likePressClass" :hover-class="likeHoverClass" @touchstart="likeDown" @touchend="likeUp" @touchcancel="likeCancel" @click="onLike">
+            <view class="stat-item">
+                <image class="stat-icon" src="/static/icons/forum/like.png" mode="aspectFit"></image>
+                <text :class="liked ? 'stat-text stat-text-liked' : 'stat-text'">{{ likesCount }} 点赞</text>
+            </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
+import { usePressable } from '../../../composables/usePressable'
+
 /**
  * 帖子统计行（票 2767）：浏览 / 评论 / 点赞三项单行，顺序与列表卡底部一致。
  * 2026-11-19（#2690）起本行在正文下方；2026-11-22（票 2767）由「点赞/收藏/回复数」三块
@@ -37,6 +42,9 @@ withDefaults(defineProps<{
 
 const emit = defineEmits(['toggleLike'])
 
+// #3307 点赞项独立按压（共享 #3306 原语）
+const { pressClass: likePressClass, hoverClass: likeHoverClass, onDown: likeDown, onUp: likeUp, onCancel: likeCancel } = usePressable()
+
 function onLike() : void {
     emit('toggleLike')
 }
@@ -54,8 +62,16 @@ function onLike() : void {
     .stat-item {
         flex-direction: row;
         align-items: center;
+    }
+
+    /* #3307 §5.11：点赞项原高 44rpx；外层透明命中盒撑到 88×88rpx（浏览/评论保持原高，不挂点击） */
+    .stat-item-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        flex-direction: row;
+        align-items: center;
         margin-right: 40rpx;
-        min-height: 44rpx;
+        border-radius: 16rpx;
     }
 
     .stat-icon {
@@ -79,4 +95,6 @@ function onLike() : void {
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .stat-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

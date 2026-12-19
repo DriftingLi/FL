@@ -1,43 +1,61 @@
 <template>
     <view class="qa-header-wrap">
         <!-- 知识问答：发一个问题 -->
-        <view class="ask-bar" @click="onAsk">
-            <text class="ask-bar-text">发一个问题</text>
-            <view class="ask-bar-btn">
-                <text class="ask-bar-btn-icon">+</text>
+        <!-- #3308 §5.11：提问条原高约 76rpx；外层透明 hit 盒 min-height 88rpx 居中，内层视觉内距/字号/52rpx 圆钮不变 -->
+        <view class="ask-bar-hit" :class="askPressClass" :hover-class="askHoverClass" @touchstart="askDown" @touchend="askUp" @touchcancel="askCancel" @click="onAsk">
+            <view class="ask-bar">
+                <text class="ask-bar-text">发一个问题</text>
+                <view class="ask-bar-btn">
+                    <text class="ask-bar-btn-icon">+</text>
+                </view>
             </view>
         </view>
 
         <!-- 知识问答：状态筛选（原型 849:817 三态顺序 = 已完成 / 进行中 / 全部；
              值仍是后端 solved 参数的两态 + 全部，映射在 api/forum） -->
         <view class="qa-status-bar">
-            <view class="qa-chip" :class="{ active: qaStatus === 'resolved' }" @click="onStatusChange('resolved')">
-                <text class="qa-chip-text" :class="{ active: qaStatus === 'resolved' }">已完成</text>
+            <!-- #3308 §5.11：六枚 chip 原高约 56rpx；外层透明 hit 88×88rpx，内层胶囊内距 10×32 / 字号 26rpx 不变 -->
+            <view class="qa-chip-hit" :class="resolvedPressClass" :hover-class="resolvedHoverClass" @touchstart="resolvedDown" @touchend="resolvedUp" @touchcancel="resolvedCancel" @click="onStatusChange('resolved')">
+                <view class="qa-chip" :class="{ active: qaStatus === 'resolved' }">
+                    <text class="qa-chip-text" :class="{ active: qaStatus === 'resolved' }">已完成</text>
+                </view>
             </view>
-            <view class="qa-chip" :class="{ active: qaStatus === 'open' }" @click="onStatusChange('open')">
-                <text class="qa-chip-text" :class="{ active: qaStatus === 'open' }">进行中</text>
+            <view class="qa-chip-hit" :class="openPressClass" :hover-class="openHoverClass" @touchstart="openDown" @touchend="openUp" @touchcancel="openCancel" @click="onStatusChange('open')">
+                <view class="qa-chip" :class="{ active: qaStatus === 'open' }">
+                    <text class="qa-chip-text" :class="{ active: qaStatus === 'open' }">进行中</text>
+                </view>
             </view>
-            <view class="qa-chip" :class="{ active: qaStatus === '' }" @click="onStatusChange('')">
-                <text class="qa-chip-text" :class="{ active: qaStatus === '' }">全部</text>
+            <view class="qa-chip-hit" :class="allPressClass" :hover-class="allHoverClass" @touchstart="allDown" @touchend="allUp" @touchcancel="allCancel" @click="onStatusChange('')">
+                <view class="qa-chip" :class="{ active: qaStatus === '' }">
+                    <text class="qa-chip-text" :class="{ active: qaStatus === '' }">全部</text>
+                </view>
             </view>
         </view>
 
         <!-- 知识问答：推荐/最热/最新（推荐由现成热度排序承接 #1952，与最热同排序源；真推荐算法不立项） -->
         <view class="qa-filter-bar">
-            <view class="qa-chip" :class="{ active: qaSort === 'recommend' }" @click="onSort('recommend')">
-                <text class="qa-chip-text" :class="{ active: qaSort === 'recommend' }">推荐</text>
+            <view class="qa-chip-hit" :class="recPressClass" :hover-class="recHoverClass" @touchstart="recDown" @touchend="recUp" @touchcancel="recCancel" @click="onSort('recommend')">
+                <view class="qa-chip" :class="{ active: qaSort === 'recommend' }">
+                    <text class="qa-chip-text" :class="{ active: qaSort === 'recommend' }">推荐</text>
+                </view>
             </view>
-            <view class="qa-chip" :class="{ active: qaSort === 'hot' }" @click="onSort('hot')">
-                <text class="qa-chip-text" :class="{ active: qaSort === 'hot' }">最热</text>
+            <view class="qa-chip-hit" :class="hotPressClass" :hover-class="hotHoverClass" @touchstart="hotDown" @touchend="hotUp" @touchcancel="hotCancel" @click="onSort('hot')">
+                <view class="qa-chip" :class="{ active: qaSort === 'hot' }">
+                    <text class="qa-chip-text" :class="{ active: qaSort === 'hot' }">最热</text>
+                </view>
             </view>
-            <view class="qa-chip" :class="{ active: qaSort === 'latest' }" @click="onSort('latest')">
-                <text class="qa-chip-text" :class="{ active: qaSort === 'latest' }">最新</text>
+            <view class="qa-chip-hit" :class="latestPressClass" :hover-class="latestHoverClass" @touchstart="latestDown" @touchend="latestUp" @touchcancel="latestCancel" @click="onSort('latest')">
+                <view class="qa-chip" :class="{ active: qaSort === 'latest' }">
+                    <text class="qa-chip-text" :class="{ active: qaSort === 'latest' }">最新</text>
+                </view>
             </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
+    import { usePressable } from '../../../composables/usePressable'
+
     withDefaults(defineProps<{
         qaSort? : string
         qaStatus? : string
@@ -47,6 +65,15 @@
     })
 
     const emit = defineEmits(['ask', 'sortChange', 'statusChange'])
+
+    // #3308：提问条与六枚筛选 chip 各一独立按压实例（共享 #3306 原语）
+    const { pressClass: askPressClass, hoverClass: askHoverClass, onDown: askDown, onUp: askUp, onCancel: askCancel } = usePressable()
+    const { pressClass: resolvedPressClass, hoverClass: resolvedHoverClass, onDown: resolvedDown, onUp: resolvedUp, onCancel: resolvedCancel } = usePressable()
+    const { pressClass: openPressClass, hoverClass: openHoverClass, onDown: openDown, onUp: openUp, onCancel: openCancel } = usePressable()
+    const { pressClass: allPressClass, hoverClass: allHoverClass, onDown: allDown, onUp: allUp, onCancel: allCancel } = usePressable()
+    const { pressClass: recPressClass, hoverClass: recHoverClass, onDown: recDown, onUp: recUp, onCancel: recCancel } = usePressable()
+    const { pressClass: hotPressClass, hoverClass: hotHoverClass, onDown: hotDown, onUp: hotUp, onCancel: hotCancel } = usePressable()
+    const { pressClass: latestPressClass, hoverClass: latestHoverClass, onDown: latestDown, onUp: latestUp, onCancel: latestCancel } = usePressable()
 
     function onAsk() : void {
         emit('ask')
@@ -67,8 +94,18 @@
     }
 
     /* ===== 知识问答：发一个问题 ===== */
-    .ask-bar {
+    /* #3308 §5.11：外层透明 hit 盒承担 88rpx 命中高度与行外边距；内层视觉 .ask-bar 原内距/圆角/白底不变，宽满行 */
+    .ask-bar-hit {
         margin: 16rpx 24rpx;
+        min-width: 88rpx;
+        min-height: 88rpx;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+    }
+    .ask-bar {
+        margin: 0;
+        width: 100%;
         padding: 20rpx 24rpx;
         background-color: $card-bg;
         border-radius: 16rpx;
@@ -115,6 +152,13 @@
         border-radius: 32rpx;
         background-color: $bg-color;
         border: 2rpx solid transparent;
+    }
+    /* #3308 §5.11：chip 外层透明 hit 88×88rpx 居中并承担原右距；内层视觉内距/圆角/字号不动 */
+    .qa-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
         margin-right: 20rpx;
     }
 
@@ -140,4 +184,6 @@
     .ask-bar-text { font-size: calc(15px + 0.5 * (1rem - 16px)); }
     .qa-chip-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

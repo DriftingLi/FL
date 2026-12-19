@@ -2,28 +2,40 @@
     <!-- 备考经验筛选行（票 2765 docx P14「标签放右边」）：左「全部帖 / ★精选」、右「默认 / 最多赞 / 最新」合并成一行 -->
     <view class="exp-filter-row">
         <view class="exp-filter-group">
-            <view class="exp-chip" :class="{ active: featured === '' }" @click="onFeatured('')">
-                <text class="exp-chip-text" :class="{ active: featured === '' }">全部帖</text>
+            <view class="exp-chip-hit" :class="allPressClass" :hover-class="allHoverClass" @touchstart="allDown" @touchend="allUp" @touchcancel="allCancel" @click="onFeatured('')">
+                <view class="exp-chip" :class="{ active: featured === '' }">
+                    <text class="exp-chip-text" :class="{ active: featured === '' }">全部帖</text>
+                </view>
             </view>
-            <view class="exp-chip exp-chip-last" :class="{ active: featured === 'true' }" @click="onFeatured('true')">
-                <text class="exp-chip-text" :class="{ active: featured === 'true' }">★ 精选</text>
+            <view class="exp-chip-hit exp-chip-hit--last" :class="starPressClass" :hover-class="starHoverClass" @touchstart="starDown" @touchend="starUp" @touchcancel="starCancel" @click="onFeatured('true')">
+                <view class="exp-chip" :class="{ active: featured === 'true' }">
+                    <image class="exp-chip-icon" src="/static/icons/forum/star-featured.png" mode="aspectFit"></image>
+                    <text class="exp-chip-text" :class="{ active: featured === 'true' }">精选</text>
+                </view>
             </view>
         </view>
         <view class="exp-filter-group">
-            <view class="exp-chip" :class="{ active: expSort === 'default' }" @click="onSort('default')">
-                <text class="exp-chip-text" :class="{ active: expSort === 'default' }">默认</text>
+            <view class="exp-chip-hit" :class="defaultPressClass" :hover-class="defaultHoverClass" @touchstart="defaultDown" @touchend="defaultUp" @touchcancel="defaultCancel" @click="onSort('default')">
+                <view class="exp-chip" :class="{ active: expSort === 'default' }">
+                    <text class="exp-chip-text" :class="{ active: expSort === 'default' }">默认</text>
+                </view>
             </view>
-            <view class="exp-chip" :class="{ active: expSort === 'hot' }" @click="onSort('hot')">
-                <text class="exp-chip-text" :class="{ active: expSort === 'hot' }">最多赞</text>
+            <view class="exp-chip-hit" :class="hotPressClass" :hover-class="hotHoverClass" @touchstart="hotDown" @touchend="hotUp" @touchcancel="hotCancel" @click="onSort('hot')">
+                <view class="exp-chip" :class="{ active: expSort === 'hot' }">
+                    <text class="exp-chip-text" :class="{ active: expSort === 'hot' }">最多赞</text>
+                </view>
             </view>
-            <view class="exp-chip exp-chip-last" :class="{ active: expSort === 'latest' }" @click="onSort('latest')">
-                <text class="exp-chip-text" :class="{ active: expSort === 'latest' }">最新</text>
+            <view class="exp-chip-hit exp-chip-hit--last" :class="latestPressClass" :hover-class="latestHoverClass" @touchstart="latestDown" @touchend="latestUp" @touchcancel="latestCancel" @click="onSort('latest')">
+                <view class="exp-chip" :class="{ active: expSort === 'latest' }">
+                    <text class="exp-chip-text" :class="{ active: expSort === 'latest' }">最新</text>
+                </view>
             </view>
         </view>
     </view>
 </template>
 
 <script setup lang="uts">
+    import { usePressable } from '../../../composables/usePressable'
     withDefaults(defineProps<{
         featured? : string
         expSort? : string
@@ -33,6 +45,13 @@
     })
 
     const emit = defineEmits(['featuredChange', 'sortChange'])
+
+    // #3307 五枚 chip 各自独立按压状态；命中区由外层 exp-chip-hit 承担，视觉不变
+    const { pressClass: allPressClass, hoverClass: allHoverClass, onDown: allDown, onUp: allUp, onCancel: allCancel } = usePressable()
+    const { pressClass: starPressClass, hoverClass: starHoverClass, onDown: starDown, onUp: starUp, onCancel: starCancel } = usePressable()
+    const { pressClass: defaultPressClass, hoverClass: defaultHoverClass, onDown: defaultDown, onUp: defaultUp, onCancel: defaultCancel } = usePressable()
+    const { pressClass: hotPressClass, hoverClass: hotHoverClass, onDown: hotDown, onUp: hotUp, onCancel: hotCancel } = usePressable()
+    const { pressClass: latestPressClass, hoverClass: latestHoverClass, onDown: latestDown, onUp: latestUp, onCancel: latestCancel } = usePressable()
 
     function onFeatured(val : string) : void {
         emit('featuredChange', val)
@@ -58,12 +77,34 @@
         align-items: center;
     }
 
+    /* #3307 §5.11：外层透明命中盒 ≥88rpx（原 chip 实测约 58rpx），视觉胶囊尺寸/字号不变 */
+    .exp-chip-hit {
+        min-width: 88rpx;
+        min-height: 88rpx;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12rpx;
+        border-radius: 32rpx;
+    }
+
+    .exp-chip-hit--last {
+        margin-right: 0;
+    }
+
     .exp-chip {
         padding: 10rpx 24rpx;
         border-radius: 32rpx;
         background-color: $bg-color;
         border: 2rpx solid transparent;
         margin-right: 12rpx;
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .exp-chip-icon {
+        width: 24rpx;
+        height: 24rpx;
+        margin-right: 6rpx;
     }
 
     .exp-chip-last {
@@ -89,4 +130,6 @@
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .exp-chip-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

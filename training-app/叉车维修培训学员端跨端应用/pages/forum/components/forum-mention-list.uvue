@@ -15,8 +15,8 @@
         <view class="mention-panel" @click.stop>
             <!-- 只留右上角 X：标题行与收尾按钮已删（入口重复，判据 5） -->
             <view class="mention-panel-head">
-                <view class="mention-panel-close" @click="onClose">
-                    <text class="mention-panel-close-text">×</text>
+                <view class="mention-panel-close" :class="closePressClass" :hover-class="closeHoverClass" @touchstart="closeDown" @touchend="closeUp" @touchcancel="closeCancel" @click="onClose">
+                    <image class="mention-panel-close-icon" src="/static/icons/forum/close.png" mode="aspectFit"></image>
                 </view>
             </view>
             <!-- 提示行（#3077 判据 5）：底部入口打开（无活跃查询词）时显示「输入 @ 筛选」，
@@ -33,7 +33,7 @@
                  可用高不够四行时退到可用高 —— 即小屏上临时盖住编辑区，关闭即恢复。 -->
             <scroll-view v-if="candidates.length > 0" class="mention-panel-scroll" scroll-y="true" :style="scrollStyle">
                 <view v-for="c in candidates" :key="c.userId" class="mention-row"
-                    :class="{ 'mention-row-disabled': isSelected(c.userId) }" @click="onPick(c)">
+                    :class="[rowPressClass, { 'mention-row-disabled': isSelected(c.userId) }]" :hover-class="rowHoverClass" @touchstart="rowDown" @touchend="rowUp" @touchcancel="rowCancel" @click="onPick(c)">
                     <text class="mention-row-text" :class="{ 'mention-row-text-disabled': isSelected(c.userId) }">@{{ c.name }}</text>
                 </view>
             </scroll-view>
@@ -46,6 +46,11 @@
     import type { ForumMentionCandidate } from '../../../utils/forumMention'
     import { MENTION_EMPTY_RPX, MENTION_HINT_RPX, mentionPanelScrollHeightPx, rpxToPx } from '../../../utils/replyPanelLayout'
     import { MENTION_EMPTY_TEXT } from '../../../utils/forumMention'
+    import { usePressable } from '../../../composables/usePressable'
+
+    // #3308：关闭 X 与候选行各接共享按压（行已 min-height 88rpx；行模板共用一行状态，视觉不变）
+    const { pressClass: closePressClass, hoverClass: closeHoverClass, onDown: closeDown, onUp: closeUp, onCancel: closeCancel } = usePressable()
+    const { pressClass: rowPressClass, hoverClass: rowHoverClass, onDown: rowDown, onUp: rowUp, onCancel: rowCancel } = usePressable()
 
     const props = withDefaults(defineProps<{
         /** 候选集（宿主已去自己 / 匿名 / 重复 id）。#3077 起**空数组也渲染**：筛不到人时出空态行，
@@ -141,10 +146,9 @@
         justify-content: center;
     }
 
-    .mention-panel-close-text {
-        font-size: $font-size-2xl;
-        color: $text-color-secondary;
-        line-height: 1;
+    .mention-panel-close-icon {
+        width: 40rpx;
+        height: 40rpx;
     }
 
     /* 提示行（#3077）：与候选行同档内距，字号小一档，不抢候选行的视觉权重 */
@@ -173,6 +177,7 @@
 
     .mention-row {
         min-height: 88rpx;
+        width: 100%;
         padding: 0 16rpx;
         justify-content: center;
     }
@@ -192,9 +197,10 @@
 
     /* #ifdef MP-WEIXIN */
     /* #3243 适老化：字号 px 化，只把斜率叠进 calc，基座 rpx 一行不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
-    .mention-panel-close-text { font-size: calc(#{$font-size-2xl} + 0.5 * (1rem - 16px)); }
     .mention-panel-hint-text { font-size: calc(12px + 0.5 * (1rem - 16px)); }
     .mention-panel-empty-text { font-size: calc(13px + 0.5 * (1rem - 16px)); }
     .mention-row-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../../styles/forum-press.scss';
 </style>

@@ -18,6 +18,7 @@ import type { Ref, ComputedRef } from 'vue'
 import { uploadForumImageApi } from '../api/forum'
 import { previewImages } from '../utils/forumDetailDisplay'
 import { resolveFileUrl } from '../utils/forumDisplay'
+import { createForumWriteGuard } from '../utils/forumWriteGuard'
 
 export type UseForumImagePickerResult = {
     /** 已选图片的**原始**路径 / URL（提交时原样回传后端） */
@@ -33,6 +34,8 @@ export type UseForumImagePickerResult = {
 export function useForumImagePicker(maxImages : number) : UseForumImagePickerResult {
     const images = ref<string[]>([])
     const uploading = ref<boolean>(false)
+    // #3311：一次被接受的选图 + 上传锁 300ms；loading 即 uploading（请求期间为 true）
+    const uploadGuard = createForumWriteGuard()
 
     const previewList = computed<string[]>(() : string[] => {
         const urls : string[] = []
@@ -47,18 +50,23 @@ export function useForumImagePicker(maxImages : number) : UseForumImagePickerRes
         uploading.value = true
         uni.showLoading({ title: '上传图片中...' })
         let failed = 0
-        for (let i = 0; i < paths.length; i++) {
-            if (images.value.length >= maxImages) break
-            try {
-                const url = await uploadForumImageApi(paths[i])
-                images.value.push(url)
-            } catch (e) {
-                console.error('[forum-image] upload failed:', e)
-                failed = failed + 1
+        try {
+            for (let i = 0; i < paths.length; i++) {
+                if (images.value.length >= maxImages) break
+                try {
+                    const url = await uploadForumImageApi(paths[i])
+                    images.value.push(url)
+                } catch (e) {
+                    console.error('[forum-image] upload failed:', e)
+                    failed = failed + 1
+                }
             }
+        } finally {
+            // #3311：无论逐张失败还是意外异常都在此复位 loading 与写守卫（幂等）
+            uni.hideLoading()
+            uploading.value = false
+            uploadGuard.finish()
         }
-        uni.hideLoading()
-        uploading.value = false
         if (failed > 0) {
             uni.showToast({ title: failed + ' 张图片上传失败，请重试', icon: 'none' })
         }
@@ -81,19 +89,29 @@ export function useForumImagePicker(maxImages : number) : UseForumImagePickerRes
             uni.showToast({ title: '最多上传 ' + maxImages + ' 张图片', icon: 'none' })
             return
         }
-        uni.chooseImage({
-            count: remaining,
-            sizeType: ['compressed'],
-            sourceType: ['album', 'camera'],
-            success: (res) => {
-                const paths = res.tempFilePaths as string[]
-                if (paths.length == 0) return
-                uploadPicked(paths)
-            },
-            fail: (err) => {
-                console.log('[forum-image] chooseImage canceled/failed:', err)
-            },
-        })
+        if (!uploadGuard.tryStart(Date.now())) return
+        try {
+            uni.chooseImage({
+                count: remaining,
+                sizeType: ['compressed'],
+                sourceType: ['album', 'camera'],
+                success: (res) => {
+                    const paths = res.tempFilePaths as string[]
+                    if (paths.length == 0) {
+                        uploadGuard.finish()
+                        return
+                    }
+                    uploadPicked(paths)
+                },
+                fail: (err) => {
+                    uploadGuard.finish()
+                    console.log('[forum-image] chooseImage canceled/failed:', err)
+                },
+            })
+        } catch (e) {
+            uploadGuard.finish()
+            console.error('[forum-image] chooseImage failed:', e)
+        }
     }
 
     /** 删除已选图片（按位置删，返回新数组而不是原地 splice —— 与既有写法同形） */

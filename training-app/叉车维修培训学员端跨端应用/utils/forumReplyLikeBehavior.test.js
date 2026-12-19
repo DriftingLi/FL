@@ -27,6 +27,7 @@ const { loadUts, readText } = require('./utsHarness');
 const { forumMentionModule } = require('./forumChainHarness');
 
 const DETAIL_UTS = path.join(__dirname, '..', 'composables', 'useTopicDetail.uts');
+const GUARD_UTS = path.join(__dirname, 'forumWriteGuard.uts');
 
 /** Vue 反应式的最小替身（node 侧解析不到 \`vue\`：它是 uni-app-x 编译期依赖） */
 const vueStub = () => ({
@@ -87,6 +88,7 @@ function harnessAt(file, storage) {
     likeReplyApi,
     unlikeReplyApi,
     ...forumMentionModule(),
+    createForumWriteGuard: loadUts(GUARD_UTS, {}).createForumWriteGuard,
   });
   return { api: mod.useTopicDetail(), calls };
 }

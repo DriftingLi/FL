@@ -19,10 +19,10 @@
                 <!-- 标题行：标题两行截断 + 右侧「···」（收藏/删除/编辑/举报入口；导航栏右槽是小程序胶囊区） -->
                 <view class="topic-title-row">
                     <text v-if="tTitle.length > 0" class="topic-title" lines="2">{{ tTitle }}</text>
-                    <text class="title-more">···</text>
+                    <image class="title-more" src="/static/icons/forum/more.png" mode="aspectFit"></image>
                     <!-- 票 2782：视觉「···」盒只有 48rpx，命中区由这层 88×88rpx 透明盒撑开；绝对定位不进
                          布局 ⇒ 标题行高度与按钮视觉底边（statusBar + 168rpx）都不变 -->
-                    <view class="title-more-hit" @click="onOpenMoreMenu"></view>
+                    <view class="title-more-hit" :class="pressClass" :hover-class="hoverClass" @touchstart="onDown" @touchend="onUp" @touchcancel="onCancel" @click="onOpenMoreMenu"></view>
                 </view>
                 <!-- 正文格式由壳层扁平下发（ADR-0025 P2）：组件不读 topic，档位决策在 utils/forumBody -->
                 <ForumTopicBody :content="topicContent" :format="topicFormat" :image-urls="topicImages" />
@@ -44,6 +44,7 @@
             <!-- 回复列表 -->
             <ForumReplyList v-if="topic != null" :items="replyItems" :sort-field="replySortField"
                 :sort-order="replySortOrder" :is-topic-owner="isTopicOwner"
+                :accepting="accepting" :cancelling-accept="cancellingAccept"
                 :total-count="replyTotal" :has-more="hasMoreReplies"
                 :loading-more="loadingMore" :remaining="remainingReplies"
                 @sort-field-change="onReplySortFieldChange"
@@ -58,10 +59,10 @@
              opt-in」下唯一入口；tab / 工具栏 / 边界提示行只在 Markdown 档出现（⑥-5）。票 2767：视觉改为
              「内联输入框 + 蓝色发送」，两者都只是升起浮层的触发点，真正的编辑与提交仍在 forum-reply-panel。 -->
         <view v-if="topic != null" class="reply-bar">
-            <view class="reply-trigger" @click="onOpenReply">
+            <view class="reply-trigger" @click="onOpenReply" :class="triggerPressClass" :hover-class="triggerHoverClass" @touchstart="triggerDown" @touchend="triggerUp" @touchcancel="triggerCancel">
                 <text class="reply-trigger-ph">写下你的回复...</text>
             </view>
-            <view class="reply-send" @click="onOpenReply">
+            <view class="reply-send" @click="onOpenReply" :class="sendPressClass" :hover-class="sendHoverClass" @touchstart="sendDown" @touchend="sendUp" @touchcancel="sendCancel">
                 <text class="reply-send-text">发送</text>
             </view>
         </view>
@@ -110,6 +111,7 @@ import { goBack } from '../../utils/navigation'
     import { createKeyboardHeightTracker, expandedPanelMaxHeightPx, panelBottomPx, panelMaxHeightPx } from '../../utils/replyPanelLayout'
     import { useSafeArea } from '../../utils/system'
     import { replyQuoteExcerpt } from '../../utils/forumReplyQuote'
+    import { usePressable } from '../../composables/usePressable'
     import type { ForumReply } from '../../types/index'
 
     /** 回复面的图片限额（`constants/app` 单点；组件不持缺省值，本页只报自己那一档） */
@@ -131,7 +133,7 @@ import { goBack } from '../../utils/navigation'
         replyTotal, hasMoreReplies, loadingMore, remainingReplies, loadMoreReplies,
         canDelete, canEdit, currentUserId, onToggleLike, onToggleFavorite, onDelete, onEditTopic,
         onReplySortFieldChange, onReplySortOrderChange, onDeleteReply, afterReplyPosted, loadDetail,
-        isTopicOwner, onAcceptReply, onCancelAccept, mentionCandidates,
+        isTopicOwner, onAcceptReply, onCancelAccept, accepting, cancellingAccept, mentionCandidates,
     } = detail
     /**
      * 「···」收纳盒的页级动作域（#3060）：实例句柄、唤起与菜单项推导。
@@ -139,6 +141,11 @@ import { goBack } from '../../utils/navigation'
      * 浮层只渲染与回调（#3059 契约 B 组）。
      */
     const { moreMenuRef, menuItems, onOpenMoreMenu } = useForumDetailActions(topic, canDelete, canEdit)
+    // #3306 透明命中盒按压：视觉类与分端差异全在 usePressable / styles/forum-press.scss，@click 业务不动。
+    const { pressClass, hoverClass, onDown, onUp, onCancel } = usePressable()
+    // #3308：底部常驻回复触发条（输入框视觉与「发送」各一枚独立按压实例；点击都只升起浮层 onOpenReply）
+    const { pressClass: triggerPressClass, hoverClass: triggerHoverClass, onDown: triggerDown, onUp: triggerUp, onCancel: triggerCancel } = usePressable()
+    const { pressClass: sendPressClass, hoverClass: sendHoverClass, onDown: sendDown, onUp: sendUp, onCancel: sendCancel } = usePressable()
     const composer = useReplyComposer()
     const {
         replyContent, replyImages, replyPreviewImages, uploadingReplyImage, submitting,
@@ -518,10 +525,9 @@ import { goBack } from '../../utils/navigation'
     /* 「···」触发按钮的视觉盒：32rpx × line-height 1.5 = 48rpx，仅左内距 16rpx（避开导航栏右槽/小程序胶囊区）。
        旧注释写的「56rpx 命中区」是估值，实测 48rpx 且无垂直内距 —— 命中区不在这里，见 .title-more-hit（票 2782）。 */
     .title-more {
-        font-size: 32rpx;
-        color: $text-color-placeholder;
-        line-height: 1.5;
-        padding: 0 0 0 16rpx;
+        width: 32rpx;
+        height: 48rpx;
+        margin-left: 16rpx;
     }
 
     /* 票 2782：88×88rpx（44px）透明命中盒，规范落点 ui-spec §5.11 —— 视觉件保持 48rpx，别把字形拉大来凑。
@@ -584,6 +590,7 @@ import { goBack } from '../../utils/navigation'
     /* 蓝色发送按钮（票 2767）：与输入框同高，同样只是升起浮层的触发点 */
     .reply-send {
         height: 88rpx;
+        min-width: 88rpx;
         padding: 0 32rpx;
         border-radius: 44rpx;
         background-color: $primary-color;
@@ -602,9 +609,10 @@ import { goBack } from '../../utils/navigation'
     /* #3164 适老化：只把斜率叠进 calc，原值不动；1rem=16px 时与原值逐像素相等。整段 MP-only，App 端由上方原 rpx 兜底。 */
     .loading-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .topic-title { font-size: calc(16px + 0.5 * (1rem - 16px)); }
-    .title-more { font-size: calc(16px + 0.5 * (1rem - 16px)); }
     .topic-tag-text { font-size: calc(11px + 0.5 * (1rem - 16px)); }
     .reply-trigger-ph { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     .reply-send-text { font-size: calc(14px + 0.5 * (1rem - 16px)); }
     /* #endif */
+
+    @import '../../styles/forum-press.scss';
 </style>
