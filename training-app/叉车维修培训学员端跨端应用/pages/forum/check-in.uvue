@@ -47,13 +47,13 @@
             </view>
 
             <view v-if="!loadError" class="month-bar">
-                <app-icon-button @click="onPrevMonth">
+                <view class="month-prev-hit" :class="prevMonthPressClass" :hover-class="prevMonthHoverClass" @touchstart="prevMonthDown" @touchend="prevMonthUp" @touchcancel="prevMonthCancel" @click="onPrevMonth">
                     <image class="calendar-arrow-prev" src="/static/icons/ai-chat/chevron-model.png" mode="aspectFit" />
-                </app-icon-button>
+                </view>
                 <text class="month-text">{{ displayYear }}年{{ displayMonth }}月</text>
-                <app-icon-button @click="onNextMonth">
+                <view class="month-next-hit" :class="nextMonthPressClass" :hover-class="nextMonthHoverClass" @touchstart="nextMonthDown" @touchend="nextMonthUp" @touchcancel="nextMonthCancel" @click="onNextMonth">
                     <image class="calendar-arrow-next" src="/static/icons/profile/chevron-right.png" mode="aspectFit" />
-                </app-icon-button>
+                </view>
             </view>
 
             <view v-if="!loadError" class="week-header">
@@ -98,10 +98,13 @@ import { goBack } from '../../utils/navigation'
 
     const windowHeight = uni.getSystemInfoSync().windowHeight
 
-    // #3307 开关/重试/签到三枚可点件独立按压（共享 #3306 原语）；月份箭头由 app-icon-button 共享件自带按压与 88 盒
+    // #3307 开关/重试/签到三枚可点件独立按压（共享 #3306 原语）；
+    // #3320 月份两枚箭头同走该原语，88rpx 命中盒由本页给 —— 论坛面不再经共享图标按钮件自带的第二套按压（opacity .6）
     const { pressClass: switchPressClass, hoverClass: switchHoverClass, onDown: switchDown, onUp: switchUp, onCancel: switchCancel } = usePressable()
     const { pressClass: retryPressClass, hoverClass: retryHoverClass, onDown: retryDown, onUp: retryUp, onCancel: retryCancel } = usePressable()
     const { pressClass: checkinPressClass, hoverClass: checkinHoverClass, onDown: checkinDown, onUp: checkinUp, onCancel: checkinCancel } = usePressable()
+    const { pressClass: prevMonthPressClass, hoverClass: prevMonthHoverClass, onDown: prevMonthDown, onUp: prevMonthUp, onCancel: prevMonthCancel } = usePressable()
+    const { pressClass: nextMonthPressClass, hoverClass: nextMonthHoverClass, onDown: nextMonthDown, onUp: nextMonthUp, onCancel: nextMonthCancel } = usePressable()
 
     const weekDays : string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
@@ -392,7 +395,11 @@ import { goBack } from '../../utils/navigation'
     .switch-on { background-color: $primary-color; justify-content: flex-end; }
     .switch-knob { width: 40rpx; height: 40rpx; border-radius: 20rpx; background-color: $text-color-inverse; }
     .month-bar { flex-direction: row; align-items: center; justify-content: center; padding: 20rpx 0; }
-    /* 票 2730 第 1 项：88rpx 命中盒 / 64rpx 承载面由 components/app-icon-button 承担。 */
+    /* #3320：月份箭头原由共享图标按钮件自带按压（opacity .6）与 88 盒承载，论坛面因此有第二套按压；
+       改由本页透明命中盒 88rpx 承担命区（#3305 §3：命区 88rpx、视觉箭头仍 40rpx），按压走 #3306 共享原语。
+       两枚各自成类只为契约扫描能唯一定位（pressAttrViolations 按 classNeedle 唯一取值），几何完全同源。 */
+    .month-prev-hit { width: 88rpx; height: 88rpx; align-items: center; justify-content: center; }
+    .month-next-hit { width: 88rpx; height: 88rpx; align-items: center; justify-content: center; }
     .calendar-arrow-prev,
     .calendar-arrow-next { width: 40rpx; height: 40rpx; flex-shrink: 0; }
     .month-text { font-size: 32rpx; font-weight: bold; color: $text-color; margin-left: 24rpx; margin-right: 24rpx; }

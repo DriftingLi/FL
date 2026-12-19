@@ -23,7 +23,7 @@ const SURFACE = [
 /** 每个文件的逐点清点：native @click 的 handler 序列 + 两处非操作豁免（遮罩关闭 / .stop 防冒泡）。 */
 const INVENTORY = {
   'pages/forum/forum.uvue': { handlers: ['onMsgClick', 'onClearSearch', 'onCancelSearch', 'onCreate', 'onSearchRetry', 'onCreate', 'onCreate'], events: ['ForumTopicCard:click:onTopicClick', 'ForumTopicCard:reply:onReply', 'ForumCheckinCard:click:onCheckInClick', 'ForumTopicCard:click:onTopicClick', 'ForumTopicCard:reply:onReply'], guards: [] },
-  'pages/forum/check-in.uvue': { handlers: ['onToggleReminder', 'onRetryLoad', 'onCheckIn'], events: ['app-icon-button:click:onPrevMonth', 'app-icon-button:click:onNextMonth'], guards: [] },
+  'pages/forum/check-in.uvue': { handlers: ['onToggleReminder', 'onRetryLoad', 'onCheckIn', 'onPrevMonth', 'onNextMonth'], events: [], guards: [] },
   'pages/forum/components/forum-tab-bar.uvue': { handlers: ["onSwitch('square')", "onSwitch('resource')", "onSwitch('hot')", "onSwitch('experience')", 'onAvatarClick'], events: [], guards: [] },
   'pages/forum/components/forum-featured-filter.uvue': { handlers: ["onFeatured('')", "onFeatured('true')"], events: [], guards: [] },
   'pages/forum/components/forum-square-sort-bar.uvue': { handlers: ["onField('latest')", "onField('hot')", "onOrder('desc')", "onOrder('asc')"], events: [], guards: [] },
@@ -197,8 +197,9 @@ describe('#3307 逛帖面：共享按压逐点接线 + 88rpx 命区静态契约'
   it('覆盖面恰为本面 12 件，清点总数与豁免数对账', () => {
     let actions = 0; let guards = 0; let events = 0;
     for (const f of SURFACE) { actions += INVENTORY[f].handlers.length; guards += INVENTORY[f].guards.length; events += (INVENTORY[f].events || []).length; }
-    // 42 个本面自有原生 @click + 2 个非操作豁免 + 7 个子组件事件监听（落点：TopicCard 根/CheckinCard 根已由 #3306 接线，app-icon-button 自带按压）
-    expect([SURFACE.length, actions, guards, events]).toEqual([12, 42, 2, 7]);
+    // 44 个本面自有原生 @click + 2 个非操作豁免 + 5 个子组件事件监听（落点：TopicCard 根/CheckinCard 根已由 #3306 接线；
+    // #3320 起签到页月份箭头改由本页命中盒承载，不再是 app-icon-button 的子组件事件）
+    expect([SURFACE.length, actions, guards, events]).toEqual([12, 44, 2, 5]);
   });
 
   it.each(SURFACE)('%s：每个操作 @click 挂共享按压六件、命区 ≥88rpx×88rpx、共享类后置且唯一', (rel) => {

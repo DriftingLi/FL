@@ -153,10 +153,11 @@ describe('共享按压原语：唯一视觉类与单点分端（#3306）', () =>
     }
   });
 
-  it('无其它 uvue 自带按压视觉实现（只本票共享 class；旧 app-icon-button 不在本票接线范围）', () => {
-    const src = h.read(CARD);
-    expect(src).not.toContain('app-icon-button');
-    expect(src).not.toContain('app-icon-button--pressed');
+  it('论坛面不再直接引用自带按压的共享件 app-icon-button（#3320 收编签到页两处后）', () => {
+    // #3320：签到页月份箭头改由本页 88rpx 命中盒 + 共享原语承载；app-icon-button 的 opacity .6 是第二套按压实现，
+    // 论坛面不得再直接引用（经 app-nav-bar 返回键的间接引用属共享件残留，见票 #3320 正文「残留」）。
+    const offenders = h.filesUnder('pages/forum', /\.uvue$/, true).filter((f) => h.read(f).includes('app-icon-button'));
+    expect(offenders).toEqual([]);
     expect(h.read(COMPOSABLE)).not.toContain('transform');
   });
 });
@@ -184,6 +185,19 @@ describe('两个示范点接线（#3306）', () => {
     const plainTags = (src.match(/<view class="footer-stat"[^>]*>/g) || []);
     expect(plainTags.length).toBe(3);
     for (const t of plainTags) expect([t, /@click|@touch/.test(t)]).toEqual([t, false]);
+  });
+});
+
+describe('签到页月份箭头接线（#3320）', () => {
+  const CHECK_IN = 'pages/forum/check-in.uvue';
+
+  it('两枚箭头各挂一套共享按压，88rpx 透明命中盒撑命区（不再经 app-icon-button）', () => {
+    const src = h.read(CHECK_IN);
+    expect(pressAttrViolations(src, 'month-prev-hit', 'onPrevMonth')).toEqual([]);
+    expect(pressAttrViolations(src, 'month-next-hit', 'onNextMonth')).toEqual([]);
+    // 五枚可点件各一实例：开关 / 重试 / 签到 / 上一月 / 下一月
+    expect((src.match(/usePressable\(\)/g) || []).length).toBe(5);
+    expect(src).not.toContain('app-icon-button');
   });
 });
 
